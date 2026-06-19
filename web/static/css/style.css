@@ -1,0 +1,650 @@
+/* --- SOC Command Center Style v2.0 --- */
+body {
+    background-color: #050608;
+    color: #e0e0e0;
+    font-family: 'JetBrains Mono', 'Courier New', monospace;
+    margin: 0;
+    padding: 20px;
+}
+
+h1, h2 {
+    color: #00d4ff; /* Blu ciano SOC */
+    text-transform: uppercase;
+    letter-spacing: 2px;
+    border-left: 4px solid #00d4ff;
+    padding-left: 15px;
+}
+
+.navbar {
+    background: #0f1115;
+    padding: 15px 25px;
+    border-bottom: 2px solid #00d4ff;
+    box-shadow: 0 4px 10px rgba(0, 212, 255, 0.1);
+}
+
+.cards {
+    display: flex;
+    gap: 20px;
+    margin-bottom: 30px;
+}
+
+.card {
+    background: #0f1115;
+    padding: 20px;
+    border: 1px solid #1a2a3a;
+    border-radius: 4px;
+    flex: 1;
+    text-align: center;
+    box-shadow: 0 0 10px rgba(0,0,0,0.5);
+}
+
+.card h2 { border: none; padding: 0; font-size: 0.8rem; color: #888; }
+.card p { font-size: 1.5rem; margin: 10px 0 0 0; color: #fff; font-weight: bold; }
+
+table {
+    width: 100%;
+    border-collapse: collapse;
+    background: #0a0c10;
+    font-size: 0.9rem;
+}
+
+th {
+    background: #161b22;
+    color: #00d4ff;
+    text-align: left;
+    padding: 12px;
+    border-bottom: 2px solid #30363d;
+}
+
+td {
+    padding: 10px;
+    border-bottom: 1px solid #161b22;
+}
+
+tr:nth-child(even) { background: #0d1117; }
+tr:hover { background: #1a212e; transition: 0.2s; }
+
+/* Status Indicators */
+.REACHABLE { color: #00ff41; font-weight: bold; }
+.UNREACHABLE { color: #ff3333; font-weight: bold; text-shadow: 0 0 5px #ff3333; }
+
+.active-threat {
+    background: rgba(255, 51, 51, 0.1) !important;
+    border-left: 4px solid #ff3333;
+}
+
+/* Scrollbar stile terminale */
+::-webkit-scrollbar { width: 8px; }
+::-webkit-scrollbar-track { background: #050608; }
+::-webkit-scrollbar-thumb { background: #1a2a3a; border-radius: 4px; }
+
+/* --- SIDEBAR INVESTIGATOR: ANALYST VIEW --- */
+#investigator-sidebar {
+    position: fixed;
+    top: 0;
+    right: -450px;
+    width: 450px;
+    height: 100%;
+    background: #0d1117;
+    color: #e0e0e0;
+    border-left: 2px solid #00d4ff;
+    padding: 20px;
+    overflow-y: auto;
+    transition: right 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+    z-index: 9999;
+    box-shadow: -10px 0 30px rgba(0,0,0,0.8);
+}
+
+#investigator-sidebar.open {
+    right: 0 !important;
+}
+
+#sidebar-overlay {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: rgba(0,0,0,0.6);
+    display: none;
+    z-index: 9998;
+    backdrop-filter: blur(2px);
+}
+
+#sidebar-overlay.visible {
+    display: block;
+}
+
+.sidebar-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 1px solid #30363d;
+    padding-bottom: 10px;
+    margin-bottom: 20px;
+}
+
+#close-sidebar {
+    background: #ff3333;
+    border: none;
+    color: white;
+    width: 30px;
+    height: 30px;
+    border-radius: 4px;
+    cursor: pointer;
+    font-weight: bold;
+}
+
+#close-sidebar:hover { background: #cc0000; }
+
+#sidebar-content {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 13px;
+}
+
+.status-panel {
+    display: flex;
+    gap: 20px;
+    margin-bottom: 20px;
+}
+
+.status-panel .card {
+    background: #0d1117;
+    padding: 10px 15px;
+    border-radius: 6px;
+    color: #fff;
+    font-size: 14px;
+}
+
+.badge {
+    padding: 3px 8px;
+    border-radius: 4px;
+    font-weight: bold;
+}
+
+.badge-green { background: #2ecc71; }
+.badge-yellow { background: #f1c40f; }
+.badge-red { background: #e74c3c; }
+.badge-down { background: #7f8c8d; }
+
+#ip-search-input:focus {
+    outline: 2px solid #58a6ff;
+}
+
+#ip-search-btn:hover {
+    background:#2ea043;
+}
+
+#ip-clear-btn:hover {
+    background:#6e7681;
+}
+
+/* Autocomplete dropdown */
+#ip-autocomplete div {
+    padding: 8px;
+    cursor: pointer;
+    color: white;
+}
+
+#ip-autocomplete div:hover {
+    background: #21262d;
+}
+
+/* Validazione IP */
+.ip-valid {
+    border: 1px solid #2ecc71 !important;
+}
+
+.ip-invalid {
+    border: 1px solid #e74c3c !important;
+}
+
+/* ========================================================= */
+/* TIMELINE POTENZIATA - SOC BLUE STYLE */
+/* ========================================================= */
+
+#timeline-container {
+    margin-top: 10px;
+}
+
+.timeline-entry {
+    padding: 12px;
+    margin-bottom: 14px;
+    border-radius: 6px;
+    background: #0f1115;
+    border-left: 4px solid #444;
+    box-shadow: 0 0 8px rgba(0,0,0,0.4);
+    transition: 0.2s;
+}
+
+.timeline-entry:hover {
+    background: #161b22;
+    transform: translateX(3px);
+}
+
+/* COLORI EVENTI */
+.timeline-entry.dns {
+    border-left-color: #4caf50;
+    box-shadow: 0 0 6px rgba(76, 175, 80, 0.4);
+}
+
+.timeline-entry.flow {
+    border-left-color: #2196f3;
+    box-shadow: 0 0 6px rgba(33, 150, 243, 0.4);
+}
+
+.timeline-entry.alert {
+    border-left-color: #f44336;
+    box-shadow: 0 0 6px rgba(244, 67, 54, 0.4);
+}
+
+.timeline-entry .type {
+    font-weight: bold;
+    color: #00d4ff;
+    margin-right: 8px;
+}
+
+/* =============================== */
+/*  SOC COPILOT PANEL - CSS        */
+/* =============================== */
+
+.copilot-card {
+    background: #161b22;
+    border: 1px solid #30363d;
+    border-radius: 8px;
+    margin-top: 30px;
+}
+
+.copilot-body {
+    padding: 15px;
+}
+
+#copilot-input {
+    background: #0d1117;
+    color: white;
+    border: 1px solid #30363d;
+    border-radius: 6px;
+    padding: 10px;
+    width: 100%;
+    resize: vertical;
+    font-family: monospace;
+}
+
+#copilot-input:focus {
+    outline: 2px solid #58a6ff;
+}
+
+#copilot-send {
+    background: #238636;
+    color: white;
+    border: none;
+    border-radius: 6px;
+    padding: 10px 20px;
+    font-weight: bold;
+    cursor: pointer;
+}
+
+#copilot-send:disabled {
+    background: #2ea04388;
+    cursor: not-allowed;
+}
+
+.copilot-quick-actions .btn {
+    font-size: 12px;
+    padding: 4px 8px;
+}
+
+#copilot-status {
+    font-size: 12px;
+    color: #8b949e;
+    margin-top: 5px;
+}
+
+#copilot-response {
+    background: #0d1117;
+    border: 1px solid #30363d;
+    border-radius: 6px;
+    padding: 10px;
+    max-height: 260px;
+    overflow-y: auto;
+    color: #c9d1d9;
+    font-size: 14px;
+    
+    /* MODIFICA PER IL TESTO */
+    text-align: left; 
+    display: block;
+
+    /* 🔥 Transizione fluida */
+    transition: all 0.3s ease;
+}
+
+/* Markdown styling */
+#copilot-response h1,
+#copilot-response h2,
+#copilot-response h3 {
+    color: #58a6ff;
+    margin-top: 10px;
+}
+
+#copilot-response code {
+    background: #161b22;
+    padding: 2px 4px;
+    border-radius: 4px;
+    color: #ffa657;
+}
+
+#copilot-response pre {
+    background: #161b22;
+    padding: 10px;
+    border-radius: 6px;
+    overflow-x: auto;
+    border: 1px solid #30363d;
+}
+
+#copilot-response ul {
+    margin-left: 20px;
+}
+
+.copilot-actions button {
+    margin-right: 6px;
+}
+
+/* ✨ Hover elegante sui bottoni delle azioni */
+.copilot-actions button:hover {
+    background: #58a6ff;
+    color: white;
+    border-color: #58a6ff;
+}
+
+/* Glow rosso per alert critici */
+.copilot-critical {
+    animation: copilotCriticalGlow 1s ease-out;
+}
+
+@keyframes copilotCriticalGlow {
+    0% {
+        box-shadow: 0 0 0px rgba(255, 0, 0, 0.0);
+        border-color: #30363d;
+    }
+    30% {
+        box-shadow: 0 0 20px rgba(255, 0, 0, 0.7);
+        border-color: #ff4d4d;
+    }
+    100% {
+        box-shadow: 0 0 0px rgba(255, 0, 0, 0.0);
+        border-color: #30363d;
+    }
+}
+
+/* --- Grafici Compatti --- */
+.chart-card {
+    background: #0f1115;
+    padding: 15px;
+    border: 1px solid #1a2a3a;
+    border-radius: 8px;
+    height: 180px; /* Altezza card bloccata */
+}
+
+.chart-container {
+    position: relative;
+    height: 100px; /* Altezza canvas bloccata */
+    width: 100%;
+    margin-top: 10px;
+}
+
+/* === CYBERPUNK MAP THEME === */
+#geoMap {
+    border: none !important;
+    box-shadow: none !important;
+    background: #0a0a0a !important;
+}
+
+.leaflet-container {
+    background: #0a0a0a !important;
+    font-family: 'Courier New', monospace !important;
+}
+
+.leaflet-popup-content-wrapper {
+    background: rgba(0, 20, 0, 0.95) !important;
+    color: #00ff00 !important;
+    border: 1px solid #00ff00 !important;
+    box-shadow: 0 0 15px rgba(0, 255, 0, 0.6) !important;
+}
+
+.leaflet-popup-tip {
+    background: #00ff00 !important;
+}
+
+.leaflet-control-zoom a {
+    background: rgba(0, 20, 0, 0.9) !important;
+    color: #00ff00 !important;
+    border-color: #00ff00 !important;
+}
+
+.leaflet-control-zoom a:hover {
+    background: rgba(0, 255, 0, 0.2) !important;
+    box-shadow: 0 0 10px rgba(0, 255, 0, 0.8) !important;
+}
+
+/* Glow effect per i marker */
+.leaflet-interactive {
+    filter: drop-shadow(0 0 8px rgba(57, 255, 20, 0.8));
+    transition: all 0.3s ease;
+}
+
+
+/* === ANIMATED DATA FLOW PATHS === */
+.animated-path {
+    animation: dash-flow 1s linear infinite;
+    filter: drop-shadow(0 0 4px currentColor);
+}
+
+@keyframes dash-flow {
+    to {
+        stroke-dashoffset: -20;
+    }
+}
+
+/* Glow effect per le linee */
+.leaflet-overlay-pane svg path {
+    filter: drop-shadow(0 0 6px rgba(0, 255, 0, 0.6));
+}
+
+/* Colore dinamico per linee ad alto rischio */
+.leaflet-overlay-pane svg path[stroke="#ff0000"] {
+    filter: drop-shadow(0 0 8px rgba(255, 0, 0, 0.8));
+}
+
+/* === THEME SWITCH CONTROL === */
+.leaflet-theme-control {
+    display: flex;
+    flex-direction: column;
+    border-radius: 4px;
+    overflow: hidden;
+    box-shadow: 0 1px 5px rgba(0,0,0,0.4);
+    background-color: #fff;
+}
+
+.theme-btn {
+    width: 34px;
+    height: 34px;
+    border: none;
+    background-color: #fff;
+    color: #333;
+    font-size: 16px;
+    cursor: pointer;
+    transition: background-color 0.2s ease;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    line-height: 34px;
+}
+
+.theme-btn:hover {
+    background-color: #f4f4f4;
+}
+
+/* Separatore tra i due pulsanti */
+.theme-btn.day-btn {
+    border-bottom: 1px solid rgba(0, 0, 0, 0.2);
+}
+
+/* === ADATTAMENTO PER MODALITÀ SCURA (come i controlli zoom di Leaflet) === */
+.dark-theme .leaflet-theme-control {
+    background-color: rgba(40, 40, 40, 0.9);
+}
+
+.dark-theme .theme-btn {
+    background-color: rgba(40, 40, 40, 0.9);
+    color: #fff;
+}
+
+.dark-theme .theme-btn:hover {
+    background-color: rgba(60, 60, 60, 0.95);
+}
+
+.dark-theme .theme-btn.day-btn {
+    border-bottom: 1px solid rgba(255, 255, 255, 0.2);
+}
+
+/* === ADATTAMENTI UI PER MODALITÀ CHIARA === */
+.light-theme .leaflet-control-zoom a {
+    background: rgba(255, 255, 255, 0.9) !important;
+    color: #333 !important;
+    border-color: #ccc !important;
+}
+
+.light-theme .leaflet-popup-content-wrapper {
+    background: rgba(255, 255, 255, 0.95) !important;
+    color: #333 !important;
+    border: 1px solid #ccc !important;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.2) !important;
+}
+
+.light-theme .leaflet-popup-tip {
+    background: #fff !important;
+}
+
+/* === FILTRI PER AMMORBIDIRE LE MAPPE === */
+.dark-theme .leaflet-tile-pane {
+    filter: brightness(1.15);
+}
+
+.light-theme .leaflet-tile-pane {
+    filter: brightness(0.95) saturate(1.1);
+}
+
+/* === FORZA CLICCABILITÀ MARKER === */
+.leaflet-interactive {
+    pointer-events: auto !important;
+    cursor: pointer !important;
+    z-index: 1000 !important;
+}
+
+/* Assicura che il popup sia sempre sopra tutto */
+.leaflet-popup-pane {
+    z-index: 9999 !important;
+}
+
+/* Fix per il doppio click: permette ai click di passare attraverso la heatmap */
+.leaflet-heatmap-layer {
+    pointer-events: none !important;
+}
+
+
+/* === FIX TREMOLIO E FLICKER CURSORE === */
+.leaflet-interactive {
+    cursor: pointer !important;
+    transition: filter 0.2s ease, stroke-width 0.2s ease !important;
+}
+
+.leaflet-interactive:hover {
+    /* Glow più intenso ma senza cambiare le dimensioni (niente transform) */
+    filter: drop-shadow(0 0 12px rgba(57, 255, 20, 1)) !important;
+    stroke-width: 3px !important; /* Sostituisce lo scale, ingrandisce visivamente senza tremare */
+}
+
+/* Assicura che la heatmap non rubi gli eventi del mouse ai marker sottostanti */
+canvas.leaflet-heatmap-layer {
+    pointer-events: none !important;
+}
+
+/* Pulsanti vocali - stile compatto e scuro */
+.copilot-voice-btn {
+    padding: 6px 10px !important;
+    font-size: 13px !important;
+    min-width: 40px !important;
+    height: 36px !important;
+    border-radius: 6px !important;
+    background-color: #2a2a2e !important;
+    border: 1px solid #444 !important;
+    color: #e0e0e0 !important;
+    transition: all 0.2s ease !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    margin-left: 4px !important;
+}
+
+.copilot-voice-btn:hover {
+    background-color: #3a3a3e !important;
+    border-color: #00d4ff !important;
+    color: #00d4ff !important;
+}
+
+.copilot-voice-btn.active {
+    background-color: #00d4ff !important;
+    color: #000 !important;
+}
+
+#copilot-tts.active {
+    background-color: #ffc107 !important;
+    color: #000 !important;
+}
+
+.copilot-send-btn {
+    padding: 6px 14px !important;
+    font-size: 13px !important;
+    height: 36px !important;
+    border-radius: 6px !important;
+    background-color: #007bff !important;
+    border: 1px solid #007bff !important;
+    color: #fff !important;
+}
+
+.copilot-send-btn:hover {
+    background-color: #0056b3 !important;
+}
+
+/* === METRIC COLOR CODING (SOC TRAFFIC LIGHT) === */
+.metric-green {
+    color: #10b981 !important;
+    font-weight: bold;
+    text-shadow: 0 0 8px rgba(16, 185, 129, 0.3);
+}
+
+.metric-yellow {
+    color: #f59e0b !important;
+    font-weight: bold;
+    text-shadow: 0 0 8px rgba(245, 158, 11, 0.3);
+}
+
+.metric-red {
+    color: #ef4444 !important;
+    font-weight: bold;
+    text-shadow: 0 0 8px rgba(239, 68, 68, 0.4);
+    animation: pulse-red 2s infinite;
+}
+
+@keyframes pulse-red {
+    0% { opacity: 1; }
+    50% { opacity: 0.7; }
+    100% { opacity: 1; }
+}
+
+.metric-green { color: #10b981 !important; font-weight: bold; }
+.metric-yellow { color: #f59e0b !important; font-weight: bold; }
+.metric-red { color: #ef4444 !important; font-weight: bold; animation: pulse-red 2s infinite; }
+@keyframes pulse-red { 0% { opacity: 1; } 50% { opacity: 0.7; } 100% { opacity: 1; } }
+

@@ -1,0 +1,57 @@
+# ===== SEGRETI E CREDENZIALI =====
+config/secrets.env
+config/secrets.env.backup
+config/api_keys.json
+nanobot_config.yaml
+*.env
+.env*
+secrets.env
+
+# ===== DATABASE (dati sensibili) =====
+*.db
+*.db-journal
+*.db-shm
+*.db-wal
+data/*.db
+data/*.json
+data/*.bak
+data/blacklists/
+data/*.mmdb
+
+# ===== LOG =====
+logs/
+*.log
+soc_health.log
+bot.log
+web/logs/
+
+# ===== CACHE =====
+cache/
+__pycache__/
+*.pyc
+*.pyo
+
+# ===== BACKUP =====
+backup/
+backups/
+*.tar.gz
+*.bak
+*.prerefactor
+
+# ===== REPORT GENERATI =====
+web/static/reports/
+
+# ===== SYSTEMD =====
+*.service
+
+# ===== OS =====
+.DS_Store
+Thumbs.db
+
+# ===== DEBUG =====
+debug_*.py
+debug_state.json
+verify_imports.py
+
+# ===== INSTALLER =====
+*.deb

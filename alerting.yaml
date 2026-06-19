@@ -1,0 +1,287 @@
+# =========================
+# Nanobot Alerting Engine
+# =========================
+
+meta:
+  version: 1
+  description: "Motore di alerting Telegram per Nanobot (Suricata + Wazuh + PAM + sudo)"
+  owner: "fabiopow"
+  environment: "lab"
+
+# -------------------------
+# Categorie logiche
+# -------------------------
+categories:
+  suricata.network:
+    description: "Alert di rete generati da Suricata (CVE, DNS sospetti, TLS, ecc.)"
+
+  suricata.behavior:
+    description: "Pattern anomali rilevati da Suricata (retransmissions, spike, ecc.)"
+
+  auth.pam:
+    description: "Eventi PAM: login, logout, sessioni"
+
+  auth.sudo:
+    description: "Escalation privilegi tramite sudo"
+
+  system.fim:
+    description: "File Integrity Monitoring (syscheck, registry, file changes)"
+
+  bot.error:
+    description: "Errori interni del bot, problemi di query, problemi di invio"
+
+  campaign.multiip:
+    description: "Attacchi da più IP in una finestra temporale"
+
+  correlation.multi_event:
+    description: "Correlazioni tra più eventi (Suricata + PAM + sudo, ecc.)"
+
+# -------------------------
+# Severità per categoria
+# -------------------------
+severity:
+  suricata.network: high
+  suricata.behavior: medium
+  auth.pam: medium
+  auth.sudo: high
+  system.fim: low
+  bot.error: high
+  campaign.multiip: critical
+  correlation.multi_event: critical
+
+# -------------------------
+# Rate limiting per severità
+# -------------------------
+rate_limit:
+  low: 600
+  medium: 300
+  high: 120
+  critical: 0
+
+# -------------------------
+# Soglie comportamentali
+# -------------------------
+thresholds:
+  suricata.behavior:
+    spike_count: 20
+    spike_window_seconds: 60
+
+  campaign.multiip:
+    ip_count: 3
+    window_minutes: 10
+
+# -------------------------
+# Regole di mapping eventi → categorie
+# -------------------------
+rules:
+
+  # -------------------------------------------------------
+  # 🔥 REGOLA PER EVENTI SURICATA DA ELASTICSEARCH
+  # -------------------------------------------------------
+  - name: suricata_es_alert
+    match:
+      contains:
+        field: "signature"
+        value: "ET SCAN"
+    category: "suricata.network"
+    override_severity: "high"
+
+  # ---- Suricata: CVE, vulnerabilità, DNS sospetti, TLS, ecc. ----
+  - name: suricata_cve
+    match:
+      source: "suricata"
+      contains:
+        field: "rule.description"
+        value: "CVE-"
+    category: "suricata.network"
+    override_severity: "critical"
+
+  - name: suricata_external_ip_lookup
+    match:
+      source: "suricata"
+      contains:
+        field: "rule.description"
+        value: "External IP Lookup"
+    category: "suricata.network"
+
+  - name: suricata_tls_invalid
+    match:
+      source: "suricata"
+      contains:
+        field: "rule.description"
+        value: "TLS invalid record type"
+    category: "suricata.behavior"
+
+  - name: suricata_stream_retransmissions
+    match:
+      source: "suricata"
+      contains:
+        field: "rule.description"
+        value: "STREAM excessive retransmissions"
+    category: "suricata.behavior"
+
+  - name: suricata_http_compression_bomb
+    match:
+      source: "suricata"
+      contains:
+        field: "rule.description"
+        value: "HTTP compression bomb"
+    category: "suricata.network"
+    override_severity: "high"
+
+  # ---- PAM / sudo ----
+  - name: pam_login_open
+    match:
+      source: "wazuh"
+      contains:
+        field: "rule.description"
+        value: "PAM: Login session opened"
+    category: "auth.pam"
+
+  - name: pam_login_closed
+    match:
+      source: "wazuh"
+      contains:
+        field: "rule.description"
+        value: "PAM: Login session closed"
+    category: "auth.pam"
+
+  - name: sudo_to_root
+    match:
+      source: "wazuh"
+      contains:
+        field: "rule.description"
+        value: "Successful sudo to ROOT executed"
+    category: "auth.sudo"
+    override_severity: "high"
+
+  # ---- FIM / Syscheck / Registry ----
+  - name: fim_registry_change
+    match:
+      source: "wazuh"
+      contains_any:
+        field: "rule.description"
+        values:
+          - "Registry Value Integrity Checksum Changed"
+          - "Registry Key Integrity Checksum Changed"
+          - "Registry Value Entry Deleted"
+    category: "system.fim"
+
+  # ---- Errori interni del bot ----
+  - name: bot_internal_error
+    match:
+      source: "nanobot"
+      contains:
+        field: "event.type"
+        value: "error"
+    category: "bot.error"
+    override_severity: "high"
+
+# -------------------------
+# Correlazioni avanzate
+# -------------------------
+correlations:
+  - name: suricata_then_pam
+    description: "Alert Suricata seguito da login PAM sullo stesso agente"
+    enabled: true
+    window_seconds: 120
+    severity: high
+    conditions:
+      first:
+        category: "suricata.network"
+      second:
+        category: "auth.pam"
+      match_on:
+        - "agent.name"
+
+  - name: suricata_then_sudo
+    description: "Alert Suricata seguito da sudo sullo stesso agente"
+    enabled: true
+    window_seconds: 180
+    severity: critical
+    conditions:
+      first:
+        category: "suricata.network"
+      second:
+        category: "auth.sudo"
+      match_on:
+        - "agent.name"
+
+  - name: multi_ip_campaign
+    description: "Più IP sorgente attaccano in una finestra temporale"
+    enabled: true
+    severity: critical
+    engine: "multi_ip"
+    params:
+      field: "src_ip"
+      ip_count: 3
+      window_minutes: 10
+
+# -------------------------
+# Formattazione messaggi Telegram
+# -------------------------
+format:
+  templates:
+    default: |
+      [{severity}] {category}
+      Agent: {agent_name}
+      Rule: {rule_description}
+      Time: {timestamp}
+
+    suricata.network: |
+      🚨 {severity} — Suricata Network Alert
+      Agent: {agent_name}
+      Rule: {rule_description}
+      Src IP: {src_ip}
+      Dst IP: {dst_ip}
+      MITRE: {mitre}
+      Time: {timestamp}
+
+    suricata.behavior: |
+      ⚠️ {severity} — Suricata Behavioral Alert
+      Agent: {agent_name}
+      Rule: {rule_description}
+      Details: {extra}
+      Time: {timestamp}
+
+    auth.pam: |
+      🔐 {severity} — PAM Event
+      Agent: {agent_name}
+      User: {user}
+      Event: {rule_description}
+      Time: {timestamp}
+
+    auth.sudo: |
+      🧨 {severity} — SUDO Escalation
+      Agent: {agent_name}
+      User: {user}
+      Event: {rule_description}
+      Time: {timestamp}
+
+    system.fim: |
+      🗂 {severity} — FIM Event
+      Agent: {agent_name}
+      Rule: {rule_description}
+      File/Key: {file}
+      Time: {timestamp}
+
+    bot.error: |
+      ❌ BOT ERROR
+      Component: {component}
+      Message: {error_message}
+      Time: {timestamp}
+
+    campaign.multiip: |
+      🚩 {severity} — Multi-IP Campaign Detected
+      Target: {target}
+      IPs: {ip_list}
+      Count: {ip_count}
+      Window: {window}
+      Time: {timestamp}
+
+    correlation.multi_event: |
+      🕵️ {severity} — Correlated Activity
+      Pattern: {correlation_name}
+      Agent: {agent_name}
+      Details: {details}
+      Time: {timestamp}

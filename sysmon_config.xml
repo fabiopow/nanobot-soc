@@ -1,0 +1,32 @@
+<Sysmon schemaversion="4.81">
+  <EventFiltering>
+    <RuleGroup name="ProcessCreation" groupRelation="or">
+      <ProcessCreate onmatch="include">
+        <Image condition="contains">/bin/sh</Image>
+        <Image condition="contains">/bin/bash</Image>
+        <Image condition="contains">python</Image>
+        <Image condition="contains">nc</Image>
+        <Image condition="contains">socat</Image>
+        <CommandLine condition="contains">base64</CommandLine>
+        <CommandLine condition="contains">curl</CommandLine>
+        <CommandLine condition="contains">wget</CommandLine>
+      </ProcessCreate>
+    </RuleGroup>
+
+    <RuleGroup name="NetworkConnect" groupRelation="or">
+      <NetworkConnect onmatch="include">
+        <DestinationPort condition="is">443</DestinationPort>
+        <DestinationPort condition="is">80</DestinationPort>
+        <DestinationPort condition="is">53</DestinationPort>
+        <DestinationPort condition="is">22</DestinationPort>
+      </NetworkConnect>
+    </RuleGroup>
+
+    <RuleGroup name="FileCreate" groupRelation="or">
+      <FileCreate onmatch="include">
+        <TargetFilename condition="begin with">/tmp/</TargetFilename>
+        <TargetFilename condition="begin with">/dev/shm/</TargetFilename>
+      </FileCreate>
+    </RuleGroup>
+  </EventFiltering>
+</Sysmon>

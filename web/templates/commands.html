@@ -1,0 +1,175 @@
+{% extends "base.html" %}
+{% block content %}
+
+<!-- Intestazione -->
+<div style="display: flex; align-items: center; gap: 20px; margin-bottom: 30px; padding: 15px; background: #0f1115; border-radius: 8px; border: 1px solid #1a2a3a;">
+    <a href="/" style="color: #00d4ff; text-decoration: none; font-size: 24px;">←</a>
+    <h1 style="margin: 0; color: #fff; font-size: 2rem; letter-spacing: 4px; border: none; padding: 0; font-family: 'JetBrains Mono', monospace;">
+        📋 NANOBOT <span style="color: #00d4ff;">COMMANDS</span>
+    </h1>
+    <!-- Contatore dinamico -->
+    <span id="commands-counter" style="margin-left: auto; font-size: 14px; color: #8b949e;">Caricamento...</span>
+</div>
+
+<!-- Barra di Ricerca -->
+<div style="margin-bottom: 20px;">
+    <input type="text" id="cmd-search" placeholder="🔍 Cerca comando... (es: /hunt, /oracle, /pcap)"
+           style="width: 100%; padding: 12px; border-radius: 6px; border: 1px solid #30363d; background: #0d1117; color: white; font-size: 16px;">
+</div>
+
+<!-- Layout a due colonne -->
+<div style="display: grid; grid-template-columns: 250px 1fr; gap: 20px; height: calc(100vh - 250px);">
+
+    <!-- Sidebar Categorie -->
+    <div style="background: #161b22; padding: 15px; border-radius: 8px; overflow-y: auto; border: 1px solid #30363d;">
+        <h3 style="color: #00d4ff; margin-top: 0; font-size: 14px; text-transform: uppercase; letter-spacing: 1px;">Categorie</h3>
+        <div id="categories-list"></div>
+    </div>
+
+    <!-- Area Comandi -->
+    <div style="display: flex; flex-direction: column; gap: 15px;">
+
+        <!-- Grid Comandi -->
+        <div id="commands-grid" style="flex: 1; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 15px; align-content: start;">
+            <p style="color: #8b949e;">Caricamento comandi...</p>
+        </div>
+
+        <!-- Area Risultati -->
+        <div style="background: #161b22; border-radius: 8px; border: 1px solid #30363d; height: 300px; display: flex; flex-direction: column;">
+            <div style="padding: 10px; border-bottom: 1px solid #30363d; background: #0f1115; border-radius: 8px 8px 0 0;">
+                <h3 style="margin: 0; color: #00d4ff; font-size: 14px; text-transform: uppercase; letter-spacing: 1px;">📤 Risultato</h3>
+            </div>
+            <div id="cmd-result" style="flex: 1; padding: 15px; overflow-y: auto; font-family: 'JetBrains Mono', monospace; font-size: 13px; color: #c9d1d9; white-space: pre-wrap;">
+                <p style="color: #8b949e;">Esegui un comando per vedere il risultato qui...</p>
+            </div>
+        </div>
+
+    </div>
+
+</div>
+
+<style>
+.category-item {
+    padding: 8px 12px;
+    margin: 5px 0;
+    background: #0d1117;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: all 0.2s;
+    font-size: 13px;
+    color: #c9d1d9;
+    border: 1px solid transparent;
+}
+
+.category-item:hover {
+    background: #1a2a3a;
+    border-color: #00d4ff;
+}
+
+.category-item.active {
+    background: #00d4ff22;
+    border-color: #00d4ff;
+    color: #00d4ff;
+}
+
+.command-card {
+    background: #161b22;
+    border: 1px solid #30363d;
+    border-radius: 8px;
+    padding: 15px;
+    cursor: pointer;
+    transition: all 0.2s;
+}
+
+.command-card:hover {
+    border-color: #00d4ff;
+    transform: translateY(-2px);
+    box-shadow: 0 4px 12px rgba(0, 212, 255, 0.2);
+}
+
+.command-name {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 14px;
+    color: #00d4ff;
+    font-weight: bold;
+    margin-bottom: 8px;
+}
+
+.command-desc {
+    font-size: 12px;
+    color: #8b949e;
+    line-height: 1.4;
+}
+
+.command-emoji {
+    font-size: 18px;
+    margin-right: 8px;
+}
+
+.loading {
+    text-align: center;
+    padding: 40px;
+    color: #8b949e;
+}
+
+/* Stato di caricamento della card */
+.command-card.loading {
+    opacity: 0.6;
+    cursor: wait !important;
+    border-color: #00d4ff !important;
+    background: #0d1117 !important;
+    pointer-events: none;
+    transition: all 0.2s ease;
+}
+
+/* Animazione spinner */
+.spinner {
+    display: inline-block;
+    width: 16px;
+    height: 16px;
+    border: 2px solid rgba(0, 212, 255, 0.3);
+    border-radius: 50%;
+    border-top-color: #00d4ff;
+    animation: spin 0.8s linear infinite;
+    margin-right: 8px;
+    vertical-align: middle;
+}
+
+@keyframes spin {
+    to { transform: rotate(360deg); }
+}
+</style>
+
+<script src="/static/js/commands.js"></script>
+
+<!-- Script per aggiornare dinamicamente il contatore dei comandi -->
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    fetch('/api/commands/list')
+        .then(response => response.json())
+        .then(data => {
+            if (data.status === "ok" && data.commands) {
+                // Calcola il totale sommando i comandi di ogni categoria
+                let totalCommands = 0;
+                data.commands.forEach(category => {
+                    totalCommands += category.commands.length;
+                });
+                
+                // Aggiorna il testo dell'elemento con id "commands-counter"
+                const counterEl = document.getElementById('commands-counter');
+                if (counterEl) {
+                    counterEl.textContent = `${totalCommands} comandi disponibili`;
+                }
+            }
+        })
+        .catch(err => {
+            console.error("Errore nel recupero comandi:", err);
+            const counterEl = document.getElementById('commands-counter');
+            if (counterEl) {
+                counterEl.textContent = "Errore caricamento";
+            }
+        });
+});
+</script>
+
+{% endblock %}

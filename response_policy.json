@@ -1,0 +1,102 @@
+{
+  "rules": [
+    {
+      "name": "Internal trusted IPs",
+      "conditions": {
+        "ip_in": [
+          "192.168.1.54",
+          "192.168.1.195",
+          "192.168.1.0/24"
+        ]
+      },
+      "action": "ignore",
+      "reason": "Trusted internal management IP"
+    },
+    {
+      "name": "Critical attacker in active campaign",
+      "conditions": {
+        "min_risk": 80,
+        "part_of_campaign": true,
+        "categories_contains": ["Attempted Admin", "Attempted User", "Misc Attack", "Exploit", "Compromised"]
+      },
+      "action": "ban",
+      "reason": "Critical attacker part of an active coordinated campaign"
+    },
+    {
+      "name": "Botnet / Malware infrastructure",
+      "conditions": {
+        "min_risk": 70,
+        "categories_contains": ["Malware", "C2", "Botnet", "Compromised"]
+      },
+      "action": "ban",
+      "reason": "Botnet or malware infrastructure detected"
+    },
+    {
+      "name": "High‑volume scanner",
+      "conditions": {
+        "min_events": 25,
+        "min_risk": 60
+      },
+      "action": "ban",
+      "reason": "High‑volume scanning activity"
+    },
+    {
+      "name": "Tor exit node aggressive",
+      "conditions": {
+        "min_risk": 50,
+        "categories_contains": ["Attempted Admin", "Attempted User", "Misc Attack"],
+        "min_events": 5
+      },
+      "action": "ban",
+      "reason": "Aggressive activity from Tor exit node"
+    },
+    {
+      "name": "ASN malevoli noti",
+      "conditions": {
+        "min_risk": 50,
+        "asn_contains": ["M247", "DigitalOcean", "OVH", "Hetzner", "Contabo", "Shinjiru"]
+      },
+      "action": "ban",
+      "reason": "Traffic from known malicious ASN"
+    },
+    {
+      "name": "Paesi ad alto rischio",
+      "conditions": {
+        "min_risk": 50,
+        "country_contains": ["Russia", "China", "Iran", "North Korea"]
+      },
+      "action": "ban",
+      "reason": "High‑risk country with suspicious activity"
+    },
+    {
+      "name": "Reputazione molto bassa",
+      "conditions": {
+        "min_risk": 60,
+        "categories_contains": ["Poor Reputation", "CINS", "Dshield"]
+      },
+      "action": "ban",
+      "reason": "IP with extremely poor reputation"
+    },
+    {
+      "name": "Burst anomalo",
+      "conditions": {
+        "min_events": 10,
+        "burst_detected": true
+      },
+      "action": "alert",
+      "reason": "Anomalous burst detected"
+    },
+    {
+      "name": "Low‑risk reputation hit",
+      "conditions": {
+        "max_risk": 40,
+        "min_events": 1,
+        "max_events": 3,
+        "categories_contains": ["Misc Activity", "Not Suspicious"]
+      },
+      "action": "alert",
+      "reason": "Low‑volume reputational hit"
+    }
+  ],
+  "default_action": "alert"
+}

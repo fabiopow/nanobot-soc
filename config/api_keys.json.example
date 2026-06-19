@@ -1,0 +1,11 @@
+{
+  "abuseipdb": "YOUR_ABUSEIPDB_API_KEY",
+  "virustotal": "YOUR_VIRUSTOTAL_API_KEY",
+  "otx": "YOUR_OTX_API_KEY",
+  "urlscan": "YOUR_URLSCAN_API_KEY",
+  "threatfox": "YOUR_THREATFOX_API_KEY",
+  "telegram_bot_token": "YOUR_TELEGRAM_BOT_TOKEN",
+  "telegram_chat_id": "YOUR_TELEGRAM_CHAT_ID",
+  "slack_webhook_url": "",
+  "openrouter": "YOUR_OPENROUTER_API_KEY"
+}

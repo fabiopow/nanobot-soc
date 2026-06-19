@@ -1,0 +1,35 @@
+# Nanobot XDR Configuration v14
+
+paths:
+  suricata_eve: "/var/log/suricata/eve.json"
+  wazuh_alerts: "/var/ossec/logs/alerts/alerts.json"
+  nanobot_events: "/var/log/nanobot/events.json"
+  ja3_db: "/opt/nanobot/data/ja3_blacklist.json"
+
+engine:
+  scan_interval: 60.0
+  mem_hunter_interval: 300.0
+  risk_threshold_kill: 95
+
+intel:
+  dns_entropy_limit: 3.9
+  enable_ja3_auto_update: true
+
+features:
+  enable_tls_fusion: true
+  enable_dns_fusion: true
+  enable_mem_hunter: true
+  enable_auto_kill: true
+
+logging:
+  level: "INFO"
+  file: "/var/log/nanobot/nanobot.log"
+
+alerting:
+  wazuh_enabled: true
+  suricata_enabled: true
+  write_events: true
+
+telegram:
+  token: "YOUR_TELEGRAM_BOT_TOKEN"
+  admin_id: YOUR_TELEGRAM_CHAT_ID

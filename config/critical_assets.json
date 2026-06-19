@@ -1,0 +1,5 @@
+{
+  "192.168.1.10": {"role": "DOMAIN_CONTROLLER", "prio": 10},
+  "192.168.1.20": {"role": "DATABASE_PROD", "prio": 9},
+  "192.168.1.50": {"role": "PROXMOX_NODE", "prio": 8}
+}

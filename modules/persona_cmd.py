@@ -1,0 +1,620 @@
+import os
+import uuid
+import logging
+import ipaddress
+import requests
+import time
+import urllib3
+from collections import Counter
+from datetime import datetime
+from modules.correlation import correlate_ip, get_wazuh_token, WAZUH_URL, get_wazuh_agent_id
+from modules.assets import get_asset_role
+from modules.intelligence import load_events
+from modules.remediation import are_kill_process, are_isolate_host, are_block_ip, are_rollback
+
+# Disabilita i warning SSL per le API di Wazuh (certificati self-signed)
+urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
+
+# Configurazione Audit Log
+audit_logger = logging.getLogger('XDR_Audit')
+audit_logger.setLevel(logging.INFO)
+handler = logging.FileHandler('logs/xdr_audit.log')
+formatter = logging.Formatter('[%(asctime)s] %(message)s', datefmt='%Y-%m-%d %H:%M:%S')
+handler.setFormatter(formatter)
+audit_logger.addHandler(handler)
+AUDIT_LOG_PATH = "logs/xdr_audit.log"
+
+def log_xdr_action(user, action, target, token, status, detail=""):
+    """
+    Fase 10: Registra ogni azione ARE nel log di audit.
+    """
+    log_entry = f"AUTH: {user} | ACTION: {action} | TARGET: {target} | TOKEN: {token} | STATUS: {status} | DETAIL: {detail}"
+    audit_logger.info(log_entry)
+
+def get_soft_recommendations(ip, score, ratio, pid):
+    """
+    Fase 8/9: Policy Engine & Soft Automation.
+    Genera suggerimenti cliccabili basati sulle policy.
+    """
+    rec = ["\n🤖 **Suggerimenti del Copilota:**"]
+    
+    # Policy R1: DNS Exfiltration / C2
+    if ratio == 0.0:
+        rec.append(f"• 🔌 *Sospetto C2*: Isola l'host -> `/isolate {ip}`")
+    
+    # Policy R2: High Risk Process
+    if score > 70:
+        rec.append(f"• 💀 *Pericolo*: Termina processo {pid} -> `/kill {ip} {pid}`")
+    
+    # Policy R3: General Investigation
+    if score <= 70:
+        rec.append(f"• 🧪 *Triage*: Ispeziona flussi L7 -> `/persona_l7 {ip}`")
+        
+    return "\n".join(rec)
+
+# ============================================================
+#    WAZUH PROCESS ENUMERATION
+# ============================================================
+def get_agent_processes(agent_id):
+    """Estrae i processi con log di debug avanzato."""
+    token = get_wazuh_token()
+    if not token or not agent_id:
+        print(f"[DEBUG] Fallito: Token presente? {bool(token)} | AgentID: {agent_id}")
+        return None
+    
+    headers = {"Authorization": f"Bearer {token}"}
+    # Proviamo a togliere il sort e il limit per vedere se l'API risponde meglio
+    url = f"{WAZUH_URL}/syscollector/{agent_id}/processes"
+
+    try:
+        res = requests.get(url, headers=headers, verify=False, timeout=5)
+        print(f"[DEBUG] Chiamata API per Agent {agent_id} - Status Code: {res.status_code}")
+        
+        if res.status_code == 200:
+            data = res.json()
+            items = data.get("data", {}).get("affected_items", [])
+            print(f"[DEBUG] Processi trovati: {len(items)}")
+            return items
+        else:
+            print(f"[DEBUG] Errore API Wazuh: {res.text}")
+    except Exception as e:
+        print(f"[WAZUH] Errore critico durante la chiamata: {e}")
+    return None
+
+# ============================================================
+#    /persona <IP> - VERSIONE POTENZIATA (BINDING L7)
+# ============================================================
+def get_persona_report(ip):
+    """Genera un report rapido su identità comportamentale + processi OS con lookup live."""
+    data = correlate_ip(ip)
+    role = get_asset_role(ip) or "Standard Host"
+    status = data["persona_status"]
+    ratio = data["dns_ratio"]
+
+    # 1. Verdetto SOC
+    if "STEALTH" in status:
+        verdict, insight = "comportamento compatibile con Tunneling/C2", "Assenza totale di DNS → comunicazioni dirette verso IP esterni."
+    elif "LOW_COVERAGE" in status:
+        verdict, insight = "copertura DNS insufficiente", "Molte destinazioni WAN senza risoluzione DNS."
+    else:
+        verdict, insight = "comportamento regolare", "Traffico coerente con risoluzione DNS standard."
+
+    # 2. Lookup Dinamico Agent ID
+    agent_id = None
+    token = get_wazuh_token()
+
+    if token:
+        headers = {"Authorization": f"Bearer {token}"}
+        url_id = f"{WAZUH_URL}/agents?ip={ip}&select=id"
+        try:
+            r_id = requests.get(url_id, headers=headers, verify=False, timeout=5)
+            if r_id.status_code == 200:
+                items = r_id.json().get("data", {}).get("affected_items", [])
+                if items:
+                    agent_id = items[0].get("id")
+                    print(f"[DEBUG] IP {ip} mappato correttamente all'Agent ID: {agent_id}")
+        except Exception as e:
+            print(f"[DEBUG] Eccezione durante lookup ID: {e}")
+
+    # 3. BINDING FINALE L7: Integrazione Mappatura Processi ↔ Sockets
+    proc_lines = []
+    if agent_id:
+        # Chiamiamo la funzione di mappatura reale già presente nel file!
+        l7_map = persona_l7_map(ip)
+        # Estraiamo solo le linee delle connessioni attive per non appesantire il report
+        if "🔗 Process ↔ Socket Mapping" in l7_map:
+            connections = l7_map.split("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")[-1].strip()
+            proc_lines.append("\n🔗 **CONNESSIONI ATTIVE L7 (Process ↔ Socket)**")
+            proc_lines.append("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
+            proc_lines.append(connections)
+        else:
+            proc_lines.append("\n📦 **ACTIVE PROCESSES:** Nessuna connessione di rete attiva rilevata.")
+    else:
+        proc_lines.append("\n📦 **ACTIVE PROCESSES:** Agent ID non trovato o offline.")
+
+    # 4. Composizione Report Finale
+    report = [
+        f"👤 **PERSONA DOSSIER: {data['asset_label']}**",
+        "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
+        f"🏷️ **Ruolo:** `{role}`",
+        f"🧬 **Behavior Class:** {status}",
+        f"📉 **DNS Ratio:** `{ratio}`",
+        "",
+        "🔍 **Verdetto Rapido:**",
+        f"• L'host mostra **{verdict}**.",
+        f"• Insight: {insight}",
+        "",
+        *proc_lines,
+        "",
+        "📡 **Nota:** Questo comando analizza comportamento (L4) + processi (L7).",
+        f"Per analisi profonda o attribuzione minaccia: `/persona_attribution {ip}`"
+    ]
+
+    return "\n".join(report)
+
+# ============================================================
+#    WAZUH NETWORK SOCKETS (Fase 5)
+# ============================================================
+def get_wazuh_sockets(agent_id):
+    """Ritorna i socket (porte) visti da syscollector per un agent."""
+    token = get_wazuh_token()
+    if not token or not agent_id:
+        return []
+
+    headers = {"Authorization": f"Bearer {token}"}
+    # CAMBIATO: usiamo /ports invece di /netaddr
+    url = f"{WAZUH_URL}/syscollector/{agent_id}/ports?limit=500"
+
+    try:
+        res = requests.get(url, headers=headers, verify=False, timeout=5)
+        if res.status_code == 200:
+            # Ritorna gli affected_items (la lista di porte/connessioni)
+            return res.json().get("data", {}).get("affected_items", [])
+    except Exception as e:
+        print(f"[WAZUH] Errore API ports: {e}")
+    return []
+
+# ============================================================
+#    WAZUH NETWORK SOCKETS (Fase 5 - XDR Fusion)
+# ============================================================
+def get_wazuh_sockets(agent_id):
+    """Ritorna i socket (porte) visti da syscollector per un agent."""
+    token = get_wazuh_token()
+    if not token or not agent_id:
+        return []
+
+    headers = {"Authorization": f"Bearer {token}"}
+    # Usiamo l'endpoint /ports che include i dettagli delle connessioni attive
+    url = f"{WAZUH_URL}/syscollector/{agent_id}/ports?limit=500"
+
+    try:
+        res = requests.get(url, headers=headers, verify=False, timeout=5)
+        if res.status_code == 200:
+            return res.json().get("data", {}).get("affected_items", [])
+        else:
+            print(f"[DEBUG] Errore API Ports: {res.status_code}")
+    except Exception as e:
+        print(f"[WAZUH] Errore API ports: {e}")
+    return []
+
+# ============================================================
+#    L7 MAPPING: PROCESS <-> SOCKET
+# ============================================================
+def persona_l7_map(ip):
+    """
+    Mappa Processi ↔ Connessioni di rete (Process-to-Socket Mapping).
+    Fase 5: XDR Fusion con Filtro Executive (No Loopback).
+    """
+    data = correlate_ip(ip)
+    status = data["persona_status"]
+    ratio = data["dns_ratio"]
+    label = data["asset_label"]
+
+    agent_id = get_wazuh_agent_id(ip)
+    if not agent_id:
+        return f"❌ Nessun agent Wazuh associato a {ip}."
+
+    processes = get_agent_processes(agent_id) or []
+    sockets = get_wazuh_sockets(agent_id)
+
+    proc_by_pid = {str(p.get("pid")): p for p in processes if p.get("pid") is not None}
+
+    lines = [
+        f"🧬 **L7 DEEP MAP: {label} ({ip})**",
+        "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
+        f"🧬 Persona: {status} — DNS Ratio: {ratio}",
+        "",
+        "🔗 **Process ↔ Socket Mapping (via Wazuh)**",
+        "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
+    ]
+
+    if not sockets:
+        lines.append("❌ Nessuna connessione di rete rilevata da Wazuh.")
+        return "\n".join(lines)
+
+    found_conn = False
+    for s in sockets:
+        local_data = s.get("local", {})
+        remote_data = s.get("remote", {})
+        
+        l_ip = local_data.get("ip") or s.get("local.ip")
+        l_port = local_data.get("port") or s.get("local.port")
+        r_ip = remote_data.get("ip") or s.get("remote.ip")
+        r_port = remote_data.get("port") or s.get("remote.port")
+        
+        proto = s.get("protocol", "tcp")
+        pid = s.get("pid")
+        state = s.get("state", "").lower()
+
+        # --- FILTRO EXECUTIVE (Anti-Noise) ---
+        # 1. Saltiamo i socket in ascolto (non connessi)
+        if state == "listening":
+            continue
+            
+        # 2. Saltiamo se non c'è IP remoto o se è 0.0.0.0
+        if not r_ip or r_ip in ["0.0.0.0", "::", "unknown"]:
+            continue
+
+        # 3. FILTRO LOOPBACK: Ignoriamo il traffico interno dell'host
+        if r_ip.startswith("127.") or r_ip == "::1":
+            continue
+
+        found_conn = True
+        
+        # Recupero info processo
+        proc = proc_by_pid.get(str(pid), {})
+        pname = proc.get("name") or s.get("process") or "unknown"
+        user = proc.get("user", "n/a")
+        
+        lines.append(
+            f"• `{pname}` (PID {pid}, {user}) "
+            f"→ {proto.upper()} {l_ip}:{l_port} ⇢ **{r_ip}:{r_port}**"
+        )
+
+    if not found_conn:
+        lines.append("ℹ️ Nessuna connessione WAN/LAN attiva rilevata.")
+        lines.append("💡 Il traffico di loopback (127.0.0.1) è stato nascosto.")
+
+    return "\n".join(lines)
+
+# ============================================================
+#    UTILITY: FILTRO LAN REALE
+# ============================================================
+
+def filter_lan_ips(raw_ips):
+    """Filtra solo gli IP privati (LAN/VPN) ignorando mDNS e broadcast."""
+    clean = []
+    ignore = ["224.0.0.251", "255.255.255.255", "0.0.0.0"]
+    for ip in raw_ips:
+        if ip in ignore: continue
+        try:
+            if ipaddress.ip_address(ip).is_private:
+                clean.append(ip)
+        except: continue
+    # Ritorna lista ordinata numericamente
+    return sorted(clean, key=lambda x: ipaddress.ip_address(x))
+
+# ============================================================
+#    /persona_all, _top, _matrix, _map
+# ============================================================
+
+def get_all_personas():
+    events = load_events()
+    if not events: return "❌ Nessun evento."
+    
+    raw_ips = set([e.get("src_ip") for e in events if e.get("src_ip")] + 
+                  [e.get("dest_ip") for e in events if e.get("dest_ip")])
+    
+    lan_ips = filter_lan_ips(raw_ips)
+    lines = ["🧬 **PERSONA OVERVIEW (Internal & VPN)**", "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"]
+
+    for ip in lan_ips:
+        try:
+            data = correlate_ip(ip)
+            label = data['asset_label']
+            if ip.startswith("10.8.0."): label = f"🔐 VPN: {label}"
+            lines.append(f"{data['persona_status']} **{label}** (`{ip}`) — Ratio `{data['dns_ratio']}`")
+        except: continue
+    return "\n".join(lines)
+
+def compare_personas(ip1, ip2):
+    d1, d2 = correlate_ip(ip1), correlate_ip(ip2)
+    s1, s2 = d1["persona_status"], d2["persona_status"]
+    
+    lines = ["🧬 **PERSONA COMPARISON**", "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
+             f"🔹 **{d1['asset_label']}**: {s1} (Ratio {d1['dns_ratio']})",
+             f"🔸 **{d2['asset_label']}**: {s2} (Ratio {d2['dns_ratio']})",
+             "", "📊 **Verdetto:**"]
+
+    score_map = {"🟢": 1, "🟠": 2, "🔴": 3}
+    sc1, sc2 = score_map.get(s1[0], 0), score_map.get(s2[0], 0)
+
+    if sc1 > sc2: lines.append(f"⚠️ `{d1['asset_label']}` è più sospetto.")
+    elif sc2 > sc1: lines.append(f"⚠️ `{d2['asset_label']}` è più sospetto.")
+    else: lines.append("ℹ️ Comportamento simile.")
+    return "\n".join(lines)
+
+def persona_top(limit=5):
+    events = load_events()
+    raw_ips = set([e.get("src_ip") for e in events if e.get("src_ip")] + 
+                  [e.get("dest_ip") for e in events if e.get("dest_ip")])
+    
+    scored = []
+    for ip in filter_lan_ips(raw_ips):
+        data = correlate_ip(ip)
+        sev = 3 if "🔴" in data["persona_status"] else 2 if "🟠" in data["persona_status"] else 1
+        scored.append((sev, data["dns_ratio"], data["asset_label"], ip, data["persona_status"]))
+
+    scored.sort(reverse=True)
+    lines = ["🔥 **TOP HOST SOSPETTI**", "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"]
+    for s, r, l, ip, st in scored[:limit]:
+        lines.append(f"{st} **{l}** (`{ip}`) — Ratio `{r}`")
+    return "\n".join(lines)
+
+def persona_matrix():
+    # Implementazione rapida usando il filtro pulito
+    events = load_events()
+    raw_ips = set([e.get("src_ip") for e in events if e.get("src_ip")] + 
+                  [e.get("dest_ip") for e in events if e.get("dest_ip")])
+    
+    lines = ["📊 **PERSONA MATRIX**", "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"]
+    for ip in filter_lan_ips(raw_ips):
+        data = correlate_ip(ip)
+        lines.append(f"{data['persona_status']} `{ip}` — Ratio `{data['dns_ratio']}` — {data['asset_label']}")
+    return "\n".join(lines)
+
+def persona_map():
+    events = load_events()
+    raw_ips = set([e.get("src_ip") for e in events if e.get("src_ip")] + 
+                  [e.get("dest_ip") for e in events if e.get("dest_ip")])
+    
+    lines = ["🗺️ **PERSONA MAP**", "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"]
+    for ip in filter_lan_ips(raw_ips):
+        data = correlate_ip(ip)
+        icon = "🔴" if "STEALTH" in data["persona_status"] else "🟠" if "LOW" in data["persona_status"] else "🟢"
+        lines.append(f"{icon} `{ip}` → {data['asset_label']}")
+    return "\n".join(lines)
+
+def persona_watch(ip, cycles=3, delay=5):
+    last_status = None
+    lines = [f"🛰️ **WATCH: {ip}**", "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"]
+    for _ in range(cycles):
+        data = correlate_ip(ip)
+        if data["persona_status"] != last_status:
+            lines.append(f"🔄 {time.strftime('%H:%M:%S')} → {data['persona_status']}")
+            last_status = data["persona_status"]
+        time.sleep(delay)
+    return "\n".join(lines)
+
+def persona_attribution(ip):
+    """
+    Threat Attribution Engine (Fase 6 + 8)
+    Identifica il processo sospetto e suggerisce azioni ARE basate sulle policy.
+    """
+    data = correlate_ip(ip)
+    status = data.get("persona_status", "UNKNOWN")
+    ratio = data.get("dns_ratio", 0.0)
+    label = data.get("asset_label", ip)
+
+    agent_id = get_wazuh_agent_id(ip)
+    if not agent_id:
+        return f"❌ Nessun agent Wazuh associato a {ip}."
+
+    processes = get_agent_processes(agent_id) or []
+    sockets = get_wazuh_sockets(agent_id) or []
+
+    proc_by_pid = {str(p.get("pid")): p for p in processes if p.get("pid")}
+    score = {}
+
+    # Definizione whitelist fuori dal ciclo per efficienza
+    WHITELISTED_PROCESSES = [
+        "msedge.exe", "onedrive.exe", "telegram.exe", "svchost.exe", "system",
+        "kodi.exe", "emule.exe", "wazuh-agent.exe", "putty.exe", "supremo.exe"
+    ]
+
+    for s in sockets:
+        remote_data = s.get("remote", {})
+        r_ip = remote_data.get("ip") or s.get("remote.ip")
+        r_port = remote_data.get("port") or s.get("remote.port")
+        pid = str(s.get("pid"))
+
+        if not r_ip or r_ip.startswith(("127.", "0.0.", "::", "192.168.", "10.", "172.")):
+            continue
+
+        # --- LOGICA DI SCORING (DENTRO IL CICLO) ---
+        if ratio == 0.0:
+            score[pid] = score.get(pid, 0) + 45
+        if r_port not in [80, 443, 22, 3389, 5938, 1514]:
+            score[pid] = score.get(pid, 0) + 20
+
+        # Penalità e Bonus (ora correttamente nel loop)
+        pname = proc_by_pid.get(pid, {}).get("name", "").lower()
+        if any(x in pname for x in ["python", "powershell", "cmd.exe", "temp", "base64", "nc", "nmap"]):
+            score[pid] = score.get(pid, 0) + 35
+        
+        if pname in WHITELISTED_PROCESSES:
+            score[pid] = score.get(pid, 0) - 15
+
+    if not score:
+        return f"ℹ️ Nessun processo con attività WAN sospetta identificato su {ip}."
+
+    suspect_pid = max(score, key=score.get)
+    suspect = proc_by_pid.get(suspect_pid, {})
+    pname = suspect.get("name") or "unknown_process"
+    user = suspect.get("user", "n/a")
+    cpu = suspect.get("cpu", 0)
+
+    final_score = score[suspect_pid]
+    confidence = min(99, final_score)
+    mitre = "T1071.001 (Web C2)" if ratio == 0.0 else "T1041 (Exfiltration)"
+
+    recommendations = get_soft_recommendations(ip, final_score, ratio, suspect_pid)
+
+    return "\n".join([
+        f"⚠️ **THREAT ATTRIBUTION REPORT: {label} ({ip})**",
+        "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
+        f"🔍 Processo sospetto: `{pname}` (PID {suspect_pid})",
+        f"👤 Utente: `{user}` | 🔥 CPU: {cpu}%",
+        "",
+        "📡 **Analisi Euristica:**",
+        f"• Status: `{status}`",
+        f"• DNS/Traffic Ratio: `{ratio}`",
+        f"• Score Aggregato: `{final_score}`",
+        "",
+        f"🧩 MITRE ATT&CK: **{mitre}**",
+        f"🎯 Confidence Score: **{confidence}%**",
+        "",
+        recommendations,
+        "",
+        f"💡 *Per analisi profonda:* `/persona_l7 {ip}`"
+    ])
+
+# ============================================================
+#    RESET PERSONA (Pulizia Cache)
+# ============================================================
+def persona_reset(ip):
+    """
+    Rimuove il file di cache del profilo per un determinato IP,
+    forzando il bot a ricalcolarlo al prossimo comando /profile.
+    """
+    cache_path = f"/opt/nanobot/cache/last_profile_{ip}.json"
+    
+    if os.path.exists(cache_path):
+        try:
+            os.remove(cache_path)
+            return f"✅ Profilo per `{ip}` rimosso. Il bot ricalcolerà il dossier alla prossima analisi."
+        except Exception as e:
+            return f"❌ Errore durante la rimozione del file di cache: {e}"
+    else:
+        return f"⚠️ Nessun file di cache trovato per `{ip}` (Path: {cache_path})."
+
+# Dizionario per memorizzare le azioni in sospeso
+PENDING_ACTIONS = {}
+
+def create_pending_action(func_name, *args):
+    """
+    Registra un'azione e restituisce un ID unico per la conferma.
+    """
+    action_id = str(uuid.uuid4())[:8]  # Usiamo i primi 8 caratteri per comodità
+    PENDING_ACTIONS[action_id] = {"func": func_name, "args": args}
+    
+    # Messaggio di avviso basato sulla funzione
+    desc = f"{func_name} su {args[0]}"
+    return (
+        "⚠️ **CONFERMA AZIONE CRITICA**\n"
+        f"Azione: `{desc}`\n"
+        f"Token: `{action_id}`\n\n"
+        f"Per eseguire, digita: `/confirm {action_id}`"
+    )
+
+def execute_confirm(action_id, user_name="fabiopow"):
+    """
+    Esegue l'azione ARE pendente dopo la verifica del token.
+    Fase 10: Registra sia i successi che i tentativi falliti nell'Audit Log.
+    """
+    # 1. Controllo validità Token
+    if action_id not in PENDING_ACTIONS:
+        # Registriamo il fallimento per scopi di sicurezza (es. brute force del token)
+        log_xdr_action(user_name, "ARE_CONFIRM_FAIL", "UNKNOWN", action_id, "FAILED", "Token non valido o scaduto")
+        return "❌ **Errore**: Token scaduto o non valido."
+
+    # 2. Recupero dati azione
+    action = PENDING_ACTIONS.pop(action_id)
+    func_name = action["func"]
+    args = action["args"]
+    target_ip = args[0]
+
+    # Mappatura comandi reali
+    commands = {
+        "ARE_KILL": are_kill_process,
+        "ARE_ISOLATE": are_isolate_host,
+        "ARE_BLOCK_IP": are_block_ip,
+        "ARE_ROLLBACK": are_rollback
+    }
+
+    # 3. Esecuzione e Logging
+    if func_name in commands:
+        result = commands[func_name](*args)
+
+        # Analisi esito per l'Audit
+        status = "SUCCESS" if "Errore" not in result and "❌" not in result else "FAILED"
+        
+        # Registrazione nel log
+        log_xdr_action(user_name, func_name, target_ip, action_id, status, result)
+
+        return f"{result}\n\n📑 *Azione registrata nell'Audit Log.*"
+
+    # Fallback per funzioni non mappate (errore di configurazione)
+    log_xdr_action(user_name, func_name, target_ip, action_id, "FAILED", "Funzione ARE non mappata nel dizionario")
+    return "❌ **Errore**: Funzione non mappata correttamente nel motore ARE."
+
+def _read_audit_lines():
+    if not os.path.exists(AUDIT_LOG_PATH):
+        return []
+    with open(AUDIT_LOG_PATH, "r", encoding="utf-8", errors="ignore") as f:
+        return f.readlines()
+
+def audit_last(n=10):
+    """Mostra le ultime N azioni ARE dal log."""
+    lines = _read_audit_lines()
+    if not lines:
+        return "📭 Nessuna azione registrata nell'Audit Log."
+    tail = lines[-int(n):] # Assicuriamo che n sia intero
+    return "📑 **Ultime azioni XDR (Audit Log):**\n\n" + "".join(tail)
+
+def audit_search_ip(ip):
+    """Filtra il log per IP target."""
+    lines = _read_audit_lines()
+    if not lines:
+        return "📭 Nessuna azione registrata."
+    hits = [l for l in lines if f"TARGET: {ip}" in l]
+    if not hits:
+        return f"🔍 Nessuna azione trovata per IP `{ip}`."
+    # Limitiamo a 15 per evitare limiti caratteri Telegram
+    return f"📑 **Ultime azioni per IP {ip}:**\n\n" + "".join(hits[-15:])
+
+def audit_search_user(user):
+    """Filtra il log per utente (AUTH)."""
+    lines = _read_audit_lines()
+    if not lines:
+        return "📭 Nessuna azione registrata."
+    hits = [l for l in lines if f"AUTH: {user}" in l]
+    if not hits:
+        return f"🔍 Nessuna azione trovata per utente `{user}`."
+    return f"📑 **Ultime azioni per utente {user}:**\n\n" + "".join(hits[-15:])
+
+def audit_stats():
+    """Statistiche sintetiche sulle azioni ARE."""
+    lines = _read_audit_lines()
+    if not lines:
+        return "📭 Nessuna azione registrata."
+
+    actions = []
+    status = []
+
+    for l in lines:
+        parts = l.split("|")
+        a = s = None
+        for p in parts:
+            p = p.strip()
+            if p.startswith("ACTION:"):
+                a = p.replace("ACTION:", "").strip()
+            if p.startswith("STATUS:"):
+                s = p.replace("STATUS:", "").strip()
+        if a: actions.append(a)
+        if s: status.append(s)
+
+    c_actions = Counter(actions)
+    c_status = Counter(status)
+
+    out = ["📊 **XDR Audit Stats:**", "━━━━━━━━━━━━━━━━━━━━━━"]
+    out.append("🔹 **Azioni per tipo:**")
+    for k, v in c_actions.items():
+        out.append(f"  • {k}: `{v}`")
+    
+    out.append("\n🔸 **Esiti complessivi:**")
+    for k, v in c_status.items():
+        emoji = "✅" if "SUCCESS" in k else "❌"
+        out.append(f"  • {emoji} {k}: `{v}`")
+
+    return "\n".join(out)

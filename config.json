@@ -1,0 +1,42 @@
+{
+    "paths": {
+        "wazuh_alerts": "/var/ossec/logs/alerts/alerts.json",
+        "suricata_eve": "/var/log/suricata/eve.json",
+        "nanobot_events": "/var/log/nanobot/events.json"
+    },
+    "cache": {
+        "enabled": true,
+        "path": "/var/log/nanobot/events.json"
+    },
+    "deception": {
+        "enabled": true,
+        "honey_ports": [
+            3306,
+            5900,
+            8080,
+            23,
+            1433,
+            3389,
+            445
+        ],
+        "auto_ban": true,
+        "alert_tag": "HONEYPOT_HIT",
+        "whitelist_ips": [
+            "127.0.0.1",
+            "::1",
+            "192.168.1.0/24",
+            "10.0.0.0/8",
+            "10.8.0.0/24",
+            "172.17.0.0/16",
+            "172.18.0.0/16",
+            "172.19.0.0/16",
+            "fe80::/64"
+        ]
+    },
+    "asn_grouping": {
+        "enabled": true,
+        "threshold": 3,
+        "penalty_score": 25,
+        "time_window": 3600
+    }
+}

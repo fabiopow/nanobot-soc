@@ -1,0 +1,2147 @@
+import sys
+sys.path.insert(0, '/opt/nanobot')
+import ipaddress
+from modules.secret_loader import get_secret
+import json
+import httpx
+import requests
+from fastapi import Request, FastAPI, Depends
+from fastapi.templating import Jinja2Templates
+from fastapi.staticfiles import StaticFiles
+from fastapi.responses import JSONResponse
+
+from fastapi.security import HTTPBasic, HTTPBasicCredentials
+from fastapi import HTTPException, status
+import secrets
+import ipaddress
+import httpx
+
+from datetime import datetime, timedelta
+from collections import defaultdict
+import logging
+
+
+import sqlite3
+import uvicorn
+import os
+import re
+import subprocess
+import threading
+import time
+from datetime import datetime, timedelta
+from dotenv import load_dotenv
+from pydantic import BaseModel
+from typing import Any, Dict, Optional
+from threat_intel import get_threat_intel
+from threat_intel import correlate_timeline
+from modules.persistence_mgr import db_count_recent_bans
+# --- CONFIGURAZIONE E CREDENZIALI ---
+app = FastAPI()
+
+
+# === MIDDLEWARE AUTENTICAZIONE CON RATE LIMITING ===
+@app.middleware("http")
+async def auth_middleware(request: Request, call_next):
+    """Protegge tutti gli endpoint con HTTP Basic Auth + Rate Limiting"""
+    # Permetti accesso senza auth solo a health check e static files
+    if request.url.path in ["/health", "/api/health"] or request.url.path.startswith("/static/"):
+        return await call_next(request)
+    
+    # Ottieni IP client
+    # Leggi IP reale da X-Forwarded-For
+    forwarded_for = request.headers.get("X-Forwarded-For")
+    if forwarded_for:
+        client_ip = forwarded_for.split(',')[0].strip()
+    else:
+        client_ip = request.client.host if request.client else "unknown"
+
+    # === CONTROLLO WHITELIST ===
+    if is_ip_whitelisted(client_ip):
+        return await call_next(request)
+    
+    # Controlla se IP è bloccato
+    if client_ip in blocked_ips:
+        if datetime.now() < blocked_ips[client_ip]:
+            logger.warning(f"🚫 IP bloccato {client_ip} ha tentato di accedere")
+            return JSONResponse(
+                status_code=429,
+                content={"detail": f"Troppi tentativi falliti. Riprova dopo {RATE_LIMIT_BLOCK_TIME // 60} minuti."},
+                headers={"WWW-Authenticate": "Basic"},
+            )
+        else:
+            # Rimuovi blocco scaduto
+            del blocked_ips[client_ip]
+    
+    # Verifica credenziali
+    auth = request.headers.get("Authorization")
+    if not auth or not auth.startswith("Basic "):
+        return JSONResponse(
+            status_code=401,
+            content={"detail": "Autenticazione richiesta"},
+            headers={"WWW-Authenticate": "Basic"},
+        )
+    
+    # Decodifica credenziali
+    try:
+        import base64
+        credentials = base64.b64decode(auth[6:]).decode()
+        username, password = credentials.split(":", 1)
+        
+        if username != DASHBOARD_USER or password != DASHBOARD_PASS:
+            # Registra tentativo fallito
+            now = datetime.now()
+            failed_attempts[client_ip].append(now)
+            
+            # Rimuovi tentativi vecchi (fuori dalla finestra temporale)
+            failed_attempts[client_ip] = [
+                t for t in failed_attempts[client_ip]
+                if (now - t).total_seconds() < RATE_LIMIT_WINDOW
+            ]
+            
+            # Controlla se ha superato il limite
+            if len(failed_attempts[client_ip]) >= RATE_LIMIT_MAX_ATTEMPTS:
+                blocked_ips[client_ip] = now + timedelta(seconds=RATE_LIMIT_BLOCK_TIME)
+                logger.error(f"🚨 IP {client_ip} BLOCCATO per {RATE_LIMIT_BLOCK_TIME // 60} minuti dopo {len(failed_attempts[client_ip])} tentativi falliti")
+
+                # === INVIO ALERT TELEGRAM ===
+                try:
+                    token = os.getenv("TELEGRAM_BOT_TOKEN")
+                    chat_id = os.getenv("TELEGRAM_CHAT_ID")
+                    if token and chat_id:
+                        msg = "🚨 <b>SICUREZZA DASHBOARD</b>\n\n"
+                        msg += "🌍 <b>IP Bloccato:</b> <code>" + client_ip + "</code>\n"
+                        msg += "⏱️ <b>Durata:</b> " + str(RATE_LIMIT_BLOCK_TIME // 60) + " minuti\n"
+                        msg += "📉 <b>Tentativi:</b> " + str(len(failed_attempts[client_ip])) + "\n\n"
+                        msg += "<i>L'accesso alla dashboard è stato temporaneamente sospeso.</i>"
+                        async with httpx.AsyncClient() as client:
+                            await client.post(f"https://api.telegram.org/bot{token}/sendMessage", json={"chat_id": chat_id, "text": msg, "parse_mode": "HTML"})
+                        logger.info("✅ Alert Telegram inviato con successo")
+                except Exception as e:
+                    logger.error(f"❌ Errore invio alert Telegram: {e}")
+                return JSONResponse(
+                    status_code=429,
+                    content={"detail": f"Troppi tentativi falliti. IP bloccato per {RATE_LIMIT_BLOCK_TIME // 60} minuti."},
+                    headers={"WWW-Authenticate": "Basic"},
+                )
+            
+            attempts_left = RATE_LIMIT_MAX_ATTEMPTS - len(failed_attempts[client_ip])
+            logger.warning(f"⚠️  Tentativo login fallito da {client_ip} ({attempts_left} tentativi rimasti)")
+            
+            return JSONResponse(
+                status_code=401,
+                content={"detail": f"Credenziali non valide. Tentativi rimasti: {attempts_left}"},
+                headers={"WWW-Authenticate": "Basic"},
+            )
+        
+        # Login riuscito: pulisci tentativi falliti per questo IP
+        if client_ip in failed_attempts:
+            del failed_attempts[client_ip]
+        logger.info(f"✅ Login riuscito da {client_ip}")
+        
+    except Exception as e:
+        logger.error(f"❌ Errore autenticazione da {client_ip}: {e}")
+        return JSONResponse(
+            status_code=401,
+            content={"detail": "Autenticazione non valida"},
+            headers={"WWW-Authenticate": "Basic"},
+        )
+    
+    return await call_next(request)
+    
+    # Verifica credenziali
+    auth = request.headers.get("Authorization")
+    if not auth or not auth.startswith("Basic "):
+        return JSONResponse(
+            status_code=401,
+            content={"detail": "Autenticazione richiesta"},
+            headers={"WWW-Authenticate": "Basic"},
+        )
+    
+    # Decodifica credenziali
+    try:
+        import base64
+        credentials = base64.b64decode(auth[6:]).decode()
+        username, password = credentials.split(":", 1)
+        
+        if username != DASHBOARD_USER or password != DASHBOARD_PASS:
+            return JSONResponse(
+                status_code=401,
+                content={"detail": "Credenziali non valide"},
+                headers={"WWW-Authenticate": "Basic"},
+            )
+    except Exception:
+        return JSONResponse(
+            status_code=401,
+            content={"detail": "Autenticazione non valida"},
+            headers={"WWW-Authenticate": "Basic"},
+        )
+    
+    return await call_next(request)
+
+
+
+# === CONFIGURAZIONE AUTENTICAZIONE ===
+security = HTTPBasic()
+DASHBOARD_USER = os.getenv("DASHBOARD_USER", "fabiopow")
+DASHBOARD_PASS = os.getenv("DASHBOARD_PASS") or get_secret("DASHBOARD_PASS", "changeme")
+
+
+# === CONFIGURAZIONE RATE LIMITING ===
+RATE_LIMIT_MAX_ATTEMPTS = 5  # Max tentativi falliti
+RATE_LIMIT_WINDOW = 600  # Finestra temporale in secondi (10 minuti)
+RATE_LIMIT_BLOCK_TIME = 600  # Tempo di blocco in secondi (10 minuti)
+
+# Dizionario per tracciare tentativi falliti per IP
+failed_attempts = defaultdict(list)
+blocked_ips = {}
+
+logger = logging.getLogger("nanobot.dashboard")
+
+# === CONFIGURAZIONE WHITELIST IP ===
+WHITELIST_NETWORKS = ["192.168.1.0/24", "127.0.0.1/32", "10.0.0.0/8"]
+
+def is_ip_whitelisted(ip_str: str) -> bool:
+    try:
+        ip = ipaddress.ip_address(ip_str)
+        for net in WHITELIST_NETWORKS:
+            if ip in ipaddress.ip_network(net, strict=False):
+                return True
+    except Exception:
+        pass
+    return False
+  # CAMBIA QUESTA PASSWORD!
+
+def verify_credentials(credentials: HTTPBasicCredentials = Depends(security)):
+    """Verifica credenziali HTTP Basic Auth"""
+    correct_username = secrets.compare_digest(credentials.username, DASHBOARD_USER)
+    correct_password = secrets.compare_digest(credentials.password, DASHBOARD_PASS)
+    if not (correct_username and correct_password):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Credenziali non valide",
+            headers={"WWW-Authenticate": "Basic"},
+        )
+    return credentials.username
+
+# Carica le variabili dal file di sistema
+load_dotenv("/opt/nanobot/config/secrets.env")
+
+ELASTIC_URL = "https://127.0.0.1:9200/logs-suricata.eve-*/_search"
+ELASTIC_USER = os.getenv("ELASTIC_USER", "elastic")
+ELASTIC_PASS = os.getenv("ELASTIC_PASS") or get_secret("ELASTIC_PASS")
+GATEWAY_IP = "192.168.1.254"
+OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY")
+
+# ============================
+#  SOC COPILOT LOGIC
+# ============================
+
+class CopilotRequest(BaseModel):
+    query: str
+    context: Optional[Dict[str, Any]] = None
+
+def classify_ip(ip):
+    """Classifica l'IP per distinguere traffico interno da esterno."""
+    try:
+        ip_obj = ipaddress.ip_address(ip)
+        if ip_obj.is_loopback: return "Loopback"
+        if ip_obj.is_private: return "Internal"
+        if ip_obj.is_link_local: return "Link-Local"
+        return "External/Internet"
+    except:
+        return "Unknown"
+
+def get_realtime_context():
+    """
+    Interroga Elastic con filtraggio avanzato per rumore (loopback/gateway)
+    e arricchisce i dati con la classificazione degli IP.
+    """
+    ctx = {}
+    auth = (ELASTIC_USER, ELASTIC_PASS)
+
+    query_payload = {
+        "size": 0,
+        "query": {
+            "bool": {
+                "must": [
+                    {"range": {"@timestamp": {"gte": "now-2h"}}}
+                ],
+                "must_not": [
+                    {"term": {"src_ip": "127.0.0.1"}},
+                    {"term": {"src_ip": GATEWAY_IP}},
+                    {
+                        "script": {
+                            "script": "doc['src_ip'].value == doc['dest_ip'].value"
+                        }
+                    }
+                ]
+            }
+        },
+        "aggs": {
+            "top_ips": {
+                "terms": {"field": "src_ip", "size": 10}
+            },
+            "top_domains": {
+                "terms": {
+                    "field": "dns.question.name",
+                    "size": 10,
+                    "missing": "unknown"
+                }
+            },
+            "top_tls": {
+                "terms": {
+                    "field": "tls.ja3.hash",
+                    "size": 10,
+                    "missing": "unknown"
+                }
+            }
+        }
+    }
+
+    try:
+        with httpx.Client(auth=auth, verify=False, timeout=5.0) as client:
+            response = client.post(ELASTIC_URL, json=query_payload)
+            response.raise_for_status()
+            data = response.json()
+            aggs = data.get("aggregations", {})
+
+            # Top IP con classificazione
+            raw_ips = aggs.get("top_ips", {}).get("buckets", [])
+            ctx["top_ip_out_2h"] = [
+                {
+                    "ip": b["key"],
+                    "type": classify_ip(b["key"]),
+                    "events": b["doc_count"]
+                }
+                for b in raw_ips
+            ]
+
+            # DNS
+            ctx["top_dns"] = [
+                (b["key"], b["doc_count"])
+                for b in aggs.get("top_domains", {}).get("buckets", [])
+            ]
+
+            # TLS JA3
+            ctx["top_tls"] = [
+                (b["key"], b["doc_count"])
+                for b in aggs.get("top_tls", {}).get("buckets", [])
+            ]
+
+    except Exception as e:
+        ctx["error"] = f"Errore Elastic: {str(e)}"
+
+    return ctx
+
+# === TOOL DEFINITIONS (Schema JSON per Gemini) ===
+COPILOT_TOOLS = [
+    {
+        "type": "function",
+        "function": {
+            "name": "check_ip_reputation",
+            "description": "Controlla la reputazione di un IP specifico usando AbuseIPDB e VirusTotal. Restituisce score, paese, ISP, e segnalazioni.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "ip": {
+                        "type": "string",
+                        "description": "Indirizzo IP da controllare (es. '8.8.8.8')"
+                    }
+                },
+                "required": ["ip"]
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "search_logs",
+            "description": "Cerca nei log Suricata/Elasticsearch con query specifica. Utile per trovare alert, connessioni, o eventi relativi a IP, porte, o firme.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "query": {
+                        "type": "string",
+                        "description": "Query di ricerca (es. 'src_ip:192.168.1.54', 'alert.signature:*SCAN*', 'dest_port:22')"
+                    },
+                    "hours": {
+                        "type": "integer",
+                        "description": "Range temporale in ore (default: 24)"
+                    }
+                },
+                "required": ["query"]
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "get_ip_details",
+            "description": "Ottieni dettagli completi su un IP: geolocalizzazione, ASN, storico ban, numero di alert generati.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "ip": {
+                        "type": "string",
+                        "description": "Indirizzo IP da analizzare"
+                    }
+                },
+                "required": ["ip"]
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "ban_ip",
+            "description": "Banna un IP specifico aggiungendolo alla blacklist. Usa SOLO se l'utente chiede esplicitamente di bannare.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "ip": {
+                        "type": "string",
+                        "description": "IP da bannare"
+                    },
+                    "reason": {
+                        "type": "string",
+                        "description": "Motivo del ban (opzionale, default: 'Richiesta diretta')"
+                    }
+                },
+                "required": ["ip"]
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "get_stats",
+            "description": "Ottieni statistiche aggiornate del SOC: numero di alert, top IPs, top signatures, stato Elastic.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "hours": {
+                        "type": "integer",
+                        "description": "Range temporale in ore (default: 24)"
+                    }
+                },
+                "required": []
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "get_threat_intel",
+            "description": "Esegue un'analisi COMPLETA di Threat Intelligence su un IP interrogando in parallelo: AbuseIPDB, VirusTotal, OTX AlienVault, URLScan, ThreatFox. Calcola un threat_score aggregato (0-100), genera una persona dell'attaccante e mappa le tecniche MITRE ATT&CK. USA QUESTO TOOL per analisi approfondite di sicurezza.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "ip": {
+                        "type": "string",
+                        "description": "Indirizzo IP da analizzare (es. '8.8.8.8', '1.2.3.4')"
+                    }
+                },
+                "required": ["ip"]
+            }
+        }
+    }
+]
+
+@app.post("/api/copilot")
+async def api_copilot(req: CopilotRequest):
+    # 🔥 CONTENUTO REALE DAL DB
+    realtime_ctx = get_realtime_context()
+
+    prompt = f"""
+Sei un analista SOC Senior con accesso a strumenti di investigazione. 
+Rispondi in Markdown.
+
+Query dell'utente:
+{req.query}
+
+Contesto reale del SOC (ultime 2 ore):
+{realtime_ctx}
+
+Contesto aggiuntivo:
+{req.context}
+
+IMPORTANTE: Se l'utente chiede di controllare un IP, cercare nei log, o bannare un indirizzo, 
+USA GLI STRUMENTI DISPONIBILI invece di rispondere solo teoricamente.
+"""
+
+    messages = [
+        {"role": "system", "content": "Sei un assistente SOC esperto con accesso a strumenti di investigazione. Usa i tools disponibili per agire sui dati reali."},
+        {"role": "user", "content": prompt}
+    ]
+
+    headers = {
+        "Authorization": f"Bearer {OPENROUTER_API_KEY}",
+        "Content-Type": "application/json",
+        "HTTP-Referer": "http://localhost:8000",
+        "X-Title": "Nanobot SOC"
+    }
+
+    try:
+        async with httpx.AsyncClient() as client:
+            # === PRIMA CHIAMATA: Gemini decide se usare tools ===
+            payload = {
+                "model": "google/gemini-2.5-flash",
+                "messages": messages,
+                "tools": COPILOT_TOOLS,
+                "tool_choice": "auto"
+            }
+            
+            r = await client.post(
+                "https://openrouter.ai/api/v1/chat/completions",
+                json=payload,
+                headers=headers,
+                timeout=20.0
+            )
+            r.raise_for_status()
+            data = r.json()
+            
+            assistant_message = data["choices"][0]["message"]
+            
+            # === CONTROLLO: Gemini ha chiesto di usare un tool? ===
+            if "tool_calls" in assistant_message and assistant_message["tool_calls"]:
+                # Aggiungi la risposta dell'assistente (con tool_calls) al contesto
+                messages.append(assistant_message)
+                
+                # Esegui ogni tool chiamato
+                for tool_call in assistant_message["tool_calls"]:
+                    function_name = tool_call["function"]["name"]
+                    function_args = json.loads(tool_call["function"]["arguments"])
+                    
+                    # Esegui la funzione reale
+                    tool_result = await execute_tool(function_name, function_args)
+                    
+                    # Aggiungi il risultato al contesto
+                    messages.append({
+                        "role": "tool",
+                        "tool_call_id": tool_call["id"],
+                        "content": json.dumps(tool_result)
+                    })
+                
+                # === SECONDA CHIAMATA: Gemini formula la risposta finale con i dati reali ===
+                payload["messages"] = messages
+                r2 = await client.post(
+                    "https://openrouter.ai/api/v1/chat/completions",
+                    json=payload,
+                    headers=headers,
+                    timeout=20.0
+                )
+                r2.raise_for_status()
+                data2 = r2.json()
+                text = data2["choices"][0]["message"]["content"]
+            else:
+                # Nessun tool chiamato, risposta diretta
+                text = assistant_message.get("content", "Nessuna risposta generata.")
+
+            return {
+                "status": "ok",
+                "markdown": text,
+                "actions": []
+            }
+
+    except Exception as e:
+        return {
+            "status": "error",
+            "markdown": f"Errore: {e}",
+            "actions": []
+        }
+
+# === IMPLEMENTAZIONE TOOL REALI ===
+
+
+
+
+
+
+
+# Cartelle corrette (assicurati che esistano su disco!)
+app.mount("/static", StaticFiles(directory="/opt/nanobot/web/static"), name="static")
+templates = Jinja2Templates(directory="/opt/nanobot/web/templates")
+
+@app.get("/")
+async def dashboard(request: Request):
+    try:
+        # Calcola il totale dei comandi disponibili
+        from nanobot import cmd_help
+        help_text = cmd_help()
+        commands = parse_help_commands(help_text)
+        total_commands = sum(len(cat['commands']) for cat in commands)
+    except Exception as e:
+        # Fallback in caso di errore
+        total_commands = 263
+    
+    return templates.TemplateResponse("dashboard.html", {
+        "request": request,
+        "total_commands": total_commands
+    })
+
+# --- VARIABILI E ALTRI SETUP ---
+TELEGRAM_TOKEN = os.getenv("TELEGRAM_TOKEN")
+TELEGRAM_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID")
+last_alert_time = 0
+LOG_PATH = "/opt/nanobot/soc_health.log"
+DATABASE_PATH = "/opt/nanobot/data/nanobot_soc.db"
+
+# Usa i DB che hai già
+GEOIP_CITY_DB = "/opt/nanobot/data/GeoLite2-City.mmdb"
+GEOIP_ASN_DB = "/opt/nanobot/data/GeoLite2-ASN.mmdb"
+
+# --- SETTING GEOIP ---
+try:
+    import geoip2.database
+    GEOIP_ENABLED = True
+except ImportError:
+    GEOIP_ENABLED = False
+
+# Inizializzazione globale dei reader
+city_reader = None
+asn_reader = None
+
+if GEOIP_ENABLED:
+    try:
+        city_reader = geoip2.database.Reader(GEOIP_CITY_DB)
+        asn_reader = geoip2.database.Reader(GEOIP_ASN_DB)
+    except Exception as e:
+        print(f"Errore caricamento DB GeoIP: {e}")
+
+def clean_ansi(text):
+    return text
+
+
+def get_disk_system_sync():
+    """Versione sincrona per background_monitor (non-async)"""
+    try:
+        out = subprocess.check_output(
+            "df -h / | awk 'NR==2 {print $5}'",
+            shell=True
+        ).decode().strip()
+        return int(out.replace('%', ''))
+    except:
+        return None
+
+async def get_disk_system():
+    """Versione async per endpoint FastAPI"""
+    try:
+        import asyncio
+        out = await asyncio.to_thread(
+            subprocess.check_output,
+            "df -h / | awk 'NR==2 {print $5}'",
+            shell=True
+        )
+        return int(out.decode().strip().replace('%', ''))
+    except:
+        return None
+
+def send_telegram_alert(message: str):
+    global last_alert_time
+    # Throttle: non inviare più di un alert ogni 5 minuti (300 secondi)
+    if time.time() - last_alert_time < 300:
+        return
+    
+    url = f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/sendMessage"
+    payload = {"chat_id": TELEGRAM_CHAT_ID, "text": message}
+    try:
+        # Usiamo httpx sincrono per il thread di background
+        import httpx
+        httpx.post(url, json=payload, timeout=15)
+        last_alert_time = time.time()
+    except Exception as e:
+        print(f"Errore invio Telegram: {e}")
+
+def _read_log_file(path):
+    """Helper per leggere file in modo sincrono (usato da asyncio.to_thread)"""
+    with open(path, "r") as f:
+        return f.readlines()
+
+def _read_log_file_tail(path, max_lines=1000):
+    """Helper per leggere solo le ultime N righe di un file (ottimizzato per file grandi)"""
+    try:
+        with open(path, "r") as f:
+            # Se il file è piccolo, leggi tutto
+            f.seek(0, 2)  # Vai alla fine
+            file_size = f.tell()
+            
+            if file_size < 100000:  # Meno di 100KB, leggi tutto
+                f.seek(0)
+                return f.readlines()
+            
+            # Altrimenti leggi solo le ultime righe
+            lines = []
+            f.seek(0)
+            for line in f:
+                lines.append(line)
+                if len(lines) > max_lines:
+                    lines.pop(0)
+            return lines
+    except:
+        return []
+
+async def parse_logs():
+    import asyncio
+    parsed = []
+    if not os.path.exists(LOG_PATH):
+        return []
+
+    try:
+        # Ottimizzazione: leggi solo le ultime 1000 righe per evitare rallentamenti
+        lines = await asyncio.to_thread(_read_log_file_tail, LOG_PATH, 1000)
+
+        current = None
+
+        for line in lines:
+            line = clean_ansi(line).strip()
+
+            if line.startswith("---"):
+                # Se avevamo un check in corso, lo salviamo prima di ricominciare
+                # Aggiungiamo la condizione: salviamo solo se ha dati validi
+                if current and (current["ram"] != "N/A" or current["cpu"] != "N/A"):
+                    parsed.append(current)
+
+                # Nuova inizializzazione
+                time_match = re.search(r"CHECK\s+(\d{2}:\d{2}:\d{2})", line)
+                timestamp = time_match.group(1) if time_match else "00:00:00"
+                
+                current = {
+                    "timestamp": timestamp,
+                    "ram": "N/A",
+                    "cpu": "N/A",
+                    "disk": 0,
+                    "disk_system": await get_disk_system(),
+                    "status": "REACHABLE",
+                    "latency": None,
+                }
+                continue 
+
+            if current is None: continue
+
+            # Popolamento
+            if "RAM Available" in line:
+                m = re.search(r"(\d+)MB", line)
+                if m: current["ram"] = f"{m.group(1)}MB"
+            elif "CPU Load" in line:
+                m = re.search(r"\((?:1m|5m|15m)\):\s*([\d\.]+)", line)
+                if m: current["cpu"] = m.group(1)
+            elif "Disk Usage" in line:
+                m = re.search(r"(\d+)%", line)
+                if m: current["disk"] = int(m.group(1))
+            elif "Gateway Latency" in line:
+                m = re.search(r"(\d+)ms", line)
+                if m: current["latency"] = int(m.group(1))
+            elif "UNREACHABLE" in line:
+                current["status"] = "UNREACHABLE"
+
+        # Aggiungiamo l'ultimo elemento se esiste ed è valido
+        if current and (current["ram"] != "N/A" or current["cpu"] != "N/A"):
+            parsed.append(current)
+
+    except Exception as e:
+        print(f"DEBUG ERROR: {e}")
+
+    # Ritorna gli ultimi 10, ordinati dal più recente
+    return parsed[-10:][::-1]
+
+def load_bans():
+    """Carica gli ultimi ban dal database, includendo lat/lon per la mappa."""
+    try:
+        conn = sqlite3.connect(f"file:{DATABASE_PATH}?mode=ro", uri=True)
+        conn.row_factory = sqlite3.Row
+        cur = conn.cursor()
+
+        # Recuperiamo anche lat e lon (caching GeoIP)
+        cur.execute("""
+            SELECT ip, reason, score, status, timestamp, lat, lon
+            FROM bans
+            ORDER BY timestamp DESC
+            LIMIT 500
+        """)
+
+        rows = cur.fetchall()
+        conn.close()
+
+        # Convertiamo in dict per il JSON
+        return [dict(row) for row in rows]
+
+    except Exception as e:
+        print(f"DB ERROR in load_bans(): {e}")
+        return []
+
+def compute_threat_level(bans):
+    if not bans:
+        return {"level": "LOW", "score": 0, "bans": 0}
+
+    from datetime import datetime, timezone
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    recent = []
+
+    for b in bans:
+        ts = b.get("timestamp")
+        if not ts:
+            continue
+        try:
+            dt = datetime.fromisoformat(ts)
+            if dt.tzinfo is not None:
+                dt = dt.replace(tzinfo=None)
+        except Exception:
+            continue
+
+        if now - dt <= timedelta(hours=24):
+            recent.append(b)
+
+    if not recent:
+        recent = bans
+
+    scores = []
+    for b in recent:
+        try:
+            scores.append(float(b.get("score", 0)))
+        except Exception:
+            pass
+
+    avg_score = sum(scores) / len(scores) if scores else 0
+    count = len(recent)
+
+    if count > 100 or avg_score >= 80:
+        level = "CRITICAL"
+    elif count > 50 or avg_score >= 60:
+        level = "HIGH"
+    elif count > 20 or avg_score >= 30:
+        level = "MEDIUM"
+    else:
+        level = "LOW"
+
+    return {
+        "level": level,
+        "score": round(avg_score, 1),
+        "bans": count,
+    }
+
+def geoip_enrich(bans):
+    if not GEOIP_ENABLED: return []
+    
+    # Inizializza i reader qui dentro!
+    city_reader = geoip2.database.Reader(GEOIP_CITY_DB)
+    
+    enriched = []
+    for b in bans:
+        ip = b.get("ip")
+        geo = {**b, "country": None, "lat": None, "lon": None}
+        try:
+            city = city_reader.city(ip)
+            geo["country"] = city.country.iso_code
+            geo["lat"] = city.location.latitude
+            geo["lon"] = city.location.longitude
+        except:
+            pass 
+        enriched.append(geo)
+        
+    city_reader.close() # Chiudi sempre il reader
+    return enriched
+
+def get_bans_for_ip(ip: str):
+    """Ritorna gli ultimi ban per un IP specifico."""
+    try:
+        conn = sqlite3.connect(f"file:{DATABASE_PATH}?mode=ro", uri=True)
+        conn.row_factory = sqlite3.Row
+        cur = conn.cursor()
+
+        cur.execute(
+            "SELECT ip, reason, score, status, timestamp FROM bans "
+            "WHERE ip = ? ORDER BY timestamp DESC LIMIT 50",
+            (ip,)
+        )
+
+        rows = cur.fetchall()
+        conn.close()
+        return [dict(row) for row in rows]
+    except Exception as e:
+        print(f"DB ERROR get_bans_for_ip: {e}")
+        return []
+
+def geoip_lookup_single(ip: str):
+    """Usa i reader GeoIP già aperti per arricchire un singolo IP."""
+    if not GEOIP_ENABLED or city_reader is None or asn_reader is None:
+        return None
+
+    geo = {
+        "ip": ip,
+        "country": None,
+        "city": None,
+        "lat": None,
+        "lon": None,
+        "asn": None,
+        "org": None,
+    }
+
+    # Lookup City
+    try:
+        city = city_reader.city(ip)
+        geo.update({
+            "country": city.country.iso_code,
+            "city": city.city.name,
+            "lat": city.location.latitude,
+            "lon": city.location.longitude
+        })
+    except Exception:
+        pass
+
+    # Lookup ASN
+    try:
+        asn = asn_reader.asn(ip)
+        geo.update({
+            "asn": asn.autonomous_system_number,
+            "org": asn.autonomous_system_organization
+        })
+    except Exception:
+        pass
+
+    return geo
+
+def compute_risk_from_bans(bans_for_ip):
+    """Calcola un risk score semplice basato sui ban di quell'IP."""
+    if not bans_for_ip:
+        return 0
+
+    scores = []
+    for b in bans_for_ip:
+        try:
+            scores.append(float(b.get("score", 0)))
+        except Exception:
+            pass
+
+    if not scores:
+        return 0
+
+    avg = sum(scores) / len(scores)
+    # clamp 0–100
+    return max(0, min(int(avg), 100))
+
+
+def compute_mitre_from_bans(bans_for_ip):
+    """Deriva le tattiche MITRE in base al reason dei ban."""
+    tactics = set()
+
+    for b in bans_for_ip:
+        reason = (b.get("reason") or "").lower()
+
+        if "scan" in reason or "recon" in reason:
+            tactics.add("Reconnaissance")
+        if "bruteforce" in reason or "login" in reason:
+            tactics.add("Initial Access")
+            tactics.add("Credential Access")
+        if "dns" in reason or "c2" in reason or "beacon" in reason:
+            tactics.add("Command and Control")
+        if "lateral" in reason:
+            tactics.add("Lateral Movement")
+        if "exfil" in reason:
+            tactics.add("Exfiltration")
+        if "ransom" in reason or "encrypt" in reason:
+            tactics.add("Impact")
+
+    return sorted(tactics)
+
+
+def generate_recommendations(ip: str, bans_for_ip, risk_score: int):
+    """Suggerimenti base in funzione del rischio e dei ban."""
+    rec = []
+
+    if risk_score >= 80:
+        rec.append(f"Blocca immediatamente l'IP {ip} a livello firewall.")
+    if any("bruteforce" in (b.get("reason") or "").lower() for b in bans_for_ip):
+        rec.append("Verifica tentativi di login falliti e forza reset credenziali.")
+    if any("dns" in (b.get("reason") or "").lower() for b in bans_for_ip):
+        rec.append("Analizza il traffico DNS per domini sospetti o DGA.")
+    if not rec:
+        rec.append("Monitora l'IP per ulteriori attività sospette.")
+
+    return rec
+
+async def query_elasticsearch_for_ip(ip: str):
+    ELASTIC_URL = "https://127.0.0.1:9200"
+    user = os.getenv("ELASTIC_USER")
+    password = os.getenv("ELASTIC_PASS")
+    AUTH = (user, password)
+    
+    # Cerchiamo su tutti gli indici di Suricata e Wazuh
+    INDICES = "wazuh-*,logs-suricata.eve-*"
+
+    query = {
+        "size": 20,
+        "query": {
+            "bool": {
+                "should": [
+                    {"match": {"src_ip": ip}},
+                    {"match": {"dest_ip": ip}},
+                    {"match": {"flow.src_ip": ip}},
+                    {"match": {"flow.dest_ip": ip}},
+                    # AGGIUNTA: cerchiamo nei dati DNS
+                    {"match": {"dns.answers.rdata": ip}},
+                    {"match": {"dns.grouped.A": ip}}
+                ],
+                "minimum_should_match": 1
+            }
+        },
+        "sort": [{"@timestamp": {"order": "desc"}}]
+    }
+
+    async with httpx.AsyncClient(verify=False) as client:
+        try:
+            response = await client.post(
+                f"{ELASTIC_URL}/{INDICES}/_search",
+                json=query,
+                auth=AUTH,
+                timeout=10.0
+            )
+            if response.status_code == 200:
+                hits = response.json().get("hits", {}).get("hits", [])
+                print(f"DEBUG: Trovati {len(hits)} eventi per {ip}")
+                return [h["_source"] for h in hits]
+            return []
+        except Exception as e:
+            print(f"DEBUG: Exception: {e}")
+            return []
+
+@app.get("/api/health")
+async def api_health():
+    """
+    Ritorna lo stato di salute dei log locali per la dashboard.
+    Il controllo critico su Elasticsearch è ora delegato 
+    esclusivamente al thread di background (background_monitor).
+    """
+    # 1. Recupero dati log
+    logs = await parse_logs()
+
+    # 2. Rimuoviamo la logica di invio alert Telegram.
+    # Non vogliamo che l'utente riceva alert semplicemente aprendo la dashboard
+    # o refrescando la pagina mentre il sistema è in fase di boot.
+    
+    return JSONResponse(content=logs[:10])
+
+@app.get("/api/bans")
+async def api_bans():
+    bans = load_bans()
+    return JSONResponse(content=bans)
+
+@app.get("/api/bans_24h")
+async def api_bans_24h():
+    count = db_count_recent_bans(hours=24)
+    return {"count": count}
+
+@app.get("/api/threat_level")
+async def api_threat_level():
+    conn = sqlite3.connect(DATABASE_PATH)
+    cur = conn.cursor()
+    
+    # 1. Ban ultime 24 ore
+    cur.execute("SELECT COUNT(*) FROM bans WHERE timestamp >= datetime('now', '-24 hours')")
+    count_24h = cur.fetchone()[0]
+    
+    # 2. Ban ultimi 7 giorni
+    cur.execute("SELECT COUNT(*) FROM bans WHERE timestamp >= datetime('now', '-7 days')")
+    count_7d = cur.fetchone()[0]
+    
+    # 3. Ban totali
+    cur.execute("SELECT COUNT(*) FROM bans")
+    count_total = cur.fetchone()[0]
+    
+    # 4. Media score (ultimi 7 giorni per avere dati significativi)
+    cur.execute("SELECT AVG(score) FROM bans WHERE timestamp >= datetime('now', '-7 days')")
+    result = cur.fetchone()[0]
+    avg_score = round(result, 1) if result is not None else 0
+    
+    conn.close()
+    
+    # 5. Logica di classificazione (basata su 7 giorni)
+    if count_7d > 50:
+        level = "HIGH"
+    elif count_7d > 10:
+        level = "MEDIUM"
+    else:
+        level = "LOW"
+    
+    # 6. Restituzione JSON esteso
+    return {
+        "level": level,
+        "count_24h": count_24h,
+        "count_7d": count_7d,
+        "count_total": count_total,
+        "avg_score": avg_score
+    }
+
+@app.get("/api/geoip_bans")
+async def api_geoip_bans(request: Request):
+    # Rimuoviamo i filtri restrittivi per testare la connessione
+    params = request.query_params
+    min_score = int(params.get("min_score", 0))
+    hours_filter = int(params.get("hours", 99999)) # Forza un range temporale enorme
+
+    bans = load_bans()
+    if not bans:
+        return JSONResponse(content=[])
+
+    # Arricchiamo TUTTI i ban, ignorando il filtro temporale per ora
+    enriched = geoip_enrich(bans)
+
+    # Filtro semplificato
+    filtered = [
+        entry for entry in enriched
+        if int(entry.get("score", 0)) >= min_score
+    ]
+
+    print(f"DEBUG: Invio al frontend {len(filtered)} record con coordinate.")
+    return JSONResponse(content=filtered)
+
+@app.get("/api/investigate/ip/{ip}")
+async def api_investigate_ip(ip: str):
+    # 0) Validazione Input
+    try:
+        ipaddress.ip_address(ip)
+    except ValueError:
+        return JSONResponse(
+            status_code=400,
+            content={"error": "Formato IP non valido", "ip": ip}
+        )
+
+    try:
+        # 1) Bans da SQLite
+        bans_for_ip = get_bans_for_ip(ip)
+
+        # 2) GeoIP
+        geo = geoip_lookup_single(ip) or {}
+
+        # 3) Dati calcolati
+        risk_score = compute_risk_from_bans(bans_for_ip)
+        mitre = compute_mitre_from_bans(bans_for_ip)
+        recommendations = generate_recommendations(ip, bans_for_ip, risk_score)
+
+        # 4) Query Elasticsearch (EVENTI RAW)
+        es_events = []
+        try:
+            es_events = await query_elasticsearch_for_ip(ip)
+        except Exception as e:
+            print(f"DEBUG: ES Query fallita: {e}")
+
+        # 5) Parsing sicuro degli eventi
+        suricata_alerts = []
+        wazuh_alerts = []
+        dns_events = []
+        flow_events = []
+
+        if isinstance(es_events, list):
+            for e in es_events:
+
+                # ALERT Suricata
+                if e.get("event_type") == "alert":
+                    suricata_alerts.append(e)
+
+                # Wazuh
+                if "rule" in e:
+                    wazuh_alerts.append(e)
+
+                # DNS
+                if e.get("event_type") == "dns":
+                    dns_events.append({
+                        "timestamp": e.get("@timestamp"),
+                        "src_ip": e.get("src_ip"),
+                        "dest_ip": e.get("dest_ip"),
+                        "rrname": e.get("dns", {}).get("rrname"),
+                        "answers": e.get("dns", {}).get("answers", [])
+                    })
+
+                # FLOW
+                if e.get("event_type") == "flow":
+                    flow_events.append({
+                        "timestamp": e.get("@timestamp"),
+                        "src_ip": e.get("src_ip"),
+                        "dest_ip": e.get("dest_ip"),
+                        "proto": e.get("proto"),
+                        "state": e.get("flow", {}).get("state"),
+                        "bytes_toserver": e.get("flow", {}).get("bytes_toserver"),
+                        "bytes_toclient": e.get("flow", {}).get("bytes_toclient"),
+                        "ja3": e.get("tls", {}).get("ja3")
+                    })
+
+        # 6) Timeline potenziata (DNS + FLOW + ALERT)
+        timeline = []
+
+        for d in dns_events:
+            timeline.append({
+                "type": "dns",
+                **d
+            })
+
+        for f in flow_events:
+            timeline.append({
+                "type": "flow",
+                **f
+            })
+
+        for a in suricata_alerts:
+            timeline.append({
+                "type": "alert",
+                "timestamp": a.get("@timestamp"),
+                "src_ip": a.get("src_ip"),
+                "dest_ip": a.get("dest_ip"),
+                "signature": a.get("alert", {}).get("signature"),
+                "severity": a.get("alert", {}).get("severity")
+            })
+
+        # Ordina per timestamp
+        timeline.sort(key=lambda x: x.get("timestamp", ""), reverse=True)
+
+        # 7) Payload finale
+        result = {
+            "ip": ip,
+            "geo": geo,
+            "recent_bans": bans_for_ip or [],
+            "risk_score": risk_score,
+            "mitre": mitre or [],
+            "recommendations": recommendations,
+            "suricata_events": suricata_alerts,
+            "wazuh_alerts": wazuh_alerts,
+            "dns_events": dns_events,
+            "flow_events": flow_events,
+            "timeline": timeline
+        }
+
+        return JSONResponse(content=result)
+
+    except Exception as e:
+        print(f"CRITICAL ERROR in investigate_ip: {e}")
+        return JSONResponse(
+            status_code=500,
+            content={
+                "error": "Errore interno durante l'indagine",
+                "ip": ip,
+                "recent_bans": []
+            }
+        )
+
+@app.get("/api/threatintel/ip/{ip}")
+async def api_threatintel_ip(ip: str):
+    # Validazione IP
+    try:
+        ipaddress.ip_address(ip)
+    except ValueError:
+        return JSONResponse(
+            status_code=400,
+            content={"error": "Formato IP non valido", "ip": ip}
+        )
+
+    try:
+        # Chiamata al motore TI avanzato
+        ti = await get_threat_intel(ip)
+
+        return JSONResponse(content={
+            "ip": ip,
+            "timestamp": ti.get("timestamp"),
+            "negative": ti.get("negative"),
+            "geoip": ti.get("geoip"),
+            "abuseipdb": ti.get("abuseipdb"),
+            "virustotal": ti.get("virustotal"),
+            "otx": ti.get("otx"),
+            "urlscan": ti.get("urlscan"),
+            "threatfox": ti.get("threatfox"),
+            "dns_flow": ti.get("dns_flow"),
+            "threat_score": ti.get("threat_score"),
+            "persona": ti.get("persona"),
+            "mitre": ti.get("mitre"),
+            "summary": ti.get("summary"),
+        })
+
+    except Exception as e:
+        print(f"CRITICAL ERROR in threatintel_ip: {e}")
+        return JSONResponse(
+            status_code=500,
+            content={"error": "Errore interno durante la Threat Intelligence", "ip": ip}
+        )
+
+@app.post("/api/ban_ip/{ip}")
+async def api_ban_ip(ip: str, request: Request = None):
+    # 0) Validazione Input
+    try:
+        ipaddress.ip_address(ip)
+    except ValueError:
+        return JSONResponse(
+            status_code=400,
+            content={"status": "error", "message": "Formato IP non valido"}
+        )
+
+    try:
+        # 1) Estrai la ragione dalla richiesta (se presente)
+        reason = "Ban manuale da dashboard"
+        if request:
+            try:
+                body = await request.json()
+                reason = body.get("reason", reason)
+            except:
+                pass
+
+        # 2) Aggiungi al database locale (bans.json)
+        bans_file = "/opt/nanobot/data/bans.json"
+        try:
+            with open(bans_file, 'r') as f:
+                bans_db = json.load(f)
+        except (FileNotFoundError, json.JSONDecodeError):
+            bans_db = []
+
+        # Verifica se l'IP è già bannato
+        existing_ips = {b['ip'] for b in bans_db}
+        if ip not in existing_ips:
+            new_ban = {
+                "ip": ip,
+                "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                "reason": reason,
+                "source": "manual",
+                "active": True
+            }
+            bans_db.append(new_ban)
+            with open(bans_file, 'w') as f:
+                json.dump(bans_db, f, indent=4)
+            print(f"✅ IP {ip} salvato in bans.json")
+        else:
+            print(f"⚠️ IP {ip} già presente in bans.json")
+
+        # 2b) SALVA ANCHE IN SQLITE per la dashboard
+        try:
+            conn = sqlite3.connect(DATABASE_PATH)
+            cur = conn.cursor()
+            
+            # Verifica se esiste già
+            cur.execute("SELECT ip FROM bans WHERE ip = ?", (ip,))
+            if not cur.fetchone():
+                # Inserisci nuovo ban
+                cur.execute("""
+                    INSERT INTO bans (ip, reason, score, status, timestamp, lat, lon)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)
+                """, (ip, reason, 10, "ACTIVE", datetime.now().isoformat(), None, None))
+                conn.commit()
+                print(f"✅ IP {ip} salvato in SQLite")
+            else:
+                print(f"⚠️ IP {ip} già presente in SQLite")
+            
+            conn.close()
+        except Exception as e:
+            print(f"⚠️ Errore salvataggio SQLite: {e}")
+
+        # 3) Esegui il blocco effettivo con nft
+        result = subprocess.run(
+            ["nft", "add", "element", "inet", "nanobot_filter", "blackhole", "{", ip, "}"],
+            capture_output=True,
+            text=True
+        )
+        
+        if result.returncode == 0:
+            print(f"✅ IP {ip} bloccato con nft")
+            return {"status": "success", "ip": ip, "message": "IP bannato e bloccato"}
+        else:
+            print(f"⚠️ Salvato in DB ma errore nft: {result.stderr}")
+            return {"status": "partial_success", "ip": ip, "message": "Salvato ma errore firewall", "error": result.stderr}
+
+    except Exception as e:
+        print(f"ERROR: Fallito ban per IP {ip}: {e}")
+        return JSONResponse(
+            status_code=500,
+            content={"status": "error", "message": f"Impossibile completare il ban: {str(e)}"}
+        )
+
+async def api_ban_ip(ip: str):
+    # 0) Validazione Input: impedisce iniezioni tramite il parametro ip
+    try:
+        ipaddress.ip_address(ip)
+    except ValueError:
+        return JSONResponse(
+            status_code=400, 
+            content={"status": "error", "message": "Formato IP non valido"}
+        )
+
+    try:
+        # 1) Esecuzione del comando di ban
+        # Rimuovi il commento se vuoi attivare l'azione reale su iptables
+        # subprocess.run(["iptables", "-A", "INPUT", "-s", ip, "-j", "DROP"], check=True)
+        
+        print(f"BANNED IP: {ip}")
+        
+        # 2) Opzionale: inserimento nel DB SQLite
+        # conn = sqlite3.connect(DATABASE_PATH)
+        # conn.execute("INSERT INTO bans ...")
+        # conn.commit()
+        # conn.close()
+
+        return {"status": "success", "ip": ip}
+
+    except Exception as e:
+        print(f"ERROR: Fallito ban per IP {ip}: {e}")
+        return JSONResponse(
+            status_code=500,
+            content={"status": "error", "message": "Impossibile completare il ban"}
+        )
+
+# Timestamp di avvio backend
+START_TIME = time.time()
+
+
+
+@app.post("/api/unban/{ip}")
+async def api_unban(ip: str):
+    # 0) Validazione Input
+    try:
+        ipaddress.ip_address(ip)
+    except ValueError:
+        return JSONResponse(
+            status_code=400,
+            content={"status": "error", "message": "Formato IP non valido"}
+        )
+
+    try:
+        # 1) Rimuovi da bans.json
+        bans_file = "/opt/nanobot/data/bans.json"
+        try:
+            with open(bans_file, 'r') as f:
+                bans_db = json.load(f)
+            bans_db = [b for b in bans_db if b['ip'] != ip]
+            with open(bans_file, 'w') as f:
+                json.dump(bans_db, f, indent=4)
+            print(f"✅ IP {ip} rimosso da bans.json")
+        except Exception as e:
+            print(f"⚠️ Errore rimozione da bans.json: {e}")
+
+        # 2) Rimuovi da SQLite
+        try:
+            conn = sqlite3.connect(DATABASE_PATH)
+            cur = conn.cursor()
+            cur.execute("DELETE FROM bans WHERE ip = ?", (ip,))
+            conn.commit()
+            conn.close()
+            print(f"✅ IP {ip} rimosso da SQLite")
+        except Exception as e:
+            print(f"⚠️ Errore rimozione da SQLite: {e}")
+
+        # 3) Rimuovi da nftables
+        result = subprocess.run(
+            ["nft", "delete", "element", "inet", "nanobot_filter", "blackhole", "{", ip, "}"],
+            capture_output=True,
+            text=True
+        )
+        
+        if result.returncode == 0:
+            print(f"✅ IP {ip} rimosso da nftables")
+            return {"status": "success", "ip": ip, "message": "IP sbloccato con successo"}
+        else:
+            print(f"⚠️ Rimosso da DB ma errore nft: {result.stderr}")
+            return {"status": "partial_success", "ip": ip, "message": "Rimosso da DB ma errore firewall", "error": result.stderr}
+
+    except Exception as e:
+        print(f"ERROR: Fallito unban per IP {ip}: {e}")
+        return JSONResponse(
+            status_code=500,
+            content={"status": "error", "message": f"Impossibile completare lo sblocco: {str(e)}"}
+        )
+
+@app.get("/api/dashboard_stats")
+async def dashboard_stats():
+
+    # ⏳ 1) Evita di interrogare Elastic nei primi 35 secondi
+    if time.time() - START_TIME < 35:
+        return {
+            "elastic": "BOOTING",
+            "processing_rate": 0,
+            "recent_errors": 0,
+            "yellow_reason": None
+        }
+
+    # ============================
+    # 2) STATO ELASTICSEARCH
+    # ============================
+    elastic_status = "DOWN"
+    yellow_reason = None
+
+    try:
+        import httpx
+        async with httpx.AsyncClient(verify=False, timeout=10.0) as client:
+            resp = await client.get(
+                "https://127.0.0.1:9200/_cluster/health",
+                auth=(ELASTIC_USER, ELASTIC_PASS)
+            )
+
+        if resp.status_code == 200:
+            data = resp.json()
+            status = data.get("status", "").lower()
+
+            if status in ["green", "yellow"]:
+                elastic_status = status.upper()
+            else:
+                elastic_status = "RED"
+        else:
+            print(f"[ELASTIC CHECK] Status code non 200: {resp.status_code}")
+            elastic_status = "DOWN"
+
+    except Exception as e:
+        import traceback
+        print(f"[ELASTIC CHECK ERROR] {type(e).__name__}: {e}")
+        traceback.print_exc()
+        elastic_status = "DOWN"
+
+    # ============================
+    # 2b) MOTIVO DELLO YELLOW
+    # ============================
+    if elastic_status == "YELLOW":
+        try:
+            shards_resp = requests.get(
+                "https://127.0.0.1:9200/_cat/shards?format=json",
+                auth=(ELASTIC_USER, ELASTIC_PASS),
+                verify=False,
+                timeout=15
+            )
+            shards = shards_resp.json()
+
+            unassigned = [s for s in shards if s.get("state") == "UNASSIGNED"]
+
+            if unassigned:
+                yellow_reason = f"{len(unassigned)} shard replica non assegnate"
+            else:
+                yellow_reason = "Replica non allocabile (cluster single-node)"
+
+        except Exception:
+            yellow_reason = "Errore nel recupero motivazione"
+
+    # ============================
+    # 3) ERRORI RECENTI
+    # ============================
+    recent_errors = 0
+    try:
+        out = subprocess.check_output(
+            "grep -i 'error' /opt/nanobot/soc_health.log | tail -n 20 | wc -l",
+            shell=True
+        ).decode().strip()
+        recent_errors = int(out)
+    except:
+        pass
+
+    # ============================
+    # 4) THROUGHPUT SURICATA (15m)
+    # ============================
+    processing_rate = 0
+    try:
+        query = {
+            "query": {
+                "range": {
+                    "@timestamp": {
+                        "gte": "now-15m",
+                        "lte": "now"
+                    }
+                }
+            }
+        }
+
+        resp = requests.post(
+            "https://127.0.0.1:9200/.ds-logs-suricata.eve-*/_count",
+            json=query,
+            auth=(ELASTIC_USER, ELASTIC_PASS),
+            verify=False,
+            timeout=15
+        )
+
+        if resp.status_code == 200:
+            count = resp.json().get("count", 0)
+            processing_rate = round(count / 15, 1)
+    except Exception:
+        pass
+
+    # ============================
+    # 5) RETURN COMPLETO
+    # ============================
+    return {
+        "elastic": elastic_status,
+        "yellow_reason": yellow_reason,
+        "processing_rate": processing_rate,
+        "recent_errors": recent_errors
+    }
+
+# ---------------------------------------------------------
+# 🛡️ WHITELIST MANAGER API (SOC v3.1)
+# ---------------------------------------------------------
+from modules.whitelist_manager import add_entry, remove_entry, list_all, check_usage
+
+@app.get("/api/wl/list")
+def api_wl_list():
+    try:
+        return {"status": "ok", "data": list_all()}
+    except Exception as e:
+        print(f"❌ ERRORE in execute_query: {type(e).__name__}: {e}")
+        import traceback
+        traceback.print_exc()
+        return {"status": "error", "error": str(e)}
+
+@app.get("/api/wl/check")
+async def api_wl_check(request: Request):
+    try:
+        entry = request.query_params.get("entry")
+        if not entry:
+            return {"status": "error", "error": "Missing entry"}
+
+        res = check_usage(entry)
+        return {"status": "ok", "found_in": list(res.keys())}
+
+    except Exception as e:
+        print(f"❌ ERRORE in execute_query: {type(e).__name__}: {e}")
+        import traceback
+        traceback.print_exc()
+        return {"status": "error", "error": str(e)}
+
+@app.post("/api/wl/add")
+async def api_wl_add(request: Request):
+    try:
+        payload = await request.json()
+        entry = payload.get("entry")
+        category = payload.get("category")
+
+        if not entry or not category:
+            return {"status": "error", "error": "Missing entry or category"}
+
+        ok = add_entry(category, entry)
+        return {"status": "ok", "added": ok}
+
+    except Exception as e:
+        print(f"❌ ERRORE in execute_query: {type(e).__name__}: {e}")
+        import traceback
+        traceback.print_exc()
+        return {"status": "error", "error": str(e)}
+
+@app.post("/api/wl/remove")
+async def api_wl_remove(request: Request):
+    try:
+        payload = await request.json()
+        entry = payload.get("entry")
+        category = payload.get("category")
+
+        if not entry or not category:
+            return {"status": "error", "error": "Missing entry or category"}
+
+        ok = remove_entry(category, entry)
+        return {"status": "ok", "removed": ok}
+
+    except Exception as e:
+        print(f"❌ ERRORE in execute_query: {type(e).__name__}: {e}")
+        import traceback
+        traceback.print_exc()
+        return {"status": "error", "error": str(e)}
+
+@app.get("/api/cron_status")
+async def cron_status():
+    log_file = "/opt/nanobot/logs/elastic_cron.log"
+
+    last_fix = None
+    last_health = None
+
+    try:
+        with open(log_file, "r") as f:
+            lines = f.readlines()[-50:]  # leggiamo solo le ultime 50 righe
+
+        for line in reversed(lines):
+            if "[elastic_fix]" in line and last_fix is None:
+                last_fix = line.strip()
+            if "[health_check]" in line and last_health is None:
+                last_health = line.strip()
+            if last_fix and last_health:
+                break
+
+    except Exception as e:
+        return {
+            "status": "ERROR",
+            "error": str(e),
+            "last_fix": None,
+            "last_health": None
+        }
+
+    return {
+        "status": "OK",
+        "last_fix": last_fix,
+        "last_health": last_health
+    }
+
+# =====================================
+# 📋 NANOBOT COMMANDS PAGE (v1.0)
+# =====================================
+
+# Import necessari per i comandi
+import sys
+import re
+
+# Modelli Pydantic per le richieste
+from pydantic import BaseModel
+
+class CommandRequest(BaseModel):
+    command: str
+
+# Route per la pagina comandi
+
+@app.get("/query")
+async def query_page(request: Request):
+    """Pagina Query Builder Interattivo"""
+    return templates.TemplateResponse("query.html", {"request": request})
+
+from pydantic import BaseModel
+from typing import List, Optional
+import time
+
+class QueryFilter(BaseModel):
+    field: str
+    operator: str
+    value: str
+
+class QueryRequest(BaseModel):
+    index: str
+    time_range: str
+    limit: int
+    filters: List[QueryFilter]
+
+@app.post("/api/query/execute")
+async def execute_query(req: QueryRequest):
+    """Esegue query su Elasticsearch con filtri dinamici"""
+    print(f"🔍 execute_query chiamato con: index={req.index}, time_range={req.time_range}, limit={req.limit}, filters={req.filters}")
+    try:
+        start_time = time.time()
+        
+        # Costruisci query DSL
+        must_clauses = []
+        
+        # Time range (supporta valori custom come "45m", "2h", "3d")
+        time_map = {
+            "15m": "now-15m",
+            "1h": "now-1h", 
+            "24h": "now-24h",
+            "7d": "now-7d"
+        }
+        
+        # Se è un valore predefinito, usa la mappa
+        if req.time_range in time_map:
+            gte_time = time_map[req.time_range]
+        else:
+            # Altrimenti usa il valore custom direttamente (es: "45m" -> "now-45m")
+            gte_time = f"now-{req.time_range}"
+        must_clauses.append({"range": {"@timestamp": {"gte": gte_time}}})
+        
+        # Filtri utente
+        for f in req.filters:
+            if f.operator == "=":
+                must_clauses.append({"term": {f.field: f.value}})
+            elif f.operator == "!=":
+                must_clauses.append({"bool": {"must_not": [{"term": {f.field: f.value}}]}})
+            elif f.operator == "contains":
+                must_clauses.append({"wildcard": {f.field: f"*{f.value}*"}})
+            elif f.operator == ">":
+                must_clauses.append({"range": {f.field: {"gt": int(f.value)}}})
+            elif f.operator == "<":
+                must_clauses.append({"range": {f.field: {"lt": int(f.value)}}})
+            elif f.operator == "exists":
+                must_clauses.append({"exists": {"field": f.field}})
+        
+        # Query DSL completa
+        dsl_query = {
+            "size": req.limit,
+            "query": {"bool": {"must": must_clauses}},
+            "sort": [{"@timestamp": {"order": "desc"}}],
+            "_source": ["@timestamp", "src_ip", "dest_ip", "src_port", "dest_port", 
+                       "alert.signature", "event_type", "proto", "geoip.country_name",
+                       "hostname", "url", "http.user_agent"]
+        }
+        
+        # Esegui query su Elastic
+        auth = (ELASTIC_USER, ELASTIC_PASS)
+        es_url = f"https://127.0.0.1:9200/{req.index}/_search"
+        
+        print(f"📡 Eseguo query su {es_url}")
+        async with httpx.AsyncClient(verify=False, timeout=30.0) as client:
+            r = await client.post(es_url, json=dsl_query, auth=auth)
+            data = r.json()
+            print(f"✅ Risposta Elastic: status={r.status_code}, total={data.get('hits', {}).get('total', {}).get('value', 0)}")
+            
+            if r.status_code != 200:
+                print(f"❌ Errore Elastic: {data}")
+                return {"status": "error", "error": data.get("error", {}).get("reason", "Errore Elastic")}
+        
+        # Processa risultati
+        hits = data.get("hits", {}).get("hits", [])
+        total = data.get("hits", {}).get("total", {}).get("value", 0)
+        took_ms = data.get("took", 0)
+        
+        # Estrai campi utili
+        results = []
+        for h in hits:
+            src = h.get("_source", {})
+            alert = src.get("alert", {})
+            geoip = src.get("geoip", {})
+            
+            results.append({
+                "@timestamp": src.get("@timestamp", ""),
+                "src_ip": src.get("src_ip", ""),
+                "dest_ip": src.get("dest_ip", ""),
+                "src_port": src.get("src_port", ""),
+                "dest_port": src.get("dest_port", ""),
+                "signature": alert.get("signature", ""),
+                "event_type": src.get("event_type", ""),
+                "proto": src.get("proto", ""),
+                "country": geoip.get("country_name", ""),
+                "hostname": src.get("hostname", ""),
+                "url": src.get("url", ""),
+                "user_agent": src.get("http", {}).get("user_agent", "")
+            })
+        
+        # Statistiche aggregate
+        # Top IP sorgente
+        top_ips_query = {
+            "size": 0,
+            "query": {"bool": {"must": must_clauses}},
+            "aggs": {
+                "top_src_ips": {"terms": {"field": "src_ip", "size": 10}},
+                "top_dest_ips": {"terms": {"field": "dest_ip", "size": 10}},
+                "top_signatures": {"terms": {"field": "alert.signature.keyword", "size": 10}},
+                "timeline": {
+                    "date_histogram": {
+                        "field": "@timestamp",
+                        "calendar_interval": "hour" if req.time_range in ["15m", "1h", "24h"] else "day"
+                    }
+                }
+            }
+        }
+        
+        async with httpx.AsyncClient(verify=False, timeout=30.0) as client:
+            r2 = await client.post(es_url, json=top_ips_query, auth=auth)
+            agg_data = r2.json()
+        
+        aggs = agg_data.get("aggregations", {})
+        
+        top_ips = [{"key": b["key"], "count": b["doc_count"]} 
+                   for b in aggs.get("top_src_ips", {}).get("buckets", [])]
+        top_signatures = [{"key": b["key"], "count": b["doc_count"]} 
+                         for b in aggs.get("top_signatures", {}).get("buckets", [])]
+        
+        timeline = [{"timestamp": b["key_as_string"], "count": b["doc_count"]} 
+                   for b in aggs.get("timeline", {}).get("buckets", [])]
+        
+        elapsed = round((time.time() - start_time) * 1000, 2)
+        
+        return {
+            "status": "ok",
+            "dsl": dsl_query,
+            "total": total,
+            "took_ms": took_ms,
+            "elapsed_ms": elapsed,
+            "hits": results,
+            "stats": {
+                "top_ips": top_ips,
+                "top_signatures": top_signatures,
+                "time_range": req.time_range
+            },
+            "timeline": timeline
+        }
+        
+    except Exception as e:
+        print(f"❌ ERRORE in execute_query: {type(e).__name__}: {e}")
+        import traceback
+        traceback.print_exc()
+        return {"status": "error", "error": str(e)}
+
+
+
+@app.get("/commands")
+async def commands_page(request: Request):
+    return templates.TemplateResponse("commands.html", {"request": request})
+
+# Route per ottenere la lista dei comandi
+@app.get("/api/commands/list")
+async def get_commands_list():
+    try:
+        # Importa la funzione cmd_help da nanobot.py
+        from nanobot import cmd_help
+        help_text = cmd_help()
+        commands = parse_help_commands(help_text)
+        return {"status": "ok", "commands": commands}
+    except Exception as e:
+        return {"status": "error", "message": str(e)}
+
+# Route per eseguire un comando
+@app.post("/api/commands/execute")
+async def execute_command(req: CommandRequest):
+    try:
+        # Importa la funzione handle_command da nanobot.py
+        from nanobot import handle_command
+        result = handle_command(req.command)
+        return {"status": "ok", "result": result}
+    except Exception as e:
+        return {"status": "error", "result": f"❌ Errore: {str(e)}"}
+
+def parse_help_commands(help_text: str):
+    categories = []
+    current_category = None
+    current_commands = []
+
+    # Regex per categoria: emoji + spazio + nome tra asterischi
+    cat_re = re.compile(r'^(\S+)\s+\*(.+?)\*\s*$')
+    # Regex per comando: `/cmd` emoji — descrizione
+    cmd_re = re.compile(r'^\s*`(/[^`]+)`\s+(\S+)\s+—\s+(.+)$')
+
+    for line in help_text.split('\n'):
+        line = line.strip()
+        if not line:
+            continue
+
+        # 1. Categoria
+        m_cat = cat_re.match(line)
+        if m_cat:
+            if current_category and current_commands:
+                categories.append({"name": current_category, "commands": current_commands})
+            current_category = m_cat.group(2).strip()
+            current_commands = []
+            continue
+
+        # 2. Comando
+        m_cmd = cmd_re.match(line)
+        if m_cmd:
+            current_commands.append({
+                "command": m_cmd.group(1).strip(),
+                "emoji": m_cmd.group(2).strip(),
+                "description": m_cmd.group(3).strip()
+            })
+
+    # Ultima categoria
+    if current_category and current_commands:
+        categories.append({"name": current_category, "commands": current_commands})
+
+    return categories
+
+def background_monitor():
+    # 1. Attesa forzata al boot per evitare falsi positivi mentre Elastic parte
+    time.sleep(45)
+
+    while True:
+        # 2. Caricamento credenziali all'interno del loop per garantire che siano sempre aggiornate
+        USER = os.getenv("ELASTIC_USER")
+        PASS = os.getenv("ELASTIC_PASS")
+
+        try:
+            # Controllo Salute Elasticsearch
+            resp = httpx.get(
+                "https://127.0.0.1:9200/_cluster/health",
+                auth=(ELASTIC_USER, ELASTIC_PASS),
+                verify=False,
+                timeout=10
+            )
+            
+            if resp.status_code == 200:
+                status = resp.json().get("status", "").lower()
+                # Alert inviato solo se lo stato NON è sano
+                if status not in ["green", "yellow"]:
+                    send_telegram_alert(f"⚠️ CRITICAL: Elasticsearch in stato {status.upper()}!")
+            else:
+                # Alert inviato se il codice non è 200
+                send_telegram_alert(f"⚠️ CRITICAL: Elasticsearch non risponde correttamente! Status: {resp.status_code}")
+
+            # Controllo Disco
+            disk_usage = get_disk_system_sync()
+            if disk_usage is not None and disk_usage > 90:
+                send_telegram_alert(f"🚨 Warning: Disco sistema critico al {disk_usage}%!")
+
+        except Exception as e:
+            print(f"DEBUG: Errore nel loop di monitoraggio: {e}")
+        
+        # Attesa ciclica di 60 secondi
+        time.sleep(60)
+
+# Avvio del thread
+monitor_thread = threading.Thread(target=background_monitor, daemon=True)
+monitor_thread.start()
+
+# === HONEY STATUS & STATS ENDPOINTS ===
+@app.get('/api/honey/status')
+async def honey_status():
+    try:
+        import json
+        from modules.deception import DeceptionEngine
+        config_path = '/opt/nanobot/config.json'
+        if not os.path.exists(config_path):
+            return {'error': 'Config non trovato'}
+        with open(config_path, 'r') as f:
+            config = json.load(f)
+        engine = DeceptionEngine(config)
+        return {'result': engine.get_status()}
+    except Exception as e:
+        return {'error': str(e)}
+
+@app.get('/api/honey/stats')
+async def honey_stats():
+    try:
+        import json
+        from modules.deception import DeceptionEngine
+        config_path = '/opt/nanobot/config.json'
+        if not os.path.exists(config_path):
+            return {'error': 'Config non trovato'}
+        with open(config_path, 'r') as f:
+            config = json.load(f)
+        engine = DeceptionEngine(config)
+        return {'result': engine.get_stats()}
+    except Exception as e:
+        return {'error': str(e)}
+
+
+
+# === ESECUTORE TOOL ===
+
+async def execute_tool(function_name: str, args: dict) -> dict:
+    try:
+        if function_name == "check_ip_reputation":
+            result = await tool_check_ip_reputation(args["ip"])
+            print(f"✅ check_ip_reputation restituisce: {result}")
+            return result
+        elif function_name == "search_logs":
+            return await tool_search_logs(args["query"], args.get("hours", 24))
+        elif function_name == "get_ip_details":
+            return await tool_get_ip_details(args["ip"])
+        elif function_name == "ban_ip":
+            return await tool_ban_ip(args["ip"], args["reason"])
+        elif function_name == "get_stats":
+            return await tool_get_stats(args.get("hours", 24))
+        elif function_name == "get_threat_intel":
+            result = await tool_get_threat_intel(args["ip"])
+            return result
+        else:
+            return {"error": f"Tool sconosciuto: {function_name}"}
+    except Exception as e:
+        return {"error": str(e)}
+
+
+
+async def tool_get_threat_intel(ip: str) -> dict:
+    """Tool completo di Threat Intelligence che aggrega più fonti"""
+    try:
+        result = await get_threat_intel(ip)
+        return {
+            "ip": ip,
+            "threat_score": result.get("threat_score", 0),
+            "summary": result.get("summary", "Nessun summary disponibile"),
+            "persona": result.get("persona", {}),
+            "mitre": result.get("mitre", {}),
+            "sources": {
+                "abuseipdb": result.get("abuseipdb", {}),
+                "virustotal": result.get("virustotal", {}),
+                "otx": result.get("otx", {}),
+                "urlscan": result.get("urlscan", {}),
+                "threatfox": result.get("threatfox", {})
+            },
+            "geoip": result.get("geoip", {}),
+            "recommendation": "BLOCCARE" if result.get("threat_score", 0) > 70 else "MONITORARE" if result.get("threat_score", 0) > 30 else "NESSUNA AZIONE"
+        }
+    except Exception as e:
+        return {"error": f"Errore durante l'analisi Threat Intel: {str(e)}"}
+
+async def tool_check_ip_reputation(ip: str) -> dict:
+    try:
+        from modules.intel_extended import ABUSEIPDB_API_KEY, VT_API_KEY
+        results = {"ip": ip, "sources": {}}
+        try:
+            import requests
+            r = requests.get("https://api.abuseipdb.com/api/v2/check", 
+                headers={"Key": ABUSEIPDB_API_KEY, "Accept": "application/json"},
+                params={"ipAddress": ip, "maxAgeInDays": 90}, timeout=10)
+            if r.status_code == 200:
+                d = r.json().get("data", {})
+                results["sources"]["abuseipdb"] = {"score": d.get("abuseConfidenceScore", 0), "reports": d.get("totalReports", 0), "isp": d.get("isp"), "country": d.get("countryCode")}
+        except: results["sources"]["abuseipdb"] = {"error": "Query fallita"}
+        try:
+            import requests
+            r = requests.get(f"https://www.virustotal.com/api/v3/ip_addresses/{ip}", headers={"x-apikey": VT_API_KEY}, timeout=10)
+            if r.status_code == 200:
+                attr = r.json().get("data", {}).get("attributes", {})
+                stats = attr.get("last_analysis_stats", {})
+                results["sources"]["virustotal"] = {"malicious": stats.get("malicious", 0), "reputation": attr.get("reputation", 0)}
+        except: results["sources"]["virustotal"] = {"error": "Query fallita"}
+        return results
+    except Exception as e:
+        return {"error": str(e)}
+
+async def tool_search_logs(query: str, hours: int = 24) -> dict:
+    try:
+        auth = (ELASTIC_USER, ELASTIC_PASS)
+        es_query = {"size": 10, "query": {"bool": {"must": [{"range": {"@timestamp": {"gte": f"now-{hours}h"}}}, {"query_string": {"query": query}}]}}, "sort": [{"@timestamp": {"order": "desc"}}]}
+        async with httpx.AsyncClient(verify=False) as client:
+            r = await client.post("https://127.0.0.1:9200/.ds-logs-suricata.eve-*/_search", json=es_query, auth=auth, timeout=15.0)
+            data = r.json()
+            hits = data.get("hits", {}).get("hits", [])
+            results = [{"timestamp": h["_source"].get("@timestamp"), "src_ip": h["_source"].get("src_ip"), "signature": h["_source"].get("alert", {}).get("signature")} for h in hits[:5]]
+            return {"total_results": data.get("hits", {}).get("total", {}).get("value", 0), "results": results}
+    except Exception as e:
+        return {"error": str(e)}
+
+async def tool_get_ip_details(ip: str) -> dict:
+    try:
+        import geoip2.database, sqlite3
+        geo, asn_info = {}, {}
+        try:
+            city_reader = geoip2.database.Reader("/opt/nanobot/data/GeoLite2-City.mmdb")
+            city = city_reader.city(ip)
+            geo = {"country": city.country.iso_code, "city": city.city.name, "lat": city.location.latitude, "lon": city.location.longitude}
+            city_reader.close()
+        except: geo = {"error": "Non trovato"}
+        try:
+            asn_reader = geoip2.database.Reader("/opt/nanobot/data/GeoLite2-ASN.mmdb")
+            asn = asn_reader.asn(ip)
+            asn_info = {"asn": asn.autonomous_system_number, "org": asn.autonomous_system_organization}
+            asn_reader.close()
+        except: asn_info = {"error": "Non disponibile"}
+        ban_count, last_ban = 0, None
+        try:
+            conn = sqlite3.connect(DATABASE_PATH)
+            cur = conn.cursor()
+            cur.execute("SELECT COUNT(*) FROM bans WHERE ip = ?", (ip,))
+            ban_count = cur.fetchone()[0]
+            if ban_count > 0:
+                cur.execute("SELECT timestamp, reason FROM bans WHERE ip = ? ORDER BY timestamp DESC LIMIT 1", (ip,))
+                row = cur.fetchone()
+                if row: last_ban = {"timestamp": row[0], "reason": row[1]}
+            conn.close()
+        except: pass
+        return {"ip": ip, "geo": geo, "asn": asn_info, "ban_count": ban_count, "last_ban": last_ban, "in_blacklist": ban_count > 0}
+    except Exception as e:
+        return {"error": str(e)}
+
+async def tool_ban_ip(ip: str, reason: str = "Richiesta diretta / Comando vocale") -> dict:
+    try:
+        from modules.ban_manager import ban_ip as real_ban_ip
+        real_ban_ip(ip, reason=reason, source="copilot_web")
+        return {"success": True, "ip": ip, "reason": reason, "message": f"IP {ip} bannato con successo."}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+async def tool_get_stats(hours: int = 24) -> dict:
+    try:
+        auth = (ELASTIC_USER, ELASTIC_PASS)
+        query = {
+            "size": 0,
+            "track_total_hits": True,
+            "query": {"range": {"@timestamp": {"gte": f"now-{hours}h"}}},
+            "aggs": {
+                "top_ips": {"terms": {"field": "src_ip.keyword", "size": 5}},
+                "top_signatures": {"terms": {"field": "alert.signature.keyword", "size": 5}}
+            }
+        }
+        async with httpx.AsyncClient(verify=False) as client:
+            r = await client.post("https://127.0.0.1:9200/.ds-logs-suricata.eve-*/_search", json=query, auth=auth, timeout=15.0)
+            data = r.json()
+            total = data.get("hits", {}).get("total", {}).get("value", 0)
+            aggs = data.get("aggregations", {})
+            return {
+                "period_hours": hours,
+                "total_alerts": total,
+                "top_ips": [{"ip": b["key"], "count": b["doc_count"]} for b in aggs.get("top_ips", {}).get("buckets", [])],
+                "top_signatures": [{"signature": b["key"], "count": b["doc_count"]} for b in aggs.get("top_signatures", {}).get("buckets", [])]
+            }
+    except Exception as e:
+        return {"error": str(e)}
+
+
+if __name__ == "__main__":
+    uvicorn.run(app, host="0.0.0.0", port=8000)

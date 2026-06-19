@@ -1,0 +1,11 @@
+{
+  "comment": "Domini infrastrutturali che generano falso positivo per DGA/Entropia",
+  "safe_domains": [
+    "google.com", "gstatic.com", "googleapis.com", "googleusercontent.com",
+    "amazonaws.com", "aws.amazon.com", "cloudfront.net",
+    "akamai.net", "akamaiedge.net", "akamaihd.net",
+    "cloudflare.com", "microsoft.com", "windows.com", "live.com", "office.com",
+    "apple.com", "icloud.com", "digicert.com", "sectigo.com",
+    "github.com", "githubusercontent.com", "azure.com", "windowsupdate.com"
+  ]
+}
