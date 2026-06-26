@@ -10,7 +10,7 @@ Sistema XDR/SOC autonomo con analisi AI, threat intelligence e risposta automati
 - **Auto-Ban System** - Risposta automatica basata su policy configurabili
 - **Deception Engine** - Honey-ports e trappole per rilevamento avanzato
 - **Campaign Analysis** - Correlazione attacchi e identificazione threat actor
-- **Web Dashboard** - Interfaccia FastAPI con menu help sincronizzato (263 comandi)
+- **Web Dashboard** - Interfaccia FastAPI con menu help sincronizzato (247 comandi)
 
 ## 🔧 Prerequisiti
 
@@ -45,7 +45,7 @@ Il sistema è composto da 4 servizi systemd:
 | Servizio | File | Funzione |
 |----------|------|----------|
 | `nanobot.service` | `nanobot.py` | Bot Telegram principale - dispatcher comandi, alerting |
-| `nanobot-dashboard.service` | `web/app.py` | Dashboard web FastAPI - 263 comandi via menu help |
+| `nanobot-dashboard.service` | `web/app.py` | Dashboard web FastAPI - 247 comandi via menu help |
 | `nanobot-xdr.service` | `main_xdr.py` | XDR Engine v14 - fusion engine, correlation |
 | `nanobot-soc.service` | `soc_worker.py` | SOC Auto-Ban Worker - elaborazione eventi |
 
@@ -97,7 +97,7 @@ File sensibili esclusi dal repository:
 Accessibile su `http://<server>:8000` con:
 
 ### Menu Help Sincronizzato
-Tutti i **263 comandi** del bot sono automaticamente disponibili nella dashboard tramite:
+Tutti i **247 comandi** del bot sono automaticamente disponibili nella dashboard tramite:
 - Endpoint `/api/commands/list` che chiama `cmd_help()` da nanobot.py
 - Parsing automatico delle categorie e comandi
 - **Sincronizzazione in tempo reale**: nuovi comandi aggiunti al bot appaiono automaticamente
@@ -110,7 +110,7 @@ Tutti i **263 comandi** del bot sono automaticamente disponibili nella dashboard
 - **Report giornalieri** automatici
 - **Monitoraggio servizi** in tempo reale
 
-## 💬 Comandi Telegram (263 totali)
+## 💬 Comandi Telegram (247 totali)
 
 Il bot è controllato da un dispatcher centrale (`handle_command`) che instrada a handler specializzati:
 
@@ -158,7 +158,7 @@ Il bot è controllato da un dispatcher centrale (`handle_command`) che instrada 
 - `/osquery <query>` - Query OSQuery
 - `/forensics` - Analisi forense
 
-**Nota**: Usa `/help` nella chat con il bot per la lista completa e aggiornata di tutti i 263 comandi disponibili.
+**Nota**: Usa `/help` nella chat con il bot per la lista completa e aggiornata di tutti i 247 comandi disponibili.
 
 ## 📦 Deployment & Releases
 
