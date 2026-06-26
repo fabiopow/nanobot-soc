@@ -51,29 +51,125 @@ Il sistema è composto da 4 servizi systemd:
 
 ## 📥 Installazione
 
-### Setup Rapido
+### 🖥️ Supporto Sistemi Operativi
 
-1. Clona il repository:
+| OS | Supporto | Note |
+|----|----------|------|
+| **Ubuntu 22.04/24.04** | ✅ Ufficiale | Testato in produzione |
+| **Debian 11/12** | ✅ Ufficiale | Testato in produzione |
+| **CentOS/RHEL 8/9** | ✅ Supportato | Usa dnf |
+| **Rocky/AlmaLinux** | ✅ Supportato | Usa dnf |
+| **Fedora** | ✅ Supportato | Usa dnf |
+| **Windows** | ❌ Non supportato | Usa WSL2 o VM Linux |
+| **macOS** | ⚠️ Parziale | Solo per sviluppo |
+
+### 📦 Setup Rapido
+
+**1. Clona il repository:**
+
 ```bash
 git clone http://192.168.1.195:3000/fabiopow/nanobot.git /opt/nanobot
 cd /opt/nanobot
 ```
 
-2. Copia i template credenziali:
+**2. Installa dipendenze di sistema (scegli il tuo OS):**
+
+**🟦 Ubuntu / Debian:**
+
+```bash
+# Aggiorna il sistema
+sudo apt update && sudo apt upgrade -y
+
+# Dipendenze base
+sudo apt install -y python3 python3-pip python3-venv python3-dev \
+                    git curl wget jq net-tools
+
+# Librerie Python disponibili nei repo
+sudo apt install -y python3-requests python3-numpy python3-pandas \
+                    python3-matplotlib python3-yaml python3-cryptography \
+                    python3-bcrypt python3-psutil python3-pydantic \
+                    python3-aiohttp python3-dotenv
+
+# Servizi richiesti
+sudo apt install -y redis-server
+
+# Suricata IDS
+sudo apt install -y suricata
+
+# Wazuh Manager (seguire guida ufficiale https://documentation.wazuh.com)
+# curl -s https://packages.wazuh.com/key/GPG-KEY-WAZUH | gpg --no-default-keyring --keyring gnupg-ring:/usr/share/keyrings/wazuh.gpg --import && chmod 644 /usr/share/keyrings/wazuh.gpg
+# echo "deb [signed-by=/usr/share/keyrings/wazuh.gpg] https://packages.wazuh.com/4.x/apt/ stable main" | tee /etc/apt/sources.list.d/wazuh.list
+# apt update && apt install -y wazuh-manager
+```
+
+**🟥 CentOS / RHEL / Rocky / AlmaLinux:**
+
+```bash
+# Abilita EPEL
+sudo dnf install -y epel-release
+sudo dnf update -y
+
+# Dipendenze base
+sudo dnf install -y python3 python3-pip python3-devel \
+                    git curl wget jq net-tools
+
+# Librerie Python (alcune richiedono pip dentro venv)
+sudo dnf install -y python3-requests python3-numpy python3-pandas \
+                    python3-matplotlib python3-pyyaml python3-cryptography \
+                    python3-psutil
+
+# Servizi richiesti
+sudo dnf install -y redis
+
+# Suricata IDS
+sudo dnf install -y suricata
+
+# Wazuh Manager
+# sudo curl -Lo /etc/yum.repos.d/wazuh.repo https://packages.wazuh.com/4.x/yum/wazuh.repo
+# sudo dnf install -y wazuh-manager
+```
+
+**🟩 Fedora:**
+
+```bash
+sudo dnf update -y
+sudo dnf install -y python3 python3-pip python3-devel \
+                    git curl wget jq redis suricata
+```
+
+**3. Crea virtual environment Python (raccomandato):**
+
+```bash
+cd /opt/nanobot
+python3 -m venv venv
+source venv/bin/activate
+```
+
+**4. Installa librerie Python mancanti (solo dentro il venv):**
+
+```bash
+pip install --upgrade pip
+pip install fastapi uvicorn elasticsearch httpx geoip2 openai
+```
+
+**5. Copia i template credenziali:**
+
 ```bash
 cp config/secrets.env.example config/secrets.env
 cp config/api_keys.json.example config/api_keys.json
 cp nanobot_config.yaml.example nanobot_config.yaml
 ```
 
-3. Inserisci le tue credenziali:
+**6. Inserisci le tue credenziali:**
+
 ```bash
-nano config/secrets.env  # Telegram, Elastic, OpenRouter, Wazuh, API keys
-nano config/api_keys.json  # Threat intelligence APIs
-nano nanobot_config.yaml  # Path e configurazioni
+nano config/secrets.env          # Telegram, Elastic, OpenRouter, Wazuh, API keys
+nano config/api_keys.json        # Threat intelligence APIs
+nano nanobot_config.yaml         # Path e configurazioni
 ```
 
-4. Avvia tutti i 4 servizi:
+**7. Avvia tutti i 4 servizi:**
+
 ```bash
 sudo systemctl start nanobot.service
 sudo systemctl start nanobot-dashboard.service
