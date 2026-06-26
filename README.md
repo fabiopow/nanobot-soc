@@ -112,51 +112,283 @@ Tutti i **247 comandi** del bot sono automaticamente disponibili nella dashboard
 
 ## 💬 Comandi Telegram (247 totali)
 
-Il bot è controllato da un dispatcher centrale (`handle_command`) che instrada a handler specializzati:
+Il bot è controllato da un dispatcher centrale (`handle_command`) che instrada a handler specializzati.
 
-### 🔍 Threat Hunting & Analysis
-- `/hunt <ip>` - Analisi approfondita IP
-- `/profile <ip>` - Profilo comportamentale
-- `/campaign <id>` - Analisi campagna
-- `/timeline <ip>` - Timeline eventi
-- `/pcap <session>` - Estrazione PCAP
+### 🧠 AI Support & Training
+- `/copilot <domanda>` - Assistente SOC: supporto operativo rapido
+- `/tutor <domanda>` - SOC Instructor: approfondimento didattico
 
-### 🛡️ Gestione Ban & Sicurezza
-- `/ban <ip>` - Ban manuale IP
-- `/unban <ip>` - Rimuovi ban
-- `/whitelist <ip>` - Aggiungi a whitelist
-- `/autoban` - Stato auto-ban system
-- `/policy` - Policy di risposta
+### 📡 Active Recon & Hunter Suite
+- `/hunter IP` - Hunter Core: analisi pivot & intelligence
+- `/netmap IP` - Mappatura relazioni di rete
+- `/dns IP` - Reverse DNS & storico domini correlati
+- `/audit IP` - Audit di sicurezza & vulnerabilità note
+- `/quickscan` - Scansione rapida anomalie ultime 24h
 
-### 📊 Statistiche & Report
-- `/stats` - Statistiche sistema
+### 🛡️ Fusion XDR Engine (v14.10)
+- `/xdr_summary` - Dashboard riassuntiva stato XDR
+- `/xdr_process PID` - Analisi profonda processo
+- `/xdr_mem PID` - Deep Memory Forensics
+- `/xdr_hunt_mem PATT` - Scansione globale RAM
+- `/xdr_hunt PATT` - Threat Hunting cross-layer
+- `/xdr_risks` - Top 10 Host con Risk Score
+- `/xdr_engine` - Stato motore di correlazione
+- `/xdr_perf` - Performance e carico risorse
+- `/xdr_diag` - Diagnostica moduli Fusion
+- `/xdr_intel_local` - Stato database locale
+- `/xdr_ids_status` - Stato Suricata
+
+### 🔥 Active Response Engine (ARE)
+- `/kill IP PID` - Terminazione forzata processo
+- `/isolate IP` - Quarantena Host
+- `/block_ip IP TARGET` - Inibisce connessione specifica
+- `/rollback IP` - Ripristino connettività
+- `/confirm TOKEN` - Conferma azione ARE pendente
+- `/ban IP` - Blocco perimetrale
+- `/unban IP` - Sblocco perimetrale
+
+### 🛡️ XDR & Kernel Telemetry
+- `/sysmon_last N` - Ultimi N eventi kernel
+- `/sysmon_risk` - Eventi ad alto rischio
+- `/host_tree` - Lineage processi
+- `/os_query SQL` - Query SQL forensics (Osquery)
+- `/os_check_shell` - Rileva shell attive
+- `/os_listening` - Porte aperte & processi
+- `/sentinel_check` - Scansione XDR manuale
+- `/sentinel_status` - Stato Sentinel XDR
+- `/sentinel_forensics` - Mini-forensics Host
+- `/sentinel_correlate IP` - Correlazione Host ↔ Rete
+
+### 🦅 Falco XDR - Kernel Runtime Security
+- `/falco_alerts` - Ultimi alert kernel
+- `/falco_critical` - Minacce CRITICAL
+- `/falco_rules` - Regole attive
+- `/falco_stats` - Statistiche violazioni
+- `/falco_watch KW` - Ricerca per keyword
+- `/falco_correlate` - Correlazione incidenti
+
+### 🌐 Live Network Hunting (Suricata)
+- `/network_flows` - Flussi real-time
+- `/network_top N` - IP più attivi
+- `/network_watch KW` - Watchdog su IP/Porte
+- `/network_correlate IP` - Deep Analysis
+
+### 🧪 DNS Intelligence (v4.0)
+- `/suspiciousdomains` - Analisi euristica domini
+- `/learn_dns` - Addestramento baseline
+- `/dns_stats` - Statistiche baseline
+- `/dns_show` - Ispezione domini sicuri
+- `/dns_resetbaseline` - Reset memoria DNS
+
+### 🚨 Incident Engine
+- `/incident IP` - Timeline investigativa
+- `/incident story IP` - Ricostruzione narrativa
+- `/incident mitre IP` - Mapping MITRE ATT&CK
+- `/incident correlate IP` - Analisi peer correlati
+- `/incident pivot IP` - Threat Hunting pivot
+- `/incident ascii IP` - Timeline grafica
+- `/incident full IP` - Dossier finale completo
+
+### 🤖 Incident Engine AI (v14.10)
+- `/incident ai IP` - AI Narrative debriefing
+- `/incident dfir IP` - AI Forensic report
+- `/incident chain IP` - AI Kill-Chain
+- `/incident rootcause IP` - AI Root Cause Analysis
+- `/incident predict IP` - AI Predictive analysis
+- `/incident exec IP` - AI Executive summary
+- `/incident summary IP` - AI Triage lampo
+- `/incident aimitre IP` - AI MITRE intelligence
+- `/incident ai_fullstack IP` - AI Fullstack report
+- `/incident autopilot IP` - AI Autopilot decisioni
+- `/incident compare IP1 IP2` - AI Compare differenziale
+
+### 🔍 Intelligence & Deep Analysis
+- `/narrative IP` - Report CTI profondo (AI)
+- `/explain SIG` - Spiegazione signature
+- `/analyze SIG` - Analisi tecnica signature
+- `/update_intel` - Aggiorna DB Firme ET
+- `/intel_update` - Sincronizzazione feed
+- `/trust IP` - Inserisce IP in whitelist
+- `/untrust IP` - Rimuove IP da whitelist
+- `/whitelist` - Lista IP fidati
+- `/analizza IP` - Analisi completa (GeoIP, ASN, WHOIS)
+- `/osintip IP` - Query OSINT grezza
+- `/summary IP` - Analisi CTI & Kill Chain
+- `/intel IP` - Report intelligence
+- `/intel_extended` - Analisi CTI estesa
+- `/suricata` - Ultimi 20 alert IDS
+- `/suricataflow IP` - Analisi flussi di rete
+- `/suricatastats` - Executive Summary
+- `/riskscore IP` - Risk Score SOC-grade
+- `/mitre IP` - Analisi MITRE & narrativa
+- `/asn IP` - Informazioni ASN
+- `/whois TARGET` - WHOIS esteso
+- `/ioc VALORE` - Rileva indicatori
+- `/check VALORE` - Validazione rapida IOC
+- `/ipinfo IP` - Report IPINFO completo
+- `/ipstats IP` - Statistiche traffico
+- `/advisor IP` - Suggerimenti IA
+- `/add_kb SIG DESC` - Aggiungi firma a KB
+- `/remove_kb SIG` - Rimuovi firma da KB
+- `/list_kb` - Elenco Knowledge Base
+
+### 🛡️ Whitelist & Policy Manager
+- `/wl_add <entry> <cat>` - Aggiunge a whitelist
+- `/wl_remove <entry> <cat>` - Rimuove da whitelist
+- `/wl_list` - Riepilogo whitelist
+- `/wl_check <entry>` - Verifica presenza
+
+### 🍯 Deception & Honeyports Engine
+- `/honey_status` - Stato motore e porte trappola
+- `/honey_stats` - Statistiche hit 24h
+- `/honey_add PORTA` - Aggiunge porta trappola
+- `/honey_remove PORTA` - Rimuove porta trappola
+
+### 📊 Statistiche & Trend Analysis
 - `/daily` - Report giornaliero
-- `/weekly` - Report settimanale
-- `/top` - Top IP/Eventi
-- `/health` - Salute servizi
+- `/stats` - Statistiche generali
+- `/statscompact` - View ridotta
+- `/statsanalyst` - Dettagli per analista
+- `/statsexec` - Executive Stats
+- `/top_recidivi` - IP con attacchi ricorrenti
+- `/topthreats_hosts` - Top Hosts per alert
+- `/topthreats_details` - Dettaglio critico
+- `/heatmap` - Distribuzione temporale
+- `/heatmapw` - Campaign Heatmap
+- `/topip` - IP più attivi
+- `/topasn` - ASN più presenti
+- `/topcountry` - Paesi più presenti
+- `/topsig` - Signature più rilevate
+- `/topsigip IP` - Signature per IP
+- `/topflows` - Flussi principali
+- `/topports` - Porte più utilizzate
+- `/topproto` - Protocolli più utilizzati
 
-### 🤖 AI & Intelligence
-- `/copilot <query>` - Assistente AI
-- `/analyze <file>` - Analisi file sospetto
-- `/enrich <ip>` - Arricchimento IOC
-- `/threat <ip>` - Threat intelligence
-- `/osint <domain>` - OSINT gathering
+### 🛡️ Active Response & Enforcement
+- `/crowdstatus` - Stato Bouncer & Decisioni
+- `/cs_list` - Stato CrowdSec
+- `/listban` - Lista IP bannati
+- `/report_ban` - Storico e Geo dei Ban
+- `/ultimoban` - Ultimo IP bannato
+- `/ultimi10ban` - Ultimi 10 ban
+- `/banoggi` - Ban eseguiti oggi
+- `/banora` - Ban ultima ora
+- `/totalban` - Ban di massa
+- `/pending_ban` - Ban in coda
 
-### 🔧 Sistema & Configurazione
-- `/status` - Stato servizi
-- `/config` - Configurazione
-- `/logs` - Visualizza log
-- `/restart` - Riavvia servizi
-- `/backup` - Backup sistema
+### 🕵️ Forensics & Host Audit (v3.2)
+- `/host_last N` - Ultimi N comandi
+- `/host_incident M` - Analisi finestra temporale
+- `/host_search P` - Ricerca nello storico
+- `/host_live` - Snapshot processi (ATOP)
+- `/host_users` - Attività utenti
 
-### 🎯 Advanced Features
-- `/fusion` - Fusion engine status
-- `/ja3` - Analisi TLS/JA3
-- `/dns` - Analisi DNS tunneling
-- `/network` - Mappa rete
-- `/deception` - Stato honeypots
-- `/osquery <query>` - Query OSQuery
-- `/forensics` - Analisi forense
+### 🏹 Threat Hunting & Profiling
+- `/map` - Network Adjacency Map
+- `/pivot IP` - Identifica Peer simili
+- `/hunt PATTERN` - Ricerca avanzata
+- `/huntseverity <1-3>` - Filtro criticità
+- `/huntip IP` - Profiling mirato
+- `/huntdst IP` - Filtro destinazione
+- `/huntsig PATTERN` - Ricerca per signature
+- `/huntclass PATTERN` - Ricerca per categoria
+- `/huntport PORTA` - Analisi su porta
+- `/huntproto PROTO` - Filtro protocollo
+- `/huntasn ASN` - Ricerca per ASN
+- `/huntdomain DOM` - Ricerca domini
+- `/huntcountry CC` - Ricerca per Country
+- `/huntja3 HASH` - Impronte TLS
+- `/hunttime RANGE` - Filtro temporale
+- `/huntcombo QUERY` - Ricerca combinata
+- `/huntall PATTERN` - Ricerca globale
+- `/huntthreat PATT` - Ricerca IOC
+- `/hunt_radar` - Scansione radar-view
+- `/huntignore` - Gestione ignore-list
+- `/wazuh IP` - Security View & Agente
+
+### 🧬 Persona & L7 Deep Mapping
+- `/persona_l7 IP` - Mappatura Processo ↔ Socket
+- `/persona_attr IP` - Threat Attribution
+- `/persona_status IP` - Stato classificazione
+- `/persona_dns IP` - Analisi ratio DNS/Traffic
+- `/persona_reset IP` - Reset profili
+
+### 🔬 Forensics & PCAP Analysis
+- `/pcaplist` - Elenco PCAP
+- `/pcapget ID` - Download PCAP
+- `/pcapmini ID` - Report rapido
+- `/pcapfull ID` - Forense completa
+- `/pcapexport ID` - Export metadati
+- `/pcapdns ID` - Query DNS estratte
+- `/pcaphttp ID` - Flussi HTTP
+- `/pcaptls ID` - Certificati TLS
+- `/pcapja3 ID` - Fingerprinting JA3
+- `/pcapfiles ID` - File estratti
+- `/pcapflows ID` - Statistiche flussi
+- `/pcapgraph ID` - Grafo connessioni
+- `/pcaphosts ID` - Host identificati
+- `/pcapstats ID` - Analisi quantitativa
+- `/pcapmitre ID` - Mapping MITRE
+- `/pcapcompare ID1 ID2` - Comparazione PCAP
+- `/pcapstory ID` - Narrativa pacchetti
+- `/pcapgeo ID` - Mappatura geografica
+- `/huntsession IP` - Sessioni attive
+- `/huntflow IP` - Analisi flussi
+- `/hunttrace IP` - Tracciamento percorsi
+- `/huntdeep IP` - Ispezione payload
+- `/hunttunnel IP` - Rilevamento tunneling
+- `/huntcorrelate IP` - Correlazione incrociata
+- `/huntstory IP` - Narrativa incidente
+- `/huntgraph IP` - Network Map grafica
+- `/wiresharkfilter IP` - Filtro Wireshark
+
+### 🕒 Timeline & Story Mode
+- `/timeline IP` - Timeline semplice
+- `/timelinew IP` - Timeline ASCII avanzata
+- `/correlate IP` - SOC Brain (Suricata + Wazuh)
+- `/behavior IP` - Analisi comportamentale
+- `/profile IP` - Profilo completo
+- `/anomalyexp IP` - Spiegazione narrativa AI
+- `/story IP` - Report SOC-grade
+- `/storyw IP` - Campaign Story Mode
+- `/actor IP` - Identificazione Threat Actor
+
+### 🧩 Cluster & Campaigns
+- `/cluster IP` - Cluster temporale
+- `/campaigns` - Rilevamento campagne
+- `/campaigns-adv` - Campagne avanzate
+- `/campaignmap` - Heatmap campagne
+- `/campaignstory IP` - Story Mode campagne
+- `/campaignstory_v2` - Narrativa multimodale
+- `/campaigndraw IP` - Graph ASCII
+- `/campaigngraph IP` - Graph FULL-SOC v2
+- `/campaignheatmap` - Distribuzione target
+- `/campaigncompare` - Confronto campagne
+- `/campaignmulticomp` - Multi-host compare
+
+### 🧪 Advanced SOC Tools
+- `/oracle IP` - Oracolo SOC: analisi predittiva
+- `/anomaly` - Trigger manuale anomalie
+- `/huntreport` - Final Summary Report
+
+### ⚙️ Sistema & Navigazione
+- `/status` - Stato del sistema
+- `/status_watchdog` - Stato Supervisore & Uptime
+- `/soc_monitor` - Monitoraggio carico
+- `/health` - Diagnostica profonda
+- `/dashboard` - Riepilogo generale SOC
+- `/checkerrors` - Analisi log errori
+- `/audith` - Report audit sistema
+- `/help` - Menu completo
+- `/help_fast` - Menu rapido compresso
+- `/mute` - Silenzia notifiche
+- `/unmute` - Riattiva notifiche
+- `/mute_alert` - Silenzia alert specifico
+- `/unmute_alert` - Riattiva alert specifico
+- `/debug on|off` - Gestione debug
+- `/next` - Pagina successiva
+- `/Indietro` - Pagina precedente
+- `/annulla` - Interrompe operazione
 
 **Nota**: Usa `/help` nella chat con il bot per la lista completa e aggiornata di tutti i 247 comandi disponibili.
 
