@@ -137,22 +137,7 @@ sudo dnf install -y python3 python3-pip python3-devel \
                     git curl wget jq redis suricata
 ```
 
-**3. Crea virtual environment Python (raccomandato):**
-
-```bash
-cd /opt/nanobot
-python3 -m venv venv
-source venv/bin/activate
-```
-
-**4. Installa librerie Python mancanti (solo dentro il venv):**
-
-```bash
-pip install --upgrade pip
-pip install fastapi uvicorn elasticsearch httpx geoip2 openai
-```
-
-**5. Copia i template credenziali:**
+**3. Copia i template credenziali:**
 
 ```bash
 cp config/secrets.env.example config/secrets.env
@@ -160,7 +145,7 @@ cp config/api_keys.json.example config/api_keys.json
 cp nanobot_config.yaml.example nanobot_config.yaml
 ```
 
-**6. Inserisci le tue credenziali:**
+**4. Inserisci le tue credenziali:**
 
 ```bash
 nano config/secrets.env          # Telegram, Elastic, OpenRouter, Wazuh, API keys
@@ -168,7 +153,7 @@ nano config/api_keys.json        # Threat intelligence APIs
 nano nanobot_config.yaml         # Path e configurazioni
 ```
 
-**7. Avvia tutti i 4 servizi:**
+**5. Avvia tutti i 4 servizi:**
 
 ```bash
 sudo systemctl start nanobot.service
