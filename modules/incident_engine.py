@@ -1,6 +1,7 @@
 import os
 import re
 from datetime import datetime
+from modules.intelligence import load_events
 
 AUDIT_LOG_PATH = "logs/xdr_audit.log"
 
@@ -73,18 +74,226 @@ def parse_policy_for_ip(ip):
 # LE 6 FUNZIONI RICHIESTE DAL DISPATCHER
 # ---------------------------------------------------------
 
+
+
+def parse_suricata_for_ip(ip):
+    """Carica eventi Suricata (DNS/TLS/HTTP/flow) per un IP specifico."""
+    try:
+        events = load_events(ip_filter=ip, include_flows=True, limit=500)
+        extracted = []
+        for e in events:
+            src = e.get("src_ip", "")
+            dst = e.get("dest_ip", "")
+            if ip not in [src, dst]:
+                continue
+            
+            ts = e.get("timestamp", "")[:19].replace("T", " ")
+            etype = e.get("event_type", "unknown").upper()
+            
+            # Icona basata sul tipo
+            if etype == "TLS":
+                icon = "🔐"
+                sni = e.get("tls", {}).get("sni", "") if isinstance(e.get("tls"), dict) else ""
+                raw = f"TLS → {dst}:443" + (f" (SNI: {sni})" if sni else "")
+            elif etype == "DNS":
+                icon = "🏷️"
+                dns_data = e.get("dns", {}) if isinstance(e.get("dns"), dict) else {}
+                query = dns_data.get("rrname", "") if dns_data else ""
+                raw = f"DNS query: {query}" if query else f"DNS → {dst}:53"
+            elif etype == "HTTP":
+                icon = "🌐"
+                http_data = e.get("http", {}) if isinstance(e.get("http"), dict) else {}
+                hostname = http_data.get("hostname", "") if http_data else ""
+                raw = f"HTTP → {hostname}" if hostname else f"HTTP → {dst}:80"
+            elif etype == "ALERT":
+                icon = "🚨"
+                alert_data = e.get("alert", {}) if isinstance(e.get("alert"), dict) else {}
+                sig = alert_data.get("signature", "Unknown") if alert_data else "Unknown"
+                raw = f"ALERT: {sig[:60]}"
+            elif etype == "FLOW":
+                icon = "🌊"
+                proto = e.get("app_proto", e.get("proto", "unknown"))
+                raw = f"FLOW {proto} → {dst}"
+            else:
+                icon = "📡"
+                raw = f"{etype} → {dst}"
+            
+            extracted.append({
+                "ts": ts,
+                "type": f"SURICATA_{etype}",
+                "icon": icon,
+                "raw": raw
+            })
+        
+        return extracted[:100]  # Limita a 100 eventi per performance
+    except Exception as ex:
+        print(f"[INCIDENT] Errore caricamento Suricata: {ex}")
+        return []
+
+
+
+
+def group_suricata_events(events):
+    """Raggruppa eventi Suricata per destinazione e tipo."""
+    from collections import defaultdict
+    
+    groups = defaultdict(lambda: {
+        'count': 0,
+        'first_seen': None,
+        'last_seen': None,
+        'snis': set(),
+        'domains': set()
+    })
+    
+    for e in events:
+        raw = e.get('raw', '')
+        etype = e.get('type', '').replace('SURICATA_', '')
+        
+        # Estrai destinazione e dettagli
+        if '→' in raw:
+            dest_part = raw.split('→')[1].strip()
+            dest_ip = dest_part.split(':')[0] if ':' in dest_part else dest_part.split(' ')[0]
+            
+            # Estrai SNI o dominio
+            sni = ''
+            if 'SNI:' in raw:
+                sni = raw.split('SNI:')[1].split(')')[0].strip()
+            elif 'DNS query:' in raw:
+                sni = raw.split('DNS query:')[1].strip()
+            
+            key = (dest_ip, etype, sni)
+            groups[key]['count'] += 1
+            ts = e.get('ts', '')
+            # Aggiorna first_seen solo se è il primo evento o se ts è precedente
+            if not groups[key]['first_seen'] or ts < groups[key]['first_seen']:
+                groups[key]['first_seen'] = ts
+            # Aggiorna last_seen solo se ts è successivo
+            if not groups[key]['last_seen'] or ts > groups[key]['last_seen']:
+                groups[key]['last_seen'] = ts
+            if sni:
+                groups[key]['snis'].add(sni)
+                groups[key]['domains'].add(sni)
+    
+    return groups
+
+
+def generate_incident_narrative(groups, ip):
+    """Genera narrativa euristica per l'analista."""
+    if not groups:
+        return "Nessuna attività di rete rilevata."
+    
+    # Analizza destinazioni
+    dest_types = {}
+    for (dest_ip, etype, sni), data in groups.items():
+        if dest_ip not in dest_types:
+            dest_types[dest_ip] = {'types': set(), 'snis': set(), 'total': 0}
+        dest_types[dest_ip]['types'].add(etype)
+        dest_types[dest_ip]['snis'].add(sni) if sni else None
+        dest_types[dest_ip]['total'] += data['count']
+    
+    # Classifica attività
+    narratives = []
+    
+    # Telegram detection
+    telegram_hosts = [ip for ip, data in dest_types.items() 
+                      if any('telegram' in sni.lower() for sni in data['snis'] if sni)]
+    if telegram_hosts:
+        narratives.append(f"💬 **Comunicazione Telegram** rilevata verso {len(telegram_hosts)} host")
+    
+    # Microsoft/Windows detection
+    ms_hosts = [ip for ip, data in dest_types.items() 
+                if any('microsoft' in sni.lower() or 'windows' in sni.lower() for sni in data['snis'] if sni)]
+    if ms_hosts:
+        narratives.append(f"🖥️ **Attività Microsoft/Windows** verso {len(ms_hosts)} host")
+    
+    # Google detection
+    google_hosts = [ip for ip, data in dest_types.items() 
+                    if any('google' in sni.lower() for sni in data['snis'] if sni)]
+    if google_hosts:
+        narratives.append(f"🔍 **Ecosystem Google** attivo verso {len(google_hosts)} host")
+    
+    # VirusTotal/Security tools
+    vt_hosts = [ip for ip, data in dest_types.items() 
+                if any('virustotal' in sni.lower() for sni in data['snis'] if sni)]
+    if vt_hosts:
+        narratives.append(f"🛡️ **Security scanning** verso VirusTotal")
+    
+    # DNS activity
+    dns_count = sum(1 for (dest_ip, etype, sni), data in groups.items() if etype == 'DNS')
+    if dns_count > 0:
+        narratives.append(f"🏷️ **Attività DNS** verso {dns_count} destinazioni")
+    
+    # TLS volume
+    tls_count = sum(data['count'] for (dest_ip, etype, sni), data in groups.items() if etype == 'TLS')
+    if tls_count > 50:
+        narratives.append(f"🔐 **Alto volume TLS** ({tls_count} connessioni)")
+    
+    if not narratives:
+        narratives.append("📡 Attività di rete generica rilevata")
+    
+    return "\n".join(narratives)
+
+
 def build_incident_timeline(ip):
-    all_events = parse_audit_for_ip(ip) + parse_l7_for_ip(ip) + parse_persona_for_ip(ip) + parse_policy_for_ip(ip)
-    if not all_events: return f"📭 Nessun evento trovato per {ip}."
-    all_events.sort(key=lambda x: x["ts"])
-    out = [f"🕒 **INCIDENT TIMELINE: {ip}**", "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"]
-    for e in all_events:
-        out.append(f"{e['icon']} `[{e['ts'][11:19]}]` **{e['type']}**\n└ {e['raw']}")
+    # Carica tutti gli eventi
+    audit_events = parse_audit_for_ip(ip)
+    l7_events = parse_l7_for_ip(ip)
+    persona_events = parse_persona_for_ip(ip)
+    policy_events = parse_policy_for_ip(ip)
+    suricata_events = parse_suricata_for_ip(ip)
+    
+    all_events = audit_events + l7_events + persona_events + policy_events + suricata_events
+    if not all_events: 
+        return f"📭 Nessun evento trovato per {ip}."
+    
+    # Separa eventi Suricata per raggruppamento
+    other_events = audit_events + l7_events + persona_events + policy_events
+    
+    out = []
+    
+    # Header
+    out.append(f"🕒 **INCIDENT TIMELINE: {ip}**")
+    out.append("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
+    
+    # Narrativa se ci sono eventi Suricata
+    if suricata_events:
+        groups = group_suricata_events(suricata_events)
+        narrative = generate_incident_narrative(groups, ip)
+        out.append(f"\n🧠 **NARRATIVA ANALISTA**")
+        out.append(narrative)
+        out.append("")
+        
+        # Top destinazioni raggruppate
+        out.append(f"\n📊 **ATTIVITÀ DI RETE** (Top 10)")
+        sorted_groups = sorted(groups.items(), key=lambda x: x[1]['count'], reverse=True)[:10]
+        
+        for (dest_ip, etype, sni), data in sorted_groups:
+            icon = "🔐" if etype == "TLS" else "🏷️" if etype == "DNS" else "🌐" if etype == "HTTP" else "📡"
+            count = data['count']
+            time_range = f"{data['first_seen'][11:19]} → {data['last_seen'][11:19]}" if data['first_seen'] else "N/A"
+            
+            detail = f" ({sni})" if sni else ""
+            out.append(f"{icon} **{dest_ip}** [{etype}] × {count}{detail}")
+            out.append(f"   └ Time: {time_range}")
+        
+        # Summary
+        total_suricata = len(suricata_events)
+        unique_dests = len(set(dest_ip for (dest_ip, etype, sni), data in groups.items()))
+        out.append(f"\n📈 **Summary**: {total_suricata} eventi → {unique_dests} destinazioni")
+    
+    # Altri eventi (audit, L7, etc.) - mostra solo se presenti
+    if other_events:
+        out.append(f"\n🔍 **ALTRI EVENTI** ({len(other_events)})")
+        other_events.sort(key=lambda x: x["ts"])
+        for e in other_events[:20]:  # Limita a 20
+            out.append(f"{e['icon']} `[{e['ts'][11:19]}]` **{e['type']}**")
+            out.append(f"└ {e['raw']}")
+    
     return "\n".join(out)
 
 def build_incident_story(ip):
     from modules.narrative_engine import get_soc_story
-    events = parse_audit_for_ip(ip) + parse_l7_for_ip(ip) + parse_persona_for_ip(ip) + parse_policy_for_ip(ip)
+    events = parse_audit_for_ip(ip) + parse_l7_for_ip(ip) + parse_persona_for_ip(ip) + parse_policy_for_ip(ip) + parse_suricata_for_ip(ip)
     
     if not events: return f"📭 Nessuna storia per {ip}."
     events.sort(key=lambda x: x["ts"])
@@ -141,7 +350,7 @@ def build_incident_pivot(ip):
     return "\n".join(out)
 
 def build_incident_ascii(ip):
-    events = parse_audit_for_ip(ip) + parse_l7_for_ip(ip) + parse_persona_for_ip(ip) + parse_policy_for_ip(ip)
+    events = parse_audit_for_ip(ip) + parse_l7_for_ip(ip) + parse_persona_for_ip(ip) + parse_policy_for_ip(ip) + parse_suricata_for_ip(ip)
     if not events: return "📭 Vuoto."
     events.sort(key=lambda x: x["ts"])
     out = [f"📟 **ASCII TIMELINE: {ip}**", "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"]

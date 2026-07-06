@@ -280,7 +280,15 @@ def get_stats_narrative(events, alerts, filter_dns=True):
 
         # 4. Intelligence WAN
         if not is_dst_lan or not is_src_lan:
-            proto = (app_proto or e.get("proto") or "TCP").upper()
+            # FIX: usa event_type come fallback se app_proto è vuoto
+            # Questo permette di vedere TLS, DNS, HTTP invece di solo TCP
+            event_type_raw = str(e.get("event_type") or "").upper()
+            if app_proto and app_proto not in ["", "UNKNOWN"]:
+                proto = app_proto
+            elif event_type_raw in ["TLS", "DNS", "HTTP", "QUIC", "SSH", "SMTP"]:
+                proto = event_type_raw
+            else:
+                proto = (e.get("proto") or "TCP").upper()
             protocols.append(proto)
             target = dst if is_src_lan else src
 

@@ -180,33 +180,33 @@ def map_internal_relations(events):
                 ssh_info_map[(src, dst)] = (status, user)
 
     # 2. Processamento flussi (Logica Ibrida)
-    for e in events:
-        for ev in e.get("raw", []):
-            src, dst = ev.get("src_ip"), ev.get("dest_ip")
-            if not src or not dst or src == dst: continue
+    # FIX: Processa direttamente gli eventi (no campo raw)
+    for ev in events:
+        src, dst = ev.get("src_ip"), ev.get("dest_ip")
+        if not src or not dst or src == dst: continue
             
-            # DETERMINA SE DESTINAZIONE È ESTERNA
-            # Se NON è privata, la mappiamo come 'EXTERNAL'
-            is_ext = not is_private_ip(dst) # Assicurati che is_private_ip sia importata/definita
+        # DETERMINA SE DESTINAZIONE È ESTERNA
+        # Se NON è privata, la mappiamo come 'EXTERNAL'
+        is_ext = not is_private_ip(dst) # Assicurati che is_private_ip sia importata/definita
 
-            proto = str(ev.get("app_proto") or ev.get("event_type") or f"P:{ev.get('dest_port')}").upper()
-            vol = (ev.get("flow", {}).get("bytes_toserver") or 0) + (ev.get("flow", {}).get("bytes_toclient") or 0)
+        proto = str(ev.get("app_proto") or ev.get("event_type") or f"P:{ev.get('dest_port')}").upper()
+        vol = (ev.get("flow", {}).get("bytes_toserver") or 0) + (ev.get("flow", {}).get("bytes_toclient") or 0)
             
-            rel = graph[src][dst]
-            rel["is_external"] = is_ext
-            rel["protos"].add(proto)
-            rel["bytes"] += vol
-            rel["is_admin"] = src in ADMIN_IPS
+        rel = graph[src][dst]
+        rel["is_external"] = is_ext
+        rel["protos"].add(proto)
+        rel["bytes"] += vol
+        rel["is_admin"] = src in ADMIN_IPS
             
-            # Risoluzione nome solo per interni, per non rallentare
-            if not is_ext and not rel["hostname"]: 
-                rel["hostname"] = resolve_name(dst)
+        # Risoluzione nome solo per interni, per non rallentare
+        if not is_ext and not rel["hostname"]: 
+            rel["hostname"] = resolve_name(dst)
             
-            # Logica SSH (Tua originale)
-            if ev.get('dest_port') == 22 or "SSH" in proto:
-                status, user = ssh_info_map.get((src, dst), ("attempt", "unknown"))
-                if rel["ssh_status"] != "success":
-                    rel["ssh_status"], rel["ssh_user"] = status, user
+        # Logica SSH (Tua originale)
+        if ev.get('dest_port') == 22 or "SSH" in proto:
+            status, user = ssh_info_map.get((src, dst), ("attempt", "unknown"))
+            if rel["ssh_status"] != "success":
+                rel["ssh_status"], rel["ssh_user"] = status, user
 
     return graph
 

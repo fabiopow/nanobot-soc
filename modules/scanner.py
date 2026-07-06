@@ -5,11 +5,12 @@ import os
 import subprocess
 import requests
 import time
+from modules.secret_loader import get_secret
 
 # Configurazione Percorsi e API
 EVE_PATH = "/var/log/suricata/eve.json"
 # API Key AbuseIPDB integrata come da tua richiesta
-ABUSEIPDB_API_KEY = "4b95003882e07eba4b1738fef2d0d20e242f37d0a7e3ee2a1f8d71b672acaec0f5a0b7480c49c06f"
+ABUSEIPDB_API_KEY = get_secret("ABUSEIPDB")
 
 # Cache globale per la Threat Intelligence (URLHaus)
 threat_cache = {

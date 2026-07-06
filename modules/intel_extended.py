@@ -4,15 +4,19 @@ import requests
 import time
 from logger import log_debug, log_error
 from modules.intel_advanced import build_intel_report, check_torproject
+from modules.secret_loader import get_secret
+from modules.intel_pulsedive import ti_pulsedive_risk
+from modules.intel_urlhaus import ti_urlhaus_host
+from modules.intel_crtsh import ti_crtsh_subdomains
 
 # ============================
 # API CONFIGURATION
 # ============================
 
-ABUSEIPDB_API_KEY = "4b95003882e07eba4b1738fef2d0d20e242f37d0a7e3ee2a1f8d71b672acaec0f5a0b7480c49c06"
-VT_API_KEY        = "927ffc3457061431bad0d9b3234e5722a64cb36087a5fa41a4d8cf083b8622a4"
-IPQS_API_KEY      = "z8f1aRnoMxEJZKfqYL7ItrRJvK4Bbkj1"
-GN_API_KEY        = "cb0f2053-def2-42fd-9a27-a2f41fecdce2"
+ABUSEIPDB_API_KEY = get_secret("ABUSEIPDB")
+VT_API_KEY = get_secret("VIRUSTOTAL")
+IPQS_API_KEY = get_secret("IPQS")
+GN_API_KEY = get_secret("GREYNOISE")
 
 # TIMEOUT RIDOTTO A 3: Fondamentale per non far andare il bot in "silenzio"
 TIMEOUT = 3
@@ -110,6 +114,23 @@ def ti_greynoise(ip):
         d = r.json()
         return {"ok": True, "classification": d.get("classification"), "name": d.get("name")}
     except: return {"ok": False}
+
+
+# ============================
+# NEW OSINT INTEGRATIONS
+# ============================
+
+def ti_pulsedive_wrapper(ip: str) -> dict:
+    # Wrapper per Pulsedive integration
+    return ti_pulsedive_risk(ip)
+
+def ti_urlhaus_wrapper(ip: str) -> dict:
+    # Wrapper per URLhaus integration
+    return ti_urlhaus_host(ip)
+
+def ti_crtsh_wrapper(domain: str) -> dict:
+    # Wrapper per CRT.sh integration
+    return ti_crtsh_subdomains(domain)
 
 # ============================
 # CORE ENGINE & REPORT BUILDER

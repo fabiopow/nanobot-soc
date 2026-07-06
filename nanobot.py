@@ -4843,7 +4843,8 @@ def handle_command(text_input, m_obj=None):
             send_message(SOC_CID, "🌐 Generazione Mappa Adiacenze in corso...")
 
             # Carichiamo i dati (limit=10000 per visione d'insieme strutturata)
-            events = load_events(limit=10000)
+            # include_flows=True forza il caricamento di tutti i tipi di eventi (dns, tls, http, flow)
+            events = load_events(limit=10000, include_flows=True)
             graph = hunt_correlate.map_internal_relations(events)
 
             # Generazione del report di adiacenza evoluto

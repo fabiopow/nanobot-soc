@@ -64,7 +64,9 @@ def get_recent_network_flows(minutes=60):
             except:
                 continue
 
-            if data.get("event_type") != "flow":
+            # FIX: accetta flow, dns, tls, http (non solo flow)
+            event_type = data.get("event_type", "")
+            if event_type not in ["flow", "dns", "tls", "http"]:
                 continue
 
             ts_raw = data.get("timestamp", "").split(".")[0]
@@ -77,6 +79,16 @@ def get_recent_network_flows(minutes=60):
             if flow_time < threshold:
                 continue
 
+            # FIX: bytes può venire da flow o essere 0 per dns/tls/http
+            flow_data = data.get("flow", {}) or {}
+            byte_count = (
+                flow_data.get("bytes_toclient", 0) +
+                flow_data.get("bytes_toserver", 0)
+            )
+            
+            # Per eventi non-flow, usa app_proto o event_type
+            app_proto = data.get("app_proto") or event_type or "unknown"
+            
             flows.append({
                 "timestamp": ts_raw.split("T")[1],
                 "src_ip": data.get("src_ip"),
@@ -84,11 +96,8 @@ def get_recent_network_flows(minutes=60):
                 "dest_ip": data.get("dest_ip"),
                 "dest_port": data.get("dest_port"),
                 "proto": data.get("proto"),
-                "app_proto": data.get("app_proto", "unknown"),
-                "bytes": (
-                    data.get("flow", {}).get("bytes_toclient", 0) +
-                    data.get("flow", {}).get("bytes_toserver", 0)
-                )
+                "app_proto": app_proto,
+                "bytes": byte_count
             })
 
     except Exception as e:

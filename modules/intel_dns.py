@@ -6,6 +6,7 @@ import requests
 from datetime import datetime
 from collections import Counter
 from elasticsearch import Elasticsearch
+from modules.secret_loader import get_secret
 
 # --- CONFIGURAZIONE ---
 SUSPICIOUS_TLD = {".top", ".xyz", ".gq", ".tk", ".ml", ".pw", ".click", ".monster", ".icu"}
@@ -39,7 +40,7 @@ WHITELIST_KEYWORDS = {
 }
 
 BASELINE_FILE = "/opt/nanobot/data/dns_baseline.json"
-VT_API_KEY = "927ffc3457061431bad0d9b3234e5722a64cb36087a5fa41a4d8cf083b8622a4" 
+VT_API_KEY = get_secret("VIRUSTOTAL") 
 
 # --- CONNESSIONE ELASTICSEARCH ---
 import config # Importiamo l'intero modulo config
