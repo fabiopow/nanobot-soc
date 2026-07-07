@@ -13,6 +13,11 @@
     "mediaset",
     "stream packet with invalid ack",
     "stream established invalid ack",
-    "stream fin invalid ack"
+    "stream fin invalid ack",
+    "et info ntlm session setup",
+    "ntlm session setup request",
+    "ntlm session setup response",
+    "suricata http request unrecognized authorization",
+    "http request unrecognized authorization method"
   ]
 }

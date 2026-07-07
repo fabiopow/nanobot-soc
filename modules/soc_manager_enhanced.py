@@ -8,6 +8,29 @@ from datetime import datetime, timedelta
 from modules.persistence_mgr import DB_PATH
 from modules.soc_manager import get_es_client, get_last_reset
 import config
+from modules.whitelist_manager import load_whitelist
+
+
+def is_signature_whitelisted(signature: str) -> bool:
+    """Verifica se una signature è nella whitelist SOC noise_signatures."""
+    try:
+        soc_wl = load_whitelist("soc")
+        if not soc_wl:
+            return False
+        
+        noise_sigs = soc_wl.get('noise_signatures', [])
+        sig_lower = signature.lower()
+        
+        # Controlla se la signature contiene una delle noise signatures
+        for noise in noise_sigs:
+            if noise.lower() in sig_lower:
+                return True
+        
+        return False
+    except Exception as e:
+        print(f"⚠️  Errore controllo whitelist: {e}")
+        return False
+
 
 def auto_ban_critical_threats():
     """
