@@ -236,14 +236,24 @@ Caricamento...
 
     <h3 style="color:#58a6ff;font-size:16px;margin-top:20px;">Aggiungi</h3>
     <input id="wl_entry" placeholder="entry (IP, dominio, firma)" style="width:200px;">
-    <input id="wl_cat" placeholder="categoria (ban, dns, soc, ja3)" style="width:150px; position:relative;">
+    <select id="wl_cat" style="width:150px; position:relative; padding:5px; background:#0d1117; color:white; border:1px solid #30363d; border-radius:4px;">
+        <option value="ban">🚫 Ban (IP protetti)</option>
+        <option value="dns">🌐 DNS (Domini sicuri)</option>
+        <option value="soc" selected>🛡️ SOC (Signature noise)</option>
+        <option value="ja3">🔐 JA3 (Fingerprint TLS)</option>
+    </select>
     <button onclick="wlAdd()" id="wl_add_btn">Aggiungi</button>
     <span id="wl_add_status" style="margin-left:10px; font-size:12px;"></span>
     <div id="wl_cat_suggestions"></div>
 
     <h3 style="color:#58a6ff;font-size:16px;margin-top:20px;">Rimuovi</h3>
     <input id="wl_entry_rm" placeholder="entry" style="width:200px;">
-    <input id="wl_cat_rm" placeholder="categoria" style="width:150px; position:relative;">
+    <select id="wl_cat_rm" style="width:150px; position:relative; padding:5px; background:#0d1117; color:white; border:1px solid #30363d; border-radius:4px;">
+        <option value="ban">🚫 Ban (IP protetti)</option>
+        <option value="dns">🌐 DNS (Domini sicuri)</option>
+        <option value="soc" selected>🛡️ SOC (Signature noise)</option>
+        <option value="ja3">🔐 JA3 (Fingerprint TLS)</option>
+    </select>
     <button onclick="wlRemove()" id="wl_remove_btn">Rimuovi</button>
     <span id="wl_remove_status" style="margin-left:10px; font-size:12px;"></span>
     <div id="wl_cat_rm_suggestions"></div>
@@ -347,6 +357,6 @@ Caricamento...
 <div id="sidebar-overlay"></div>
 
 
-<script src="/static/js/dashboard.js?v=1783384513"></script>
+<script src="/static/js/dashboard.js?v=1783389107"></script>
 
 {% endblock %}
