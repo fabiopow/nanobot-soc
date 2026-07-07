@@ -858,12 +858,14 @@ function loadBans() {
                 let displayTime = "N/A";
 
                 if (rawTime.includes('T')) {
-                    // ISO 8601 → "2026-06-03T01:05:39.695361"
-                    displayTime = rawTime.split('T')[1].split('.')[0].substring(0, 5);
+                    // ISO 8601 → "2026-06-03 01:05:39"
+                    const datePart = rawTime.split('T')[0];
+                    const timePart = rawTime.split('T')[1].split('.')[0];
+                    displayTime = datePart + " " + timePart;
                 } 
                 else if (rawTime.includes(' ')) {
-                    // Formato "YYYY-MM-DD HH:MM:SS"
-                    displayTime = rawTime.split(' ')[1].substring(0, 5);
+                    // Formato "YYYY-MM-DD HH:MM:SS" → mostra tutto
+                    displayTime = rawTime.split('.')[0];
                 } 
                 else {
                     // Fallback NECESSARIO
