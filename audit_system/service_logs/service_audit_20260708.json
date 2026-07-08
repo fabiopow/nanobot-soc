@@ -131,5 +131,12 @@
     "service": "wazuh",
     "status": "success",
     "details": "Restart via API remoto"
+  },
+  {
+    "timestamp": "2026-07-08T09:09:36.021068",
+    "action": "get_logs",
+    "service": "wazuh",
+    "status": "success",
+    "details": "10 righe via API remoto"
   }
 ]
