@@ -1,3 +1,5 @@
+# Nanobot SOC Dashboard v14.10
+# Release Manager Integration
 import sys
 sys.path.insert(0, '/opt/nanobot')
 import ipaddress
