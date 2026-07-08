@@ -540,19 +540,13 @@ for line in lines:
     if '\`\`\`' in line and line.strip() == '\`\`\`':
         continue
     
-    # Converti tabelle markdown in formato lista
-    if line.startswith('|'):
-        # Salta header e separatori
-        if 'Status' in line or '---' in line:
-            continue
-        # Estrai celle dalla tabella
-        cells = [c.strip() for c in line.split('|') if c.strip()]
-        if len(cells) >= 2:
-            # Rimuovi backtick dai nomi file
-            filename = cells[1].replace('`', '')
-            line = f"• {cells[0]} {filename}"
-        else:
-            continue
+    # Converti righe di tabella markdown in lista
+    if line.startswith('|') and not line.startswith('|---') and not line.startswith('| Status'):
+        # Estrai contenuto dalla tabella: | Status | File | -> • ✏️ M scripts/nanobot-release
+        parts = [p.strip() for p in line.split('|') if p.strip()]
+        if len(parts) >= 2:
+            line = f"• {parts[0]} {parts[1]}"
+        continue
     
     # Salta separatori
     if line.strip() == '---':
