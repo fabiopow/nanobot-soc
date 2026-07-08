@@ -130,8 +130,9 @@ class ServiceManager:
                 for log in logs:
                     timestamp = log.get('timestamp', '')
                     level = log.get('level', '')
-                    message = log.get('message', '')
-                    formatted_logs.append(f"{timestamp} [{level}] {message}")
+                    message = log.get('description', '')
+                    tag = log.get('tag', '')
+                    formatted_logs.append(f"{timestamp} [{level}] [{tag}] {message.strip()}")
                 
                 return "\n".join(formatted_logs)
             else:
