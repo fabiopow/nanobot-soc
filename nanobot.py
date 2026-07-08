@@ -4451,6 +4451,36 @@ def handle_command(text_input, m_obj=None):
         except Exception as e:
             return f"❌ Errore comando /logs: {str(e)}"
     # /backup - Crea backup completo
+
+    # /restart [servizio] - Riavvia servizio
+    if cmd == "/restart":
+        try:
+            from modules.service_manager import service_manager
+            
+            if len(parts) < 2:
+                services_list = ", ".join(['nanobot', 'dashboard', 'soc', 'xdr', 'wazuh', 'elastic', 'redis'])
+                return f"⚠️ Uso: `/restart <servizio>`\n\nServizi disponibili:\n`{services_list}`"
+            
+            service_name = parts[1].lower()
+            
+            if len(parts) == 2:
+                return f"⚠️ **Conferma riavvio {service_name}**\n\nSei sicuro? Invia:\n`/restart {service_name} yes`"
+            
+            if len(parts) >= 3 and parts[2].lower() == 'yes':
+                result = service_manager.restart_service(service_name)
+                
+                if result['status'] == 'success':
+                    remote_flag = " 🌐 (remoto)" if result.get('remote') else ""
+                    return f"{result['message']}{remote_flag}\n\n✅ Servizio {service_name} operativo"
+                elif result['status'] == 'warning':
+                    return f"{result['message']}\n\n⚠️ Verifica status con `/logs {service_name}`"
+                else:
+                    return f"❌ Errore: {result.get('error', 'Errore sconosciuto')}"
+            else:
+                return f"⚠️ Conferma non valida. Usa: `/restart {service_name} yes`"
+        
+        except Exception as e:
+            return f"❌ Errore comando /restart: {str(e)}"
     if cmd == "/backup":
         try:
             from modules.service_manager import service_manager

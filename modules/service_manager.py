@@ -78,7 +78,7 @@ class ServiceManager:
             url = f"{WAZUH_API_URL}/security/user/authenticate?raw=true"
             res = requests.post(url, auth=HTTPBasicAuth(user, password), verify=False, timeout=5)
             
-            if res.status_code == 200:
+            if res.status_code in [200, 202]:
                 return res.text
             else:
                 logger.error(f"Wazuh auth failed: {res.status_code}")
@@ -98,7 +98,7 @@ class ServiceManager:
             
             res = requests.put(url, headers=headers, verify=False, timeout=30)
             
-            if res.status_code == 200:
+            if res.status_code in [200, 202]:
                 self._log_action('restart', 'wazuh', 'success', 'Restart via API remoto')
                 return {
                     'status': 'success',
@@ -122,7 +122,7 @@ class ServiceManager:
             
             res = requests.get(url, headers=headers, verify=False, timeout=10)
             
-            if res.status_code == 200:
+            if res.status_code in [200, 202]:
                 data = res.json()
                 logs = data.get('data', {}).get('affected_items', [])
                 
@@ -356,7 +356,7 @@ class ServiceManager:
                         headers = {"Authorization": f"Bearer {token}"}
                         res = requests.get(f"{WAZUH_API_URL}/manager/status", 
                                          headers=headers, verify=False, timeout=5)
-                        if res.status_code == 200:
+                        if res.status_code in [200, 202]:
                             status[name] = 'active'
                         else:
                             status[name] = 'error'
@@ -547,7 +547,7 @@ class ServiceManager:
                 headers = {"Authorization": f"Bearer {token}"}
                 res = requests.get(f"{WAZUH_API_URL}/manager/status", 
                                  headers=headers, verify=False, timeout=5)
-                if res.status_code == 200:
+                if res.status_code in [200, 202]:
                     return {
                         'status': 'running',
                         'version': 'remote',

@@ -54,5 +54,82 @@
     "service": "all",
     "status": "success",
     "details": ""
+  },
+  {
+    "timestamp": "2026-07-08T04:06:52.395761",
+    "action": "get_config",
+    "service": "all",
+    "status": "success",
+    "details": ""
+  },
+  {
+    "timestamp": "2026-07-08T04:11:19.684799",
+    "action": "get_config",
+    "service": "all",
+    "status": "success",
+    "details": ""
+  },
+  {
+    "timestamp": "2026-07-08T04:18:13.684474",
+    "action": "get_config",
+    "service": "all",
+    "status": "success",
+    "details": ""
+  },
+  {
+    "timestamp": "2026-07-08T04:20:00.086380",
+    "action": "get_config",
+    "service": "all",
+    "status": "success",
+    "details": ""
+  },
+  {
+    "timestamp": "2026-07-08T04:21:13.732895",
+    "action": "get_config",
+    "service": "all",
+    "status": "success",
+    "details": ""
+  },
+  {
+    "timestamp": "2026-07-08T04:23:23.724365",
+    "action": "get_logs",
+    "service": "nanobot",
+    "status": "success",
+    "details": "40 righe"
+  },
+  {
+    "timestamp": "2026-07-08T04:48:10.816912",
+    "action": "get_logs",
+    "service": "wazuh",
+    "status": "success",
+    "details": "3 righe via API remoto"
+  },
+  {
+    "timestamp": "2026-07-08T04:49:58.079076",
+    "action": "get_logs",
+    "service": "wazuh",
+    "status": "success",
+    "details": "5 righe via API remoto"
+  },
+  {
+    "timestamp": "2026-07-08T04:51:42.404369",
+    "action": "get_logs",
+    "service": "wazuh",
+    "status": "success",
+    "details": "40 righe via API remoto"
+  },
+  {
+    "timestamp": "2026-07-08T04:51:59.258841",
+    "action": "get_logs",
+    "service": "wazuh",
+    "status": "success",
+    "details": "10 righe via API remoto"
+  },
+  {
+    "timestamp": "2026-07-08T04:54:45.885431",
+    "action": "restart",
+    "service": "wazuh",
+    "status": "success",
+    "details": "Restart via API remoto"
   }
 ]
