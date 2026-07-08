@@ -540,8 +540,12 @@ for line in lines:
     if '\`\`\`' in line and line.strip() == '\`\`\`':
         continue
     
-    # Salta righe di tabella markdown
-    if line.startswith('|'):
+    # Converti righe di tabella markdown in lista
+    if line.startswith('|') and not line.startswith('|---') and not line.startswith('| Status'):
+        # Estrai contenuto dalla tabella: | Status | File | -> • ✏️ M scripts/nanobot-release
+        parts = [p.strip() for p in line.split('|') if p.strip()]
+        if len(parts) >= 2:
+            line = f"• {parts[0]} {parts[1]}"
         continue
     
     # Salta separatori
