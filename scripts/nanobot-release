@@ -513,25 +513,65 @@ send_telegram_notification() {
 
     log_info "Invio notifica Telegram..."
 
-    # Parsing intelligente del changelog
-    local html_changelog=$(echo -e "$changelog" | \
-        # Rimuovi sezione Installazione (ridondante)
-        sed '/^### 📦 Installazione$/,$d' | \
-        # Rimuovi code blocks
-        sed '/^\`\`\`/,/^\`\`\`/d' | \
-        # Rimuovi tabelle markdown
-        sed '/^|/d' | \
-        # Rimuovi separatori
-        sed '/^---$/d' | \
-        # Converti link markdown in HTML
-        sed 's/\[\([^]]*\)\](\([^)]*\))/<a href="\2">\1<\/a>/g' | \
-        # Converti bold markdown in HTML
-        sed 's/\*\*\([^*]*\)\*\*/<b>\1<\/b>/g' | \
-        # Converti liste markdown
-        sed 's/^- /• /g' | \
-        # Rimuovi righe vuote multiple
-        sed '/^$/N;/^\n$/d' | \
-        head -50)
+    # Usa Python per parsare il changelog in modo robusto
+    local html_changelog=$(python3 << PYEOF2
+import re
+import sys
+
+changelog = """$changelog"""
+
+lines = changelog.split('\n')
+output = []
+skip_section = False
+
+for line in lines:
+    # Salta sezione Installazione
+    if '📦 Installazione' in line or '### Installazione' in line:
+        skip_section = True
+        continue
+    if skip_section and line.startswith('###'):
+        skip_section = False
+    if skip_section:
+        continue
+    
+    # Salta code blocks
+    if line.strip().startswith('\`\`\`'):
+        continue
+    if '\`\`\`' in line and line.strip() == '\`\`\`':
+        continue
+    
+    # Salta righe di tabella markdown
+    if line.startswith('|'):
+        continue
+    
+    # Salta separatori
+    if line.strip() == '---':
+        continue
+    
+    # Salta righe vuote multiple
+    if not line.strip():
+        if output and output[-1] == '':
+            continue
+        output.append('')
+        continue
+    
+    # Converti markdown
+    line = re.sub(r'\*\*([^*]+)\*\*', r'<b>\1</b>', line)
+    line = re.sub(r'\[([^\]]+)\]\(([^)]+)\)', r'<a href="\2">\1</a>', line)
+    if line.startswith('- '):
+        line = '• ' + line[2:]
+    
+    output.append(line)
+
+# Unisci e pulisci
+result = '\n'.join(output).strip()
+# Rimuovi triple newline
+while '\n\n\n' in result:
+    result = result.replace('\n\n\n', '\n\n')
+
+print(result)
+PYEOF2
+)
 
     # Costruisci messaggio
     local message=$(echo -e "<b>🎉 Nuova Release Nanobot SOC ${version}</b>\n\n${html_changelog}\n\n<b>⬇️ Download:</b> <a href=\"${GITEA_URL}/${GITEA_REPO}/releases/tag/${version}\">Release ${version}</a>\n\n<i>🤖 Rilasciato automaticamente da nanobot-release</i>")
