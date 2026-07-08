@@ -513,21 +513,30 @@ send_telegram_notification() {
 
     log_info "Invio notifica Telegram..."
 
-    # Estrai statistiche dal changelog
-    local commits_count=$(echo -e "$changelog" | grep -oP "\*\*Commit\*\*: \K\d+" || echo "1")
-    local files_count=$(echo -e "$changelog" | grep -oP "\*\*File modificati\*\*: \K\d+" || echo "1")
-    
-    # Estrai prime 10 modifiche
-    local changes=$(echo -e "$changelog" | grep -E "^- " | head -10 | sed 's/^- /• /')
+    # Converti markdown in HTML per Telegram
+    # Rimuovi code blocks (```bash ... ```) che Telegram non gestisce bene
+    local html_changelog=$(echo -e "$changelog" | \
+        sed '/^```/,/^```/d' | \
+        sed 's/^## \(.*\)/<b>\1<\/b>/g' | \
+        sed 's/^### \(.*\)/<b>\1<\/b>/g' | \
+        sed 's/^#### \(.*\)/<i>\1<\/i>/g' | \
+        sed 's/^- \(.*\)/• \1/g' | \
+        sed 's/\*\*\([^*]*\)\*\*/<b>\1<\/b>/g' | \
+        sed 's/\[\([^]]*\)\](\([^)]*\))/<a href="\2">\1<\/a>/g' | \
+        sed '/^|/d' | \
+        sed '/^---$/d' | \
+        head -50)
 
-    # Messaggio HTML (più robusto)
+    # Messaggio HTML completo
     local message="<b>🎉 Nuova Release Nanobot SOC ${version}</b>\n\n"
-    message+="<b>📦 Modifiche:</b>\n${changes}\n\n"
-    message+="<b>📊 Statistiche:</b>\n"
-    message+="• Commit: ${commits_count}\n"
-    message+="• File modificati: ${files_count}\n\n"
+    message+="${html_changelog}\n\n"
     message+="<b>⬇️ Download:</b> <a href=\"${GITEA_URL}/${GITEA_REPO}/releases/tag/${version}\">Release ${version}</a>\n\n"
-    message+="<i>🤖 Rilasciato automaticamente</i>"
+    message+="<i>🤖 Rilasciato automaticamente da nanobot-release</i>"
+
+    # Telegram ha limite 4096 caratteri, tronca se necessario
+    if [[ ${#message} -gt 4000 ]]; then
+        message="${message:0:3900}\n\n... (changelog troncato)"
+    fi
 
     curl -s -X POST "https://api.telegram.org/bot${TELEGRAM_TOKEN}/sendMessage" \
         -d "chat_id=${TELEGRAM_CHAT_ID}" \
