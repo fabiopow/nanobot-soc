@@ -562,9 +562,14 @@ write_audit_log() {
     python3 << PYEOF
 import json
 from datetime import datetime
+import sys
 
 audit_file = "$audit_file"
-existing = json.loads('$existing')
+try:
+    with open(audit_file, 'r') as f:
+        existing = json.load(f)
+except:
+    existing = []
 
 new_entry = {
     "timestamp": "$timestamp",
