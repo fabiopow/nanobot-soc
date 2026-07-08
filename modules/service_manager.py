@@ -12,6 +12,8 @@ from pathlib import Path
 import logging
 import sys
 import urllib.request
+import requests
+from requests.auth import HTTPBasicAuth
 import urllib.error
 import base64
 import ssl
@@ -39,6 +41,10 @@ NANOBOT_ROOT = '/opt/nanobot'
 BACKUP_DIR = '/opt/nanobot/backups'
 AUDIT_DIR = '/opt/nanobot/audit_system/service_logs'
 LOG_DIR = '/var/log'
+
+
+# Wazuh API configuration (remote server 192.168.1.52)
+WAZUH_API_URL = "https://192.168.1.52:55000"
 
 # Crea directory se non esistono
 os.makedirs(BACKUP_DIR, exist_ok=True)
@@ -74,6 +80,101 @@ class ServiceManager:
         
         logger.info(f"Azione registrata: {action} su {service} - {status}")
     
+
+    def _get_wazuh_token(self):
+        """Ottieni token JWT per Wazuh API"""
+        try:
+            from modules.secret_loader import get_wazuh_user, get_wazuh_password
+            user = get_wazuh_user()
+            password = get_wazuh_password()
+            
+            url = f"{WAZUH_API_URL}/security/user/authenticate?raw=true"
+            res = requests.post(url, auth=HTTPBasicAuth(user, password), verify=False, timeout=5)
+            
+            if res.status_code == 200:
+                return res.text
+            else:
+                logger.error(f"Wazuh auth failed: {res.status_code}")
+                return None
+        except Exception as e:
+            logger.error(f"Wazuh token error: {e}")
+            return None
+    
+    def _restart_wazuh_api(self):
+        """Riavvia Wazuh Manager via API (remoto 192.168.1.52)"""
+        try:
+            token = self._get_wazuh_token()
+            if not token:
+                return {
+                    'status': 'error',
+                    'error': 'Impossibile autenticarsi con Wazuh API'
+                }
+            
+            headers = {"Authorization": f"Bearer {token}"}
+            url = f"{WAZUH_API_URL}/manager/restart"
+            
+            res = requests.put(url, headers=headers, verify=False, timeout=30)
+            
+            if res.status_code == 200:
+                data = res.json()
+                if data.get('data', {}).get('affected_items', [{}])[0].get('status') == 'restarting':
+                    self._log_action('restart', 'wazuh', 'success', 'Restart via API remoto')
+                    return {
+                        'status': 'success',
+                        'message': '✅ Wazuh Manager riavviato (remoto 192.168.1.52)',
+                        'service': 'wazuh',
+                        'remote': True
+                    }
+                else:
+                    return {
+                        'status': 'warning',
+                        'message': '⚠️ Wazuh restart inviato ma status sconosciuto',
+                        'service': 'wazuh',
+                        'remote': True
+                    }
+            else:
+                return {
+                    'status': 'error',
+                    'error': f'Wazuh API error: {res.status_code}'
+                }
+        except Exception as e:
+            return {
+                'status': 'error',
+                'error': f'Wazuh API exception: {str(e)}'
+            }
+    
+    def _get_wazuh_logs_api(self, lines=40):
+        """Ottieni log Wazuh via API (remoto)"""
+        try:
+            token = self._get_wazuh_token()
+            if not token:
+                return None
+            
+            headers = {"Authorization": f"Bearer {token}"}
+            url = f"{WAZUH_API_URL}/manager/logs?limit={lines}&sort=-timestamp"
+            
+            res = requests.get(url, headers=headers, verify=False, timeout=10)
+            
+            if res.status_code == 200:
+                data = res.json()
+                logs = data.get('data', {}).get('affected_items', [])
+                
+                # Formatta log
+                formatted_logs = []
+                for log in logs:
+                    timestamp = log.get('timestamp', '')
+                    level = log.get('level', '')
+                    message = log.get('message', '')
+                    formatted_logs.append(f"{timestamp} [{level}] {message}")
+                
+                return '
+'.join(formatted_logs)
+            else:
+                return None
+        except Exception as e:
+            logger.error(f"Wazuh logs API error: {e}")
+            return None
+
     def get_service_logs(self, service_name: str, lines: int = 40) -> dict:
         """Ottieni log di un servizio"""
         if service_name not in MANAGED_SERVICES:
@@ -82,6 +183,25 @@ class ServiceManager:
                 'error': f'Servizio {service_name} non trovato. Servizi disponibili: {", ".join(MANAGED_SERVICES.keys())}'
             }
         
+        # Wazuh è remoto, usa API
+        if service_name == 'wazuh':
+            logs = self._get_wazuh_logs_api(lines)
+            if logs:
+                self._log_action('get_logs', 'wazuh', 'success', f'{lines} righe via API remoto')
+                return {
+                    'status': 'success',
+                    'service': 'wazuh',
+                    'logs': logs,
+                    'lines': lines,
+                    'remote': True
+                }
+            else:
+                return {
+                    'status': 'error',
+                    'error': 'Impossibile ottenere log Wazuh via API'
+                }
+        
+        # Servizi locali usano journalctl
         systemd_service = MANAGED_SERVICES[service_name]
         
         try:
@@ -116,6 +236,11 @@ class ServiceManager:
                 'error': f'Servizio {service_name} non trovato'
             }
         
+        # Wazuh è remoto, usa API
+        if service_name == 'wazuh':
+            return self._restart_wazuh_api()
+        
+        # Servizi locali usano systemctl
         systemd_service = MANAGED_SERVICES[service_name]
         
         try:
@@ -271,9 +396,25 @@ class ServiceManager:
         status = {}
         for name, systemd_name in MANAGED_SERVICES.items():
             try:
-                result = subprocess.run(['systemctl', 'is-active', systemd_name], 
-                                      capture_output=True, text=True)
-                status[name] = result.stdout.strip()
+                # Wazuh è remoto, controlla via API
+                if name == 'wazuh':
+                    token = self._get_wazuh_token()
+                    if token:
+                        headers = {"Authorization": f"Bearer {token}"}
+                        res = requests.get(f"{WAZUH_API_URL}/manager/status", 
+                                         headers=headers, verify=False, timeout=5)
+                        if res.status_code == 200:
+                            data = res.json()
+                            wazuh_status = data.get('data', {}).get('affected_items', [{}])[0].get('wazuh-manager', '')
+                            status[name] = 'active' if 'running' in wazuh_status.lower() else 'inactive'
+                        else:
+                            status[name] = 'error'
+                    else:
+                        status[name] = 'unreachable'
+                else:
+                    result = subprocess.run(['systemctl', 'is-active', systemd_name], 
+                                          capture_output=True, text=True)
+                    status[name] = result.stdout.strip()
             except:
                 status[name] = 'unknown'
         return status
