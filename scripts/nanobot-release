@@ -514,7 +514,7 @@ send_telegram_notification() {
     log_info "Invio notifica Telegram..."
 
     # Usa Python per parsare il changelog in modo robusto
-    local html_changelog=$(python3 << PYEOF2
+    local html_changelog=$(python3 << 'PYEOF2'
 import re
 import sys
 
