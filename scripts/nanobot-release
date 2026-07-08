@@ -513,24 +513,18 @@ send_telegram_notification() {
 
     log_info "Invio notifica Telegram..."
 
-    # Converti markdown in HTML per Telegram
+    # Rimuovi solo code blocks di installazione e separatori
     local html_changelog=$(echo -e "$changelog" | \
-        # Rimuovi solo i code blocks bash (installazione)
         sed '/^\`\`\`bash/,/^\`\`\`/d' | \
-        # Converti code blocks normali in lista puntata
-        sed '/^\`\`\`/,/^\`\`\`/{ /^\`\`\`/d; s/^/• /; }' | \
-        # Converti tabelle in lista puntata
-        sed '/^|/ { s/^| //; s/|$//; s/ *| */ • /g; /^---/d; }' | \
-        # Formattazione HTML
-        sed 's/^## \(.*\)/<b>\1<\/b>/g' | \
-        sed 's/^### \(.*\)/<b>\1<\/b>/g' | \
-        sed 's/^#### \(.*\)/<i>\1<\/i>/g' | \
-        sed 's/^- \(.*\)/• \1/g' | \
+        sed '/^---$/d' | \
         sed 's/\*\*\([^*]*\)\*\*/<b>\1<\/b>/g' | \
         sed 's/\[\([^]]*\)\](\([^)]*\))/<a href="\2">\1<\/a>/g' | \
-        sed '/^---$/d' | \
+        sed 's/^## /🚀 /g' | \
+        sed 's/^### /📦 /g' | \
+        sed 's/^#### /📝 /g' | \
+        sed 's/^- /• /g' | \
         grep -v '^$' | \
-        head -60)
+        head -50)
 
     # Costruisci messaggio
     local message=$(echo -e "<b>🎉 Nuova Release Nanobot SOC ${version}</b>\n\n${html_changelog}\n\n<b>⬇️ Download:</b> <a href=\"${GITEA_URL}/${GITEA_REPO}/releases/tag/${version}\">Release ${version}</a>\n\n<i>🤖 Rilasciato automaticamente da nanobot-release</i>")
