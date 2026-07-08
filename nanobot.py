@@ -4482,6 +4482,7 @@ def handle_command(text_input, m_obj=None):
 
     # /config - Visualizza configurazione sistema
     # /config - Visualizza configurazione sistema
+    # /config - Visualizza configurazione sistema
     if cmd == "/config":
         try:
             from modules.service_manager import service_manager
@@ -4524,26 +4525,45 @@ def handle_command(text_input, m_obj=None):
                 # Database
                 msg.append("\n🗄️ **Database**:")
                 
-                # Elastic
+                # Elastic - Informazioni dettagliate
                 elastic = config['elastic']
-                elastic_icon = "✅" if elastic.get('status') == 'connected' else "⚠️" if elastic.get('status') == 'partial' else "❌"
-                elastic_msg = elastic.get('message', elastic.get('status', 'unknown'))
-                if 'host' in elastic:
-                    msg.append(f"  {elastic_icon} Elastic: {elastic_msg} ({elastic['host']}:{elastic['port']})")
+                if elastic.get('status') == 'connected':
+                    health_icon = elastic.get('health_icon', '✅')
+                    cluster_name = elastic.get('cluster_name', 'unknown')
+                    cluster_version = elastic.get('cluster_version', 'unknown')
+                    health_status = elastic.get('health_status', 'unknown')
+                    nodes = elastic.get('number_of_nodes', 0)
+                    data_nodes = elastic.get('number_of_data_nodes', 0)
+                    shards = elastic.get('active_shards', 0)
+                    
+                    msg.append(f"  {health_icon} **Elasticsearch**:")
+                    msg.append(f"    • Cluster: {cluster_name} v{cluster_version}")
+                    msg.append(f"    • Status: {health_status}")
+                    msg.append(f"    • Nodi: {nodes} ({data_nodes} data)")
+                    msg.append(f"    • Shards attivi: {shards}")
+                    msg.append(f"    • Endpoint: {elastic['host']}:{elastic['port']}")
                 else:
-                    msg.append(f"  {elastic_icon} Elastic: {elastic_msg}")
+                    elastic_icon = "⚠️" if elastic.get('status') == 'partial' else "❌"
+                    msg.append(f"  {elastic_icon} Elastic: {elastic.get('message', 'unknown')}")
                 
-                # Wazuh
+                # Wazuh - Con versione
                 wazuh = config['wazuh']
                 wazuh_icon = "✅" if wazuh.get('status') == 'running' else "⚠️" if wazuh.get('status') in ['configured', 'stopped'] else "❌"
                 wazuh_msg = wazuh.get('message', wazuh.get('status', 'unknown'))
                 msg.append(f"  {wazuh_icon} Wazuh: {wazuh_msg}")
                 
-                # Redis
+                # Redis - Con versione e uptime
                 redis = config['redis']
-                redis_icon = "✅" if redis.get('status') == 'connected' else "⚠️" if redis.get('status') == 'disconnected' else "❌"
-                redis_msg = redis.get('message', redis.get('status', 'unknown'))
-                msg.append(f"  {redis_icon} Redis: {redis_msg}")
+                if redis.get('status') == 'connected':
+                    redis_version = redis.get('version', 'unknown')
+                    redis_uptime = redis.get('uptime', 'unknown')
+                    msg.append(f"  ✅ **Redis**:")
+                    msg.append(f"    • Versione: v{redis_version}")
+                    msg.append(f"    • Uptime: {redis_uptime}")
+                    msg.append(f"    • Status: Connesso")
+                else:
+                    redis_icon = "⚠️" if redis.get('status') in ['stopped', 'cli_missing'] else "❌"
+                    msg.append(f"  {redis_icon} Redis: {redis.get('message', 'unknown')}")
                 
                 # Dashboard
                 dashboard = config['dashboard']

@@ -11,6 +11,8 @@ from datetime import datetime
 from pathlib import Path
 import logging
 import sys
+import urllib.request
+import urllib.error
 
 # Aggiungi /opt/nanobot al path per importare config
 sys.path.insert(0, '/opt/nanobot')
@@ -400,7 +402,7 @@ class ServiceManager:
             }
     
     def _get_elastic_config(self) -> dict:
-        """Ottieni configurazione Elasticsearch con test connessione"""
+        """Ottieni configurazione Elasticsearch con check JSON completo"""
         try:
             # Prova a importare config
             try:
@@ -411,105 +413,220 @@ class ServiceManager:
                 elastic_host = 'localhost'
                 elastic_port = 9200
             
-            # Test connessione reale
+            # Test connessione reale con HTTP GET
             try:
-                sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-                sock.settimeout(2)
-                result = sock.connect_ex((elastic_host, elastic_port))
-                sock.close()
+                url = f"http://{elastic_host}:{elastic_port}/"
+                req = urllib.request.Request(url, method='GET')
+                req.add_header('Accept', 'application/json')
                 
-                if result == 0:
-                    # Porta aperta, prova HTTP request
-                    import urllib.request
-                    try:
-                        url = f"http://{elastic_host}:{elastic_port}/"
-                        req = urllib.request.Request(url, method='HEAD')
-                        with urllib.request.urlopen(req, timeout=3) as response:
-                            if response.status == 200:
+                with urllib.request.urlopen(req, timeout=3) as response:
+                    if response.status == 200:
+                        # Parsa JSON response
+                        response_data = response.read().decode('utf-8')
+                        try:
+                            json_data = json.loads(response_data)
+                            
+                            # Estrai informazioni cluster
+                            cluster_name = json_data.get('cluster_name', 'unknown')
+                            cluster_uuid = json_data.get('cluster_uuid', 'unknown')
+                            version_info = json_data.get('version', {})
+                            version_number = version_info.get('number', 'unknown')
+                            
+                            # Ottieni health status
+                            health_url = f"http://{elastic_host}:{elastic_port}/_cluster/health"
+                            health_req = urllib.request.Request(health_url, method='GET')
+                            health_req.add_header('Accept', 'application/json')
+                            
+                            with urllib.request.urlopen(health_req, timeout=3) as health_response:
+                                health_data = json.loads(health_response.read().decode('utf-8'))
+                                health_status = health_data.get('status', 'unknown')
+                                number_of_nodes = health_data.get('number_of_nodes', 0)
+                                number_of_data_nodes = health_data.get('number_of_data_nodes', 0)
+                                active_shards = health_data.get('active_shards', 0)
+                                
+                                # Status icon
+                                if health_status == 'green':
+                                    status_icon = '✅'
+                                elif health_status == 'yellow':
+                                    status_icon = '⚠️'
+                                else:
+                                    status_icon = '❌'
+                                
                                 return {
                                     'status': 'connected',
                                     'host': elastic_host,
                                     'port': elastic_port,
-                                    'message': '✅ Connesso e rispondente'
+                                    'cluster_name': cluster_name,
+                                    'cluster_version': version_number,
+                                    'health_status': health_status,
+                                    'health_icon': status_icon,
+                                    'number_of_nodes': number_of_nodes,
+                                    'number_of_data_nodes': number_of_data_nodes,
+                                    'active_shards': active_shards,
+                                    'message': f'{status_icon} Cluster: {cluster_name} v{version_number} ({health_status})'
                                 }
-                    except:
-                        return {
-                            'status': 'partial',
-                            'host': elastic_host,
-                            'port': elastic_port,
-                            'message': '⚠️ Porta aperta ma HTTP non risponde'
-                        }
-                else:
-                    return {
-                        'status': 'disconnected',
-                        'host': elastic_host,
-                        'port': elastic_port,
-                        'message': '❌ Non raggiungibile'
-                    }
-            except:
+                        except json.JSONDecodeError:
+                            return {
+                                'status': 'partial',
+                                'host': elastic_host,
+                                'port': elastic_port,
+                                'message': '⚠️ Porta aperta ma risposta JSON non valida'
+                            }
+            except urllib.error.URLError as e:
+                # Porta non raggiungibile
+                return {
+                    'status': 'disconnected',
+                    'host': elastic_host,
+                    'port': elastic_port,
+                    'message': '❌ Non raggiungibile'
+                }
+            except Exception as e:
                 return {
                     'status': 'error',
                     'host': elastic_host,
                     'port': elastic_port,
-                    'message': '❌ Errore connessione'
+                    'message': f'❌ Errore: {str(e)}'
                 }
         
         except Exception as e:
             return {'status': 'error', 'message': str(e)}
     
     def _get_wazuh_config(self) -> dict:
-        """Ottieni configurazione Wazuh"""
+        """Ottieni configurazione Wazuh con versione"""
         try:
             wazuh_config = '/var/ossec/etc/ossec.conf'
+            wazuh_control = '/var/ossec/bin/wazuh-control'
+            
             if os.path.exists(wazuh_config):
                 # Verifica se Wazuh manager è attivo
                 try:
-                    result = subprocess.run(['/var/ossec/bin/wazuh-control', 'status'],
+                    result = subprocess.run([wazuh_control, 'status'],
                                           capture_output=True, text=True, timeout=5)
+                    
                     if 'is running' in result.stdout:
-                        return {
-                            'status': 'running',
-                            'path': wazuh_config,
-                            'message': '✅ Wazuh manager attivo'
-                        }
+                        # Ottieni versione
+                        try:
+                            version_result = subprocess.run([wazuh_control, '-V'],
+                                                          capture_output=True, text=True, timeout=5)
+                            version_output = version_result.stdout.strip()
+                            
+                            # Estrai versione (formato: Wazuh v4.7.0)
+                            version = 'unknown'
+                            if 'Wazuh' in version_output:
+                                # Cerca pattern v4.x.x
+                                import re
+                                match = re.search(r'v(\d+\.\d+\.\d+)', version_output)
+                                if match:
+                                    version = match.group(1)
+                            
+                            return {
+                                'status': 'running',
+                                'version': version,
+                                'path': wazuh_config,
+                                'message': f'✅ Wazuh v{version} attivo'
+                            }
+                        except:
+                            return {
+                                'status': 'running',
+                                'version': 'unknown',
+                                'path': wazuh_config,
+                                'message': '✅ Wazuh manager attivo'
+                            }
                     else:
                         return {
                             'status': 'stopped',
+                            'version': 'unknown',
                             'path': wazuh_config,
                             'message': '⚠️ Configurato ma non attivo'
                         }
                 except:
                     return {
                         'status': 'configured',
+                        'version': 'unknown',
                         'path': wazuh_config,
                         'message': '⚠️ Configurato ma status sconosciuto'
                     }
-            return {'status': 'not found', 'message': '❌ File configurazione non trovato'}
+            return {'status': 'not found', 'version': 'unknown', 'message': '❌ File configurazione non trovato'}
         except:
-            return {'status': 'error', 'message': '❌ Errore lettura configurazione'}
+            return {'status': 'error', 'version': 'unknown', 'message': '❌ Errore lettura configurazione'}
     
     def _get_redis_config(self) -> dict:
-        """Ottieni configurazione Redis con test connessione"""
+        """Ottieni configurazione Redis con detection avanzata"""
         try:
-            # Verifica se redis-cli esiste
+            # 1. Verifica se redis-server è installato
+            result = subprocess.run(['which', 'redis-server'], capture_output=True, text=True)
+            if result.returncode != 0:
+                return {
+                    'status': 'not_installed',
+                    'message': '❌ Redis non installato'
+                }
+            
+            # 2. Verifica se redis-cli è disponibile
             result = subprocess.run(['which', 'redis-cli'], capture_output=True, text=True)
             if result.returncode != 0:
-                return {'status': 'not installed', 'message': '❌ Redis non installato'}
+                return {
+                    'status': 'cli_missing',
+                    'message': '⚠️ Redis installato ma redis-cli mancante'
+                }
             
-            # Test connessione
+            # 3. Verifica status servizio systemd
+            result = subprocess.run(['systemctl', 'is-active', 'redis-server.service'], 
+                                  capture_output=True, text=True)
+            service_status = result.stdout.strip()
+            
+            if service_status == 'inactive':
+                return {
+                    'status': 'stopped',
+                    'message': '⚠️ Installato ma servizio fermo'
+                }
+            
+            # 4. Test connessione reale
             result = subprocess.run(['redis-cli', 'ping'], capture_output=True, text=True, timeout=3)
             if 'PONG' in result.stdout:
-                return {
-                    'status': 'connected',
-                    'message': '✅ Connesso e rispondente'
-                }
+                # Ottieni info aggiuntive
+                try:
+                    info_result = subprocess.run(['redis-cli', 'info', 'server'], 
+                                               capture_output=True, text=True, timeout=3)
+                    info_lines = info_result.stdout.split('\n')
+                    
+                    redis_version = 'unknown'
+                    uptime_seconds = 0
+                    
+                    for line in info_lines:
+                        if line.startswith('redis_version:'):
+                            redis_version = line.split(':')[1].strip()
+                        elif line.startswith('uptime_in_seconds:'):
+                            uptime_seconds = int(line.split(':')[1].strip())
+                    
+                    # Calcola uptime
+                    if uptime_seconds > 0:
+                        days = uptime_seconds // 86400
+                        hours = (uptime_seconds % 86400) // 3600
+                        minutes = (uptime_seconds % 3600) // 60
+                        uptime_str = f"{days}d {hours}h {minutes}m"
+                    else:
+                        uptime_str = 'unknown'
+                    
+                    return {
+                        'status': 'connected',
+                        'version': redis_version,
+                        'uptime': uptime_str,
+                        'message': f'✅ Redis v{redis_version} connesso'
+                    }
+                except:
+                    return {
+                        'status': 'connected',
+                        'version': 'unknown',
+                        'uptime': 'unknown',
+                        'message': '✅ Connesso e rispondente'
+                    }
             else:
                 return {
                     'status': 'disconnected',
                     'message': '❌ Installato ma non risponde'
                 }
-        except:
-            return {'status': 'error', 'message': '❌ Errore connessione'}
+        except Exception as e:
+            return {'status': 'error', 'message': f'❌ Errore: {str(e)}'}
     
     def _get_dashboard_config(self) -> dict:
         """Ottieni configurazione dashboard"""
