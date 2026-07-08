@@ -13,15 +13,10 @@ import threading
 import traceback
 import queue
 from pathlib import Path
-import modules.sentinel_engine
 from modules.traffic_filter import is_alert_noise
 from modules.soc_manager import send_telegram_request
-from modules.fusion.fusion_tls import process_tls_event
 from modules.intelligence_alert_es import load_events_alert_es, load_pam_events, load_events_tls_es
 from modules.intelligence_alert_es import extract_suricata_alerts, extract_pam_alerts
-from modules.intel.intel_ja3 import load_ja3_blacklist
-from modules.system_notes import get_last_system_note, set_last_system_note
-from modules.narrative_engine import get_soc_story
 from modules.persona_cmd import (
     get_persona_report, 
     get_all_personas, 
@@ -38,12 +33,9 @@ from modules.persona_cmd import (
 from modules.copilot import CopilotAssistant
 copilot_engine = CopilotAssistant()
 #--collegamento al motore XDR 14.1
-from modules.shared_logic import get_risk_map, get_engine_status
 sys.path.append("/opt/nanobot")
 
 # --- IMPORT MODULI SOC ---
-from modules.intel_dns import analyze_suspicious_dns, learn_current_baseline
-from modules.anomaly_explainer import AnomalyExplainer
 # --- EMERGENCY FIX PER 'name info is not defined' ---
 #def info(msg): lg.info(msg) if 'lg' in globals() else print(msg)
 # --- INIZIALIZZAZIONE LOGGER GLOBALE ---
@@ -295,49 +287,12 @@ def answer_callback_query(callback_query_id, text=None):
 # ---------------------------------------------------------
 # IMPORT DEI MODULI
 # ---------------------------------------------------------
-from modules import osint as osint_module
-from modules import analysis as analysis_module
-import modules.threat_hunting as hunting
-from modules.soc_manager import get_enhanced_soc_report
-from modules.soc_notifier import soc_notification_loop
-from modules.soc_manager import get_report_ban
-from modules.soc_manager import handle_soc_callbacks
 
-from modules.hunt import hunt_tunnel
-from modules.hunt import hunt_profile
-from modules.hunt import hunt_generic
-from modules.hunt import hunt_filters
-from modules.hunt import hunt_trace
-from modules.hunt import hunt_summary
-from modules.hunt import hunt_block
-from modules.hunt import hunt_pcap
-from modules.hunt import hunt_session
-from modules.hunt import hunt_graph
-from modules.hunt import hunt_session_plus
-from modules.hunt import hunt_radar
-from modules.hunt import correlate_ip
-from modules.hunt.hunt_radar import get_unified_context, get_live_top_talkers, handle_hunt_radar
-from modules.hunt.hunt_domains import get_top_domains
-from modules.hunt.radar_engine import get_radar_intelligence
 
 from modules.pcap_tools import (
-    extract_packets_from_eve,
-    decode_base64_packets,
-    build_pcap,
-    generate_wireshark_filter,
-    summarize_pcap
+    extract_packets_from_eve
 )
-from modules.pcapgraph import handle_pcapgraph
-from modules.pcaphosts import handle_pcaphosts
 # from modules.pcapstory import handle_pcapstory
-from modules.pcapflows import handle_pcapflows
-from modules.pcapcompare import handle_pcapcompare
-from modules.pcapdns import handle_pcapdns
-from modules.pcaphttp import handle_pcaphttp
-from modules.pcaptls import handle_pcaptls
-from modules.pcapgeo import handle_pcapgeo
-from modules.pcapexport import handle_pcapexport
-from modules.pcapstats import handle_pcapstats
 # --- MODULO PCAP (Caricamento su richiesta) ---
 def get_pcap_handler(module_name):
     """Carica il modulo pcap richiesto solo quando serve."""
@@ -352,76 +307,28 @@ def get_pcap_handler(module_name):
 # handler = get_pcap_handler("pcapgraph")
 
 # Suricata / Intelligence
-from modules.analysis import full_analysis
 
-from modules.intelligence import (
-    load_events,
-    get_stats,
-    top_ip,
-    top_asn,
-    top_country,
-    top_signature,
-    format_top_list
-)
 
 # TOP LISTS — ENTERPRISE
-import modules.toplists as topl
-from modules.stats import (
-    handle_stats,
-    handle_stats_exec,
-    handle_stats_analyst
-)
 
 # Configurazione alerting
 from modules.config_loader import AlertingConfig
 
 # Ban management
-from modules.ban_manager import ban_ip, unban_ip, list_bans, last_ban, last_n_bans, bans_today, bans_last_hour
 
 # Intel & Risk
-from modules.intel_basic import lookup_asn, lookup_whois, detect_ioc
-from modules.asn import asn_lookup
-from modules.risk_score import calculate_risk
-from modules.mem_hunter import scan_memory_process
-from modules.intel_advanced import build_intel_report
-from modules.ipinfo import build_ipinfo_report
-from modules.ipinfo_engine import build_ipinfo_correlate
-from modules.whois_engine import run_whois
 from modules.actor import ActorProfiler
 
 # Auto-ban
-from modules.autoban import autoban_if_needed
 
 # IP Stats & Correlation
-from modules.ipstats import get_ip_stats
 # --- AREA THREAT HUNTING & CAMPAIGN (PULITA) ---
-from modules.threat_hunting import (
-    hunt, 
-    detect_campaigns, 
-    detect_campaigns_v2, 
-    campaign_drilldown,
-    timeline, 
-    correlate, 
-    profile, 
-    summary,
-    analyze_signature, 
-    explain_signature, 
-    top_signatures, 
-    behavior
-)
 
 # Import dei moduli grafici e handler
-from modules.campaign_graph import build_campaign_graph
-from modules.campaign import campaign_handler
-from modules.campaigndraw import handle_campaigndraw
-from modules.campaigns_advanced import build_campaigns_adv_blocks
 
 # Intelligence — Aggiornamento Firme (NUOVO)
-from modules.update_sigs import update as run_intel_update
 
 # Heatmap & Timeline ASCII
-from modules.heatmap import build_heatmap, format_heatmap
-from modules.timeline_ascii import build_timeline_ascii
 
 # --- NARRATIVE & ORACLE ENGINE (V3.1 FIX) ---
 from modules import narrative_engine
@@ -432,24 +339,17 @@ narrator = narrative_engine
 oracle = oracle_engine	
 
 # Dispatcher TimelineW (nuovo modulo master)
-from modules.timeline import timeline_handler
 
 # Dispatcher Profile (nuovo modulo enterprise)
-from modules.profile import profile_handler
-from modules.profile import build_correlate_narrative
 
 # Dispatcher Summary (nuovo modulo enterprise)
-from modules.summary_enterprise import summary_enterprise
 
 # Story Mode (nuovo modulo ottimizzato)
-from modules.story import cmd_story
 
 # Bot Advisor (Il Mentore SOC)
-from modules.bot_advisor import SOCAdvisor
 
 # Debug & Logging
-from debug_manager import is_debug_enabled, save_debug_state
-from logger import log_info, log_error, log_warn, log_debug
+from logger import log_info, log_error, log_warn
 
 event_queue = queue.Queue()
 
@@ -1858,12 +1758,11 @@ def handle_command(text_input, m_obj=None):
 
     if cmd in admin_cmds:
         if current_id != AUTHORIZED_ID:
-            import logging
             lg.warning(f"🚨 TENTATIVO VIOLAZIONE: ID {current_id} ha usato {cmd}")
             return "⛔ Accesso negato: Non hai i permessi di Amministratore SOC."
 
     # --- 1. IMPORT MODULI (Inizializzazione dinamica) ---
-    from modules.ban_manager import ban_ip, unban_ip, list_bans, last_ban
+    from modules.ban_manager import ban_ip, unban_ip
     from modules.profile import profile_handler
 
     # --- [AI COPILOT DISPATCHER] ---
@@ -5037,9 +4936,7 @@ def handle_command(text_input, m_obj=None):
     # PCAP ENGINE — V6.1 (GLOBAL PATH SYNC & MULTI-MAPPING)
     # ---------------------------------------------------------
     from pathlib import Path
-    import datetime
     import os
-    import base64
 
     # --- CONFIGURAZIONE FISSA ---
     PCAP_STORAGE = "/tmp/nanobot/pcap/"
@@ -5052,7 +4949,6 @@ def run_pcap_handler(mod_name, func_name, pcap_input):
     import sys
     import traceback
     import os
-    import datetime
 
     # IL TUO PATH REALE DI LAVORO
     CORRECT_STORAGE = "/tmp/nanobot/pcap/"
@@ -5599,7 +5495,6 @@ def telegram_loop():
                                 log_error(f"Errore callback SOC generica: {ex}")
 
         except Exception as e:
-            import sys as _system_module  
             import traceback
             error_msg = f"🔥 ERRORE CRITICO THREAD TELEGRAM: {str(e)}"
             lg.error(error_msg)
@@ -5942,8 +5837,6 @@ def main():
         # 2. Import del core engine e dipendenze
         #from modules.alerting_engine import alerting_loop
         import threading
-        import sys
-        import time
         # --- AGGIUNTA SNAPSHOT v3.1 ---
         from modules.intel.intel_ja3 import load_ja3_blacklist
 
@@ -5982,7 +5875,6 @@ def main():
 
             def thread_wrapper():
                 import modules.watchdog_suricata as ws
-                import inspect
                 print(f"DEBUG: File caricato: {ws.__file__}")
                 ws.watchdog_monitor(alert_thread, shared_dispatcher)
 
