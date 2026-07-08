@@ -6,9 +6,14 @@ import subprocess
 import os
 import json
 import tarfile
+import socket
 from datetime import datetime
 from pathlib import Path
 import logging
+import sys
+
+# Aggiungi /opt/nanobot al path per importare config
+sys.path.insert(0, '/opt/nanobot')
 
 # Configurazione logging
 logging.basicConfig(level=logging.INFO)
@@ -266,10 +271,13 @@ class ServiceManager:
             'version': self._get_version(),
             'paths': self._get_paths(),
             'services_status': self._get_services_status(),
+            'services_uptime': self._get_services_uptime(),
+            'disk_usage': self._get_disk_usage(),
             'elastic': self._get_elastic_config(),
             'wazuh': self._get_wazuh_config(),
             'redis': self._get_redis_config(),
-            'dashboard': self._get_dashboard_config()
+            'dashboard': self._get_dashboard_config(),
+            'backups': self._get_backups_info()
         }
         
         self._log_action('get_config', 'all', 'success')
@@ -307,38 +315,201 @@ class ServiceManager:
                 status[name] = 'unknown'
         return status
     
-    def _get_elastic_config(self) -> dict:
-        """Ottieni configurazione Elasticsearch"""
+    def _get_services_uptime(self) -> dict:
+        """Ottieni uptime di tutti i servizi attivi"""
+        uptime = {}
+        for name, systemd_name in MANAGED_SERVICES.items():
+            try:
+                # Verifica se servizio è attivo
+                status_cmd = ['systemctl', 'is-active', systemd_name]
+                status_result = subprocess.run(status_cmd, capture_output=True, text=True)
+                
+                if status_result.stdout.strip() == 'active':
+                    # Ottieni tempo di avvio
+                    cmd = ['systemctl', 'show', systemd_name, '--property=ActiveEnterTimestamp']
+                    result = subprocess.run(cmd, capture_output=True, text=True)
+                    
+                    if result.returncode == 0 and '=' in result.stdout:
+                        timestamp_str = result.stdout.strip().split('=')[1]
+                        if timestamp_str and timestamp_str != 'n/a':
+                            # Calcola uptime
+                            try:
+                                start_time = datetime.strptime(timestamp_str, '%a %Y-%m-%d %H:%M:%S %Z')
+                                uptime_delta = datetime.now() - start_time
+                                days = uptime_delta.days
+                                hours, remainder = divmod(uptime_delta.seconds, 3600)
+                                minutes, _ = divmod(remainder, 60)
+                                uptime[name] = f"{days}d {hours}h {minutes}m"
+                            except:
+                                uptime[name] = 'unknown'
+                        else:
+                            uptime[name] = 'unknown'
+                    else:
+                        uptime[name] = 'unknown'
+                else:
+                    uptime[name] = 'inactive'
+            except:
+                uptime[name] = 'unknown'
+        return uptime
+    
+    def _get_disk_usage(self) -> dict:
+        """Ottieni utilizzo disco"""
         try:
-            config_file = os.path.join(NANOBOT_ROOT, 'config.py')
-            with open(config_file, 'r') as f:
-                content = f.read()
+            # Spazio totale progetto
+            result = subprocess.run(['du', '-sh', NANOBOT_ROOT], 
+                                  capture_output=True, text=True)
+            total_size = result.stdout.split()[0] if result.returncode == 0 else 'unknown'
             
-            # Estrai config (semplificato)
+            # Spazio backup
+            result = subprocess.run(['du', '-sh', BACKUP_DIR], 
+                                  capture_output=True, text=True)
+            backup_size = result.stdout.split()[0] if result.returncode == 0 else 'unknown'
+            
+            # Spazio libero disco
+            result = subprocess.run(['df', '-h', NANOBOT_ROOT], 
+                                  capture_output=True, text=True)
+            if result.returncode == 0:
+                lines = result.stdout.strip().split('\n')
+                if len(lines) > 1:
+                    parts = lines[1].split()
+                    if len(parts) >= 5:
+                        free_space = parts[3]
+                        use_percent = parts[4]
+                    else:
+                        free_space = 'unknown'
+                        use_percent = 'unknown'
+                else:
+                    free_space = 'unknown'
+                    use_percent = 'unknown'
+            else:
+                free_space = 'unknown'
+                use_percent = 'unknown'
+            
             return {
-                'host': 'localhost:9200',
-                'status': 'configured' if 'ELASTICSEARCH' in content else 'not found'
+                'total_project': total_size,
+                'backups': backup_size,
+                'disk_free': free_space,
+                'disk_use_percent': use_percent
             }
         except:
-            return {'status': 'error'}
+            return {
+                'total_project': 'unknown',
+                'backups': 'unknown',
+                'disk_free': 'unknown',
+                'disk_use_percent': 'unknown'
+            }
+    
+    def _get_elastic_config(self) -> dict:
+        """Ottieni configurazione Elasticsearch con test connessione"""
+        try:
+            # Prova a importare config
+            try:
+                import config
+                elastic_host = getattr(config, 'ELASTICSEARCH_HOST', 'localhost')
+                elastic_port = getattr(config, 'ELASTICSEARCH_PORT', 9200)
+            except:
+                elastic_host = 'localhost'
+                elastic_port = 9200
+            
+            # Test connessione reale
+            try:
+                sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+                sock.settimeout(2)
+                result = sock.connect_ex((elastic_host, elastic_port))
+                sock.close()
+                
+                if result == 0:
+                    # Porta aperta, prova HTTP request
+                    import urllib.request
+                    try:
+                        url = f"http://{elastic_host}:{elastic_port}/"
+                        req = urllib.request.Request(url, method='HEAD')
+                        with urllib.request.urlopen(req, timeout=3) as response:
+                            if response.status == 200:
+                                return {
+                                    'status': 'connected',
+                                    'host': elastic_host,
+                                    'port': elastic_port,
+                                    'message': '✅ Connesso e rispondente'
+                                }
+                    except:
+                        return {
+                            'status': 'partial',
+                            'host': elastic_host,
+                            'port': elastic_port,
+                            'message': '⚠️ Porta aperta ma HTTP non risponde'
+                        }
+                else:
+                    return {
+                        'status': 'disconnected',
+                        'host': elastic_host,
+                        'port': elastic_port,
+                        'message': '❌ Non raggiungibile'
+                    }
+            except:
+                return {
+                    'status': 'error',
+                    'host': elastic_host,
+                    'port': elastic_port,
+                    'message': '❌ Errore connessione'
+                }
+        
+        except Exception as e:
+            return {'status': 'error', 'message': str(e)}
     
     def _get_wazuh_config(self) -> dict:
         """Ottieni configurazione Wazuh"""
         try:
             wazuh_config = '/var/ossec/etc/ossec.conf'
             if os.path.exists(wazuh_config):
-                return {'status': 'configured', 'path': wazuh_config}
-            return {'status': 'not found'}
+                # Verifica se Wazuh manager è attivo
+                try:
+                    result = subprocess.run(['/var/ossec/bin/wazuh-control', 'status'],
+                                          capture_output=True, text=True, timeout=5)
+                    if 'is running' in result.stdout:
+                        return {
+                            'status': 'running',
+                            'path': wazuh_config,
+                            'message': '✅ Wazuh manager attivo'
+                        }
+                    else:
+                        return {
+                            'status': 'stopped',
+                            'path': wazuh_config,
+                            'message': '⚠️ Configurato ma non attivo'
+                        }
+                except:
+                    return {
+                        'status': 'configured',
+                        'path': wazuh_config,
+                        'message': '⚠️ Configurato ma status sconosciuto'
+                    }
+            return {'status': 'not found', 'message': '❌ File configurazione non trovato'}
         except:
-            return {'status': 'error'}
+            return {'status': 'error', 'message': '❌ Errore lettura configurazione'}
     
     def _get_redis_config(self) -> dict:
-        """Ottieni configurazione Redis"""
+        """Ottieni configurazione Redis con test connessione"""
         try:
-            result = subprocess.run(['redis-cli', 'ping'], capture_output=True, text=True)
-            return {'status': 'running' if 'PONG' in result.stdout else 'stopped'}
+            # Verifica se redis-cli esiste
+            result = subprocess.run(['which', 'redis-cli'], capture_output=True, text=True)
+            if result.returncode != 0:
+                return {'status': 'not installed', 'message': '❌ Redis non installato'}
+            
+            # Test connessione
+            result = subprocess.run(['redis-cli', 'ping'], capture_output=True, text=True, timeout=3)
+            if 'PONG' in result.stdout:
+                return {
+                    'status': 'connected',
+                    'message': '✅ Connesso e rispondente'
+                }
+            else:
+                return {
+                    'status': 'disconnected',
+                    'message': '❌ Installato ma non risponde'
+                }
         except:
-            return {'status': 'not installed'}
+            return {'status': 'error', 'message': '❌ Errore connessione'}
     
     def _get_dashboard_config(self) -> dict:
         """Ottieni configurazione dashboard"""
@@ -346,10 +517,47 @@ class ServiceManager:
             return {
                 'port': 8000,
                 'auth': 'basic',
-                'status': 'configured'
+                'status': 'configured',
+                'message': '✅ Dashboard web attiva'
             }
         except:
-            return {'status': 'error'}
+            return {'status': 'error', 'message': '❌ Errore configurazione'}
+    
+    def _get_backups_info(self) -> dict:
+        """Ottieni informazioni sui backup"""
+        try:
+            # Conta backup
+            backup_files = [f for f in os.listdir(BACKUP_DIR) if f.endswith('.tar.gz')]
+            backup_count = len(backup_files)
+            
+            # Trova ultimo backup
+            if backup_files:
+                backup_files.sort(reverse=True)
+                last_backup = backup_files[0]
+                last_backup_path = os.path.join(BACKUP_DIR, last_backup)
+                last_backup_time = datetime.fromtimestamp(os.path.getmtime(last_backup_path))
+                last_backup_size = os.path.getsize(last_backup_path) / (1024 * 1024)
+                
+                return {
+                    'count': backup_count,
+                    'last_backup': last_backup,
+                    'last_backup_time': last_backup_time.strftime('%Y-%m-%d %H:%M'),
+                    'last_backup_size_mb': round(last_backup_size, 2)
+                }
+            else:
+                return {
+                    'count': 0,
+                    'last_backup': 'none',
+                    'last_backup_time': 'never',
+                    'last_backup_size_mb': 0
+                }
+        except:
+            return {
+                'count': 'unknown',
+                'last_backup': 'unknown',
+                'last_backup_time': 'unknown',
+                'last_backup_size_mb': 'unknown'
+            }
 
 
 # Istanza globale
