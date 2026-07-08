@@ -4506,7 +4506,7 @@ def handle_command(text_input, m_obj=None):
                 return "⚠️ **Conferma aggiornamento**\n\nQuesto comando:\n1. Esegue `git pull`\n2. Riavvia tutti i servizi\n\nSei sicuro? Invia:\n`/update yes`"
             result = service_manager.update_from_git()
             if result['status'] == 'success':
-                msg = f"✅ **Aggiornamento completato**\n\n"
+                msg = "✅ **Aggiornamento completato**\n\n"
                 if 'git_output' in result:
                     msg += f"📥 Git output:\n```\n{result['git_output']}\n```\n"
                 if 'services_restarted' in result:
@@ -4597,30 +4597,30 @@ def handle_command(text_input, m_obj=None):
                 if redis.get('status') == 'connected':
                     redis_version = redis.get('version', 'unknown')
                     redis_uptime = redis.get('uptime', 'unknown')
-                    msg.append(f"  ✅ **Redis**:")
+                    msg.append("  ✅ **Redis**:")
                     msg.append(f"    • Versione: v{redis_version}")
                     msg.append(f"    • Uptime: {redis_uptime}")
-                    msg.append(f"    • Status: Connesso")
+                    msg.append("    • Status: Connesso")
                 else:
                     redis_icon = "⚠️" if redis.get('status') in ['stopped', 'cli_missing'] else "❌"
                     msg.append(f"  {redis_icon} Redis: {redis.get('message', 'unknown')}")
                 
                 # Dashboard
                 dashboard = config['dashboard']
-                msg.append(f"\n🌐 **Dashboard**:")
+                msg.append("\n🌐 **Dashboard**:")
                 msg.append(f"  • Porta: {dashboard['port']}")
                 msg.append(f"  • Auth: {dashboard['auth']}")
                 msg.append(f"  • Status: {dashboard.get('message', dashboard.get('status', 'unknown'))}")
                 
                 # Informazioni Backup
                 backups = config['backups']
-                msg.append(f"\n💾 **Backup**:")
+                msg.append("\n💾 **Backup**:")
                 msg.append(f"  • Totale backup: {backups['count']}")
                 if backups['last_backup'] != 'none':
                     msg.append(f"  • Ultimo backup: {backups['last_backup_time']}")
                     msg.append(f"  • Dimensione ultimo: {backups['last_backup_size_mb']} MB")
                 else:
-                    msg.append(f"  • Ultimo backup: mai eseguito")
+                    msg.append("  • Ultimo backup: mai eseguito")
                 
                 return "\n".join(msg)
             else:
