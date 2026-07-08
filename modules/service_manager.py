@@ -13,6 +13,7 @@ import logging
 import sys
 import urllib.request
 import urllib.error
+import base64
 
 # Aggiungi /opt/nanobot al path per importare config
 sys.path.insert(0, '/opt/nanobot')
@@ -74,16 +75,7 @@ class ServiceManager:
         logger.info(f"Azione registrata: {action} su {service} - {status}")
     
     def get_service_logs(self, service_name: str, lines: int = 40) -> dict:
-        """
-        Ottieni log di un servizio
-        
-        Args:
-            service_name: Nome servizio (nanobot, dashboard, soc, xdr, wazuh, elastic, redis)
-            lines: Numero righe da visualizzare (default 40)
-        
-        Returns:
-            dict con status, logs, error
-        """
+        """Ottieni log di un servizio"""
         if service_name not in MANAGED_SERVICES:
             return {
                 'status': 'error',
@@ -93,7 +85,6 @@ class ServiceManager:
         systemd_service = MANAGED_SERVICES[service_name]
         
         try:
-            # Usa journalctl per ottenere log
             cmd = ['journalctl', '-u', systemd_service, '-n', str(lines), '--no-pager']
             result = subprocess.run(cmd, capture_output=True, text=True, timeout=10)
             
@@ -118,15 +109,7 @@ class ServiceManager:
             return {'status': 'error', 'error': str(e)}
     
     def restart_service(self, service_name: str) -> dict:
-        """
-        Riavvia un servizio systemd
-        
-        Args:
-            service_name: Nome servizio
-        
-        Returns:
-            dict con status, message
-        """
+        """Riavvia un servizio systemd"""
         if service_name not in MANAGED_SERVICES:
             return {
                 'status': 'error',
@@ -136,12 +119,10 @@ class ServiceManager:
         systemd_service = MANAGED_SERVICES[service_name]
         
         try:
-            # Riavvia servizio
             cmd = ['systemctl', 'restart', systemd_service]
             result = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
             
             if result.returncode == 0:
-                # Verifica status
                 status_cmd = ['systemctl', 'is-active', systemd_service]
                 status_result = subprocess.run(status_cmd, capture_output=True, text=True)
                 
@@ -174,18 +155,12 @@ class ServiceManager:
             return {'status': 'error', 'error': str(e)}
     
     def create_backup(self) -> dict:
-        """
-        Crea backup completo del progetto
-        
-        Returns:
-            dict con status, backup_path, size
-        """
+        """Crea backup completo del progetto"""
         timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
         backup_filename = f'nanobot_backup_{timestamp}.tar.gz'
         backup_path = os.path.join(BACKUP_DIR, backup_filename)
         
         try:
-            # Crea tar.gz escludendo directory non necessarie
             with tarfile.open(backup_path, 'w:gz') as tar:
                 tar.add(NANOBOT_ROOT, arcname='nanobot', 
                        filter=lambda x: None if any(p in x.name for p in [
@@ -193,7 +168,6 @@ class ServiceManager:
                            '*.pyc', 'backups/*.tar.gz', 'data/*.db'
                        ]) else x)
             
-            # Calcola dimensione
             size_bytes = os.path.getsize(backup_path)
             size_mb = size_bytes / (1024 * 1024)
             
@@ -213,14 +187,8 @@ class ServiceManager:
             return {'status': 'error', 'error': str(e)}
     
     def update_from_git(self) -> dict:
-        """
-        Aggiorna codice da Gitea e riavvia servizi
-        
-        Returns:
-            dict con status, message
-        """
+        """Aggiorna codice da Gitea e riavvia servizi"""
         try:
-            # Git pull
             pull_cmd = ['git', '-C', NANOBOT_ROOT, 'pull', 'origin', 'master']
             pull_result = subprocess.run(pull_cmd, capture_output=True, text=True, timeout=60)
             
@@ -228,14 +196,12 @@ class ServiceManager:
                 self._log_action('update', 'git', 'error', pull_result.stderr)
                 return {'status': 'error', 'error': f'Git pull fallito: {pull_result.stderr}'}
             
-            # Verifica se ci sono stati cambiamenti
             if 'Already up to date' in pull_result.stdout:
                 return {
                     'status': 'success',
                     'message': '✅ Codice già aggiornato, nessun cambiamento'
                 }
             
-            # Riavvia servizi principali
             services_to_restart = ['nanobot', 'dashboard', 'soc', 'xdr']
             restart_results = []
             
@@ -263,12 +229,7 @@ class ServiceManager:
             return {'status': 'error', 'error': str(e)}
     
     def get_config(self) -> dict:
-        """
-        Ottieni configurazione attuale del sistema
-        
-        Returns:
-            dict con tutte le configurazioni
-        """
+        """Ottieni configurazione attuale del sistema"""
         config = {
             'version': self._get_version(),
             'paths': self._get_paths(),
@@ -322,19 +283,16 @@ class ServiceManager:
         uptime = {}
         for name, systemd_name in MANAGED_SERVICES.items():
             try:
-                # Verifica se servizio è attivo
                 status_cmd = ['systemctl', 'is-active', systemd_name]
                 status_result = subprocess.run(status_cmd, capture_output=True, text=True)
                 
                 if status_result.stdout.strip() == 'active':
-                    # Ottieni tempo di avvio
                     cmd = ['systemctl', 'show', systemd_name, '--property=ActiveEnterTimestamp']
                     result = subprocess.run(cmd, capture_output=True, text=True)
                     
                     if result.returncode == 0 and '=' in result.stdout:
                         timestamp_str = result.stdout.strip().split('=')[1]
                         if timestamp_str and timestamp_str != 'n/a':
-                            # Calcola uptime
                             try:
                                 start_time = datetime.strptime(timestamp_str, '%a %Y-%m-%d %H:%M:%S %Z')
                                 uptime_delta = datetime.now() - start_time
@@ -357,17 +315,14 @@ class ServiceManager:
     def _get_disk_usage(self) -> dict:
         """Ottieni utilizzo disco"""
         try:
-            # Spazio totale progetto
             result = subprocess.run(['du', '-sh', NANOBOT_ROOT], 
                                   capture_output=True, text=True)
             total_size = result.stdout.split()[0] if result.returncode == 0 else 'unknown'
             
-            # Spazio backup
             result = subprocess.run(['du', '-sh', BACKUP_DIR], 
                                   capture_output=True, text=True)
             backup_size = result.stdout.split()[0] if result.returncode == 0 else 'unknown'
             
-            # Spazio libero disco
             result = subprocess.run(['df', '-h', NANOBOT_ROOT], 
                                   capture_output=True, text=True)
             if result.returncode == 0:
@@ -402,49 +357,58 @@ class ServiceManager:
             }
     
     def _get_elastic_config(self) -> dict:
-        """Ottieni configurazione Elasticsearch con check JSON completo"""
+        """Ottieni configurazione Elasticsearch con autenticazione"""
         try:
-            # Prova a importare config
+            # Importa credenziali
             try:
                 import config
+                from modules.secret_loader import get_elastic_pass
+                
                 elastic_host = getattr(config, 'ELASTICSEARCH_HOST', 'localhost')
                 elastic_port = getattr(config, 'ELASTICSEARCH_PORT', 9200)
-            except:
-                elastic_host = 'localhost'
-                elastic_port = 9200
-            
-            # Test connessione reale con HTTP GET
-            try:
+                elastic_user = getattr(config, 'ES_USER', 'elastic')
+                elastic_pass = get_elastic_pass()
+                
+                if not elastic_pass:
+                    return {
+                        'status': 'error',
+                        'host': elastic_host,
+                        'port': elastic_port,
+                        'message': '❌ Password Elastic non configurata'
+                    }
+                
+                # Test connessione con Basic Auth
                 url = f"http://{elastic_host}:{elastic_port}/"
-                req = urllib.request.Request(url, method='GET')
+                req = urllib.request.Request(url)
+                
+                # Basic auth
+                credentials = base64.b64encode(f"{elastic_user}:{elastic_pass}".encode()).decode()
+                req.add_header('Authorization', f'Basic {credentials}')
                 req.add_header('Accept', 'application/json')
                 
-                with urllib.request.urlopen(req, timeout=3) as response:
+                with urllib.request.urlopen(req, timeout=5) as response:
                     if response.status == 200:
-                        # Parsa JSON response
                         response_data = response.read().decode('utf-8')
                         try:
                             json_data = json.loads(response_data)
                             
-                            # Estrai informazioni cluster
                             cluster_name = json_data.get('cluster_name', 'unknown')
-                            cluster_uuid = json_data.get('cluster_uuid', 'unknown')
                             version_info = json_data.get('version', {})
                             version_number = version_info.get('number', 'unknown')
                             
                             # Ottieni health status
                             health_url = f"http://{elastic_host}:{elastic_port}/_cluster/health"
-                            health_req = urllib.request.Request(health_url, method='GET')
+                            health_req = urllib.request.Request(health_url)
+                            health_req.add_header('Authorization', f'Basic {credentials}')
                             health_req.add_header('Accept', 'application/json')
                             
-                            with urllib.request.urlopen(health_req, timeout=3) as health_response:
+                            with urllib.request.urlopen(health_req, timeout=5) as health_response:
                                 health_data = json.loads(health_response.read().decode('utf-8'))
                                 health_status = health_data.get('status', 'unknown')
                                 number_of_nodes = health_data.get('number_of_nodes', 0)
                                 number_of_data_nodes = health_data.get('number_of_data_nodes', 0)
                                 active_shards = health_data.get('active_shards', 0)
                                 
-                                # Status icon
                                 if health_status == 'green':
                                     status_icon = '✅'
                                 elif health_status == 'yellow':
@@ -473,23 +437,22 @@ class ServiceManager:
                                 'message': '⚠️ Porta aperta ma risposta JSON non valida'
                             }
             except urllib.error.URLError as e:
-                # Porta non raggiungibile
                 return {
                     'status': 'disconnected',
-                    'host': elastic_host,
-                    'port': elastic_port,
-                    'message': '❌ Non raggiungibile'
+                    'host': elastic_host if 'elastic_host' in locals() else 'localhost',
+                    'port': elastic_port if 'elastic_port' in locals() else 9200,
+                    'message': f'❌ Non raggiungibile: {str(e)}'
                 }
             except Exception as e:
                 return {
                     'status': 'error',
-                    'host': elastic_host,
-                    'port': elastic_port,
+                    'host': elastic_host if 'elastic_host' in locals() else 'localhost',
+                    'port': elastic_port if 'elastic_port' in locals() else 9200,
                     'message': f'❌ Errore: {str(e)}'
                 }
         
         except Exception as e:
-            return {'status': 'error', 'message': str(e)}
+            return {'status': 'error', 'message': f'❌ Errore configurazione: {str(e)}'}
     
     def _get_wazuh_config(self) -> dict:
         """Ottieni configurazione Wazuh con versione"""
@@ -498,26 +461,21 @@ class ServiceManager:
             wazuh_control = '/var/ossec/bin/wazuh-control'
             
             if os.path.exists(wazuh_config):
-                # Verifica se Wazuh manager è attivo
                 try:
                     result = subprocess.run([wazuh_control, 'status'],
                                           capture_output=True, text=True, timeout=5)
                     
                     if 'is running' in result.stdout:
-                        # Ottieni versione
+                        # Ottieni versione con comando corretto
                         try:
-                            version_result = subprocess.run([wazuh_control, '-V'],
+                            version_result = subprocess.run([wazuh_control, 'info', '-v'],
                                                           capture_output=True, text=True, timeout=5)
                             version_output = version_result.stdout.strip()
                             
-                            # Estrai versione (formato: Wazuh v4.7.0)
+                            # Estrai versione (formato: v4.14.2)
                             version = 'unknown'
-                            if 'Wazuh' in version_output:
-                                # Cerca pattern v4.x.x
-                                import re
-                                match = re.search(r'v(\d+\.\d+\.\d+)', version_output)
-                                if match:
-                                    version = match.group(1)
+                            if version_output.startswith('v'):
+                                version = version_output[1:]  # Rimuovi 'v' iniziale
                             
                             return {
                                 'status': 'running',
@@ -583,7 +541,6 @@ class ServiceManager:
             # 4. Test connessione reale
             result = subprocess.run(['redis-cli', 'ping'], capture_output=True, text=True, timeout=3)
             if 'PONG' in result.stdout:
-                # Ottieni info aggiuntive
                 try:
                     info_result = subprocess.run(['redis-cli', 'info', 'server'], 
                                                capture_output=True, text=True, timeout=3)
@@ -598,7 +555,6 @@ class ServiceManager:
                         elif line.startswith('uptime_in_seconds:'):
                             uptime_seconds = int(line.split(':')[1].strip())
                     
-                    # Calcola uptime
                     if uptime_seconds > 0:
                         days = uptime_seconds // 86400
                         hours = (uptime_seconds % 86400) // 3600
@@ -643,11 +599,9 @@ class ServiceManager:
     def _get_backups_info(self) -> dict:
         """Ottieni informazioni sui backup"""
         try:
-            # Conta backup
             backup_files = [f for f in os.listdir(BACKUP_DIR) if f.endswith('.tar.gz')]
             backup_count = len(backup_files)
             
-            # Trova ultimo backup
             if backup_files:
                 backup_files.sort(reverse=True)
                 last_backup = backup_files[0]
