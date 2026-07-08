@@ -16,7 +16,6 @@ from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from fastapi import HTTPException, status
 import secrets
 # import ipaddress
-import httpx
 
 from datetime import datetime, timedelta
 from collections import defaultdict
