@@ -14,6 +14,7 @@ import sys
 import urllib.request
 import urllib.error
 import base64
+import ssl
 
 # Aggiungi /opt/nanobot al path per importare config
 sys.path.insert(0, '/opt/nanobot')
@@ -60,7 +61,6 @@ class ServiceManager:
             'details': details
         }
         
-        # Leggi log esistente o crea nuovo
         if os.path.exists(self.audit_log_file):
             with open(self.audit_log_file, 'r') as f:
                 audit_log = json.load(f)
@@ -357,36 +357,36 @@ class ServiceManager:
             }
     
     def _get_elastic_config(self) -> dict:
-        """Ottieni configurazione Elasticsearch con autenticazione"""
+        """Ottieni configurazione Elasticsearch con HTTPS e autenticazione"""
         try:
             # Importa credenziali
             try:
                 import config
                 from modules.secret_loader import get_elastic_pass
                 
-                elastic_host = getattr(config, 'ELASTICSEARCH_HOST', 'localhost')
-                elastic_port = getattr(config, 'ELASTICSEARCH_PORT', 9200)
+                # Usa ES_HOST dalla config (https://localhost:9200)
+                elastic_host_full = getattr(config, 'ES_HOST', 'https://localhost:9200')
                 elastic_user = getattr(config, 'ES_USER', 'elastic')
                 elastic_pass = get_elastic_pass()
                 
                 if not elastic_pass:
                     return {
                         'status': 'error',
-                        'host': elastic_host,
-                        'port': elastic_port,
                         'message': '❌ Password Elastic non configurata'
                     }
                 
-                # Test connessione con Basic Auth
-                url = f"http://{elastic_host}:{elastic_port}/"
-                req = urllib.request.Request(url)
+                # Crea contesto SSL che ignora certificati self-signed
+                ssl_context = ssl.create_default_context()
+                ssl_context.check_hostname = False
+                ssl_context.verify_mode = ssl.CERT_NONE
                 
-                # Basic auth
+                # Test connessione root
+                req = urllib.request.Request(elastic_host_full)
                 credentials = base64.b64encode(f"{elastic_user}:{elastic_pass}".encode()).decode()
                 req.add_header('Authorization', f'Basic {credentials}')
                 req.add_header('Accept', 'application/json')
                 
-                with urllib.request.urlopen(req, timeout=5) as response:
+                with urllib.request.urlopen(req, timeout=5, context=ssl_context) as response:
                     if response.status == 200:
                         response_data = response.read().decode('utf-8')
                         try:
@@ -395,14 +395,15 @@ class ServiceManager:
                             cluster_name = json_data.get('cluster_name', 'unknown')
                             version_info = json_data.get('version', {})
                             version_number = version_info.get('number', 'unknown')
+                            node_name = json_data.get('name', 'unknown')
                             
                             # Ottieni health status
-                            health_url = f"http://{elastic_host}:{elastic_port}/_cluster/health"
+                            health_url = f"{elastic_host_full}/_cluster/health"
                             health_req = urllib.request.Request(health_url)
                             health_req.add_header('Authorization', f'Basic {credentials}')
                             health_req.add_header('Accept', 'application/json')
                             
-                            with urllib.request.urlopen(health_req, timeout=5) as health_response:
+                            with urllib.request.urlopen(health_req, timeout=5, context=ssl_context) as health_response:
                                 health_data = json.loads(health_response.read().decode('utf-8'))
                                 health_status = health_data.get('status', 'unknown')
                                 number_of_nodes = health_data.get('number_of_nodes', 0)
@@ -418,10 +419,10 @@ class ServiceManager:
                                 
                                 return {
                                     'status': 'connected',
-                                    'host': elastic_host,
-                                    'port': elastic_port,
+                                    'endpoint': elastic_host_full,
                                     'cluster_name': cluster_name,
                                     'cluster_version': version_number,
+                                    'node_name': node_name,
                                     'health_status': health_status,
                                     'health_icon': status_icon,
                                     'number_of_nodes': number_of_nodes,
@@ -432,22 +433,19 @@ class ServiceManager:
                         except json.JSONDecodeError:
                             return {
                                 'status': 'partial',
-                                'host': elastic_host,
-                                'port': elastic_port,
-                                'message': '⚠️ Porta aperta ma risposta JSON non valida'
+                                'endpoint': elastic_host_full,
+                                'message': '⚠️ Connesso ma risposta JSON non valida'
                             }
             except urllib.error.URLError as e:
                 return {
                     'status': 'disconnected',
-                    'host': elastic_host if 'elastic_host' in locals() else 'localhost',
-                    'port': elastic_port if 'elastic_port' in locals() else 9200,
-                    'message': f'❌ Non raggiungibile: {str(e)}'
+                    'endpoint': elastic_host_full if 'elastic_host_full' in locals() else 'unknown',
+                    'message': f'❌ Non raggiungibile: {str(e.reason)}'
                 }
             except Exception as e:
                 return {
                     'status': 'error',
-                    'host': elastic_host if 'elastic_host' in locals() else 'localhost',
-                    'port': elastic_port if 'elastic_port' in locals() else 9200,
+                    'endpoint': elastic_host_full if 'elastic_host_full' in locals() else 'unknown',
                     'message': f'❌ Errore: {str(e)}'
                 }
         
@@ -466,16 +464,14 @@ class ServiceManager:
                                           capture_output=True, text=True, timeout=5)
                     
                     if 'is running' in result.stdout:
-                        # Ottieni versione con comando corretto
                         try:
                             version_result = subprocess.run([wazuh_control, 'info', '-v'],
                                                           capture_output=True, text=True, timeout=5)
                             version_output = version_result.stdout.strip()
                             
-                            # Estrai versione (formato: v4.14.2)
                             version = 'unknown'
                             if version_output.startswith('v'):
-                                version = version_output[1:]  # Rimuovi 'v' iniziale
+                                version = version_output[1:]
                             
                             return {
                                 'status': 'running',
@@ -511,7 +507,6 @@ class ServiceManager:
     def _get_redis_config(self) -> dict:
         """Ottieni configurazione Redis con detection avanzata"""
         try:
-            # 1. Verifica se redis-server è installato
             result = subprocess.run(['which', 'redis-server'], capture_output=True, text=True)
             if result.returncode != 0:
                 return {
@@ -519,7 +514,6 @@ class ServiceManager:
                     'message': '❌ Redis non installato'
                 }
             
-            # 2. Verifica se redis-cli è disponibile
             result = subprocess.run(['which', 'redis-cli'], capture_output=True, text=True)
             if result.returncode != 0:
                 return {
@@ -527,7 +521,6 @@ class ServiceManager:
                     'message': '⚠️ Redis installato ma redis-cli mancante'
                 }
             
-            # 3. Verifica status servizio systemd
             result = subprocess.run(['systemctl', 'is-active', 'redis-server.service'], 
                                   capture_output=True, text=True)
             service_status = result.stdout.strip()
@@ -538,7 +531,6 @@ class ServiceManager:
                     'message': '⚠️ Installato ma servizio fermo'
                 }
             
-            # 4. Test connessione reale
             result = subprocess.run(['redis-cli', 'ping'], capture_output=True, text=True, timeout=3)
             if 'PONG' in result.stdout:
                 try:
