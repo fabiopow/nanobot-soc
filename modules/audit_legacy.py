@@ -1,3 +1,5 @@
+# Audit System v3.0 - Code Quality Analyzer
+# Detects: unused imports, redefinitions, undefined names
 # modules/audit_legacy.py
 import os
 import re
