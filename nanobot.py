@@ -4409,6 +4409,165 @@ def handle_command(text_input, m_obj=None):
         return "Uso: /debug <on|off|status>"
 
     # ANALISI IP
+
+    # ---------------------------------------------------------
+    # GESTIONE SOC - Comandi amministrativi (v14.10.4)
+    # ---------------------------------------------------------
+    
+    # /logs [servizio] - Visualizza log servizi
+    if cmd == "/logs":
+        try:
+            from modules.service_manager import service_manager
+            
+            service_name = parts[1].lower() if len(parts) > 1 else 'nanobot'
+            lines = 40
+            
+            # Parsing opzionale numero righe
+            if len(parts) > 2 and parts[2].isdigit():
+                lines = int(parts[2])
+            
+            result = service_manager.get_service_logs(service_name, lines)
+            
+            if result['status'] == 'success':
+                logs = result['logs']
+                if not logs.strip():
+                    return f"📋 **Log {service_name}**: Nessun log disponibile"
+                
+                # Formatta output per Telegram (max 4000 chars)
+                if len(logs) > 4000:
+                    logs = logs[-4000:]
+                    logs = "...[troncato]...\n" + logs
+                
+                return f"📋 **Log {service_name}** (ultime {lines} righe):\n```\n{logs}\n```"
+            else:
+                return f"❌ Errore: {result.get('error', 'Errore sconosciuto')}"
+        
+        except Exception as e:
+            return f"❌ Errore comando /logs: {str(e)}"
+
+    # /restart [servizio] - Riavvia servizio
+    if cmd == "/restart":
+        try:
+            from modules.service_manager import service_manager
+            
+            if len(parts) < 2:
+                services_list = ", ".join(['nanobot', 'dashboard', 'soc', 'xdr', 'wazuh', 'elastic', 'redis'])
+                return f"⚠️ Uso: `/restart <servizio>`\n\nServizi disponibili:\n`{services_list}`"
+            
+            service_name = parts[1].lower()
+            
+            # Conferma interattiva
+            if len(parts) == 2:
+                return f"⚠️ **Conferma riavvio {service_name}**\n\nSei sicuro? Invia:\n`/restart {service_name} yes`"
+            
+            if len(parts) >= 3 and parts[2].lower() == 'yes':
+                result = service_manager.restart_service(service_name)
+                
+                if result['status'] == 'success':
+                    return f"{result['message']}\n\n✅ Servizio {service_name} operativo"
+                elif result['status'] == 'warning':
+                    return f"{result['message']}\n\n⚠️ Verifica status con `/logs {service_name}`"
+                else:
+                    return f"❌ Errore: {result.get('error', 'Errore sconosciuto')}"
+            else:
+                return f"⚠️ Conferma non valida. Usa: `/restart {service_name} yes`"
+        
+        except Exception as e:
+            return f"❌ Errore comando /restart: {str(e)}"
+
+    # /backup - Crea backup completo
+    if cmd == "/backup":
+        try:
+            from modules.service_manager import service_manager
+            
+            result = service_manager.create_backup()
+            
+            if result['status'] == 'success':
+                return (
+                    f"✅ **Backup creato con successo**\n\n"
+                    f"📦 File: `{result['backup_filename']}`\n"
+                    f"📏 Dimensione: {result['size_mb']} MB\n"
+                    f"📁 Percorso: `{result['backup_path']}`\n"
+                    f"🕐 Timestamp: {result['timestamp']}"
+                )
+            else:
+                return f"❌ Errore backup: {result.get('error', 'Errore sconosciuto')}"
+        
+        except Exception as e:
+            return f"❌ Errore comando /backup: {str(e)}"
+
+    # /update - Aggiorna da Gitea e riavvia
+    if cmd == "/update":
+        try:
+            from modules.service_manager import service_manager
+            
+            # Conferma
+            if len(parts) < 2 or parts[1].lower() != 'yes':
+                return "⚠️ **Conferma aggiornamento**\n\nQuesto comando:\n1. Esegue `git pull`\n2. Riavvia tutti i servizi\n\nSei sicuro? Invia:\n`/update yes`"
+            
+            result = service_manager.update_from_git()
+            
+            if result['status'] == 'success':
+                msg = f"✅ **Aggiornamento completato**\n\n"
+                
+                if 'git_output' in result:
+                    msg += f"📥 Git output:\n```\n{result['git_output']}\n```\n"
+                
+                if 'services_restarted' in result:
+                    msg += "\n🔄 **Servizi riavviati:**\n"
+                    for svc in result['services_restarted']:
+                        icon = "✅" if svc['status'] == 'success' else "⚠️"
+                        msg += f"  {icon} {svc['service']}\n"
+                
+                return msg
+            else:
+                return f"❌ Errore: {result.get('error', 'Errore sconosciuto')}"
+        
+        except Exception as e:
+            return f"❌ Errore comando /update: {str(e)}"
+
+    # /config - Visualizza configurazione sistema
+    if cmd == "/config":
+        try:
+            from modules.service_manager import service_manager
+            
+            result = service_manager.get_config()
+            
+            if result['status'] == 'success':
+                config = result['config']
+                
+                msg = [
+                    "🛡️ **NANOBOT SOC - Configurazione Sistema**",
+                    "━━━━━━━━━━━━━━━━━━━━",
+                    f"\n📦 **Versione**: `{config['version']}`",
+                    "\n📁 **Percorsi**:",
+                    f"  • Root: `{config['paths']['nanobot_root']}`",
+                    f"  • Backup: `{config['paths']['backup_dir']}`",
+                    f"  • Config: `{config['paths']['config_dir']}`",
+                    f"  • Data: `{config['paths']['data_dir']}`",
+                    "\n🔧 **Status Servizi**:"
+                ]
+                
+                for service, status in config['services_status'].items():
+                    icon = "✅" if status == 'active' else "❌" if status == 'inactive' else "⚠️"
+                    msg.append(f"  {icon} {service}: {status}")
+                
+                msg.append("\n🗄️ **Database**:")
+                msg.append(f"  • Elastic: {config['elastic']['status']}")
+                msg.append(f"  • Wazuh: {config['wazuh']['status']}")
+                msg.append(f"  • Redis: {config['redis']['status']}")
+                
+                msg.append("\n🌐 **Dashboard**:")
+                msg.append(f"  • Porta: {config['dashboard']['port']}")
+                msg.append(f"  • Auth: {config['dashboard']['auth']}")
+                
+                return "\n".join(msg)
+            else:
+                return f"❌ Errore: {result.get('error', 'Errore sconosciuto')}"
+        
+        except Exception as e:
+            return f"❌ Errore comando /config: {str(e)}"
+
     if cmd == "/analizza":
         if len(parts) < 2:
             return "Uso: /analizza <ip>"

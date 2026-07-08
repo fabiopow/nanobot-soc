@@ -1,0 +1,30 @@
+[
+  {
+    "timestamp": "2026-07-08T03:11:48.464969",
+    "action": "get_logs",
+    "service": "nanobot",
+    "status": "success",
+    "details": "5 righe"
+  },
+  {
+    "timestamp": "2026-07-08T03:11:48.514775",
+    "action": "get_config",
+    "service": "all",
+    "status": "success",
+    "details": ""
+  },
+  {
+    "timestamp": "2026-07-08T03:19:00.875630",
+    "action": "get_logs",
+    "service": "nanobot",
+    "status": "success",
+    "details": "10 righe"
+  },
+  {
+    "timestamp": "2026-07-08T03:19:00.928004",
+    "action": "get_config",
+    "service": "all",
+    "status": "success",
+    "details": ""
+  }
+]
