@@ -1,7 +1,6 @@
 #modules/hunt/hunt_block.py
 from modules.hunt import hunt_core as core
 from modules.hunt import hunt_summary
-from modules import threat_hunting as hunting
 from modules.ban_manager import is_whitelisted
 
 def _generate_firewall_rules(ip):

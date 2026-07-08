@@ -1,6 +1,3 @@
-import json
-import os
-import logging
 from telebot import types
 
 def handle_soc_callbacks(bot, call=None):

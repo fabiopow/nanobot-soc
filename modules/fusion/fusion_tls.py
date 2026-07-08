@@ -1,5 +1,4 @@
 import logging
-import sys
 from modules.fusion.fusion_core import fuse_event
 from modules.fusion.fusion_models import create_fused_event
 from modules.intel.intel_ja3 import check_ja3_reputation, load_ja3_blacklist

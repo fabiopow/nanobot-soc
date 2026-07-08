@@ -1,10 +1,8 @@
 # modules/hunt/hunt_summary.py
 import requests
 import logging
-import json
 from modules import threat_hunting as hunting
 from modules.hunt import hunt_core as core
-from modules.hunt import hunt_trace
 from modules.hunt import hunt_deep
 from modules.hunt import hunt_tunnel
 # Rimossa l'importazione problematica di intelligence.search_events

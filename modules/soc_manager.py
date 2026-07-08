@@ -1,7 +1,6 @@
 import sys
 import os
 import json
-import time
 import logging
 import datetime
 import urllib3
@@ -9,7 +8,6 @@ import maxminddb
 import base64
 import requests
 from elasticsearch import Elasticsearch
-from modules.geoip import get_params
 
 # Configurazione Path
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))

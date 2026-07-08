@@ -2,7 +2,7 @@
 
 import enum
 from dataclasses import dataclass, field
-from typing import Optional, List, Dict
+from typing import List
 from modules.sentinel_engine import SentinelState
 
 class SensorState(enum.Enum):

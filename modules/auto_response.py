@@ -4,7 +4,7 @@ import os
 from modules.risk_score import calculate_risk
 from modules.campaigns_advanced import detect_advanced_campaigns
 from modules.ban_manager import ban_ip
-from logger import log_info, log_warn, log_error
+from logger import log_info
 from modules.intelligence import load_events
 
 POLICY_PATH = "/opt/nanobot/response_policy.json"

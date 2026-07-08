@@ -3,7 +3,6 @@ import re
 from collections import Counter
 from modules import threat_hunting as hunting
 from datetime import datetime
-import modules.oracle_engine as oracle_engine
 
 def escape_md(text):
     """Protegge i caratteri speciali per Telegram MarkdownV2"""

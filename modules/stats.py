@@ -1,10 +1,7 @@
 # modules/stats.py
 
-import os
 from collections import Counter
-from modules.intelligence import load_events, top_ip, top_asn, top_country, top_signature
-from modules.asn import asn_lookup
-from modules.geoip import geoip_lookup
+from modules.intelligence import load_events, top_ip, top_signature
 
 # ---------------------------------------------------------
 # UTILS & GRAFICA

@@ -1,28 +1,21 @@
 import logging
-import random
 import socket
-import ipaddress
-import datetime
-import dateutil.parser as dp
 from collections import Counter
 
 # --- MODULI INTERNI CORE ---
-from modules.intelligence import load_events, _asn_cached
+from modules.intelligence import load_events
 from modules.hunt.radar_engine import get_radar_intelligence
-from modules.risk_score import calculate_risk
 from modules.naming_engine import get_asset_info, get_behavioral_profile
 from modules.history_engine import update_host_history, get_host_baseline
-from modules.profile import _get_all_metrics, calculate_dns_anomaly
-from modules.dns_tunnel_detector import dns_tunnel_score
+from modules.profile import calculate_dns_anomaly
 from modules.process_mapper import ProcessMapper
 p_mapper = ProcessMapper(cache_ttl=30)
 
 # --- MODULI INTELLIGENCE V2 (Shannon Entropy & DGA) ---
-from modules.intelligence_v2 import IntelligenceV2, calculate_shannon_entropy
+from modules.intelligence_v2 import IntelligenceV2
 
 # --- MODULI NETWORK & TUNNELING ---
 import modules.net_utils as net_utils
-from modules.dns_tunnel_detector import dns_tunnel_score
 
 # --- NARRATIVE ENGINE ---
 from modules import narrative_engine as narrator

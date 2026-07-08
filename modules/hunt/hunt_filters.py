@@ -1,8 +1,6 @@
 # modules/hunt/hunt_filters.py
 
 from modules.intelligence import load_events
-from modules.enrichment import geoip_lookup
-import json
 import geoip2.database
 
 def escape_md(text):

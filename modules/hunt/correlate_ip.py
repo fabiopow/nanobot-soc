@@ -6,7 +6,6 @@ import socket
 from collections import defaultdict
 from modules.hunt.hunt_tunnel import is_private_ip
 from modules.narrative_engine import generate_narrative
-from modules.hunt.high_risk_sentinel import trigger_high_risk_alert
 from modules.naming_engine import get_friendly_name
 
 # --- CONFIGURAZIONE ---
@@ -229,7 +228,6 @@ def check_reputation_candidate(ip, bytes_val, ssh_status):
         return True
     return False
 
-import ipaddress
 
 def get_asn_info(ip):
     """

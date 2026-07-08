@@ -1,6 +1,5 @@
 # modules/mitre_summary.py
 from collections import Counter
-import datetime
 
 # --- TABELLA DI MAPPING MANUALE (Migliora il rilevamento dei falsi positivi/policy) ---
 MANUAL_MAPPING_RULES = {

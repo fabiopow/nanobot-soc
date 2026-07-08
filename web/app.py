@@ -34,7 +34,6 @@ from dotenv import load_dotenv
 from pydantic import BaseModel
 from typing import Any, Dict, Optional
 from threat_intel import get_threat_intel
-from threat_intel import correlate_timeline
 from modules.persistence_mgr import db_count_recent_bans
 # --- CONFIGURAZIONE E CREDENZIALI ---
 app = FastAPI()
@@ -2159,7 +2158,6 @@ async def api_create_release(request: Request):
     """Crea nuova release usando script nanobot-release"""
     try:
         import subprocess
-        import json
         
         data = await request.json()
         
@@ -2295,7 +2293,6 @@ async def api_get_releases():
         import requests as req_lib
         from requests.auth import HTTPBasicAuth
         import subprocess
-        import re
         GITEA_URL = "http://192.168.1.195:3000"
         GITEA_USER = "fabiopow"
         GITEA_PASS = "Power_000"

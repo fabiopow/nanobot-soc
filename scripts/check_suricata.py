@@ -1,6 +1,5 @@
 import json
 import urllib3
-import base64
 from elasticsearch import Elasticsearch
 
 # 1. Silenzia i warning SSL per non sporcare l'output

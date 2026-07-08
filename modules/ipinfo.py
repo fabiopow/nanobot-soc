@@ -1,9 +1,8 @@
-import traceback
-from modules.intel_basic import lookup_asn, lookup_whois, detect_ioc
+from modules.intel_basic import lookup_asn, lookup_whois
 from modules.intel_advanced import build_timeline_and_patterns, check_torproject, check_abuseipdb, check_blocklist_de
 from modules.intelligence import load_events
 from modules.risk_score import calculate_risk
-from logger import log_error, log_debug
+from logger import log_error
 
 
 # ---------------------------------------------------------

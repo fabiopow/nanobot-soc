@@ -1,5 +1,3 @@
-import json
-import os
 import requests
 from requests.auth import HTTPBasicAuth
 import urllib3

@@ -5,7 +5,6 @@ from modules.intelligence import load_events
 from modules.suri_classifier import classify_signature
 from modules.correlation import correlate_ip
 from modules.intel_basic import lookup_asn, lookup_whois, detect_ioc
-from modules.risk_score import calculate_risk
 # # Import rimosso
 
 

@@ -1,5 +1,5 @@
 import requests
-from logger import log_debug, log_error
+from logger import log_error
 from modules.analysis import full_analysis
 from modules.intelligence import load_events
 from modules.risk_score import calculate_risk

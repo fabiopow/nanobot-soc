@@ -1,6 +1,5 @@
 # /opt/nanobot/modules/fusion/fusion_engine.py
 
-from datetime import datetime
 from modules.fusion.fused_event import create_fused_event_v3
 
 """

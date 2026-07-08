@@ -7,7 +7,7 @@ import datetime
 import traceback
 from pathlib import Path
 from collections import Counter
-from scapy.all import rdpcap, IP, TCP, UDP, DNSQR
+from scapy.all import rdpcap, IP, TCP, DNSQR
 
 # Caricamento dinamico del layer TLS
 HAS_TLS = False

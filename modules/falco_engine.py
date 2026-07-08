@@ -5,7 +5,6 @@ import json
 import re
 from modules.sysmon_parser import get_sysmon_events, risk_score, mitre_tags
 from modules.osquery_handler import run_osquery
-from modules.network_engine import network_correlate_ip
 
 # ============================================================
 # CONFIGURAZIONE WHITELIST & MITRE
@@ -132,7 +131,7 @@ def get_falco_stats():
 # ============================================================
 def correlate_falco_xdr():
     """Correlazione XDR: Falco + Sysmon + Osquery + Suricata + OSINT."""
-    from modules.network_engine import network_correlate_ip, get_recent_network_flows
+    from modules.network_engine import network_correlate_ip
     
     alerts = run_journalctl(limit=30)
     if not alerts:

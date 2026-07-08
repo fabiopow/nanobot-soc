@@ -1,5 +1,5 @@
 import json
-from logger import log_info, log_warn, log_error
+from logger import log_info, log_error
 
 # Nuovo IPS 3.0
 from modules.auto_response import auto_response_for_ip

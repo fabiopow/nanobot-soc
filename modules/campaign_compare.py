@@ -1,7 +1,6 @@
 # modules/campaign_compare.py — Versione 5.0 (SOC Threat-Intel)
 
 from modules.intelligence_alert_es import load_events_alert_es
-from modules.mitre import map_mitre
 from collections import Counter
 import math
 from datetime import datetime

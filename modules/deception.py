@@ -2,7 +2,6 @@ import logging
 import ipaddress
 import time
 import json
-import os
 from datetime import datetime
 
 class DeceptionEngine:

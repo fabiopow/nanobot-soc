@@ -1,16 +1,10 @@
-from collections import Counter, defaultdict
+from collections import defaultdict
 import ipaddress
-import subprocess
 import socket
-import datetime
-import numpy as np
-import modules.intelligence
 
 from modules.hunt.hunt_radar import ASSET_MAP
 #from modules.intelligence import load_events
-from modules.suri_classifier import classify_signature
-from logger import log_debug, log_error
-from modules.narrative_engine import generate_narrative
+from logger import log_debug
 
 # --- NOISE FILTERS ---
 IGNORE_IPS = [

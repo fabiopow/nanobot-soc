@@ -1,10 +1,8 @@
 # modules/hunt/hunt_session_plus.py
 import logging
 import traceback
-import modules.intelligence as intel
 from modules.hunt import hunt_core as core
 from modules.hunt import hunt_summary
-from modules.intelligence import load_events
 
 # Configurazione Logging
 logger = logging.getLogger(__name__)

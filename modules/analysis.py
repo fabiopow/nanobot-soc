@@ -1,9 +1,8 @@
 import requests
-import subprocess
 from collections import Counter
-from logger import log_debug, log_error
+from logger import log_error
 from modules.asn import asn_lookup
-from modules.geoip import get_params, geoip_lookup
+from modules.geoip import get_params
 
 # IP da ignorare nelle statistiche Suricata (Telegram)
 IGNORE_IPS = ["149.154.166.110", "149.154.167.91", "149.154.167.92"]

@@ -1,8 +1,6 @@
 # modules/ipinfo_risk_engine.py
 from typing import Dict, Any, List
 from collections import Counter
-import json
-import os
 
 # Importiamo la funzione dal nuovo modulo neutro per evitare Circular Imports
 from modules.assets import get_asset_role

@@ -13,14 +13,12 @@ from modules.asn import asn_lookup
 from modules.intelligence import load_events
 from modules.mitre import map_mitre
 from modules.timelinew import build_timeline_wide
-from modules.pcapgeo import pcap_info
 from modules.campaigngraph_enrichment import (
     osint_enrich_ip,
     osint_badge,
     osint_color,
     internal_behavior_profile,
     internal_osint_badge,
-    internal_osint_color,
     correlate_osint_mitre,
 )
 

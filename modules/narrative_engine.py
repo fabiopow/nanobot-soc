@@ -1,8 +1,7 @@
 # /opt/nanobot/modules/narrative_engine.py
 import ipaddress
 import datetime
-import logging
-from collections import Counter, defaultdict
+from collections import defaultdict
 
 # Import interni
 try:

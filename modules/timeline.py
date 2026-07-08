@@ -6,9 +6,7 @@ import modules.net_utils as net_utils
 # Import moduli interni
 from modules.timeline_ascii import build_timeline_ascii
 from modules.story_mode import build_story
-from modules.correlation import correlate_ip
 from modules.intelligence import load_events
-from modules.suri_classifier import classify_signature
 from modules.timeline_correlate import build_timeline_correlate
 
 # Mappatura MITRE

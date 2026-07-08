@@ -1,6 +1,5 @@
 # modules/fusion/time_sync.py
 
-import time
 
 class TimeSync:
     def __init__(self, tolerance_ms=500):

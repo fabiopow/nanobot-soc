@@ -1,7 +1,6 @@
 # /opt/nanobot/modules/ai_dispatcher.py
 import json
 import requests
-import modules.narrative_engine as ne
 
 class AIDispatcher:
     def __init__(self, use_ai_threshold=50):

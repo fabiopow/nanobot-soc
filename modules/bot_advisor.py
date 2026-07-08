@@ -1,9 +1,6 @@
 # /opt/nanobot/modules/bot_advisor.py
 
-import os
-import json
 import logging
-from datetime import datetime
 
 # ---------------------------------------------------------
 # LOGGER CONFIGURATION

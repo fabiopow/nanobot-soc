@@ -4,7 +4,6 @@ NANOBOT SOC: Daily Automated Report Generator
 Genera un report giornaliero e lo invia via Telegram + salva copia HTML.
 """
 import os
-import sys
 import json
 import sqlite3
 import requests

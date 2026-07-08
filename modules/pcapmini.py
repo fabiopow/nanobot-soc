@@ -1,6 +1,5 @@
 import os
 from scapy.all import rdpcap
-from pathlib import Path
 
 # Fallback se non iniettato dal dispatcher
 PCAP_STORAGE = "/tmp/nanobot/pcap/"

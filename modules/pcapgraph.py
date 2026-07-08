@@ -3,10 +3,7 @@
 # Versione completa con MITRE, TLS, file estratti, ruoli e rischio
 
 import os
-import sys
-import json
 from scapy.all import rdpcap, IP
-from pathlib import Path
 from modules.mitre_mapper import map_mitre
 from modules.intelligence import load_events
 from modules.wazuh_client import get_alerts_for_ip

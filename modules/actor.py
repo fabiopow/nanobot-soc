@@ -1,7 +1,6 @@
 import json
 import os
 import requests
-from collections import Counter
 import modules.net_utils as net_utils
 
 class ActorProfiler:

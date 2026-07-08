@@ -1,7 +1,6 @@
 # modules/fusion/fusion_utils.py
 
 import socket
-import struct
 import hashlib
 import pwd
 import os

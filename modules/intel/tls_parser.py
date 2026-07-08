@@ -11,7 +11,6 @@ Obiettivi:
 """
 
 import hashlib
-import json
 
 def _safe_get(d, *keys):
     """ Accesso sicuro a dizionari annidati """

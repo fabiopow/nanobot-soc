@@ -2,7 +2,7 @@
 import requests
 import urllib3
 import logging
-from modules.secret_loader import get_wazuh_user, get_wazuh_password
+from modules.secret_loader import get_wazuh_user
 
 # Disabilita avvisi per certificati self-signed (comuni su Wazuh)
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)

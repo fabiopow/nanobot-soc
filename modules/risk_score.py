@@ -1,6 +1,6 @@
 from modules.intelligence import load_events
 from modules.suri_classifier import classify_signature
-from logger import log_debug, log_error
+from logger import log_error
 from modules.profile import calculate_dns_anomaly
 
 # IP di Telegram da non conteggiare nel Risk Score

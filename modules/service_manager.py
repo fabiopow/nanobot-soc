@@ -6,9 +6,7 @@ import subprocess
 import os
 import json
 import tarfile
-import socket
 from datetime import datetime
-from pathlib import Path
 import logging
 import sys
 import urllib.request

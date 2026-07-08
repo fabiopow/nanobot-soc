@@ -327,7 +327,6 @@ from modules.pcap_tools import (
     generate_wireshark_filter,
     summarize_pcap
 )
-from modules.pcap_tools import extract_packets_from_eve
 from modules.pcapgraph import handle_pcapgraph
 from modules.pcaphosts import handle_pcaphosts
 # from modules.pcapstory import handle_pcapstory
@@ -395,7 +394,6 @@ from modules.autoban import autoban_if_needed
 
 # IP Stats & Correlation
 from modules.ipstats import get_ip_stats
-from modules.correlation import correlate_ip, get_ntlm_targets
 # --- AREA THREAT HUNTING & CAMPAIGN (PULITA) ---
 from modules.threat_hunting import (
     hunt, 
@@ -481,7 +479,6 @@ alert_formatter = AlertFormatter(alerting_config)
 # ============================
 # Threat Actor Profiler (CTI)
 # ============================
-from modules.actor import ActorProfiler
 # Inserisci qui la tua chiave Gemini
 GEMINI_KEY = get_openrouter_key()  # Caricata da secret_loader
 # Inizializza l'engine passando la chiave

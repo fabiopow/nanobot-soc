@@ -1,6 +1,5 @@
 # /opt/nanobot/modules/anomaly_explainer.py
 import math
-from collections import Counter
 from datetime import datetime
 
 class AnomalyExplainer:

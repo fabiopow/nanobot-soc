@@ -3,7 +3,6 @@
 
 import logging
 import subprocess
-import json
 from modules.intel_extended import build_extended_intel
 
 # Configurazione Percorsi

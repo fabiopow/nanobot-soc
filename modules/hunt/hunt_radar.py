@@ -9,10 +9,7 @@ import logging
 from copy import copy
 from collections import Counter
 from datetime import datetime, timedelta
-from modules.hunt.radar_engine import get_radar_intelligence
-from modules.hunt.ja3_persistence import save_ja3_fingerprint, get_known_ja3
 from concurrent.futures import ThreadPoolExecutor
-from modules.hunt.hunt_core import risk_badge_from_score, score_attacker_candidate
 
 sys.path.append('/opt/nanobot')
 
@@ -789,8 +786,6 @@ def get_live_top_talkers(limit=10, scope="all", lookback=10, *args, **kwargs):
     # Import interni
     from modules.hunt.ja3_persistence import get_known_ja3
     from modules.hunt.hunt_core import risk_badge_from_score, score_attacker_candidate
-    from collections import Counter
-    from datetime import datetime
 
     # Recupero contesto
     active_scope = kwargs.get('scope', scope)

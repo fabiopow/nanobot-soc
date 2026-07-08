@@ -6,12 +6,11 @@ import math
 import logging
 import ipaddress
 from datetime import datetime, timedelta
-from modules.net_utils import is_self_traffic, is_internal_traffic, classify_ip, is_broadcast
+from modules.net_utils import classify_ip
 import modules.net_utils as net_utils
 import sqlite3
 from collections import Counter
 # from datetime import datetime, timedelta
-from modules.intel.intel_ja3 import check_ja3_reputation
 
 # 1. Saniamo l'entropia sfruttando il modulo intelligence_v2 (già presente nel tuo ecosistema)
 from modules.intelligence_v2 import calculate_shannon_entropy as calc_entropy
@@ -19,7 +18,6 @@ from modules.intelligence_v2 import calculate_shannon_entropy as analyze_dns_ent
 
 # === FIX BASELINE PROTOCOL ===
 # Importiamo la funzione reale dell'engine
-from modules.baseline_engine import analyze_multi_metrics
 
 # Inizializza il logger per questo modulo
 logger = logging.getLogger("nanobot")
@@ -28,14 +26,10 @@ logger = logging.getLogger("nanobot")
 from modules.assets import get_asset_role
 
 # 2. SERVIZI ESTERNI
-from modules.wazuh_client import get_agent_for_ip, wazuh_get
 
 # 3. ENGINES (Nota: Se questi causano ancora loop, andranno spostati in import locali)
-from modules.ipinfo_risk_engine import compute_risk_from_events
-from modules.naming_engine import get_friendly_name, get_asset_info
+from modules.naming_engine import get_asset_info
 from modules.intelligence_v2 import IntelligenceV2
-from modules.intelligence import load_events
-import modules.baseline_engine as baseline
 
 intel = IntelligenceV2()
 intel_v2 = IntelligenceV2()
@@ -55,10 +49,8 @@ logger = logging.getLogger("nanobot")
 # 3. IMPORT MODULI LOCALI CON FALLBACK
 try:
     from modules.ban_manager import is_whitelisted as check_wl
-    from modules.ioc_engine import _check_reputation
     from modules.suri_classifier import classify_signature
     from modules.asn import asn_lookup
-    from modules.timeline_ascii import build_timeline_ascii
     
     # IMPORTANTE: Se correlation.py causa ancora "Circular Import", 
     # questi due vanno spostati dentro le funzioni dove servono.
@@ -935,7 +927,6 @@ def _build_executive_summary(target, events, historical_data=None):
     import ipaddress
     from modules.intel_extended import ti_abuseipdb, ti_virustotal
     from modules.ban_manager import is_whitelisted
-    from collections import Counter
 
     total = len(events)
     if total == 0:
@@ -2177,7 +2168,6 @@ def profile_handler(parts):
     Baseline Narrative e Naming Engine.
     """
     import logging
-    import ipaddress
 # import json
 # import os
     import traceback
@@ -2730,7 +2720,6 @@ def build_correlate_narrative(events, agent=None, alerts_wazuh=None):
     [V9.3] SOC Brain - Fixed Client Import.
     Se 'agent' è None, tenta il recupero autonomo tramite le API di Wazuh (wazuh_client).
     """
-    import math
     # Import locali: corretto il nome del modulo da wazuh_api a wazuh_client
     try:
         from modules.wazuh_client import get_agent_by_ip, get_agent_alerts
@@ -2883,7 +2872,6 @@ def _get_all_metrics(events, target_ip):
     Versione ottimizzata con Risk Engine V5.0 alignment.
     """
     from collections import Counter
-    import math
 
     total_bytes = 0
     protos_raw = []

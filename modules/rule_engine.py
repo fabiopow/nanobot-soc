@@ -1,4 +1,3 @@
-import re
 
 class RuleEngine:
     def __init__(self, alerting_config):

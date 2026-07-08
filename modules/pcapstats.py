@@ -4,7 +4,6 @@
 # ---------------------------------------------------------
 
 import os
-import json
 from scapy.all import rdpcap, IP, TCP, UDP
 
 def handle_pcapstats(pcap_input):

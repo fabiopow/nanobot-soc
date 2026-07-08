@@ -1,5 +1,4 @@
 # modules/hunt/hunt_graph.py
-import json
 from modules.hunt import hunt_core as core
 from modules.hunt import hunt_summary
 

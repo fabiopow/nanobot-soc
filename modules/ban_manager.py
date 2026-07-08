@@ -3,7 +3,7 @@ import json
 import os
 import logging
 from datetime import datetime
-from modules.persistence_mgr import db_add_ban, db_get_all_bans, db_get_violation_count, db_get_all_bans_structured
+from modules.persistence_mgr import db_get_violation_count
 
 # --- CONFIGURAZIONE PATH ---
 BAN_DB_PATH = "/opt/nanobot/data/bans.json"
@@ -271,7 +271,6 @@ def get_top_offenders(limit=10):
         from modules.persistence_mgr import db_get_top_offenders, DB_PATH
         from modules.geoip import get_params
         import sqlite3
-        import os
 
         # 1. Recupero dati dal DB SQL (Query aggregata)
         offenders = db_get_top_offenders(limit)

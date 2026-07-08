@@ -1,6 +1,6 @@
 # modules/pcap_timeline.py
 
-from scapy.all import IP, TCP, UDP, DNS, Raw
+from scapy.all import IP, TCP, DNS, Raw
 from datetime import datetime
 
 def format_ts(pkt):

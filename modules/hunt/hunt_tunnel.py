@@ -1,9 +1,7 @@
 # modules/hunt/hunt_tunnel.py
 # Hunt Engine - Tunneling & Exfiltration Detection (v4.6.3-Stable)
 
-import math
 import logging
-from collections import Counter
 from modules import threat_hunting as hunting
 from modules.intelligence_v2 import IntelligenceV2
 # Nota: calculate_dns_anomaly può essere usato per cross-check futuro

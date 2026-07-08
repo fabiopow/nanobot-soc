@@ -8,8 +8,6 @@ import logging
 from modules.asn import asn_lookup
 from collections import defaultdict
 from typing import Any, Dict, List
-from modules.net_utils import is_internal_traffic, is_broadcast
-from modules.naming_engine import DOCKER_NETWORKS
 
 # --- FIX IMPORT CIRCOLARE / CONFLITTO PROFILE ---
 # Aggiungiamo la root del progetto al path per risolvere 'modules.profile' correttamente
@@ -53,8 +51,6 @@ from modules.intelligence_alert_es import load_events_alert_es, load_pam_events
 from modules.telegram_alert import send_alert
 
 # Utilizzo dei tuoi moduli pronti all'uso
-from modules.geoip import get_params as geo_lookup
-from modules.asn_engine import lookup_asn
 
 # Wrapper di compatibilità
 def log_info(msg): logger.info(msg)

@@ -1,5 +1,4 @@
 import math
-import json
 from collections import Counter
 from datetime import datetime
 # Importiamo la funzione bridge che abbiamo verificato essere presente

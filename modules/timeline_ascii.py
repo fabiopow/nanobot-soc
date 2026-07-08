@@ -1,6 +1,5 @@
 from typing import List, Dict, Any, Tuple
 from datetime import datetime
-from collections import defaultdict
 from modules.osint import osint_lookup
 
 

@@ -193,7 +193,6 @@ def handle_huntsig(parts, send_message):
 
 def handle_huntclass(parts, send_message):
     import sys
-    import os
 
     root_path = "/opt/nanobot"
     if root_path not in sys.path:

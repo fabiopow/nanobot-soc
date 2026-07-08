@@ -1,7 +1,6 @@
 import json
 import subprocess
 from datetime import datetime
-import os
 
 BANS_FILE = "/opt/nanobot/data/bans.json"
 

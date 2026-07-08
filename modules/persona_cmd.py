@@ -6,7 +6,6 @@ import requests
 import time
 import urllib3
 from collections import Counter
-from datetime import datetime
 from modules.correlation import correlate_ip, get_wazuh_token, WAZUH_URL, get_wazuh_agent_id
 from modules.assets import get_asset_role
 from modules.intelligence import load_events

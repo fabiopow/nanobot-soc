@@ -2,7 +2,7 @@
 
 import requests
 import time
-from logger import log_debug, log_error
+from logger import log_error
 from modules.intel_advanced import build_intel_report, check_torproject
 from modules.secret_loader import get_secret
 from modules.intel_pulsedive import ti_pulsedive_risk

@@ -1122,7 +1122,6 @@ def explain_signature(signature):
                 return f"🔍 **Intelligence**: Emerging Threats\n🔗 **Approfondimento**: {link}"
         except Exception as e:
             print(f"Errore SQL: {e}")
-            pass
 
     # 3. FALLBACK SEMANTICO
     s = sig_clean.lower()

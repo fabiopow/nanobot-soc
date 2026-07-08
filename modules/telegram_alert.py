@@ -1,4 +1,3 @@
-import os
 import requests
 import re
 from logger import log_error, log_debug

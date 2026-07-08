@@ -3,7 +3,6 @@
 #  Analisi avanzata DNS: entropia, struttura, payload, frequenza.
 # ============================================================
 
-import math
 import re
 from statistics import mean, stdev
 from modules.intelligence_v2 import calculate_shannon_entropy

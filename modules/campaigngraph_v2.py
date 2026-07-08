@@ -8,14 +8,11 @@ from ipaddress import ip_address, ip_network
 
 from modules.intelligence import load_events
 from modules.mitre import map_mitre
-from modules.threat_hunting import correlate
 
 from modules.campaigngraph_enrichment import (
     osint_enrich_ip,
     osint_badge,
     osint_color,
-    osint_label,
-    osint_context,
     internal_behavior_profile,
     internal_osint_color,
     internal_osint_badge,

@@ -2,7 +2,6 @@
 import subprocess
 import logging
 import shutil
-import time
 from typing import List, Dict, Optional
 
 logger = logging.getLogger(__name__)
