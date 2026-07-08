@@ -1466,7 +1466,13 @@ def cmd_help():
         " `/next` ➡️ — Pagina successiva menu\n"
         " `/Indietro` ⬅️ — Pagina precedente\n"
         " `/annulla` ❌ — Interrompe operazione\n\n"
-        "📦 *Totale comandi disponibili:* 252\n"
+                "🛠️ *Gestione Sistema SOC (v14.10.4)*\n"
+        " `/logs [servizio]` 📋 — Visualizza log servizi (ultime 40 righe)\n"
+        " `/restart [servizio]` 🔄 — Riavvio controllato servizi (con conferma)\n"
+        " `/backup` 💾 — Backup completo progetto (tar.gz)\n"
+        " `/update` ⬆️ — Aggiorna da Gitea e riavvia servizi\n"
+        " `/config` ⚙️ — Visualizza configurazione sistema completa\n\n"
+"📦 *Totale comandi disponibili:* 252\n"
     )
 
 def build_campaigns_message(result):
