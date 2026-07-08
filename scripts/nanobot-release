@@ -513,89 +513,28 @@ send_telegram_notification() {
 
     log_info "Invio notifica Telegram..."
 
-    # Usa Python per parsare il changelog in modo robusto
-    local html_changelog=$(python3 << PYEOF2
-import re
-import sys
+    # Usa script Python separato per parsing (nessun problema di escape)
+    local html_changelog
+    html_changelog=$(printf '%s' "$changelog" | python3 /opt/nanobot/scripts/telegram_formatter.py)
 
-changelog = r"""$changelog"""
+    # Costruisci messaggio con printf (più robusto di echo -e)
+    local message
+    message=$(printf '<b>🎉 Nuova Release Nanobot SOC %s</b>
 
-lines = changelog.splitlines()
-output = []
-skip_section = False
+%s
 
-for line in lines:
-    # Salta sezione Installazione
-    if '📦 Installazione' in line or '### Installazione' in line:
-        skip_section = True
-        continue
-    if skip_section and line.startswith('###'):
-        skip_section = False
-    if skip_section:
-        continue
-    
-    # Salta code blocks
-    if line.strip().startswith('\`\`\`'):
-        continue
-    if '\`\`\`' in line and line.strip() == '\`\`\`':
-        continue
-    
-    # Converti tabelle markdown in formato lista
-    if line.startswith('|'):
-        # Salta header e separatori
-        if 'Status' in line or '---' in line:
-            continue
-        # Estrai celle dalla tabella
-        cells = [c.strip() for c in line.split('|') if c.strip()]
-        if len(cells) >= 2:
-            # Rimuovi backtick dai nomi file
-            filename = cells[1].replace('`', '')
-            line = f"• {cells[0]} {filename}"
-        else:
-            continue
-    
-    # Salta separatori
-    if line.strip() == '---':
-        continue
-    
-    # Salta righe vuote multiple
-    if not line.strip():
-        if output and output[-1] == '':
-            continue
-        output.append('')
-        continue
-    
-    # Converti markdown
-    line = re.sub(r'\*\*([^*]+)\*\*', r'<b>\1</b>', line)
-    line = re.sub(r'\[([^\]]+)\]\(([^)]+)\)', r'<a href="\2">\1</a>', line)
-    if line.startswith('- '):
-        line = '• ' + line[2:]
-    
-    output.append(line)
+<b>⬇️ Download:</b> <a href="%s/%s/releases/tag/%s">Release %s</a>
 
-# Unisci e pulisci
-result = '\n'.join(output).strip()
-# Rimuovi triple newline
-while '\n\n\n' in result:
-    result = result.replace('\n\n\n', '\n\n')
-
-print(result)
-PYEOF2
-)
-
-    # Costruisci messaggio
-    local message=$(echo -e "<b>🎉 Nuova Release Nanobot SOC ${version}</b>\n\n${html_changelog}\n\n<b>⬇️ Download:</b> <a href=\"${GITEA_URL}/${GITEA_REPO}/releases/tag/${version}\">Release ${version}</a>\n\n<i>🤖 Rilasciato automaticamente da nanobot-release</i>")
+<i>🤖 Rilasciato automaticamente da nanobot-release</i>'         "$version" "$html_changelog" "$GITEA_URL" "$GITEA_REPO" "$version" "$version")
 
     # Telegram ha limite 4096 caratteri
     if [[ ${#message} -gt 4000 ]]; then
-        message="${message:0:3900}\n\n... (changelog troncato)"
+        message="${message:0:3900}
+
+... (changelog troncato)"
     fi
 
-    curl -s -X POST "https://api.telegram.org/bot${TELEGRAM_TOKEN}/sendMessage" \
-        -d "chat_id=${TELEGRAM_CHAT_ID}" \
-        -d "text=${message}" \
-        -d "parse_mode=HTML" \
-        -d "disable_web_page_preview=true" > /dev/null
+    curl -s -X POST "https://api.telegram.org/bot${TELEGRAM_TOKEN}/sendMessage"         -d "chat_id=${TELEGRAM_CHAT_ID}"         --data-urlencode "text=${message}"         -d "parse_mode=HTML"         -d "disable_web_page_preview=true" > /dev/null
 
     log_success "Notifica Telegram inviata"
 }
