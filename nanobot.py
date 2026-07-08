@@ -4541,7 +4541,7 @@ def handle_command(text_input, m_obj=None):
                     msg.append(f"    • Status: {health_status}")
                     msg.append(f"    • Nodi: {nodes} ({data_nodes} data)")
                     msg.append(f"    • Shards attivi: {shards}")
-                    msg.append(f"    • Endpoint: {elastic.get('endpoint', 'unknown')}:{elastic.get('port', 'unknown')}")
+                    msg.append(f"    • Endpoint: {elastic.get('endpoint', 'unknown')}")
                 else:
                     elastic_icon = "⚠️" if elastic.get('status') == 'partial' else "❌"
                     msg.append(f"  {elastic_icon} Elastic: {elastic.get('message', 'unknown')}")
