@@ -1352,31 +1352,3 @@ def handle_huntcorrelate(parts, send_message):
     
     send_message(report)
 
-def handle_huntthreat(parts, send_message):
-    if len(parts) < 2:
-        return "⚠️ Uso: `/huntthreat <pattern>`"
-
-    pattern = " ".join(parts[1:]).lower().strip()
-    
-    # Cerchiamo tutti gli eventi
-    all_events = hunting.hunt("") 
-    if not all_events:
-        send_message("Nessun evento disponibile per l'analisi.")
-        return None
-
-    # Filtriamo per pattern nelle signature o nelle categorie (Case-Insensitive)
-    matches = []
-    for e in all_events:
-        sigs = [str(s).lower() for s in e.get("signatures", [])]
-        cats = [str(c).lower() for c in e.get("event_type", [])] # o classes se preferisci
-        
-        if any(pattern in s for s in sigs) or any(pattern in c for c in cats):
-            matches.append(e)
-
-    if not matches:
-        send_message(f"❌ Nessun evento di minaccia trovato per: `{pattern}`")
-        return None
-
-    # Se arriviamo qui, abbiamo dei match! Riutilizziamo la logica di handle_hunt per mostrare i risultati
-    # In alternativa, chiama direttamente handle_hunt con i match trovati
-    return handle_hunt(parts, send_message)

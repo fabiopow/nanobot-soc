@@ -67,7 +67,6 @@ def detect_campaigns(events=None):
 # import json
 # import logging
 import ipaddress
-from modules.intelligence import load_events
 
 def is_private(ip):
     """
