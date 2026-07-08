@@ -12,20 +12,17 @@ from pathlib import Path
 import logging
 import sys
 import urllib.request
-import requests
-from requests.auth import HTTPBasicAuth
 import urllib.error
 import base64
 import ssl
+import requests
+from requests.auth import HTTPBasicAuth
 
-# Aggiungi /opt/nanobot al path per importare config
 sys.path.insert(0, '/opt/nanobot')
 
-# Configurazione logging
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
-# Servizi gestibili
 MANAGED_SERVICES = {
     'nanobot': 'nanobot.service',
     'dashboard': 'nanobot-dashboard.service',
@@ -36,28 +33,21 @@ MANAGED_SERVICES = {
     'redis': 'redis-server.service'
 }
 
-# Directory paths
 NANOBOT_ROOT = '/opt/nanobot'
 BACKUP_DIR = '/opt/nanobot/backups'
 AUDIT_DIR = '/opt/nanobot/audit_system/service_logs'
-
-# Wazuh API configuration (remote server 192.168.1.52)
-WAZUH_API_URL = "https://192.168.1.52:55000"
 LOG_DIR = '/var/log'
+WAZUH_API_URL = "https://192.168.1.52:55000"
 
-# Crea directory se non esistono
 os.makedirs(BACKUP_DIR, exist_ok=True)
 os.makedirs(AUDIT_DIR, exist_ok=True)
 
 
 class ServiceManager:
-    """Gestione completa servizi SOC"""
-    
     def __init__(self):
         self.audit_log_file = os.path.join(AUDIT_DIR, f"service_audit_{datetime.now().strftime('%Y%m%d')}.json")
     
-    def _log_action(self, action: str, service: str, status: str, details: str = ""):
-        """Registra azione nel log audit"""
+    def _log_action(self, action, service, status, details=""):
         log_entry = {
             'timestamp': datetime.now().isoformat(),
             'action': action,
@@ -76,9 +66,10 @@ class ServiceManager:
         
         with open(self.audit_log_file, 'w') as f:
             json.dump(audit_log, f, indent=2)
-
+        
+        logger.info(f"Azione registrata: {action} su {service} - {status}")
+    
     def _get_wazuh_token(self):
-        """Ottieni token JWT per Wazuh API"""
         try:
             from modules.secret_loader import get_wazuh_user, get_wazuh_password
             user = get_wazuh_user()
@@ -97,7 +88,6 @@ class ServiceManager:
             return None
     
     def _restart_wazuh_api(self):
-        """Riavvia Wazuh Manager via API (remoto 192.168.1.52)"""
         try:
             token = self._get_wazuh_token()
             if not token:
@@ -122,7 +112,6 @@ class ServiceManager:
             return {'status': 'error', 'error': f'Wazuh API exception: {str(e)}'}
     
     def _get_wazuh_logs_api(self, lines=40):
-        """Ottieni log Wazuh via API (remoto)"""
         try:
             token = self._get_wazuh_token()
             if not token:
@@ -144,27 +133,20 @@ class ServiceManager:
                     message = log.get('message', '')
                     formatted_logs.append(f"{timestamp} [{level}] {message}")
                 
-                return '
-'.join(formatted_logs)
+                return "\n".join(formatted_logs)
             else:
                 return None
         except Exception as e:
             logger.error(f"Wazuh logs API error: {e}")
             return None
-
-        
-        logger.info(f"Azione registrata: {action} su {service} - {status}")
     
-    def get_service_logs(self, service_name: str, lines: int = 40) -> dict:
-        """Ottieni log di un servizio"""
+    def get_service_logs(self, service_name, lines=40):
         if service_name not in MANAGED_SERVICES:
             return {
                 'status': 'error',
                 'error': f'Servizio {service_name} non trovato. Servizi disponibili: {", ".join(MANAGED_SERVICES.keys())}'
             }
         
-
-        # Wazuh è remoto, usa API
         if service_name == 'wazuh':
             logs = self._get_wazuh_logs_api(lines)
             if logs:
@@ -208,16 +190,13 @@ class ServiceManager:
         except Exception as e:
             return {'status': 'error', 'error': str(e)}
     
-    def restart_service(self, service_name: str) -> dict:
-        """Riavvia un servizio systemd"""
+    def restart_service(self, service_name):
         if service_name not in MANAGED_SERVICES:
             return {
                 'status': 'error',
                 'error': f'Servizio {service_name} non trovato'
             }
         
-
-        # Wazuh è remoto, usa API
         if service_name == 'wazuh':
             return self._restart_wazuh_api()
         
@@ -259,8 +238,7 @@ class ServiceManager:
             self._log_action('restart', service_name, 'error', str(e))
             return {'status': 'error', 'error': str(e)}
     
-    def create_backup(self) -> dict:
-        """Crea backup completo del progetto"""
+    def create_backup(self):
         timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
         backup_filename = f'nanobot_backup_{timestamp}.tar.gz'
         backup_path = os.path.join(BACKUP_DIR, backup_filename)
@@ -291,8 +269,7 @@ class ServiceManager:
             self._log_action('backup', 'all', 'error', str(e))
             return {'status': 'error', 'error': str(e)}
     
-    def update_from_git(self) -> dict:
-        """Aggiorna codice da Gitea e riavvia servizi"""
+    def update_from_git(self):
         try:
             pull_cmd = ['git', '-C', NANOBOT_ROOT, 'pull', 'origin', 'master']
             pull_result = subprocess.run(pull_cmd, capture_output=True, text=True, timeout=60)
@@ -333,8 +310,7 @@ class ServiceManager:
             self._log_action('update', 'all', 'error', str(e))
             return {'status': 'error', 'error': str(e)}
     
-    def get_config(self) -> dict:
-        """Ottieni configurazione attuale del sistema"""
+    def get_config(self):
         config = {
             'version': self._get_version(),
             'paths': self._get_paths(),
@@ -351,8 +327,7 @@ class ServiceManager:
         self._log_action('get_config', 'all', 'success')
         return {'status': 'success', 'config': config}
     
-    def _get_version(self) -> str:
-        """Ottieni versione Nanobot"""
+    def _get_version(self):
         try:
             result = subprocess.run(['git', '-C', NANOBOT_ROOT, 'describe', '--tags', '--always'], 
                                   capture_output=True, text=True)
@@ -360,8 +335,7 @@ class ServiceManager:
         except:
             return 'unknown'
     
-    def _get_paths(self) -> dict:
-        """Ottieni percorsi principali"""
+    def _get_paths(self):
         return {
             'nanobot_root': NANOBOT_ROOT,
             'backup_dir': BACKUP_DIR,
@@ -371,28 +345,23 @@ class ServiceManager:
             'data_dir': os.path.join(NANOBOT_ROOT, 'data')
         }
     
-    def _get_services_status(self) -> dict:
-        """Ottieni status di tutti i servizi"""
+    def _get_services_status(self):
         status = {}
         for name, systemd_name in MANAGED_SERVICES.items():
-                # Wazuh è remoto, controlla via API
+            try:
                 if name == 'wazuh':
-                    try:
-                        token = self._get_wazuh_token()
-                        if token:
-                            headers = {"Authorization": f"Bearer {token}"}
-                            res = requests.get(f"{WAZUH_API_URL}/manager/status", 
-                                             headers=headers, verify=False, timeout=5)
-                            if res.status_code == 200:
-                                status[name] = 'active'
-                            else:
-                                status[name] = 'error'
+                    token = self._get_wazuh_token()
+                    if token:
+                        headers = {"Authorization": f"Bearer {token}"}
+                        res = requests.get(f"{WAZUH_API_URL}/manager/status", 
+                                         headers=headers, verify=False, timeout=5)
+                        if res.status_code == 200:
+                            status[name] = 'active'
                         else:
-                            status[name] = 'unreachable'
-                    except:
-                        status[name] = 'unknown'
+                            status[name] = 'error'
+                    else:
+                        status[name] = 'unreachable'
                 else:
-                try:
                     result = subprocess.run(['systemctl', 'is-active', systemd_name], 
                                           capture_output=True, text=True)
                     status[name] = result.stdout.strip()
@@ -400,11 +369,14 @@ class ServiceManager:
                 status[name] = 'unknown'
         return status
     
-    def _get_services_uptime(self) -> dict:
-        """Ottieni uptime di tutti i servizi attivi"""
+    def _get_services_uptime(self):
         uptime = {}
         for name, systemd_name in MANAGED_SERVICES.items():
             try:
+                if name == 'wazuh':
+                    uptime[name] = 'remote'
+                    continue
+                
                 status_cmd = ['systemctl', 'is-active', systemd_name]
                 status_result = subprocess.run(status_cmd, capture_output=True, text=True)
                 
@@ -434,8 +406,7 @@ class ServiceManager:
                 uptime[name] = 'unknown'
         return uptime
     
-    def _get_disk_usage(self) -> dict:
-        """Ottieni utilizzo disco"""
+    def _get_disk_usage(self):
         try:
             result = subprocess.run(['du', '-sh', NANOBOT_ROOT], 
                                   capture_output=True, text=True)
@@ -478,15 +449,12 @@ class ServiceManager:
                 'disk_use_percent': 'unknown'
             }
     
-    def _get_elastic_config(self) -> dict:
-        """Ottieni configurazione Elasticsearch con HTTPS e autenticazione"""
+    def _get_elastic_config(self):
         try:
-            # Importa credenziali
             try:
                 import config
                 from modules.secret_loader import get_elastic_pass
                 
-                # Usa ES_HOST dalla config (https://localhost:9200)
                 elastic_host_full = getattr(config, 'ES_HOST', 'https://localhost:9200')
                 elastic_user = getattr(config, 'ES_USER', 'elastic')
                 elastic_pass = get_elastic_pass()
@@ -497,12 +465,10 @@ class ServiceManager:
                         'message': '❌ Password Elastic non configurata'
                     }
                 
-                # Crea contesto SSL che ignora certificati self-signed
                 ssl_context = ssl.create_default_context()
                 ssl_context.check_hostname = False
                 ssl_context.verify_mode = ssl.CERT_NONE
                 
-                # Test connessione root
                 req = urllib.request.Request(elastic_host_full)
                 credentials = base64.b64encode(f"{elastic_user}:{elastic_pass}".encode()).decode()
                 req.add_header('Authorization', f'Basic {credentials}')
@@ -519,7 +485,6 @@ class ServiceManager:
                             version_number = version_info.get('number', 'unknown')
                             node_name = json_data.get('name', 'unknown')
                             
-                            # Ottieni health status
                             health_url = f"{elastic_host_full}/_cluster/health"
                             health_req = urllib.request.Request(health_url)
                             health_req.add_header('Authorization', f'Basic {credentials}')
@@ -574,60 +539,35 @@ class ServiceManager:
         except Exception as e:
             return {'status': 'error', 'message': f'❌ Errore configurazione: {str(e)}'}
     
-    def _get_wazuh_config(self) -> dict:
-        """Ottieni configurazione Wazuh con versione"""
+    def _get_wazuh_config(self):
         try:
-            wazuh_config = '/var/ossec/etc/ossec.conf'
-            wazuh_control = '/var/ossec/bin/wazuh-control'
-            
-            if os.path.exists(wazuh_config):
-                try:
-                    result = subprocess.run([wazuh_control, 'status'],
-                                          capture_output=True, text=True, timeout=5)
-                    
-                    if 'is running' in result.stdout:
-                        try:
-                            version_result = subprocess.run([wazuh_control, 'info', '-v'],
-                                                          capture_output=True, text=True, timeout=5)
-                            version_output = version_result.stdout.strip()
-                            
-                            version = 'unknown'
-                            if version_output.startswith('v'):
-                                version = version_output[1:]
-                            
-                            return {
-                                'status': 'running',
-                                'version': version,
-                                'path': wazuh_config,
-                                'message': f'✅ Wazuh v{version} attivo'
-                            }
-                        except:
-                            return {
-                                'status': 'running',
-                                'version': 'unknown',
-                                'path': wazuh_config,
-                                'message': '✅ Wazuh manager attivo'
-                            }
-                    else:
-                        return {
-                            'status': 'stopped',
-                            'version': 'unknown',
-                            'path': wazuh_config,
-                            'message': '⚠️ Configurato ma non attivo'
-                        }
-                except:
+            token = self._get_wazuh_token()
+            if token:
+                headers = {"Authorization": f"Bearer {token}"}
+                res = requests.get(f"{WAZUH_API_URL}/manager/status", 
+                                 headers=headers, verify=False, timeout=5)
+                if res.status_code == 200:
                     return {
-                        'status': 'configured',
-                        'version': 'unknown',
-                        'path': wazuh_config,
-                        'message': '⚠️ Configurato ma status sconosciuto'
+                        'status': 'running',
+                        'version': 'remote',
+                        'message': '✅ Wazuh Manager attivo (remoto 192.168.1.52)'
                     }
-            return {'status': 'not found', 'version': 'unknown', 'message': '❌ File configurazione non trovato'}
+                else:
+                    return {
+                        'status': 'error',
+                        'version': 'remote',
+                        'message': '❌ Wazuh API non risponde'
+                    }
+            else:
+                return {
+                    'status': 'unreachable',
+                    'version': 'remote',
+                    'message': '❌ Impossibile connettersi a Wazuh API'
+                }
         except:
-            return {'status': 'error', 'version': 'unknown', 'message': '❌ Errore lettura configurazione'}
+            return {'status': 'error', 'version': 'remote', 'message': '❌ Errore connessione Wazuh'}
     
-    def _get_redis_config(self) -> dict:
-        """Ottieni configurazione Redis con detection avanzata"""
+    def _get_redis_config(self):
         try:
             result = subprocess.run(['which', 'redis-server'], capture_output=True, text=True)
             if result.returncode != 0:
@@ -698,8 +638,7 @@ class ServiceManager:
         except Exception as e:
             return {'status': 'error', 'message': f'❌ Errore: {str(e)}'}
     
-    def _get_dashboard_config(self) -> dict:
-        """Ottieni configurazione dashboard"""
+    def _get_dashboard_config(self):
         try:
             return {
                 'port': 8000,
@@ -710,8 +649,7 @@ class ServiceManager:
         except:
             return {'status': 'error', 'message': '❌ Errore configurazione'}
     
-    def _get_backups_info(self) -> dict:
-        """Ottieni informazioni sui backup"""
+    def _get_backups_info(self):
         try:
             backup_files = [f for f in os.listdir(BACKUP_DIR) if f.endswith('.tar.gz')]
             backup_count = len(backup_files)
@@ -745,5 +683,4 @@ class ServiceManager:
             }
 
 
-# Istanza globale
 service_manager = ServiceManager()
