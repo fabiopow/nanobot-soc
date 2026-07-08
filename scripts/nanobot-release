@@ -618,6 +618,62 @@ restart_services() {
 # MAIN
 # ============================================================================
 
+cleanup_old_releases() {
+    log_info "Cleanup release vecchie (mantengo ultime 3)..."
+    
+    python3 << PYEOF
+import requests
+from requests.auth import HTTPBasicAuth
+import subprocess
+
+GITEA_URL = "$GITEA_URL"
+GITEA_USER = "$GITEA_USER"
+GITEA_PASS = "$GITEA_PASS"
+GITEA_REPO = "$GITEA_REPO"
+
+# Ottieni tutte le release
+response = requests.get(
+    f"{GITEA_URL}/api/v1/repos/{GITEA_REPO}/releases",
+    auth=HTTPBasicAuth(GITEA_USER, GITEA_PASS),
+    timeout=10
+)
+
+if response.status_code != 200:
+    print(f"Errore: {response.status_code}")
+    exit(1)
+
+releases = response.json()
+releases.sort(key=lambda x: x.get('created_at', ''), reverse=True)
+
+# Mantieni solo le ultime 3
+to_delete = releases[3:]
+
+if to_delete:
+    print(f"Elimino {len(to_delete)} release vecchie...")
+    for release in to_delete:
+        release_id = release.get('id')
+        tag_name = release.get('tag_name')
+        
+        # Elimina release
+        del_response = requests.delete(
+            f"{GITEA_URL}/api/v1/repos/{GITEA_REPO}/releases/{release_id}",
+            auth=HTTPBasicAuth(GITEA_USER, GITEA_PASS),
+            timeout=10
+        )
+        
+        if del_response.status_code in [200, 204]:
+            print(f"✅ Eliminata {tag_name}")
+            
+            # Elimina tag git
+            subprocess.run(['git', 'tag', '-d', tag_name], cwd='/opt/nanobot', capture_output=True)
+            subprocess.run(['git', 'push', 'origin', f':refs/tags/{tag_name}'], cwd='/opt/nanobot', capture_output=True)
+else:
+    print("Nessuna release da eliminare")
+PYEOF
+    
+    log_success "Cleanup completato"
+}
+
 main() {
     local version=""
     local auto_version=false
@@ -730,6 +786,9 @@ main() {
     echo -e "📦 Release URL: ${BLUE}${GITEA_URL}/${GITEA_REPO}/releases/tag/${version}${NC}"
     echo -e "⬇️  Download: ${BLUE}${download_url}${NC}"
     echo ""
+    
+    # Cleanup release vecchie
+    cleanup_old_releases
 }
 
 main "$@"
