@@ -53,5 +53,15 @@
     "commits_count": 2,
     "files_count": 4,
     "released_by": "manual"
+  },
+  {
+    "timestamp": "2026-07-08T09:37:16+02:00",
+    "version": "v14.10.9",
+    "package": "nanobot-v14.10.9.tar.gz",
+    "package_size": 87797347,
+    "download_url": "http://localhost:3000/attachments/3b44c5e0-e13a-4479-935f-50f276b2fb93",
+    "commit": "b115c39bfcf034177013730efa3212d5863ed25d",
+    "commits_count": 0,
+    "released_by": "nanobot-release-automation"
   }
 ]
