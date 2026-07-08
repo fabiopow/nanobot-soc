@@ -2143,5 +2143,261 @@ async def tool_get_stats(hours: int = 24) -> dict:
         return {"error": str(e)}
 
 
+
+# ============================================================================
+# RELEASE MANAGER API ENDPOINTS
+# ============================================================================
+
+@app.get("/release-manager")
+async def release_manager_page(request: Request):
+    """Pagina Release Manager"""
+    return templates.TemplateResponse("release_manager.html", {"request": request})
+
+@app.get("/api/releases")
+async def api_get_releases():
+    """Ottieni lista release da Gitea"""
+    try:
+        import requests
+        from requests.auth import HTTPBasicAuth
+        
+        GITEA_URL = "http://192.168.1.195:3000"
+        GITEA_USER = "fabiopow"
+        GITEA_PASS = "Power_000"
+        GITEA_REPO = "fabiopow/nanobot"
+        
+        # Ottieni release da Gitea
+        response = requests.get(
+            f"{GITEA_URL}/api/v1/repos/{GITEA_REPO}/releases",
+            auth=HTTPBasicAuth(GITEA_USER, GITEA_PASS),
+            timeout=10
+        )
+        
+        if response.status_code != 200:
+            return {"error": f"Gitea API error: {response.status_code}"}
+        
+        releases = response.json()
+        
+        # Arricchisci dati con statistiche
+        enriched_releases = []
+        for release in releases:
+            enriched = {
+                "id": release.get("id"),
+                "tag_name": release.get("tag_name"),
+                "name": release.get("name"),
+                "body": release.get("body"),
+                "created_at": release.get("created_at"),
+                "html_url": release.get("html_url"),
+                "assets": []
+            }
+            
+            # Processa asset
+            for asset in release.get("assets", []):
+                enriched["assets"].append({
+                    "name": asset.get("name"),
+                    "size": asset.get("size"),
+                    "size_mb": round(asset.get("size", 0) / 1024 / 1024, 2),
+                    "download_url": asset.get("browser_download_url")
+                })
+            
+            # Estrai statistiche dal body (se presenti)
+            body = release.get("body", "")
+            stats = {}
+            
+            # Cerca pattern "Commit**: X"
+            import re
+            commits_match = re.search(r'\*\*Commit\*\*:\s*(\d+)', body)
+            if commits_match:
+                stats["commits"] = int(commits_match.group(1))
+            
+            files_match = re.search(r'\*\*File modificati\*\*:\s*(\d+)', body)
+            if files_match:
+                stats["files_changed"] = int(files_match.group(1))
+            
+            enriched["stats"] = stats
+            enriched_releases.append(enriched)
+        
+        return {"releases": enriched_releases}
+    
+    except Exception as e:
+        return {"error": str(e)}
+
+@app.get("/api/releases/audit")
+async def api_get_releases_audit():
+    """Ottieni audit log release"""
+    try:
+        import json
+        import os
+        from datetime import datetime
+        
+        AUDIT_DIR = "/opt/nanobot/audit_system/releases"
+        
+        if not os.path.exists(AUDIT_DIR):
+            return {"audit": []}
+        
+        # Leggi tutti i file audit
+        all_audit = []
+        for filename in os.listdir(AUDIT_DIR):
+            if filename.endswith(".json"):
+                filepath = os.path.join(AUDIT_DIR, filename)
+                with open(filepath, 'r') as f:
+                    audit_data = json.load(f)
+                    all_audit.extend(audit_data)
+        
+        # Ordina per timestamp (più recenti primi)
+        all_audit.sort(key=lambda x: x.get("timestamp", ""), reverse=True)
+        
+        return {"audit": all_audit}
+    
+    except Exception as e:
+        return {"error": str(e)}
+
+@app.post("/api/releases/create")
+async def api_create_release(request: Request):
+    """Crea nuova release usando script nanobot-release"""
+    try:
+        import subprocess
+        import json
+        
+        data = await request.json()
+        
+        version = data.get("version")
+        auto_version = data.get("auto_version", True)
+        no_restart = data.get("no_restart", False)
+        draft = data.get("draft", False)
+        
+        # Costruisci comando
+        cmd = ["/opt/nanobot/scripts/nanobot-release"]
+        
+        if auto_version:
+            cmd.append("-a")
+        elif version:
+            cmd.append(version)
+        else:
+            return {"success": False, "error": "Versione non specificata"}
+        
+        if no_restart:
+            cmd.append("-n")
+        
+        if draft:
+            cmd.append("-d")
+        
+        # Esegui script
+        result = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            timeout=300  # 5 minuti timeout
+        )
+        
+        if result.returncode == 0:
+            # Estrai versione dall'output
+            import re
+            version_match = re.search(r'Release:\s*(v[\d.]+)', result.stdout)
+            release_version = version_match.group(1) if version_match else "unknown"
+            
+            return {
+                "success": True,
+                "version": release_version,
+                "output": result.stdout
+            }
+        else:
+            return {
+                "success": False,
+                "error": result.stderr or result.stdout
+            }
+    
+    except subprocess.TimeoutExpired:
+        return {"success": False, "error": "Timeout creazione release"}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+@app.post("/api/services/restart")
+async def api_restart_services():
+    """Riavvia servizi Nanobot"""
+    try:
+        from modules.service_manager import service_manager
+        
+        results = {}
+        services = ['nanobot', 'dashboard', 'soc', 'xdr']
+        
+        for service in services:
+            result = service_manager.restart_service(service)
+            results[service] = result
+        
+        # Verifica se tutti sono OK
+        all_success = all(r.get('status') == 'success' for r in results.values())
+        
+        return {
+            "success": all_success,
+            "results": results
+        }
+    
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+@app.get("/api/releases/compare/{version1}/{version2}")
+async def api_compare_versions(version1: str, version2: str):
+    """Confronta due versioni"""
+    try:
+        import subprocess
+        
+        # Esegui git diff
+        result = subprocess.run(
+            ['git', 'diff', f'{version1}..{version2}', '--stat'],
+            cwd='/opt/nanobot',
+            capture_output=True,
+            text=True,
+            timeout=30
+        )
+        
+        if result.returncode != 0:
+            return {"error": f"Git error: {result.stderr}"}
+        
+        # Ottieni anche lista file modificati
+        result_files = subprocess.run(
+            ['git', 'diff', f'{version1}..{version2}', '--name-status'],
+            cwd='/opt/nanobot',
+            capture_output=True,
+            text=True,
+            timeout=30
+        )
+        
+        files_changed = []
+        if result_files.returncode == 0:
+            for line in result_files.stdout.strip().split('\n'):
+                if line:
+                    parts = line.split('\t')
+                    if len(parts) >= 2:
+                        files_changed.append({
+                            "status": parts[0],
+                            "file": parts[1]
+                        })
+        
+        # Conta commit tra le versioni
+        result_commits = subprocess.run(
+            ['git', 'log', f'{version1}..{version2}', '--oneline'],
+            cwd='/opt/nanobot',
+            capture_output=True,
+            text=True,
+            timeout=30
+        )
+        
+        commits = []
+        if result_commits.returncode == 0:
+            commits = result_commits.stdout.strip().split('\n')
+        
+        return {
+            "version1": version1,
+            "version2": version2,
+            "diff_stat": result.stdout,
+            "files_changed": files_changed,
+            "commits": commits,
+            "commits_count": len(commits),
+            "files_count": len(files_changed)
+        }
+    
+    except Exception as e:
+        return {"error": str(e)}
+
 if __name__ == "__main__":
     uvicorn.run(app, host="0.0.0.0", port=8000)

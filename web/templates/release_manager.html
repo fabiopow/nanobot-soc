@@ -1,0 +1,379 @@
+{% extends "base.html" %}
+{% block content %}
+
+<!-- Intestazione Release Manager -->
+<div style="display: flex; align-items: center; gap: 20px; margin-bottom: 30px; padding: 15px; background: #0f1115; border-radius: 8px; border: 1px solid #1a2a3a;">
+    <svg width="50" height="50" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
+        <rect x="10" y="20" width="80" height="60" rx="5" fill="none" stroke="#00d4ff" stroke-width="4"/>
+        <circle cx="30" cy="40" r="6" fill="#00d4ff"/>
+        <circle cx="50" cy="40" r="6" fill="#238636"/>
+        <circle cx="70" cy="40" r="6" fill="#f0883e"/>
+        <line x1="30" y1="55" x2="70" y2="55" stroke="#8b949e" stroke-width="2"/>
+        <line x1="30" y1="65" x2="60" y2="65" stroke="#8b949e" stroke-width="2"/>
+    </svg>
+    <h1 style="margin: 0; color: #fff; font-size: 2rem; letter-spacing: 4px; border: none; padding: 0; font-family: 'JetBrains Mono', monospace;">
+        RELEASE <span style="color: #00d4ff;">MANAGER</span>
+    </h1>
+</div>
+
+<!-- Toolbar Azioni -->
+<div style="margin-bottom: 20px; display: flex; gap: 10px; flex-wrap: wrap;">
+    <button id="btn-create-release" style="padding: 12px 24px; background: #238636; color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; font-family: 'JetBrains Mono', monospace; transition: all 0.3s;">
+        🚀 Crea Nuova Release
+    </button>
+    <button id="btn-refresh" style="padding: 12px 24px; background: #1f6feb; color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; font-family: 'JetBrains Mono', monospace; transition: all 0.3s;">
+        🔄 Aggiorna
+    </button>
+    <button id="btn-compare" style="padding: 12px 24px; background: #8b5cf6; color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; font-family: 'JetBrains Mono', monospace; transition: all 0.3s;">
+        🔍 Confronta Versioni
+    </button>
+    <button id="btn-restart-services" style="padding: 12px 24px; background: #f0883e; color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; font-family: 'JetBrains Mono', monospace; transition: all 0.3s;">
+        ⚙️ Riavvia Servizi
+    </button>
+</div>
+
+<!-- Statistiche Release -->
+<div id="release-stats" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px; margin-bottom: 30px;">
+    <div style="padding: 20px; background: #0f1115; border-radius: 8px; border: 1px solid #1a2a3a;">
+        <div style="color: #8b949e; font-size: 0.9rem; margin-bottom: 5px;">Totale Release</div>
+        <div id="stat-total" style="color: #00d4ff; font-size: 2rem; font-weight: bold;">-</div>
+    </div>
+    <div style="padding: 20px; background: #0f1115; border-radius: 8px; border: 1px solid #1a2a3a;">
+        <div style="color: #8b949e; font-size: 0.9rem; margin-bottom: 5px;">Ultima Release</div>
+        <div id="stat-latest" style="color: #238636; font-size: 1.5rem; font-weight: bold;">-</div>
+    </div>
+    <div style="padding: 20px; background: #0f1115; border-radius: 8px; border: 1px solid #1a2a3a;">
+        <div style="color: #8b949e; font-size: 0.9rem; margin-bottom: 5px;">Commit Totali</div>
+        <div id="stat-commits" style="color: #f0883e; font-size: 2rem; font-weight: bold;">-</div>
+    </div>
+    <div style="padding: 20px; background: #0f1115; border-radius: 8px; border: 1px solid #1a2a3a;">
+        <div style="color: #8b949e; font-size: 0.9rem; margin-bottom: 5px;">File Modificati</div>
+        <div id="stat-files" style="color: #8b5cf6; font-size: 2rem; font-weight: bold;">-</div>
+    </div>
+</div>
+
+<!-- Lista Release -->
+<div style="background: #0f1115; border-radius: 8px; border: 1px solid #1a2a3a; padding: 20px; margin-bottom: 30px;">
+    <h2 style="color: #fff; margin-top: 0; font-family: 'JetBrains Mono', monospace;">📦 Release Disponibili</h2>
+    <div id="releases-list" style="display: flex; flex-direction: column; gap: 15px;">
+        <div style="text-align: center; color: #8b949e; padding: 40px;">Caricamento release...</div>
+    </div>
+</div>
+
+<!-- Audit Log -->
+<div style="background: #0f1115; border-radius: 8px; border: 1px solid #1a2a3a; padding: 20px;">
+    <h2 style="color: #fff; margin-top: 0; font-family: 'JetBrains Mono', monospace;">📊 Audit Log Release</h2>
+    <div id="audit-log" style="max-height: 400px; overflow-y: auto;">
+        <div style="text-align: center; color: #8b949e; padding: 40px;">Caricamento audit log...</div>
+    </div>
+</div>
+
+<!-- Modal Crea Release -->
+<div id="modal-create-release" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); z-index: 1000; justify-content: center; align-items: center;">
+    <div style="background: #0f1115; border: 1px solid #1a2a3a; border-radius: 8px; padding: 30px; max-width: 600px; width: 90%;">
+        <h2 style="color: #fff; margin-top: 0;">🚀 Crea Nuova Release</h2>
+        <div style="margin-bottom: 20px;">
+            <label style="color: #8b949e; display: block; margin-bottom: 5px;">Versione:</label>
+            <input type="text" id="input-version" placeholder="v14.10.7" style="width: 100%; padding: 10px; background: #0d1117; border: 1px solid #30363d; border-radius: 6px; color: white;">
+        </div>
+        <div style="margin-bottom: 20px;">
+            <label style="color: #8b949e; display: block; margin-bottom: 5px;">Opzioni:</label>
+            <label style="color: #c9d1d9; display: block; margin-bottom: 5px;">
+                <input type="checkbox" id="chk-auto-version" checked> Calcola versione automaticamente
+            </label>
+            <label style="color: #c9d1d9; display: block; margin-bottom: 5px;">
+                <input type="checkbox" id="chk-no-restart"> Non riavviare servizi
+            </label>
+            <label style="color: #c9d1d9; display: block; margin-bottom: 5px;">
+                <input type="checkbox" id="chk-draft"> Crea come draft
+            </label>
+        </div>
+        <div style="display: flex; gap: 10px; justify-content: flex-end;">
+            <button id="btn-cancel-create" style="padding: 10px 20px; background: #8b949e; color: white; border: none; border-radius: 6px; cursor: pointer;">Annulla</button>
+            <button id="btn-confirm-create" style="padding: 10px 20px; background: #238636; color: white; border: none; border-radius: 6px; cursor: pointer;">Crea Release</button>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Confronta Versioni -->
+<div id="modal-compare" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); z-index: 1000; justify-content: center; align-items: center;">
+    <div style="background: #0f1115; border: 1px solid #1a2a3a; border-radius: 8px; padding: 30px; max-width: 800px; width: 90%; max-height: 80vh; overflow-y: auto;">
+        <h2 style="color: #fff; margin-top: 0;">🔍 Confronta Versioni</h2>
+        <div style="display: flex; gap: 10px; margin-bottom: 20px;">
+            <select id="select-version-1" style="flex: 1; padding: 10px; background: #0d1117; border: 1px solid #30363d; border-radius: 6px; color: white;"></select>
+            <span style="color: #8b949e; align-self: center;">→</span>
+            <select id="select-version-2" style="flex: 1; padding: 10px; background: #0d1117; border: 1px solid #30363d; border-radius: 6px; color: white;"></select>
+        </div>
+        <div id="compare-result" style="margin-bottom: 20px;">
+            <div style="text-align: center; color: #8b949e; padding: 40px;">Seleziona due versioni da confrontare</div>
+        </div>
+        <div style="display: flex; gap: 10px; justify-content: flex-end;">
+            <button id="btn-close-compare" style="padding: 10px 20px; background: #8b949e; color: white; border: none; border-radius: 6px; cursor: pointer;">Chiudi</button>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Dettaglio Release -->
+<div id="modal-release-detail" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); z-index: 1000; justify-content: center; align-items: center;">
+    <div style="background: #0f1115; border: 1px solid #1a2a3a; border-radius: 8px; padding: 30px; max-width: 900px; width: 90%; max-height: 85vh; overflow-y: auto;">
+        <div id="release-detail-content"></div>
+        <div style="display: flex; gap: 10px; justify-content: flex-end; margin-top: 20px;">
+            <button id="btn-close-detail" style="padding: 10px 20px; background: #8b949e; color: white; border: none; border-radius: 6px; cursor: pointer;">Chiudi</button>
+        </div>
+    </div>
+</div>
+
+<script>
+// Carica release all'avvio
+loadReleases();
+loadAuditLog();
+
+// Event listeners
+document.getElementById('btn-refresh').addEventListener('click', () => {
+    loadReleases();
+    loadAuditLog();
+});
+
+document.getElementById('btn-create-release').addEventListener('click', () => {
+    document.getElementById('modal-create-release').style.display = 'flex';
+});
+
+document.getElementById('btn-cancel-create').addEventListener('click', () => {
+    document.getElementById('modal-create-release').style.display = 'none';
+});
+
+document.getElementById('btn-confirm-create').addEventListener('click', createRelease);
+
+document.getElementById('btn-compare').addEventListener('click', () => {
+    document.getElementById('modal-compare').style.display = 'flex';
+    loadVersionSelectors();
+});
+
+document.getElementById('btn-close-compare').addEventListener('click', () => {
+    document.getElementById('modal-compare').style.display = 'none';
+});
+
+document.getElementById('btn-restart-services').addEventListener('click', restartServices);
+
+document.getElementById('btn-close-detail').addEventListener('click', () => {
+    document.getElementById('modal-release-detail').style.display = 'none';
+});
+
+// Funzioni
+async function loadReleases() {
+    try {
+        const response = await fetch('/api/releases');
+        const data = await response.json();
+        
+        // Aggiorna statistiche
+        document.getElementById('stat-total').textContent = data.releases.length;
+        document.getElementById('stat-latest').textContent = data.releases[0]?.tag_name || '-';
+        
+        // Calcola commit e file totali
+        let totalCommits = 0;
+        let totalFiles = 0;
+        data.releases.forEach(r => {
+            if (r.stats) {
+                totalCommits += r.stats.commits || 0;
+                totalFiles += r.stats.files_changed || 0;
+            }
+        });
+        document.getElementById('stat-commits').textContent = totalCommits;
+        document.getElementById('stat-files').textContent = totalFiles;
+        
+        // Renderizza lista release
+        const listDiv = document.getElementById('releases-list');
+        if (data.releases.length === 0) {
+            listDiv.innerHTML = '<div style="text-align: center; color: #8b949e; padding: 40px;">Nessuna release disponibile</div>';
+            return;
+        }
+        
+        listDiv.innerHTML = data.releases.map((release, index) => `
+            <div style="padding: 20px; background: #161b22; border: 1px solid #30363d; border-radius: 8px; cursor: pointer; transition: all 0.3s;" 
+                 onmouseover="this.style.borderColor='#00d4ff'" 
+                 onmouseout="this.style.borderColor='#30363d'"
+                 onclick="showReleaseDetail(${index})">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+                    <div>
+                        <span style="color: #00d4ff; font-size: 1.3rem; font-weight: bold;">${release.tag_name}</span>
+                        ${index === 0 ? '<span style="background: #238636; color: white; padding: 2px 8px; border-radius: 4px; font-size: 0.8rem; margin-left: 10px;">LATEST</span>' : ''}
+                    </div>
+                    <div style="color: #8b949e; font-size: 0.9rem;">${new Date(release.created_at).toLocaleDateString('it-IT')}</div>
+                </div>
+                <div style="color: #c9d1d9; margin-bottom: 10px;">${release.name}</div>
+                <div style="display: flex; gap: 15px; color: #8b949e; font-size: 0.9rem;">
+                    ${release.stats ? `
+                        <span>📝 ${release.stats.commits || 0} commit</span>
+                        <span>📁 ${release.stats.files_changed || 0} file</span>
+                    ` : ''}
+                    ${release.assets && release.assets.length > 0 ? `
+                        <span>📦 ${release.assets[0].size_mb} MB</span>
+                    ` : ''}
+                </div>
+            </div>
+        `).join('');
+        
+    } catch (error) {
+        console.error('Errore caricamento release:', error);
+        document.getElementById('releases-list').innerHTML = '<div style="text-align: center; color: #f85149; padding: 40px;">Errore caricamento release</div>';
+    }
+}
+
+async function loadAuditLog() {
+    try {
+        const response = await fetch('/api/releases/audit');
+        const data = await response.json();
+        
+        const auditDiv = document.getElementById('audit-log');
+        if (!data.audit || data.audit.length === 0) {
+            auditDiv.innerHTML = '<div style="text-align: center; color: #8b949e; padding: 40px;">Nessun audit log disponibile</div>';
+            return;
+        }
+        
+        auditDiv.innerHTML = `
+            <table style="width: 100%; border-collapse: collapse;">
+                <thead>
+                    <tr style="border-bottom: 1px solid #30363d;">
+                        <th style="text-align: left; padding: 10px; color: #8b949e;">Timestamp</th>
+                        <th style="text-align: left; padding: 10px; color: #8b949e;">Versione</th>
+                        <th style="text-align: left; padding: 10px; color: #8b949e;">Commit</th>
+                        <th style="text-align: left; padding: 10px; color: #8b949e;">Size</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    ${data.audit.map(entry => `
+                        <tr style="border-bottom: 1px solid #21262d;">
+                            <td style="padding: 10px; color: #c9d1d9;">${new Date(entry.timestamp).toLocaleString('it-IT')}</td>
+                            <td style="padding: 10px; color: #00d4ff;">${entry.version}</td>
+                            <td style="padding: 10px; color: #8b949e; font-family: monospace;">${entry.commit?.substring(0, 7) || '-'}</td>
+                            <td style="padding: 10px; color: #f0883e;">${(entry.package_size / 1024 / 1024).toFixed(2)} MB</td>
+                        </tr>
+                    `).join('')}
+                </tbody>
+            </table>
+        `;
+    } catch (error) {
+        console.error('Errore caricamento audit log:', error);
+    }
+}
+
+async function showReleaseDetail(index) {
+    try {
+        const response = await fetch('/api/releases');
+        const data = await response.json();
+        const release = data.releases[index];
+        
+        const detailDiv = document.getElementById('release-detail-content');
+        detailDiv.innerHTML = `
+            <h2 style="color: #00d4ff; margin-top: 0;">${release.tag_name}</h2>
+            <div style="color: #8b949e; margin-bottom: 20px;">Rilasciata il ${new Date(release.created_at).toLocaleString('it-IT')}</div>
+            
+            <div style="margin-bottom: 20px;">
+                <h3 style="color: #fff;">📝 Changelog</h3>
+                <div style="background: #161b22; padding: 15px; border-radius: 6px; color: #c9d1d9; white-space: pre-wrap; font-family: monospace; font-size: 0.9rem;">${release.body || 'Nessun changelog disponibile'}</div>
+            </div>
+            
+            ${release.assets && release.assets.length > 0 ? `
+                <div style="margin-bottom: 20px;">
+                    <h3 style="color: #fff;">📦 Asset</h3>
+                    ${release.assets.map(asset => `
+                        <div style="background: #161b22; padding: 15px; border-radius: 6px; margin-bottom: 10px;">
+                            <div style="color: #00d4ff; font-weight: bold;">${asset.name}</div>
+                            <div style="color: #8b949e; font-size: 0.9rem; margin-bottom: 10px;">${asset.size_mb} MB</div>
+                            <a href="${asset.download_url}" style="padding: 8px 16px; background: #238636; color: white; text-decoration: none; border-radius: 6px; display: inline-block;">⬇️ Download</a>
+                        </div>
+                    `).join('')}
+                </div>
+            ` : ''}
+            
+            <div style="display: flex; gap: 10px;">
+                <a href="${release.html_url}" target="_blank" style="padding: 10px 20px; background: #1f6feb; color: white; text-decoration: none; border-radius: 6px;">🔗 Vedi su Gitea</a>
+            </div>
+        `;
+        
+        document.getElementById('modal-release-detail').style.display = 'flex';
+    } catch (error) {
+        console.error('Errore caricamento dettaglio release:', error);
+    }
+}
+
+async function loadVersionSelectors() {
+    try {
+        const response = await fetch('/api/releases');
+        const data = await response.json();
+        
+        const select1 = document.getElementById('select-version-1');
+        const select2 = document.getElementById('select-version-2');
+        
+        select1.innerHTML = data.releases.map(r => `<option value="${r.tag_name}">${r.tag_name}</option>`).join('');
+        select2.innerHTML = data.releases.map(r => `<option value="${r.tag_name}">${r.tag_name}</option>`).join('');
+        
+        if (data.releases.length > 1) {
+            select2.selectedIndex = 1;
+        }
+    } catch (error) {
+        console.error('Errore caricamento selettori versione:', error);
+    }
+}
+
+async function createRelease() {
+    const version = document.getElementById('input-version').value;
+    const autoVersion = document.getElementById('chk-auto-version').checked;
+    const noRestart = document.getElementById('chk-no-restart').checked;
+    const draft = document.getElementById('chk-draft').checked;
+    
+    if (!autoVersion && !version) {
+        alert('Inserisci una versione o seleziona auto-calcolo');
+        return;
+    }
+    
+    try {
+        const response = await fetch('/api/releases/create', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({
+                version: autoVersion ? null : version,
+                auto_version: autoVersion,
+                no_restart: noRestart,
+                draft: draft
+            })
+        });
+        
+        const data = await response.json();
+        
+        if (data.success) {
+            alert(`✅ Release ${data.version} creata con successo!`);
+            document.getElementById('modal-create-release').style.display = 'none';
+            loadReleases();
+            loadAuditLog();
+        } else {
+            alert(`❌ Errore: ${data.error}`);
+        }
+    } catch (error) {
+        console.error('Errore creazione release:', error);
+        alert('Errore creazione release');
+    }
+}
+
+async function restartServices() {
+    if (!confirm('Sei sicuro di voler riavviare tutti i servizi Nanobot?')) {
+        return;
+    }
+    
+    try {
+        const response = await fetch('/api/services/restart', {method: 'POST'});
+        const data = await response.json();
+        
+        if (data.success) {
+            alert('✅ Servizi riavviati con successo!');
+        } else {
+            alert(`❌ Errore: ${data.error}`);
+        }
+    } catch (error) {
+        console.error('Errore restart servizi:', error);
+        alert('Errore restart servizi');
+    }
+}
+</script>
+
+{% endblock %}
