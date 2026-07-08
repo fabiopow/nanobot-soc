@@ -2199,70 +2199,19 @@ async def api_get_releases():
                     "download_url": asset.get("browser_download_url")
                 })
             
-            # Estrai statistiche dal body o calcola da git
+            # Estrai statistiche dal body (se presenti)
             body = release.get("body", "")
-            tag_name = release.get("tag_name", "")
             stats = {}
             
-            # Prova a estrarre dal body
+            # Cerca pattern "Commit**: X"
             import re
-            
-            # Pattern: "**Commit**: X" o "Commit: X"
-            commits_match = re.search(r'(?:\*\*)?Commit(?:\*\*)?:\s*(\d+)', body, re.IGNORECASE)
+            commits_match = re.search(r'\*\*Commit\*\*:\s*(\d+)', body)
             if commits_match:
                 stats["commits"] = int(commits_match.group(1))
             
-            # Pattern: "**File modificati**: X" o "File modificati: X"
-            files_match = re.search(r'(?:\*\*)?File modificati(?:\*\*)?:\s*(\d+)', body, re.IGNORECASE)
+            files_match = re.search(r'\*\*File modificati\*\*:\s*(\d+)', body)
             if files_match:
                 stats["files_changed"] = int(files_match.group(1))
-            
-            # Se non trovate nel body, calcola da git
-            if not stats.get("commits") or not stats.get("files_changed"):
-                try:
-                    import subprocess
-                    
-                    # Trova tag precedente
-                    tags_result = subprocess.run(
-                        ['git', 'tag', '-l', 'v*'],
-                        cwd='/opt/nanobot',
-                        capture_output=True,
-                        text=True,
-                        timeout=5
-                    )
-                    tags = sorted(tags_result.stdout.strip().split('
-'), reverse=True)
-                    
-                    if tag_name in tags:
-                        tag_index = tags.index(tag_name)
-                        prev_tag = tags[tag_index + 1] if tag_index < len(tags) - 1 else None
-                        
-                        if prev_tag:
-                            # Conta commit
-                            if not stats.get("commits"):
-                                commits_result = subprocess.run(
-                                    ['git', 'log', f'{prev_tag}..{tag_name}', '--oneline'],
-                                    cwd='/opt/nanobot',
-                                    capture_output=True,
-                                    text=True,
-                                    timeout=5
-                                )
-                                stats["commits"] = len(commits_result.stdout.strip().split('
-'))
-                            
-                            # Conta file
-                            if not stats.get("files_changed"):
-                                files_result = subprocess.run(
-                                    ['git', 'diff', f'{prev_tag}..{tag_name}', '--name-only'],
-                                    cwd='/opt/nanobot',
-                                    capture_output=True,
-                                    text=True,
-                                    timeout=5
-                                )
-                                stats["files_changed"] = len(files_result.stdout.strip().split('
-'))
-                except Exception as e:
-                    pass
             
             enriched["stats"] = stats
             enriched_releases.append(enriched)
@@ -2436,6 +2385,292 @@ async def api_compare_versions(version1: str, version2: str):
         commits = []
         if result_commits.returncode == 0:
             commits = result_commits.stdout.strip().split('\n')
+        
+        return {
+            "version1": version1,
+            "version2": version2,
+            "diff_stat": result.stdout,
+            "files_changed": files_changed,
+            "commits": commits,
+            "commits_count": len(commits),
+            "files_count": len(files_changed)
+        }
+    
+    except Exception as e:
+        return {"error": str(e)}
+
+
+# ============================================================================
+# RELEASE MANAGER API ENDPOINTS
+# ============================================================================
+
+@app.get("/release-manager")
+async def release_manager_page(request: Request):
+    """Pagina Release Manager"""
+    return templates.TemplateResponse("release_manager.html", {"request": request})
+
+@app.get("/api/releases")
+async def api_get_releases():
+    """Ottieni lista release da Gitea con statistiche da git"""
+    try:
+        import requests as req_lib
+        from requests.auth import HTTPBasicAuth
+        import subprocess
+        import re
+        
+        GITEA_URL = "http://192.168.1.195:3000"
+        GITEA_USER = "fabiopow"
+        GITEA_PASS = "Power_000"
+        GITEA_REPO = "fabiopow/nanobot"
+        
+        # Ottieni release da Gitea
+        response = req_lib.get(
+            f"{GITEA_URL}/api/v1/repos/{GITEA_REPO}/releases",
+            auth=HTTPBasicAuth(GITEA_USER, GITEA_PASS),
+            timeout=10
+        )
+        
+        if response.status_code != 200:
+            return {"error": f"Gitea API error: {response.status_code}"}
+        
+        releases = response.json()
+        
+        # Ottieni lista tag ordinati per calcolo statistiche
+        tags_result = subprocess.run(
+            ['git', 'tag', '-l', 'v*'],
+            cwd='/opt/nanobot',
+            capture_output=True,
+            text=True,
+            timeout=5
+        )
+        all_tags = sorted(tags_result.stdout.strip().split('\n'), reverse=True)
+        
+        # Arricchisci dati con statistiche da git
+        enriched_releases = []
+        for release in releases:
+            tag_name = release.get("tag_name", "")
+            enriched = {
+                "id": release.get("id"),
+                "tag_name": tag_name,
+                "name": release.get("name"),
+                "body": release.get("body"),
+                "created_at": release.get("created_at"),
+                "html_url": release.get("html_url"),
+                "assets": []
+            }
+            
+            # Processa asset
+            for asset in release.get("assets", []):
+                enriched["assets"].append({
+                    "name": asset.get("name"),
+                    "size": asset.get("size"),
+                    "size_mb": round(asset.get("size", 0) / 1024 / 1024, 2),
+                    "download_url": asset.get("browser_download_url")
+                })
+            
+            # Calcola statistiche da git
+            stats = {"commits": 0, "files_changed": 0}
+            
+            if tag_name in all_tags:
+                tag_index = all_tags.index(tag_name)
+                prev_tag = all_tags[tag_index + 1] if tag_index < len(all_tags) - 1 else None
+                
+                if prev_tag:
+                    try:
+                        # Conta commit
+                        commits_result = subprocess.run(
+                            ['git', 'log', f'{prev_tag}..{tag_name}', '--oneline'],
+                            cwd='/opt/nanobot',
+                            capture_output=True,
+                            text=True,
+                            timeout=5
+                        )
+                        if commits_result.returncode == 0:
+                            commits_list = [c for c in commits_result.stdout.strip().split('\n') if c]
+                            stats["commits"] = len(commits_list)
+                        
+                        # Conta file
+                        files_result = subprocess.run(
+                            ['git', 'diff', f'{prev_tag}..{tag_name}', '--name-only'],
+                            cwd='/opt/nanobot',
+                            capture_output=True,
+                            text=True,
+                            timeout=5
+                        )
+                        if files_result.returncode == 0:
+                            files_list = [f for f in files_result.stdout.strip().split('\n') if f]
+                            stats["files_changed"] = len(files_list)
+                    except Exception:
+                        pass
+            
+            enriched["stats"] = stats
+            enriched_releases.append(enriched)
+        
+        return {"releases": enriched_releases}
+    
+    except Exception as e:
+        return {"error": str(e)}
+
+@app.get("/api/releases/audit")
+async def api_get_releases_audit():
+    """Ottieni audit log release"""
+    try:
+        import json
+        import os
+        
+        AUDIT_DIR = "/opt/nanobot/audit_system/releases"
+        
+        if not os.path.exists(AUDIT_DIR):
+            return {"audit": []}
+        
+        # Leggi tutti i file audit
+        all_audit = []
+        for filename in os.listdir(AUDIT_DIR):
+            if filename.endswith(".json"):
+                filepath = os.path.join(AUDIT_DIR, filename)
+                with open(filepath, 'r') as f:
+                    audit_data = json.load(f)
+                    all_audit.extend(audit_data)
+        
+        # Ordina per timestamp (più recenti primi)
+        all_audit.sort(key=lambda x: x.get("timestamp", ""), reverse=True)
+        
+        return {"audit": all_audit}
+    
+    except Exception as e:
+        return {"error": str(e)}
+
+@app.post("/api/releases/create")
+async def api_create_release(request: Request):
+    """Crea nuova release usando script nanobot-release"""
+    try:
+        import subprocess
+        
+        data = await request.json()
+        
+        version = data.get("version")
+        auto_version = data.get("auto_version", True)
+        no_restart = data.get("no_restart", False)
+        draft = data.get("draft", False)
+        
+        # Costruisci comando
+        cmd = ["/opt/nanobot/scripts/nanobot-release"]
+        
+        if auto_version:
+            cmd.append("-a")
+        elif version:
+            cmd.append(version)
+        else:
+            return {"success": False, "error": "Versione non specificata"}
+        
+        if no_restart:
+            cmd.append("-n")
+        
+        if draft:
+            cmd.append("-d")
+        
+        # Esegui script
+        result = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            timeout=300
+        )
+        
+        if result.returncode == 0:
+            import re
+            version_match = re.search(r'Release:\s*(v[\d.]+)', result.stdout)
+            release_version = version_match.group(1) if version_match else "unknown"
+            
+            return {
+                "success": True,
+                "version": release_version,
+                "output": result.stdout
+            }
+        else:
+            return {
+                "success": False,
+                "error": result.stderr or result.stdout
+            }
+    
+    except subprocess.TimeoutExpired:
+        return {"success": False, "error": "Timeout creazione release"}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+@app.post("/api/services/restart")
+async def api_restart_services():
+    """Riavvia servizi Nanobot"""
+    try:
+        from modules.service_manager import service_manager
+        
+        results = {}
+        services = ['nanobot', 'dashboard', 'soc', 'xdr']
+        
+        for service in services:
+            result = service_manager.restart_service(service)
+            results[service] = result
+        
+        all_success = all(r.get('status') == 'success' for r in results.values())
+        
+        return {
+            "success": all_success,
+            "results": results
+        }
+    
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+@app.get("/api/releases/compare/{version1}/{version2}")
+async def api_compare_versions(version1: str, version2: str):
+    """Confronta due versioni"""
+    try:
+        import subprocess
+        
+        # Esegui git diff stat
+        result = subprocess.run(
+            ['git', 'diff', f'{version1}..{version2}', '--stat'],
+            cwd='/opt/nanobot',
+            capture_output=True,
+            text=True,
+            timeout=30
+        )
+        
+        if result.returncode != 0:
+            return {"error": f"Git error: {result.stderr}"}
+        
+        # Lista file modificati
+        result_files = subprocess.run(
+            ['git', 'diff', f'{version1}..{version2}', '--name-status'],
+            cwd='/opt/nanobot',
+            capture_output=True,
+            text=True,
+            timeout=30
+        )
+        
+        files_changed = []
+        if result_files.returncode == 0:
+            for line in result_files.stdout.strip().split('\n'):
+                if line:
+                    parts = line.split('\t')
+                    if len(parts) >= 2:
+                        files_changed.append({
+                            "status": parts[0],
+                            "file": parts[1]
+                        })
+        
+        # Conta commit
+        result_commits = subprocess.run(
+            ['git', 'log', f'{version1}..{version2}', '--oneline'],
+            cwd='/opt/nanobot',
+            capture_output=True,
+            text=True,
+            timeout=30
+        )
+        
+        commits = []
+        if result_commits.returncode == 0:
+            commits = [c for c in result_commits.stdout.strip().split('\n') if c]
         
         return {
             "version1": version1,
