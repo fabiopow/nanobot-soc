@@ -40,7 +40,6 @@ from modules.shared_logic import get_risk_map, get_engine_status
 sys.path.append("/opt/nanobot")
 
 # --- IMPORT MODULI SOC ---
-from modules.intel_dns import analyze_suspicious_dns
 from modules.intel_dns import analyze_suspicious_dns, learn_current_baseline
 from modules.anomaly_explainer import AnomalyExplainer
 # --- EMERGENCY FIX PER 'name info is not defined' ---
@@ -92,7 +91,6 @@ _BOT_LOCKED = False      # <--- INSERISCILO QUI PER FIXARE IL CRASH
 deception_mgr = None     # Inizializzato dopo nel main o alerting_loop
 asn_group_mgr = None     # Inizializzato dopo nel main o alerting_loop
 # Caricamento configurazione da file JSON
-import json
 try:
     with open('/opt/nanobot/config.json', 'r') as _f:
         config = json.load(_f)
@@ -520,8 +518,6 @@ def escape_html(text):
 # ALERT SYSTEM — SOC-GRADE (NO SPAM) — VECCHIO SISTEMA
 # ---------------------------------------------------------
 from modules.telegram_alert import send_alert
-import time
-
 # Throttling memory (IP → timestamp)
 ALERT_STATE = {
     "high_risk": {},       # 12h cooldown
@@ -5669,8 +5665,6 @@ def suricata_loop():
 # ---------------------------------------------------------
 # MONITORAGGIO RESILIENZA (WATCHDOG) - V8.8 Professional
 # ---------------------------------------------------------
-import time
-import threading
 
 # Timestamp globale per l'uptime del sistema
 START_TIME = time.time()
@@ -6032,7 +6026,6 @@ def main():
 # AVVIO DEL PROGRAMMA
 # ---------------------------------------------------------
 if __name__ == "__main__":
-    import datetime
     import sys
     import traceback
 
