@@ -513,17 +513,24 @@ send_telegram_notification() {
 
     log_info "Invio notifica Telegram..."
 
-    # Rimuovi solo code blocks di installazione e separatori
+    # Parsing intelligente del changelog
     local html_changelog=$(echo -e "$changelog" | \
-        sed '/^\`\`\`bash/,/^\`\`\`/d' | \
+        # Rimuovi sezione Installazione (ridondante)
+        sed '/^### 📦 Installazione$/,$d' | \
+        # Rimuovi code blocks
+        sed '/^\`\`\`/,/^\`\`\`/d' | \
+        # Rimuovi tabelle markdown
+        sed '/^|/d' | \
+        # Rimuovi separatori
         sed '/^---$/d' | \
-        sed 's/\*\*\([^*]*\)\*\*/<b>\1<\/b>/g' | \
+        # Converti link markdown in HTML
         sed 's/\[\([^]]*\)\](\([^)]*\))/<a href="\2">\1<\/a>/g' | \
-        sed 's/^## /🚀 /g' | \
-        sed 's/^### /📦 /g' | \
-        sed 's/^#### /📝 /g' | \
+        # Converti bold markdown in HTML
+        sed 's/\*\*\([^*]*\)\*\*/<b>\1<\/b>/g' | \
+        # Converti liste markdown
         sed 's/^- /• /g' | \
-        grep -v '^$' | \
+        # Rimuovi righe vuote multiple
+        sed '/^$/N;/^\n$/d' | \
         head -50)
 
     # Costruisci messaggio
