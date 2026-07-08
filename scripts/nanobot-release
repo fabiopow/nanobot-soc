@@ -518,7 +518,7 @@ send_telegram_notification() {
 import re
 import sys
 
-changelog = """$changelog"""
+changelog = r"""$changelog"""
 
 lines = changelog.split('\n')
 output = []
