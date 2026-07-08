@@ -189,7 +189,7 @@ def safe_suricata(ip):
     total_norm = min(total_events, 5000)
 
     # Calcolo percentuali categorie
-    from collections import Counter
+# from collections import Counter
     counter = Counter(categories)
     perc = {
         cat: round((count / total_events) * 100, 2)

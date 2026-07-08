@@ -154,7 +154,7 @@ def main():
     dec_ips, dec_hits = get_deception_stats()
     
     # Costruzione Messaggio Markdown
-    report = f"🛡️ **NANOBOT SOC: Daily Report**\n"
+    report = "🛡️ **NANOBOT SOC: Daily Report**\n"
     report += f"📅 Data: `{now}`\n"
     report += "━━━━━━━━━━━━━━━━━━━━\n\n"
     

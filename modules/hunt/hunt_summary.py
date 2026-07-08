@@ -142,18 +142,18 @@ def get_ai_analyst_insight(data_summary):
     Chiamata opzionale a Gemini per una narrativa evoluta.
     """
     # Esempio di prompt inviato a Gemini
-    prompt = """
-    Analizza come esperto SOC i seguenti dati di hunting:
-    Host: {data_summary['ip']}
-    Eventi Totali: {data_summary['count']}
-    Scope: {data_summary['traffic_scope']}
-    Top Signatures: {data_summary['signatures'][:3]}
-    DNS Ratio: {data_summary.get('dns_ratio', 'N/A')}%
-    
-    Fornisci una narrativa di massimo 3 righe per l'analista, 
-    evidenziando se il traffico sembra legittimo (es. Telegram, Web) 
-    o se ci sono segnali di esfiltrazione/tunneling.
-    """
+#     # prompt = """
+#     Analizza come esperto SOC i seguenti dati di hunting:
+#     Host: {data_summary['ip']}
+#     Eventi Totali: {data_summary['count']}
+#     Scope: {data_summary['traffic_scope']}
+#     Top Signatures: {data_summary['signatures'][:3]}
+#     DNS Ratio: {data_summary.get('dns_ratio', 'N/A')}%
+#     
+#     Fornisci una narrativa di massimo 3 righe per l'analista, 
+#     evidenziando se il traffico sembra legittimo (es. Telegram, Web) 
+#     o se ci sono segnali di esfiltrazione/tunneling.
+#     """
     
     # Qui chiameresti la tua funzione esistente: return ask_gemini(prompt)
     # Per ora restituiamo una logica pre-formattata evoluta
@@ -178,7 +178,7 @@ def generate_final_report(top_attacker, shadows, quic_tun):
 
     return base_narrative + narrative_ext
 
-import logging
+# import logging
 from modules.ai_dispatcher import AIDispatcher
 
 def get_ai_hunt_insight(top_attacker, shadows, quic_tun):
@@ -189,11 +189,11 @@ def get_ai_hunt_insight(top_attacker, shadows, quic_tun):
     if not dispatcher.api_key:
         return "\n⚠️ **AI INSIGHT**: Chiave API non configurata."
 
-    ip = top_attacker.get('ip', 'Unknown')
-    count = top_attacker.get('count', 0)
-    scope = top_attacker.get('traffic_scope', 'LOCAL')
-    signatures = ", ".join(top_attacker.get('signatures', []))[:150]
-    dns_ratio = top_attacker.get('dns_ratio', 0)
+    # ip = top_attacker.get('ip', 'Unknown')
+    # count = top_attacker.get('count', 0)
+    # scope = top_attacker.get('traffic_scope', 'LOCAL')
+    # signatures = ", ".join(top_attacker.get('signatures', []))[:150]
+    # dns_ratio = top_attacker.get('dns_ratio', 0)
     
     prompt = """
     Identità: Senior SOC Analyst. Analisi Hunting per IP: {ip}.

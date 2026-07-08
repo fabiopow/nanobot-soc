@@ -5,12 +5,12 @@ import json
 import math
 import logging
 import ipaddress
-from datetime import datetime
+from datetime import datetime, timedelta
 from modules.net_utils import is_self_traffic, is_internal_traffic, classify_ip, is_broadcast
 import modules.net_utils as net_utils
 import sqlite3
 from collections import Counter
-from datetime import datetime, timedelta
+# from datetime import datetime, timedelta
 from modules.intel.intel_ja3 import check_ja3_reputation
 
 # 1. Saniamo l'entropia sfruttando il modulo intelligence_v2 (già presente nel tuo ecosistema)
@@ -87,9 +87,9 @@ def is_whitelisted(ip_or_domain):
     # Se è un dominio, logica fallback o check_wl se la supporta
     return check_wl(ip_or_domain)
 # ----------------------------------------
-import math
+# import math
 from statistics import mean, stdev
-from collections import Counter
+# from collections import Counter
 
 def calculate_dns_depth(queries, timestamps):
     """
@@ -188,7 +188,7 @@ def get_traffic_scope(src_ip, dest_ip):
 
 # --- [INIZIO LOGICA TIMELINE V3.8] ---
 import datetime as dt_module
-from collections import Counter
+# from collections import Counter
 
 class TimelineAggregator:
     def __init__(self):
@@ -703,8 +703,8 @@ def _build_mitre_summary(events=None, indicators=None):
 
     return "\n".join(lines)
 
-import re
-from datetime import datetime
+# import re
+# from datetime import datetime
 
 def _build_soc_narrative_v4(target, events, threat_level, delta_perc, **kwargs):
     """
@@ -1078,7 +1078,7 @@ def _build_executive_summary(target, events, historical_data=None):
 
     return "\n".join(summary)
 
-import ipaddress
+# import ipaddress
 
 def _build_soc_narrative(target, events):
     """
@@ -1307,7 +1307,7 @@ def _build_behavior(events):
 
     return "\n".join(res)
 
-import ipaddress
+# import ipaddress
 
 def _build_mini_timeline(events, target_ip, limit=10):
     """
@@ -1555,7 +1555,7 @@ def _build_correlations_v84(ip):
 
     return "\n".join(lines)
 
-import ipaddress
+# import ipaddress
 
 def _filter_out_noise_v62(events):
     """
@@ -1614,8 +1614,8 @@ def _get_baseline_stats(target_ip):
     [V3.0 Hardened] Recupera baseline media e confidenza dal DB SQLite locale.
     Evoluzione della v2.1 con protezione totale anti-NoneType e import resilienti.
     """
-    import os
-    import sqlite3
+# import os
+# import sqlite3
 
     db_path = "/opt/nanobot/data/baseline.db"
 
@@ -1693,7 +1693,7 @@ def _build_behavioral_delta_v58(target_ip, current_events, delta_perc, is_anomal
 
     return "\n".join(delta_msg)
 
-import ipaddress
+# import ipaddress
 
 def _calculate_confidence_score_v60(events, baseline, target_ip, d_ratio, avg_e):
     """
@@ -1831,7 +1831,7 @@ def _get_mitre_projection_v66(conf_reasons, d_ratio, avg_e, events=None):
 
 import socket
 from functools import lru_cache
-import ipaddress
+# import ipaddress
 
 @lru_cache(maxsize=1000)
 def _get_cached_asn_v62(ip):
@@ -1902,7 +1902,7 @@ def _get_enriched_domains_v62(events, limit=5):
 
     return "\n".join(domain_items) if domain_items else "Nessun dominio WAN rilevante."
 
-import ipaddress
+# import ipaddress
 
 def _analyze_lateral_movement_v68(events, source_ip):
     """
@@ -1995,8 +1995,8 @@ def compute_threat_level_profile(class_count, filtered_events, d_ratio=0, avg_e=
     - Powerhouse Hardened & Protocol Aware
     """
     import math
-    import json
-    import os
+# import json
+# import os
 
     # 1. CARICAMENTO WHITELIST DINAMICA
     trust_file = "/opt/nanobot/data/whitelist.json"
@@ -2178,8 +2178,8 @@ def profile_handler(parts):
     """
     import logging
     import ipaddress
-    import json
-    import os
+# import json
+# import os
     import traceback
     from collections import Counter
     from modules.naming_engine import get_asset_info
@@ -2418,7 +2418,7 @@ def _build_extended_narrative(score, indicators, d_ratio, e_rate, events):
     - Heartbeat/Beaconing Analysis (Time Jitter)
     - Rare TLD & Geofencing Risk Mapping
     """
-    import math, re, json, os
+# # import math, re, json, os
     from datetime import datetime
     narrative = []
 

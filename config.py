@@ -16,6 +16,7 @@ ES_INDEX = "*logs-suricata.eve-*"
 # Percorsi File
 ASN_DB_PATH = "/opt/nanobot/data/GeoLite2-ASN.mmdb"
 RESET_FILE = "/opt/nanobot/data/soc_last_reset.txt"
+API_KEYS_PATH = "/opt/nanobot/config/api_keys.json"
 
 def get_es_client():
     """Fabbrica per creare client ES autenticati centralmente."""

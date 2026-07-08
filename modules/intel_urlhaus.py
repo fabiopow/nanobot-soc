@@ -139,7 +139,7 @@ def ti_urlhaus_url(url_to_check: str) -> dict:
         return result
         
     except requests.exceptions.Timeout:
-        log_error(f"[URLHAUS] Timeout per URL")
+        log_error("[URLHAUS] Timeout per URL")
         return {"ok": False, "error": "Timeout"}
     except Exception as e:
         log_error(f"[URLHAUS] Errore per URL: {e}")

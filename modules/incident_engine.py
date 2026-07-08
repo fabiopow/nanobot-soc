@@ -216,7 +216,7 @@ def generate_incident_narrative(groups, ip):
     vt_hosts = [ip for ip, data in dest_types.items() 
                 if any('virustotal' in sni.lower() for sni in data['snis'] if sni)]
     if vt_hosts:
-        narratives.append(f"🛡️ **Security scanning** verso VirusTotal")
+        narratives.append("🛡️ **Security scanning** verso VirusTotal")
     
     # DNS activity
     dns_count = sum(1 for (dest_ip, etype, sni), data in groups.items() if etype == 'DNS')
@@ -259,12 +259,12 @@ def build_incident_timeline(ip):
     if suricata_events:
         groups = group_suricata_events(suricata_events)
         narrative = generate_incident_narrative(groups, ip)
-        out.append(f"\n🧠 **NARRATIVA ANALISTA**")
+        out.append("\n🧠 **NARRATIVA ANALISTA**")
         out.append(narrative)
         out.append("")
         
         # Top destinazioni raggruppate
-        out.append(f"\n📊 **ATTIVITÀ DI RETE** (Top 10)")
+        out.append("\n📊 **ATTIVITÀ DI RETE** (Top 10)")
         sorted_groups = sorted(groups.items(), key=lambda x: x[1]['count'], reverse=True)[:10]
         
         for (dest_ip, etype, sni), data in sorted_groups:

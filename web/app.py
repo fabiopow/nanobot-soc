@@ -13,7 +13,7 @@ from fastapi.responses import JSONResponse
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from fastapi import HTTPException, status
 import secrets
-import ipaddress
+# import ipaddress
 import httpx
 
 from datetime import datetime, timedelta
@@ -28,7 +28,7 @@ import re
 import subprocess
 import threading
 import time
-from datetime import datetime, timedelta
+# from datetime import datetime, timedelta
 from dotenv import load_dotenv
 from pydantic import BaseModel
 from typing import Any, Dict, Optional
@@ -1669,7 +1669,7 @@ async def cron_status():
 
 # Import necessari per i comandi
 import sys
-import re
+# import re
 
 # Modelli Pydantic per le richieste
 from pydantic import BaseModel

@@ -92,7 +92,7 @@ _BOT_LOCKED = False      # <--- INSERISCILO QUI PER FIXARE IL CRASH
 deception_mgr = None     # Inizializzato dopo nel main o alerting_loop
 asn_group_mgr = None     # Inizializzato dopo nel main o alerting_loop
 # Caricamento configurazione da file JSON
-import json
+# import json
 try:
     with open('/opt/nanobot/config.json', 'r') as _f:
         config = json.load(_f)
@@ -520,7 +520,7 @@ def escape_html(text):
 # ALERT SYSTEM — SOC-GRADE (NO SPAM) — VECCHIO SISTEMA
 # ---------------------------------------------------------
 from modules.telegram_alert import send_alert
-import time
+# import time
 
 # Throttling memory (IP → timestamp)
 ALERT_STATE = {
@@ -1830,7 +1830,7 @@ def handle_command(text_input, m_obj=None):
             send_message(MY_CHAT_ID, response)
         except Exception as e:
             # Stampiamo l'errore completo per capire chi spacchetta male
-            import traceback
+# import traceback
             error_msg = f"❌ Errore in run_pcap_handler: {str(e)}\n{traceback.format_exc()}"
             send_message(MY_CHAT_ID, error_msg)
             lg.error(error_msg)
@@ -4385,7 +4385,7 @@ def handle_command(text_input, m_obj=None):
 
     # Comandi di diagnostica tecnica
     elif cmd == "/debug":
-        import logging 
+# import logging 
         if len(parts) < 2:
             return "Uso: /debug <on|off|status>"
 
@@ -6886,7 +6886,7 @@ def suricata_loop():
 # ---------------------------------------------------------
 # MONITORAGGIO RESILIENZA (WATCHDOG) - V8.8 Professional
 # ---------------------------------------------------------
-import time
+# import time
 import threading
 
 # Timestamp globale per l'uptime del sistema
@@ -7249,9 +7249,9 @@ def main():
 # AVVIO DEL PROGRAMMA
 # ---------------------------------------------------------
 if __name__ == "__main__":
-    import datetime
+# import datetime
     import sys
-    import traceback
+# import traceback
 
     # Estetica di avvio
     start_ts = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")

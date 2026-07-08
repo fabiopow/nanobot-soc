@@ -4,7 +4,7 @@ import re
 from datetime import datetime
 
 # Analizziamo solo il codice attivo, ignorando backup e legacy per non sporcare il report
-TARGET_PATHS = ["/opt/nanobot/nanobot.py", "/opt/nanobot/modules","/opt/nanobot/web"]
+TARGET_PATHS = ["/opt/nanobot/nanobot.py", "/opt/nanobot/modules", "/opt/nanobot/web", "/opt/nanobot/scripts", "/opt/nanobot/tests"]
 REPORT_DIR = "/opt/nanobot/audit_system"
 REPORT_FILE = os.path.join(REPORT_DIR, "legacy_report.txt")
 

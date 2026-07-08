@@ -64,8 +64,8 @@ def detect_campaigns(events=None):
     result.sort(key=lambda x: x["count"], reverse=True)
     return result
 
-import json
-import logging
+# import json
+# import logging
 import ipaddress
 from modules.intelligence import load_events
 
@@ -78,9 +78,9 @@ def is_private(ip):
     except:
         return False
 
-import logging
-import json
-import ipaddress
+# import logging
+# import json
+# import ipaddress
 
 def hunt(pattern):
     """

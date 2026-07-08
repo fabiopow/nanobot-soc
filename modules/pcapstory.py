@@ -11,6 +11,7 @@ from scapy.all import rdpcap, IP, TCP, UDP, DNSQR
 
 # Caricamento dinamico del layer TLS
 HAS_TLS = False
+TLSClientHello = None
 # try:
 #     from scapy.layers.tls.all import TLS, TLSClientHello
 #     HAS_TLS = True

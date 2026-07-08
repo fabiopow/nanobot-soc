@@ -201,8 +201,8 @@ def interpret_cluster(base_ip, corr_list):
 def interpret_global(events):
         narrative = []
 
-        total_hosts = len(events)
-        total_events = sum(e.get("count", 0) for e in events)
+        # total_hosts = len(events)
+        # total_events = sum(e.get("count", 0) for e in events)
 
         # 1) Cluster IPv6
         ipv6 = [e for e in events if ":" in e.get("ip", "")]

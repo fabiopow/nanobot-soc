@@ -484,7 +484,7 @@ def get_report_ban():
     try:
         from modules.persistence_mgr import db_get_active_bans_structured, get_active_bans_count
         from modules.geoip import get_params
-        import time, datetime
+# import time, datetime
 
         # Recupera solo gli ACTIVE
         bans = db_get_active_bans_structured()
@@ -536,7 +536,7 @@ def get_report_ban():
         return header + "\n\n".join(rows) + footer, keyboard
 
     except Exception as e:
-        import logging
+# import logging
         logging.error(f"Errore generazione report: {e}")
         return f"❌ Errore generazione report: {str(e)[:30]}", None
 
@@ -600,8 +600,8 @@ def handle_soc_callbacks(update, context=None):
     Gestore centralizzato per tutti i clic sui bottoni (v3.2 - SQL Migration + Soc Updates).
     """
     import datetime
-    import logging
-    import json
+# import logging
+# import json
 
     # 1. Estrazione sicura della query
     if isinstance(update, dict):

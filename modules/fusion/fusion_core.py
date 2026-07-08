@@ -16,7 +16,7 @@ def fuse_event(event):
     Core Engine della Milestone 2:
     Sincronizza eventi di rete (TLS/HTTP) con i processi locali del sistema.
     """
-    etype = event.get("event_type")
+    # etype = event.get("event_type")
     dst_ip = event.get("dest_ip")
     dst_port = event.get("dest_port")
     src_ip = event.get("src_ip")
