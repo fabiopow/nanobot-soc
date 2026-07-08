@@ -1,3 +1,5 @@
+# Nanobot SOC v14.10 - XDR Engine
+# Last updated: 2026-07-08
 import logging
 from modules.secret_loader import get_telegram_chat_id, get_openrouter_key
 import os
