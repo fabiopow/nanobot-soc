@@ -528,10 +528,10 @@ send_telegram_notification() {
         head -50)
 
     # Messaggio HTML completo
-    local message="<b>🎉 Nuova Release Nanobot SOC ${version}</b>\n\n"
+    local message=$'<b>🎉 Nuova Release Nanobot SOC ${version}</b>\n\n'
     message+="${html_changelog}\n\n"
-    message+="<b>⬇️ Download:</b> <a href=\"${GITEA_URL}/${GITEA_REPO}/releases/tag/${version}\">Release ${version}</a>\n\n"
-    message+="<i>🤖 Rilasciato automaticamente da nanobot-release</i>"
+    message+=$'<b>⬇️ Download:</b> <a href="${GITEA_URL}/${GITEA_REPO}/releases/tag/${version}">Release ${version}</a>\n\n'
+    message+=$'<i>🤖 Rilasciato automaticamente da nanobot-release</i>' 
 
     # Telegram ha limite 4096 caratteri, tronca se necessario
     if [[ ${#message} -gt 4000 ]]; then
