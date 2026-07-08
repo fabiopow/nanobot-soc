@@ -1,0 +1,57 @@
+[
+  {
+    "timestamp": "2026-07-08 04:54:49 +0200",
+    "version": "v14.10.6",
+    "package": "nanobot-v14.10.6.tar.gz",
+    "package_size": 87031808,
+    "download_url": "http://192.168.1.195:3000/fabiopow/nanobot/releases/tag/v14.10.6",
+    "commit": "fcb64d09964029f8cbab5be401c9a5f8c92fbc6b",
+    "commits_count": 13,
+    "files_count": 3,
+    "released_by": "manual"
+  },
+  {
+    "timestamp": "2026-07-08 03:31:42 +0200",
+    "version": "v14.10.5",
+    "package": "nanobot-v14.10.5.tar.gz",
+    "package_size": 87031808,
+    "download_url": "http://192.168.1.195:3000/fabiopow/nanobot/releases/tag/v14.10.5",
+    "commit": "5bdab0fa7aba26eb924a7e6c2aea4d6be7ca4a46",
+    "commits_count": 5,
+    "files_count": 3,
+    "released_by": "manual"
+  },
+  {
+    "timestamp": "2026-07-08 02:22:33 +0200",
+    "version": "v14.10.4",
+    "package": "nanobot-v14.10.4.tar.gz",
+    "package_size": 87031808,
+    "download_url": "http://192.168.1.195:3000/fabiopow/nanobot/releases/tag/v14.10.4",
+    "commit": "98bafdc2424bc059eb70d89de5ba4d91d3c2bd66",
+    "commits_count": 2,
+    "files_count": 22,
+    "released_by": "manual"
+  },
+  {
+    "timestamp": "2026-07-07 03:52:02 +0200",
+    "version": "v14.10.3",
+    "package": "nanobot-v14.10.3.tar.gz",
+    "package_size": 87031808,
+    "download_url": "http://192.168.1.195:3000/fabiopow/nanobot/releases/tag/v14.10.3",
+    "commit": "ccc4a8a949252b0fedf3d22785dd8e148f478a60",
+    "commits_count": 2,
+    "files_count": 4,
+    "released_by": "manual"
+  },
+  {
+    "timestamp": "2026-07-07 03:34:56 +0200",
+    "version": "v14.10.2",
+    "package": "nanobot-v14.10.2.tar.gz",
+    "package_size": 87031808,
+    "download_url": "http://192.168.1.195:3000/fabiopow/nanobot/releases/tag/v14.10.2",
+    "commit": "1e869a428674fbea21ddaf91877eefaecc2fbf07",
+    "commits_count": 2,
+    "files_count": 4,
+    "released_by": "manual"
+  }
+]

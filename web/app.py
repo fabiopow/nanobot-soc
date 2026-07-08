@@ -2199,19 +2199,70 @@ async def api_get_releases():
                     "download_url": asset.get("browser_download_url")
                 })
             
-            # Estrai statistiche dal body (se presenti)
+            # Estrai statistiche dal body o calcola da git
             body = release.get("body", "")
+            tag_name = release.get("tag_name", "")
             stats = {}
             
-            # Cerca pattern "Commit**: X"
+            # Prova a estrarre dal body
             import re
-            commits_match = re.search(r'\*\*Commit\*\*:\s*(\d+)', body)
+            
+            # Pattern: "**Commit**: X" o "Commit: X"
+            commits_match = re.search(r'(?:\*\*)?Commit(?:\*\*)?:\s*(\d+)', body, re.IGNORECASE)
             if commits_match:
                 stats["commits"] = int(commits_match.group(1))
             
-            files_match = re.search(r'\*\*File modificati\*\*:\s*(\d+)', body)
+            # Pattern: "**File modificati**: X" o "File modificati: X"
+            files_match = re.search(r'(?:\*\*)?File modificati(?:\*\*)?:\s*(\d+)', body, re.IGNORECASE)
             if files_match:
                 stats["files_changed"] = int(files_match.group(1))
+            
+            # Se non trovate nel body, calcola da git
+            if not stats.get("commits") or not stats.get("files_changed"):
+                try:
+                    import subprocess
+                    
+                    # Trova tag precedente
+                    tags_result = subprocess.run(
+                        ['git', 'tag', '-l', 'v*'],
+                        cwd='/opt/nanobot',
+                        capture_output=True,
+                        text=True,
+                        timeout=5
+                    )
+                    tags = sorted(tags_result.stdout.strip().split('
+'), reverse=True)
+                    
+                    if tag_name in tags:
+                        tag_index = tags.index(tag_name)
+                        prev_tag = tags[tag_index + 1] if tag_index < len(tags) - 1 else None
+                        
+                        if prev_tag:
+                            # Conta commit
+                            if not stats.get("commits"):
+                                commits_result = subprocess.run(
+                                    ['git', 'log', f'{prev_tag}..{tag_name}', '--oneline'],
+                                    cwd='/opt/nanobot',
+                                    capture_output=True,
+                                    text=True,
+                                    timeout=5
+                                )
+                                stats["commits"] = len(commits_result.stdout.strip().split('
+'))
+                            
+                            # Conta file
+                            if not stats.get("files_changed"):
+                                files_result = subprocess.run(
+                                    ['git', 'diff', f'{prev_tag}..{tag_name}', '--name-only'],
+                                    cwd='/opt/nanobot',
+                                    capture_output=True,
+                                    text=True,
+                                    timeout=5
+                                )
+                                stats["files_changed"] = len(files_result.stdout.strip().split('
+'))
+                except Exception as e:
+                    pass
             
             enriched["stats"] = stats
             enriched_releases.append(enriched)
