@@ -16,6 +16,7 @@ from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from fastapi import HTTPException, status
 import secrets
 # import ipaddress
+import httpx
 
 from datetime import datetime, timedelta
 from collections import defaultdict
@@ -34,6 +35,7 @@ from dotenv import load_dotenv
 from pydantic import BaseModel
 from typing import Any, Dict, Optional
 from threat_intel import get_threat_intel
+from threat_intel import correlate_timeline
 from modules.persistence_mgr import db_count_recent_bans
 # --- CONFIGURAZIONE E CREDENZIALI ---
 app = FastAPI()
@@ -2158,6 +2160,7 @@ async def api_create_release(request: Request):
     """Crea nuova release usando script nanobot-release"""
     try:
         import subprocess
+        import json
         
         data = await request.json()
         
@@ -2293,6 +2296,7 @@ async def api_get_releases():
         import requests as req_lib
         from requests.auth import HTTPBasicAuth
         import subprocess
+        import re
         GITEA_URL = "http://192.168.1.195:3000"
         GITEA_USER = "fabiopow"
         GITEA_PASS = "Power_000"
@@ -2559,6 +2563,82 @@ async def api_compare_versions(version1: str, version2: str):
     
     except Exception as e:
         return {"error": str(e)}
+
+
+# ============================================================
+# DOCUMENTATION UPDATE ENDPOINT
+# ============================================================
+@app.post("/api/docs/update")
+async def update_documentation():
+    """Triggera aggiornamento automatico documentazione"""
+    import subprocess
+    import json
+    
+    try:
+        # Esegui lo script update_docs.py
+        result = subprocess.run(
+            ['python3', '/opt/nanobot/scripts/update_docs.py', '--no-commit'],
+            capture_output=True,
+            text=True,
+            timeout=30,
+            cwd='/opt/nanobot'
+        )
+        
+        # Parsa output per estrarre metriche
+        output = result.stdout
+        
+        # Estrai valori con regex
+        import re
+        version_match = re.search(r'Versione: v([\d.]+)', output)
+        commands_match = re.search(r'Comandi: (\d+)', output)
+        anomalies_match = re.search(r'Anomalie totali: (\d+)', output)
+        
+        response = {
+            "success": result.returncode == 0,
+            "version": version_match.group(1) if version_match else "unknown",
+            "commands": int(commands_match.group(1)) if commands_match else 0,
+            "anomalies": int(anomalies_match.group(1)) if anomalies_match else 0,
+            "output": output,
+            "error": result.stderr if result.returncode != 0 else None
+        }
+        
+        return response
+        
+    except subprocess.TimeoutExpired:
+        return {"success": False, "error": "Timeout durante aggiornamento"}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+@app.get("/api/docs/status")
+async def get_documentation_status():
+    """Ritorna stato attuale documentazione"""
+    import os
+    from pathlib import Path
+    
+    base_path = Path('/opt/nanobot')
+    
+    files = {
+        'README.md': base_path / 'README.md',
+        'CHANGELOG.md': base_path / 'CHANGELOG.md',
+        'ARCHITECTURE.md': base_path / 'docs' / 'ARCHITECTURE.md',
+        'LICENSE': base_path / 'LICENSE',
+        'CONTRIBUTING.md': base_path / 'CONTRIBUTING.md'
+    }
+    
+    status = {}
+    for name, path in files.items():
+        if path.exists():
+            stat = path.stat()
+            status[name] = {
+                'exists': True,
+                'size': stat.st_size,
+                'modified': stat.st_mtime
+            }
+        else:
+            status[name] = {'exists': False}
+    
+    return {"files": status}
+
 
 if __name__ == "__main__":
     uvicorn.run(app, host="0.0.0.0", port=8000)
