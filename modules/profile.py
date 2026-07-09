@@ -1305,7 +1305,7 @@ def _build_mini_timeline(events, target_ip, limit=10):
     [V5.1] Smart Internal Mapping & Risk Engine Integration.
     Pulisce il rumore Self-Traffic/Discovery e aggrega i servizi di sistema.
     """
-    header = "🕒 Protocol-Aware Timeline (Aggregated)"
+    header = "🕒 **Protocol-Aware Timeline** (Aggregated)"
     if not events:
         return f"{header}\n- _Dati non disponibili._", [], {}
 
@@ -1441,7 +1441,7 @@ def _build_mini_timeline(events, target_ip, limit=10):
         lines.append(f"- 🔄 `INTERNAL` | ⚙️ **{stats['quiet_internal_count']} eventi di servizio** (Aggregati/Nascosti)")
 
     for g in processed_groups[-limit:]:
-        line = f"- `{g['ts']}` | {g['tag']} {g['display']}"
+        line = f"• **{g['ts']}** | {g['tag']} {g['display']}"
         if g['count'] > 1:
             line += f" **(x{g['count']})**"
         lines.append(line)
