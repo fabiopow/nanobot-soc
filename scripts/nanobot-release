@@ -104,7 +104,7 @@ PYEOF
 # CALCOLO VERSIONE AUTOMATICO
 # ============================================================================
 calculate_next_version() {
-    # Ottieni ultima tag (può essere v14.10.7, v14.10.7-stable, ecc.)
+    # Ottieni ultima tag (può essere v14.10.32, v14.10.32-stable, ecc.)
     local last_tag
     last_tag=$(git describe --tags --abbrev=0 2>/dev/null || echo "v0.0.0")
     log_info "Ultima versione: $last_tag"
@@ -119,8 +119,10 @@ calculate_next_version() {
         local minor="${BASH_REMATCH[2]}"
         local patch="${BASH_REMATCH[3]}"
 
-        # Qui resta tutta la tua logica di bump (major/minor/patch)
-        # ...
+        # Incrementa PATCH
+        patch=$((patch + 1))
+
+        # Genera nuovo tag
         local new_tag="v${major}.${minor}.${patch}"
         echo "$new_tag"
     else
@@ -736,6 +738,21 @@ main() {
         if [[ "$auto_version" == true ]]; then
             version=$(calculate_next_version)
             log_info "Versione calcolata automaticamente: $version"
+
+            # 🔥 INCOLLA QUI IL BLOCCO ANTI-RELEASE MULTIPLE
+            cd "$NANOBOT_ROOT"
+            local last_tag
+            last_tag=$(git describe --tags --abbrev=0 2>/dev/null || echo "v0.0.0")
+
+            local commits_count
+            commits_count=$(git log "${last_tag}..HEAD" --oneline | wc -l)
+
+            if [[ "$commits_count" -eq 0 ]]; then
+                log_error "Nessun nuovo commit. Release NON creata."
+                exit 1
+            fi
+            # 🔥 FINE BLOCCO
+
         else
             log_error "Versione non specificata. Usa -v <version> o -a per auto-calcolo"
             exit 1

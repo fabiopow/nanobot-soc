@@ -321,6 +321,9 @@ async function loadVersionSelectors() {
 }
 
 async function createRelease() {
+    document.getElementById("btn-confirm-create").disabled = true; 
+    setTimeout(() => { document.getElementById("btn-confirm-create").disabled = false; }, 2000);
+    if (!confirm("⚠️ Sei sicuro di voler creare una nuova release?\n\nQuesta operazione genererà un nuovo tag, un pacchetto e aggiornerà il SOC.")) { return; }
     const version = document.getElementById('input-version').value;
     const autoVersion = document.getElementById('chk-auto-version').checked;
     const noRestart = document.getElementById('chk-no-restart').checked;
