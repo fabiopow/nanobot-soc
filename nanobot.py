@@ -3965,6 +3965,41 @@ def handle_command(text_input, m_obj=None):
 
     
     # --- COMANDO: /hunt ---
+    
+    # --- COMANDO: /hunt ---
+    if cmd == "/hunt":
+        if len(parts) < 2:
+            return "❌ Uso: `/hunt <pattern>`\n\nEsempi:\n• `/hunt 192.168.1.54` — Radar intelligence\n• `/hunt malware` — Cerca pattern\n• `/hunt all` — Tutti i flussi"
+        
+        logger.info(f"[COMMAND] /hunt richiesto per: {' '.join(parts[1:])}")
+        
+        try:
+            from modules.hunt.handler import hunt_dispatcher
+            
+            # Creo oggetti mock per hunt_dispatcher
+            class MockBot:
+                pass
+            
+            class MockMessage:
+                def __init__(self, chat_id):
+                    self.chat_id = chat_id
+                    self.from_user = None
+            
+            bot = MockBot()
+            msg = MockMessage(MY_CHAT_ID)
+            args = parts[1:]  # Passa tutti gli argomenti dopo /hunt
+            
+            # Chiama hunt_dispatcher e ritorna il risultato
+            result = hunt_dispatcher(bot, msg, args)
+            return result
+            
+        except Exception as e:
+            logger.error(f"Errore comando /hunt: {e}")
+            import traceback
+            logger.error(traceback.format_exc())
+            return f"❌ Errore durante la ricerca: {e}"
+
+
     if cmd == "/hunt":
         if len(parts) < 2:
             return "❌ Uso: `/hunt <pattern>`\n\nEsempi:\n• `/hunt 192.168.1.54` — Cerca IP\n• `/hunt malware` — Cerca pattern\n• `/hunt all` — Tutti i flussi"
