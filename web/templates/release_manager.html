@@ -396,12 +396,21 @@ async function restartServices() {
 }
 
 // === AGGIORNA DOCUMENTAZIONE ===
-document.getElementById('btn-update-docs').addEventListener('click', () => {
-    document.getElementById('modal-update-docs').style.display = 'flex';
-    document.getElementById('docs-status').style.display = 'block';
-    document.getElementById('docs-progress').style.display = 'none';
-    document.getElementById('docs-result').style.display = 'none';
-    document.getElementById('btn-start-docs-update').style.display = 'inline-block';
+document.getElementById('btn-update-docs').addEventListener('click', async () => {
+    alert('Bottone cliccato! Avvio aggiornamento...');
+    
+    try {
+        const response = await fetch('/api/docs/update', { method: 'POST' });
+        const data = await response.json();
+        
+        if (data.success) {
+            alert(`✅ Aggiornamento completato!\n\nVersione: v${data.version}\nComandi: ${data.commands}\nAnomalie: ${data.anomalies}`);
+        } else {
+            alert(`❌ Errore: ${data.error}`);
+        }
+    } catch (error) {
+        alert(`❌ Errore: ${error.message}`);
+    }
 });
 
 document.getElementById('btn-close-docs-modal').addEventListener('click', () => {
