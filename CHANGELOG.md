@@ -1,0 +1,312 @@
+# Changelog
+
+Tutte le modifiche importanti a Nanobot SOC Engine saranno documentate in questo file.
+
+Il formato è basato su [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
+e questo progetto aderisce a [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [14.10.30] - 2026-07-08
+
+### Added
+- Release Manager con dashboard web dedicata
+- Sistema di notifica Telegram migliorato con parser Python esterno
+- Script di automazione release (nanobot-release)
+- Documentazione professionale (README, ARCHITECTURE)
+
+### Changed
+- Rimossi 245 unused imports (-98%)
+- Rimossi 31 redefinitions (-84%)
+- Anomalie totali ridotte da 431 a 75 (-83%)
+- Codice rimosso: ~600 righe di codice morto
+- Aggiornato README.md con sezioni Hardware, Performance, Architettura
+
+### Fixed
+- Fix critici in web/app.py per route duplicate
+- Fix in modules/hunt/hunt_generic.py per funzioni duplicate
+- Fix in modules/soc_notifier.py per loop duplicato
+- Fix in modules/threat_hunting.py per import duplicato
+
+## [14.10] - 2026-07-07
+
+### Added
+- Integrazione **Pulsedive** (risk scoring)
+- Integrazione **URLhaus** (malware URLs)
+- Integrazione **CRT.sh** (certificate transparency)
+- Fix `/map` - ora vede DNS/TLS/HTTP
+- Fix `/network_top` - flussi reali
+- Fix `/suricatastats` - protocolli corretti
+- Fix `/incident` - timeline ottimizzata con narrativa
+- Fix `/timeline` - eventi completi
+
+### Security
+- Rimossi tutti gli hardcoded secrets
+- Centralizzazione in `config/secrets.env`
+- `secret_loader.py` per caricamento sicuro
+
+## [14.9] - 2026-06-25
+
+### Added
+- Completamento AI Pentad (5 ruoli specializzati)
+- AI Triage (summary) per velocità estrema
+- AI Threat Intel (aimitre) con MITRE mapping
+- Executive Summary (exec) per management
+- Help Fast v14.9 con "Quadrante del Potere"
+
+### Changed
+- Prompt engineering specialistico (5 prompt distinti)
+- Ottimizzazione token per Gemini 2.0 Flash
+- Bugfix resilience nel parsing eventi
+
+## [14.7] - 2026-06-20
+
+### Added
+- Incident Engine con AI Dispatcher
+- Dualità di analisi: AI Narrative + AI Forensic (DFIR)
+- Zero-Crash Resilience per log incompleti
+- Nuovi entry-point: `/incident ai`, `/incident dfir`
+
+### Changed
+- Refactoring ai_dispatcher.py con wrapper generico
+- Sincronizzazione moduli per evitare circular import
+- Help system portato a 236 comandi
+
+## [14.5] - 2026-06-15
+
+### Added
+- Fallback "Anti-Crash" (Modalità RAW) per Telegram
+- Ottimizzazione gestione messaggi lunghi (Chunking)
+- Allineamento Oracle Engine con dispatcher
+
+### Fixed
+- Risoluzione conflitti di scope (UnboundLocalError)
+- Correzione flusso logico oracle_engine
+- Stabilizzazione raccolta destinazioni top
+
+## [14.3] - 2026-05-18
+
+### Added
+- Threat Attribution Engine (Fase 6)
+- Confidence Scoring (0-99%)
+- Active Response Engine (ARE) con conferma umana
+- Framework di Audit Forense (Fase 10)
+- Help system a 224 comandi
+
+### Changed
+- Implementato modulo persona_attribution
+- Generazione automatica comandi cliccabili
+- Logging centralizzato in logs/xdr_audit.log
+
+## [14.1] - 2026-05-10
+
+### Added
+- XDR Fusion Engine Hardening
+- Performance Monitoring (/xdr_perf)
+- Database Sync (/xdr_intel_local)
+- Refactoring /xdr_ids_status
+
+### Changed
+- Ottimizzazione benchmark real-time
+- Riconfigurazione mappatura intelligence
+- Miglioramento diagnostica Suricata
+
+## [14.0] - 2026-05-05
+
+### Added
+- Incident Engine con AI Pentad
+- AI Dispatcher con 5 ruoli specializzati
+- Active Response Engine (ARE) con conferma umana
+- Framework di audit forense
+- Threat Attribution Engine
+
+### Changed
+- Help system portato a 238 comandi
+- UI ridisegnata con "Quadrante del Potere"
+- Prompt engineering specialistico
+
+## [13.0] - 2026-05-01
+
+### Added
+- XDR Deep-Flow & Oracle Intelligence
+- Behavioral Synchronization
+- Live Z-Score Monitoring
+- Context-Aware DNS Intelligence
+
+### Changed
+- Oracle Engine Refactoring (Zero-Crash)
+- Sincronizzazione metriche profile.py e oracle_engine.py
+- Introduzione d_ratio normalizzato (0.0-1.0)
+
+## [12.5] - 2026-04-25
+
+### Added
+- Fusion Engine & Process Correlation
+- PID-to-Socket Correlation
+- TLS SNI Fusion
+- Self-Traffic Filtering
+
+### Changed
+- Hardening & Resilient Profiling v3.1
+- Dynamic DNS Intelligence
+- Unified Alerting Engine
+
+## [12.0] - 2026-04-10
+
+### Added
+- Falco Kernel Runtime Security
+- Live Network Hunting con Suricata v7
+- Tactical Help v6.0
+- Enterprise Help a 202 comandi
+
+### Changed
+- Protocol-Aware Profiling
+- Network Top Ultra con ranking dinamico
+- Correlation Brain migliorato
+
+## [11.0] - 2026-03-20
+
+### Added
+- Osquery integration
+- Sentinel Engine (Autonomous XDR)
+- Forensics SQL-Engine
+- Dual-layer detection
+
+### Changed
+- Dispatcher v11.0
+- Help system a 184 comandi
+- Zero-footprint strategy
+
+## [10.0] - 2026-03-05
+
+### Added
+- Sysmon XDR con eBPF
+- Kernel telemetry
+- MITRE ATT&CK mapping
+- Risk scoring & correlation
+
+### Changed
+- Hardening del motore IDS
+- Thresholding strategico
+- Zero-crash resilience
+
+## [9.5] - 2026-02-20
+
+### Added
+- Behavioral & Multi-Host Aware
+- Protocol-aware profiling
+- Shared C2 discovery
+- Multi-host cluster analysis
+
+### Changed
+- Narrative fallback system
+- Dispatcher transparency
+- Asset-data integration
+
+## [8.0] - 2026-02-05
+
+### Added
+- SOC Brain Narrative Engine
+- Contextual intelligence
+- Risk multiplier system
+- Asset self-recognition
+
+### Changed
+- Zero-crash architecture
+- Noise cancellation
+- LAN map reconstruction
+
+## [7.0] - 2026-01-20
+
+### Added
+- Oracle Engine v8.0
+- DNS Intelligence Ultra
+- Visualizzazione forense
+- MITRE ATT&CK mapping
+
+### Changed
+- Hardening motore IDS
+- Calibrazione baseline
+- Unified risk scoring
+
+## [6.0] - 2026-01-05
+
+### Added
+- Centralizzazione Asset Intelligence
+- Disaccoppiamento identità/servizio
+- Noise suppression engine
+- Sincronizzazione XDR
+
+### Changed
+- ASSET_MAP centralizzata
+- Dynamic asset recognition
+- Behavioral scoring
+
+## [5.0] - 2025-12-15
+
+### Added
+- Cluster Engine multi-modale
+- Temporal & Wide clustering
+- Threat Persona
+- Story Mode
+
+### Changed
+- Narrative SOC-grade
+- MITRE mapping resiliente
+- Multi-modal analysis
+
+## [4.0] - 2025-12-01
+
+### Added
+- DNS Intelligence v4.0
+- Baseline dinamica
+- TLD histogram
+- Sorgente unificata
+
+### Changed
+- Keyword-based whitelisting
+- Technical noise suppression
+- Safe-learning algorithm
+
+## [3.0] - 2025-11-15
+
+### Added
+- Hardening & Protocol-Aware
+- Zero-crash engine
+- Deception engine
+- ASN grouping
+
+### Changed
+- Executive summary v3
+- Tactical help v5.2
+- Oracle command integration
+
+## [2.0] - 2025-11-01
+
+### Added
+- Behavioral runtime fusion
+- Unified scoring
+- DNS ultra-intelligence
+- Resilienza anti-NoneType
+
+### Changed
+- Deduplicazione logica
+- Context-aware DNS
+- Resilient profiling
+
+## [1.0.0] - 2025-10-15
+
+### Added
+- Initial release
+- Basic SOC functionality
+- Telegram bot integration
+- Suricata integration
+
+---
+
+## Legenda
+
+- **Added**: Nuove funzionalità
+- **Changed**: Modifiche a funzionalità esistenti
+- **Deprecated**: Funzionalità che saranno rimosse
+- **Removed**: Funzionalità rimosse
+- **Fixed**: Correzioni di bug
+- **Security**: Vulnerabilità risolte
