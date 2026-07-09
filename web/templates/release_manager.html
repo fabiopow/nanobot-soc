@@ -30,6 +30,7 @@
     <button id="btn-restart-services" style="padding: 12px 24px; background: #f0883e; color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; font-family: 'JetBrains Mono', monospace; transition: all 0.3s;">
         ⚙️ Riavvia Servizi
     </button>
+    <button id="btn-update-docs" style="padding: 12px 24px; background: #8b5cf6; color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; font-family: 'JetBrains Mono', monospace; transition: all 0.3s;">
         📚 Aggiorna Documentazione
     </button>
 
@@ -125,18 +126,6 @@
         </div>
     </div>
 </div>
-
-<!-- Modal Aggiorna Documentazione -->
-    <div style="background: #0f1115; border: 1px solid #1a2a3a; border-radius: 8px; padding: 30px; max-width: 700px; width: 90%;">
-        <h2 style="color: #fff; margin-top: 0;">📚 Aggiornamento Documentazione</h2>
-        
-            <p style="color: #8b949e;">Clicca "Avvia Aggiornamento" per aggiornare README.md, CHANGELOG.md e altre metriche.</p>
-        </div>
-        
-            <div style="background: #161b22; border: 1px solid #30363d; border-radius: 6px; padding: 15px;">
-                <div style="color: #58a6ff; font-weight: bold; margin-bottom: 10px;">⏳ Aggiornamento in corso...</div>
-            </div>
-        </div>
 
 <script>
 // Carica release all'avvio
@@ -390,122 +379,23 @@ async function restartServices() {
     }
 }
 
-// === AGGIORNA DOCUMENTAZIONE ===
-    alert('Bottone cliccato! Avvio aggiornamento...');
-    
-    try {
-        const response = await fetch('/api/docs/update', { method: 'POST' });
-        const data = await response.json();
-        
-        if (data.success) {
-            alert(`✅ Aggiornamento completato!\n\nVersione: v${data.version}\nComandi: ${data.commands}\nAnomalie: ${data.anomalies}`);
-        } else {
-            alert(`❌ Errore: ${data.error}`);
-        }
-    } catch (error) {
-        alert(`❌ Errore: ${error.message}`);
+// Aggiorna Documentazione
+document.getElementById('btn-update-docs').addEventListener('click', function() {
+    if(confirm('📚 Aggiornare documentazione?\n\nQuesto aggiornerà README.md e CHANGELOG.md con le metriche attuali.')) {
+        fetch('/api/docs/update', { method: 'POST' })
+            .then(function(r) { return r.json(); })
+            .then(function(data) {
+                if(data.success) {
+                    alert('✅ Aggiornamento completato!\n\nVersione: v' + data.version + '\nComandi: ' + data.commands + '\nAnomalie: ' + data.anomalies);
+                    location.reload();
+                } else {
+                    alert('❌ Errore: ' + data.error);
+                }
+            })
+            .catch(function(e) { alert('❌ Errore: ' + e.message); });
     }
 });
 
-});
-
-    
-    // Nascondi status, mostra progress
-    statusDiv.style.display = 'none';
-    progressDiv.style.display = 'block';
-    resultDiv.style.display = 'none';
-    startBtn.disabled = true;
-    startBtn.textContent = '⏳ Aggiornamento...';
-    
-    outputDiv.textContent = 'Avvio script update_docs.py...\n';
-    
-    try {
-        const response = await fetch('/api/docs/update', { method: 'POST' });
-        const data = await response.json();
-        
-        outputDiv.textContent += data.output || 'Nessun output';
-        
-        if (data.success) {
-            progressDiv.style.display = 'none';
-            resultDiv.style.display = 'block';
-            resultContent.innerHTML = `
-                <div style="color: #3fb950; font-weight: bold; margin-bottom: 15px;">✅ Aggiornamento completato!</div>
-                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; color: #c9d1d9;">
-                    <div><strong>Versione:</strong> v${data.version}</div>
-                    <div><strong>Comandi:</strong> ${data.commands}</div>
-                    <div><strong>Anomalie:</strong> ${data.anomalies}</div>
-                </div>
-                <div style="margin-top: 15px; color: #8b949e; font-size: 13px;">
-                    📝 README.md e CHANGELOG.md aggiornati automaticamente.<br>
-                    💾 Ricorda di fare commit e push su Gitea.
-                </div>
-            `;
-        } else {
-            throw new Error(data.error || 'Errore sconosciuto');
-        }
-    } catch (error) {
-        progressDiv.style.display = 'none';
-        resultDiv.style.display = 'block';
-        resultContent.innerHTML = `
-            <div style="color: #f85149; font-weight: bold; margin-bottom: 15px;">❌ Errore durante l'aggiornamento</div>
-            <div style="color: #c9d1d9;">${error.message}</div>
-        `;
-    } finally {
-        startBtn.disabled = false;
-        startBtn.textContent = '🚀 Avvia Aggiornamento';
-    }
-});
-
-
-
-        
-            <div style="background: #161b22; border: 1px solid #30363d; border-radius: 6px; padding: 15px;">
-            </div>
-        </div>
-        
-        <div style="display: flex; gap: 10px; justify-content: flex-end;">
-                🚀 Avvia Aggiornamento
-            </button>
-                ✖ Chiudi
-            </button>
-        </div>
-    </div>
-</div>
-
-
-// === BOTTONE AGGIORNA DOCUMENTAZIONE ===
-document.addEventListener('DOMContentLoaded', function() {
-    const btn = document.getElementById('btn-update-docs');
-    if (btn) {
-        btn.addEventListener('click', function() {
-            console.log('Bottone cliccato!');
-            alert('📚 Avio aggiornamento documentazione...');
-            
-            fetch('/api/docs/update', { method: 'POST' })
-                .then(function(response) { return response.json(); })
-                .then(function(data) {
-                    if (data.success) {
-                        alert('✅ Completato!
-
-Versione: v' + data.version + '
-Comandi: ' + data.commands + '
-Anomalie: ' + data.anomalies);
-                    } else {
-                        alert('❌ Errore: ' + data.error);
-                    }
-                })
-                .catch(function(e) { alert('❌ Errore: ' + e.message); });
-        });
-        console.log('✅ Bottone docs inizializzato');
-    } else {
-        console.error('❌ Bottone btn-update-docs non trovato');
-    }
-});
-        console.log('✅ Bottone docs inizializzato');
-    } else {
-        console.error('❌ Bottone btn-update-docs non trovato');
-    }
-});
 </script>
 
 {% endblock %}
