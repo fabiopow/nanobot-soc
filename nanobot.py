@@ -1,5 +1,3 @@
-# Nanobot SOC v14.10 - XDR Engine
-# Last updated: 2026-07-08
 import logging
 from modules.secret_loader import get_telegram_chat_id, get_openrouter_key
 import os
@@ -13,10 +11,15 @@ import threading
 import traceback
 import queue
 from pathlib import Path
+import modules.sentinel_engine
 from modules.traffic_filter import is_alert_noise
 from modules.soc_manager import send_telegram_request
+from modules.fusion.fusion_tls import process_tls_event
 from modules.intelligence_alert_es import load_events_alert_es, load_pam_events, load_events_tls_es
 from modules.intelligence_alert_es import extract_suricata_alerts, extract_pam_alerts
+from modules.intel.intel_ja3 import load_ja3_blacklist
+from modules.system_notes import get_last_system_note, set_last_system_note
+from modules.narrative_engine import get_soc_story
 from modules.persona_cmd import (
     get_persona_report, 
     get_all_personas, 
@@ -33,9 +36,13 @@ from modules.persona_cmd import (
 from modules.copilot import CopilotAssistant
 copilot_engine = CopilotAssistant()
 #--collegamento al motore XDR 14.1
+from modules.shared_logic import get_risk_map, get_engine_status
 sys.path.append("/opt/nanobot")
 
 # --- IMPORT MODULI SOC ---
+from modules.intel_dns import analyze_suspicious_dns
+from modules.intel_dns import analyze_suspicious_dns, learn_current_baseline
+from modules.anomaly_explainer import AnomalyExplainer
 # --- EMERGENCY FIX PER 'name info is not defined' ---
 #def info(msg): lg.info(msg) if 'lg' in globals() else print(msg)
 # --- INIZIALIZZAZIONE LOGGER GLOBALE ---
@@ -85,6 +92,7 @@ _BOT_LOCKED = False      # <--- INSERISCILO QUI PER FIXARE IL CRASH
 deception_mgr = None     # Inizializzato dopo nel main o alerting_loop
 asn_group_mgr = None     # Inizializzato dopo nel main o alerting_loop
 # Caricamento configurazione da file JSON
+import json
 try:
     with open('/opt/nanobot/config.json', 'r') as _f:
         config = json.load(_f)
@@ -287,12 +295,50 @@ def answer_callback_query(callback_query_id, text=None):
 # ---------------------------------------------------------
 # IMPORT DEI MODULI
 # ---------------------------------------------------------
+from modules import osint as osint_module
+from modules import analysis as analysis_module
+import modules.threat_hunting as hunting
+from modules.soc_manager import get_enhanced_soc_report
+from modules.soc_notifier import soc_notification_loop
+from modules.soc_manager import get_report_ban
+from modules.soc_manager import handle_soc_callbacks
 
+from modules.hunt import hunt_tunnel
+from modules.hunt import hunt_profile
+from modules.hunt import hunt_generic
+from modules.hunt import hunt_filters
+from modules.hunt import hunt_trace
+from modules.hunt import hunt_summary
+from modules.hunt import hunt_block
+from modules.hunt import hunt_pcap
+from modules.hunt import hunt_session
+from modules.hunt import hunt_graph
+from modules.hunt import hunt_session_plus
+from modules.hunt import hunt_radar
+from modules.hunt import correlate_ip
+from modules.hunt.hunt_radar import get_unified_context, get_live_top_talkers, handle_hunt_radar
+from modules.hunt.hunt_domains import get_top_domains
+from modules.hunt.radar_engine import get_radar_intelligence
 
 from modules.pcap_tools import (
-    extract_packets_from_eve
+    extract_packets_from_eve,
+    decode_base64_packets,
+    build_pcap,
+    generate_wireshark_filter,
+    summarize_pcap
 )
+from modules.pcap_tools import extract_packets_from_eve
+from modules.pcapgraph import handle_pcapgraph
+from modules.pcaphosts import handle_pcaphosts
 # from modules.pcapstory import handle_pcapstory
+from modules.pcapflows import handle_pcapflows
+from modules.pcapcompare import handle_pcapcompare
+from modules.pcapdns import handle_pcapdns
+from modules.pcaphttp import handle_pcaphttp
+from modules.pcaptls import handle_pcaptls
+from modules.pcapgeo import handle_pcapgeo
+from modules.pcapexport import handle_pcapexport
+from modules.pcapstats import handle_pcapstats
 # --- MODULO PCAP (Caricamento su richiesta) ---
 def get_pcap_handler(module_name):
     """Carica il modulo pcap richiesto solo quando serve."""
@@ -307,28 +353,77 @@ def get_pcap_handler(module_name):
 # handler = get_pcap_handler("pcapgraph")
 
 # Suricata / Intelligence
+from modules.analysis import full_analysis
 
+from modules.intelligence import (
+    load_events,
+    get_stats,
+    top_ip,
+    top_asn,
+    top_country,
+    top_signature,
+    format_top_list
+)
 
 # TOP LISTS — ENTERPRISE
+import modules.toplists as topl
+from modules.stats import (
+    handle_stats,
+    handle_stats_exec,
+    handle_stats_analyst
+)
 
 # Configurazione alerting
 from modules.config_loader import AlertingConfig
 
 # Ban management
+from modules.ban_manager import ban_ip, unban_ip, list_bans, last_ban, last_n_bans, bans_today, bans_last_hour
 
 # Intel & Risk
+from modules.intel_basic import lookup_asn, lookup_whois, detect_ioc
+from modules.asn import asn_lookup
+from modules.risk_score import calculate_risk
+from modules.mem_hunter import scan_memory_process
+from modules.intel_advanced import build_intel_report
+from modules.ipinfo import build_ipinfo_report
+from modules.ipinfo_engine import build_ipinfo_correlate
+from modules.whois_engine import run_whois
 from modules.actor import ActorProfiler
 
 # Auto-ban
+from modules.autoban import autoban_if_needed
 
 # IP Stats & Correlation
+from modules.ipstats import get_ip_stats
+from modules.correlation import correlate_ip, get_ntlm_targets
 # --- AREA THREAT HUNTING & CAMPAIGN (PULITA) ---
+from modules.threat_hunting import (
+    hunt, 
+    detect_campaigns, 
+    detect_campaigns_v2, 
+    campaign_drilldown,
+    timeline, 
+    correlate, 
+    profile, 
+    summary,
+    analyze_signature, 
+    explain_signature, 
+    top_signatures, 
+    behavior
+)
 
 # Import dei moduli grafici e handler
+from modules.campaign_graph import build_campaign_graph
+from modules.campaign import campaign_handler
+from modules.campaigndraw import handle_campaigndraw
+from modules.campaigns_advanced import build_campaigns_adv_blocks
 
 # Intelligence — Aggiornamento Firme (NUOVO)
+from modules.update_sigs import update as run_intel_update
 
 # Heatmap & Timeline ASCII
+from modules.heatmap import build_heatmap, format_heatmap
+from modules.timeline_ascii import build_timeline_ascii
 
 # --- NARRATIVE & ORACLE ENGINE (V3.1 FIX) ---
 from modules import narrative_engine
@@ -339,17 +434,24 @@ narrator = narrative_engine
 oracle = oracle_engine	
 
 # Dispatcher TimelineW (nuovo modulo master)
+from modules.timeline import timeline_handler
 
 # Dispatcher Profile (nuovo modulo enterprise)
+from modules.profile import profile_handler
+from modules.profile import build_correlate_narrative
 
 # Dispatcher Summary (nuovo modulo enterprise)
+from modules.summary_enterprise import summary_enterprise
 
 # Story Mode (nuovo modulo ottimizzato)
+from modules.story import cmd_story
 
 # Bot Advisor (Il Mentore SOC)
+from modules.bot_advisor import SOCAdvisor
 
 # Debug & Logging
-from logger import log_info, log_error, log_warn
+from debug_manager import is_debug_enabled, save_debug_state
+from logger import log_info, log_error, log_warn, log_debug
 
 event_queue = queue.Queue()
 
@@ -379,6 +481,7 @@ alert_formatter = AlertFormatter(alerting_config)
 # ============================
 # Threat Actor Profiler (CTI)
 # ============================
+from modules.actor import ActorProfiler
 # Inserisci qui la tua chiave Gemini
 GEMINI_KEY = get_openrouter_key()  # Caricata da secret_loader
 # Inizializza l'engine passando la chiave
@@ -417,6 +520,8 @@ def escape_html(text):
 # ALERT SYSTEM — SOC-GRADE (NO SPAM) — VECCHIO SISTEMA
 # ---------------------------------------------------------
 from modules.telegram_alert import send_alert
+import time
+
 # Throttling memory (IP → timestamp)
 ALERT_STATE = {
     "high_risk": {},       # 12h cooldown
@@ -1361,13 +1466,7 @@ def cmd_help():
         " `/next` ➡️ — Pagina successiva menu\n"
         " `/Indietro` ⬅️ — Pagina precedente\n"
         " `/annulla` ❌ — Interrompe operazione\n\n"
-                "🛠️ *Gestione Sistema SOC (v14.10.4)*\n"
-        " `/logs [servizio]` 📋 — Visualizza log servizi (ultime 40 righe)\n"
-        " `/restart [servizio]` 🔄 — Riavvio controllato servizi (con conferma)\n"
-        " `/backup` 💾 — Backup completo progetto (tar.gz)\n"
-        " `/update` ⬆️ — Aggiorna da Gitea e riavvia servizi\n"
-        " `/config` ⚙️ — Visualizza configurazione sistema completa\n\n"
-"📦 *Totale comandi disponibili:* 252\n"
+        "📦 *Totale comandi disponibili:* 247\n"
     )
 
 def build_campaigns_message(result):
@@ -1758,11 +1857,12 @@ def handle_command(text_input, m_obj=None):
 
     if cmd in admin_cmds:
         if current_id != AUTHORIZED_ID:
+            import logging
             lg.warning(f"🚨 TENTATIVO VIOLAZIONE: ID {current_id} ha usato {cmd}")
             return "⛔ Accesso negato: Non hai i permessi di Amministratore SOC."
 
     # --- 1. IMPORT MODULI (Inizializzazione dinamica) ---
-    from modules.ban_manager import ban_ip, unban_ip
+    from modules.ban_manager import ban_ip, unban_ip, list_bans, last_ban
     from modules.profile import profile_handler
 
     # --- [AI COPILOT DISPATCHER] ---
@@ -3963,115 +4063,6 @@ def handle_command(text_input, m_obj=None):
                 send_message(f"❌ Errore Profiling: {e}")
         return
 
-    
-    # --- COMANDO: /hunt ---
-    
-    # --- COMANDO: /hunt ---
-    if cmd == "/hunt":
-        if len(parts) < 2:
-            return "❌ Uso: `/hunt <pattern>`\n\nEsempi:\n• `/hunt 192.168.1.54` — Radar intelligence\n• `/hunt malware` — Cerca pattern\n• `/hunt all` — Tutti i flussi"
-        
-        logger.info(f"[COMMAND] /hunt richiesto per: {' '.join(parts[1:])}")
-        
-        try:
-            from modules.hunt.handler import hunt_dispatcher
-            
-            # Creo oggetti mock per hunt_dispatcher
-            class MockBot:
-                pass
-            
-            class MockMessage:
-                def __init__(self, chat_id):
-                    self.chat_id = chat_id
-                    self.from_user = None
-            
-            bot = MockBot()
-            msg = MockMessage(MY_CHAT_ID)
-            args = parts[1:]  # Passa tutti gli argomenti dopo /hunt
-            
-            # Chiama hunt_dispatcher e ritorna il risultato
-            result = hunt_dispatcher(bot, msg, args)
-            return result
-            
-        except Exception as e:
-            logger.error(f"Errore comando /hunt: {e}")
-            import traceback
-            logger.error(traceback.format_exc())
-            return f"❌ Errore durante la ricerca: {e}"
-
-
-    if cmd == "/hunt":
-        if len(parts) < 2:
-            return "❌ Uso: `/hunt <pattern>`\n\nEsempi:\n• `/hunt 192.168.1.54` — Cerca IP\n• `/hunt malware` — Cerca pattern\n• `/hunt all` — Tutti i flussi"
-        
-        pattern = parts[1].strip()
-        logger.info(f"[COMMAND] /hunt richiesto per pattern: {pattern}")
-        
-        try:
-            from modules.threat_hunting import hunt
-            
-            results = hunt(pattern)
-            
-            if not results:
-                return f"🔍 Nessun risultato trovato per `{pattern}`"
-            
-            # Formatta output
-            msg = f"🎯 **THREAT HUNT** — Pattern: `{pattern}`\n"
-            msg += "━━━━━━━━━━━━━━━━━━━━━━\n\n"
-            
-            # Raggruppa per tipo
-            alerts = [r for r in results if r.get('event_type') == 'alert']
-            dns = [r for r in results if r.get('event_type') == 'dns']
-            tls = [r for r in results if r.get('event_type') == 'tls']
-            http = [r for r in results if r.get('event_type') == 'http']
-            flows = [r for r in results if r.get('event_type') == 'flow']
-            
-            if alerts:
-                msg += f"⚠️ **Alerts** ({len(alerts)})\n"
-                for a in alerts[:5]:
-                    sig = a.get('signature', 'N/D')[:60]
-                    msg += f"• {sig}\n"
-                msg += "\n"
-            
-            if dns:
-                msg += f"🔎 **DNS** ({len(dns)})\n"
-                for d in dns[:5]:
-                    query = d.get('dns', {}).get('rrname', 'N/D')[:50]
-                    msg += f"• {query}\n"
-                msg += "\n"
-            
-            if tls:
-                msg += f"🔐 **TLS** ({len(tls)})\n"
-                for t in tls[:5]:
-                    sni = t.get('tls', {}).get('sni', 'N/D')[:50]
-                    msg += f"• {sni}\n"
-                msg += "\n"
-            
-            if http:
-                msg += f"📄 **HTTP** ({len(http)})\n"
-                for h in http[:5]:
-                    url = h.get('http', {}).get('url', 'N/D')[:50]
-                    msg += f"• {url}\n"
-                msg += "\n"
-            
-            if flows:
-                msg += f"🌊 **Flussi** ({len(flows)})\n"
-                for f in flows[:5]:
-                    proto = f.get('app_proto', 'N/D')
-                    dest = f.get('dest_ip', 'N/D')
-                    port = f.get('dest_port', 'N/D')
-                    msg += f"• {proto} → {dest}:{port}\n"
-                msg += "\n"
-            
-            msg += f"📊 **Totale**: {len(results)} eventi trovati"
-            
-            return msg
-            
-        except Exception as e:
-            logger.error(f"Errore comando /hunt: {e}")
-            return f"❌ Errore durante la ricerca: {e}"
-
-
     if cmd == "/dns":
         from modules.scanner import get_dns_history
 
@@ -4393,244 +4384,1467 @@ def handle_command(text_input, m_obj=None):
         return check_last_errors(args)
 
     # Comandi di diagnostica tecnica
+    elif cmd == "/debug":
+        import logging 
+        if len(parts) < 2:
+            return "Uso: /debug <on|off|status>"
+
+        action = parts[1].lower()
+
+        if action == "on":
+            save_debug_state(True)
+            logging.getLogger().setLevel(logging.DEBUG)
+            return "🟢 Debug attivo. Log level: DEBUG."
+
+        elif action == "of":
+            save_debug_state(False)
+            logging.getLogger().setLevel(logging.INFO)
+            return "🔴 Debug disattivato. Log level: INFO."
+
+        elif action == "status":
+            state = is_debug_enabled()
+            level = logging.getLogger().getEffectiveLevel()
+            return f"📊 Stato Debug: {'🟢 ON' if state else '🔴 OFF'} (Log Level: {logging.getLevelName(level)})"
+
+        return "Uso: /debug <on|off|status>"
+
+    # ANALISI IP
+    if cmd == "/analizza":
+        if len(parts) < 2:
+            return "Uso: /analizza <ip>"
+
+        ip = parts[1]
+        log_debug(f"[DEBUG] Avvio analisi IP: {ip}")
+
+        # 1) Analisi tecnica completa
+        data = full_analysis(ip, include_scan=True)
+
+        # 2) Integrazione OSINT (soft + normalizzatore)
+        try:
+            from modules.osint import osint_lookup
+            from modules.osint_normalizer import normalize_osint
+
+            osint_raw = osint_lookup(ip, data)
+            osint_norm = normalize_osint(osint_raw)
+
+            data["osint"] = osint_norm
+        except Exception as e:
+            log_debug(f"[DEBUG] OSINT integration failed: {e}")
+            data["osint"] = {}
+
+        # 3) Output finale
+        return format_analysis(ip, data)
 
     # ---------------------------------------------------------
-    # GESTIONE SOC - Comandi amministrativi (v14.10.4)
+    # OSINT (V3.6 - CLEAN DISPATCHER + OTX ENRICHMENT)
     # ---------------------------------------------------------
-    
-    # /logs [servizio] - Visualizza log servizi
-    # /logs [servizio] - Visualizza log servizi
-    if cmd == "/logs":
-        try:
-            from modules.service_manager import service_manager
-            
-            # Se nessun argomento, mostra help
-            if len(parts) < 2:
-                help_text = (
-                    "📋 **Uso comando /logs**\n\n"
-                    "```bash\n"
-                    "/logs                  → Log di nanobot (default, ultime 40 righe)\n"
-                    "/logs <servizio>       → Log del servizio specificato (40 righe)\n"
-                    "/logs <servizio> <N>   → Log del servizio (N righe)\n"
-                    "```\n\n"
-                    "**Servizi disponibili:**\n"
-                    "• `nanobot` - Bot Telegram principale\n"
-                    "• `dashboard` - Dashboard web\n"
-                    "• `soc` - Worker auto-ban\n"
-                    "• `xdr` - Fusion XDR engine\n"
-                    "• `wazuh` - Wazuh manager\n"
-                    "• `elastic` - Elasticsearch\n"
-                    "• `redis` - Redis server\n\n"
-                    "**Esempi:**\n"
-                    "• `/logs` - Log nanobot (default)\n"
-                    "• `/logs dashboard` - Log dashboard\n"
-                    "• `/logs elastic 100` - Ultime 100 righe Elastic"
-                )
-                return help_text
-            
-            service_name = parts[1].lower()
-            lines = 40
-            
-            # Parsing opzionale numero righe
-            if len(parts) > 2 and parts[2].isdigit():
-                lines = int(parts[2])
-            
-            result = service_manager.get_service_logs(service_name, lines)
-            
-            if result['status'] == 'success':
-                logs = result['logs']
-                if not logs.strip():
-                    return f"📋 **Log {service_name}**: Nessun log disponibile"
-                
-                # Formatta output per Telegram (max 4000 chars)
-                if len(logs) > 4000:
-                    logs = logs[-4000:]
-                    logs = "...[troncato]...\n" + logs
-                
-                return f"📋 **Log {service_name}** (ultime {lines} righe):\n```\n{logs}\n```"
-            else:
-                return f"❌ Errore: {result.get('error', 'Errore sconosciuto')}"
-        
-        except Exception as e:
-            return f"❌ Errore comando /logs: {str(e)}"
-    # /backup - Crea backup completo
+    if cmd == "/osintip":
+        if len(parts) < 2:
+            return "Uso: /osintip <ip>"
 
-    # /restart [servizio] - Riavvia servizio
-    if cmd == "/restart":
-        try:
-            from modules.service_manager import service_manager
-            
-            if len(parts) < 2:
-                services_list = ", ".join(['nanobot', 'dashboard', 'soc', 'xdr', 'wazuh', 'elastic', 'redis'])
-                return f"⚠️ Uso: `/restart <servizio>`\n\nServizi disponibili:\n`{services_list}`"
-            
-            service_name = parts[1].lower()
-            
-            if len(parts) == 2:
-                return f"⚠️ **Conferma riavvio {service_name}**\n\nSei sicuro? Invia:\n`/restart {service_name} yes`"
-            
-            if len(parts) >= 3 and parts[2].lower() == 'yes':
-                result = service_manager.restart_service(service_name)
-                
-                if result['status'] == 'success':
-                    remote_flag = " 🌐 (remoto)" if result.get('remote') else ""
-                    return f"{result['message']}{remote_flag}\n\n✅ Servizio {service_name} operativo"
-                elif result['status'] == 'warning':
-                    return f"{result['message']}\n\n⚠️ Verifica status con `/logs {service_name}`"
-                else:
-                    return f"❌ Errore: {result.get('error', 'Errore sconosciuto')}"
-            else:
-                return f"⚠️ Conferma non valida. Usa: `/restart {service_name} yes`"
-        
-        except Exception as e:
-            return f"❌ Errore comando /restart: {str(e)}"
-    if cmd == "/backup":
-        try:
-            from modules.service_manager import service_manager
-            result = service_manager.create_backup()
-            if result['status'] == 'success':
-                return (
-                    f"✅ **Backup creato con successo**\n\n"
-                    f"📦 File: `{result['backup_filename']}`\n"
-                    f"📏 Dimensione: {result['size_mb']} MB\n"
-                    f"📁 Percorso: `{result['backup_path']}`\n"
-                    f"🕐 Timestamp: {result['timestamp']}"
-                )
-            else:
-                return f"❌ Errore backup: {result.get('error', 'Errore sconosciuto')}"
-        except Exception as e:
-            return f"❌ Errore comando /backup: {str(e)}"
+        ip = parts[1]
 
-    # /update - Aggiorna da Gitea e riavvia
-    if cmd == "/update":
         try:
-            from modules.service_manager import service_manager
-            if len(parts) < 2 or parts[1].lower() != 'yes':
-                return "⚠️ **Conferma aggiornamento**\n\nQuesto comando:\n1. Esegue `git pull`\n2. Riavvia tutti i servizi\n\nSei sicuro? Invia:\n`/update yes`"
-            result = service_manager.update_from_git()
-            if result['status'] == 'success':
-                msg = "✅ **Aggiornamento completato**\n\n"
-                if 'git_output' in result:
-                    msg += f"📥 Git output:\n```\n{result['git_output']}\n```\n"
-                if 'services_restarted' in result:
-                    msg += "\n🔄 **Servizi riavviati:**\n"
-                    for svc in result['services_restarted']:
-                        icon = "✅" if svc['status'] == 'success' else "⚠️"
-                        msg += f"  {icon} {svc['service']}\n"
-                return msg
-            else:
-                return f"❌ Errore: {result.get('error', 'Errore sconosciuto')}"
-        except Exception as e:
-            return f"❌ Errore comando /update: {str(e)}"
+            # 1. Analisi Base (Suricata + DNS + ASN + Geo + JA3)
+            base_data = analysis_module.full_analysis(ip)
 
-    # /config - Visualizza configurazione sistema
-    # /config - Visualizza configurazione sistema
-    # /config - Visualizza configurazione sistema
-    if cmd == "/config":
-        try:
-            from modules.service_manager import service_manager
-            result = service_manager.get_config()
-            
-            if result['status'] == 'success':
-                config = result['config']
-                
-                # Header
-                msg = [
-                    "🛡️ **NANOBOT SOC - Configurazione Sistema**",
-                    "━━━━━━━━━━━━━━━━━━━━",
-                    f"\n📦 **Versione**: `{config['version']}`"
-                ]
-                
-                # Percorsi
-                msg.append("\n📁 **Percorsi**:")
-                msg.append(f"  • Root: `{config['paths']['nanobot_root']}`")
-                msg.append(f"  • Backup: `{config['paths']['backup_dir']}`")
-                msg.append(f"  • Config: `{config['paths']['config_dir']}`")
-                msg.append(f"  • Data: `{config['paths']['data_dir']}`")
-                
-                # Status Servizi con Uptime
-                msg.append("\n🔧 **Status Servizi**:")
-                for service, status in config['services_status'].items():
-                    icon = "✅" if status == 'active' else "❌" if status == 'inactive' else "⚠️"
-                    uptime = config['services_uptime'].get(service, 'unknown')
-                    if status == 'active' and uptime != 'unknown':
-                        msg.append(f"  {icon} {service}: {status} ⏱️ {uptime}")
-                    else:
-                        msg.append(f"  {icon} {service}: {status}")
-                
-                # Utilizzo Disco
-                disk = config['disk_usage']
-                msg.append("\n💾 **Utilizzo Disco**:")
-                msg.append(f"  • Progetto: {disk['total_project']}")
-                msg.append(f"  • Backup: {disk['backups']}")
-                msg.append(f"  • Spazio libero: {disk['disk_free']} ({disk['disk_use_percent']} usato)")
-                
-                # Database
-                msg.append("\n🗄️ **Database**:")
-                
-                # Elastic - Informazioni dettagliate
-                elastic = config['elastic']
-                if elastic.get('status') == 'connected':
-                    health_icon = elastic.get('health_icon', '✅')
-                    cluster_name = elastic.get('cluster_name', 'unknown')
-                    cluster_version = elastic.get('cluster_version', 'unknown')
-                    health_status = elastic.get('health_status', 'unknown')
-                    nodes = elastic.get('number_of_nodes', 0)
-                    data_nodes = elastic.get('number_of_data_nodes', 0)
-                    shards = elastic.get('active_shards', 0)
+            # 2. Lookup OSINT interno (GreyNoise, AbuseIPDB, VT, ecc.)
+            osint_results = osint_module.osint_lookup(ip, base_data)
+            profile = osint_results.get("profile_summary", "")
+
+            # Estraggo lo stato dell'IP dai dati base per la protezione RFC 1918
+            is_private = base_data.get("is_private", False) if isinstance(base_data, dict) else False
+
+            # 3. Enrichment OTX (AlienVault) - Eseguito SOLO per IP pubblici
+            if not is_private:
+                try:
+                    from modules.intel_otx import otx_enrich
+                    otx_summary = otx_enrich(ip)
                     
-                    msg.append(f"  {health_icon} **Elasticsearch**:")
-                    msg.append(f"    • Cluster: {cluster_name} v{cluster_version}")
-                    msg.append(f"    • Status: {health_status}")
-                    msg.append(f"    • Nodi: {nodes} ({data_nodes} data)")
-                    msg.append(f"    • Shards attivi: {shards}")
-                    msg.append(f"    • Endpoint: {elastic.get('endpoint', 'unknown')}")
-                else:
-                    elastic_icon = "⚠️" if elastic.get('status') == 'partial' else "❌"
-                    msg.append(f"  {elastic_icon} Elastic: {elastic.get('message', 'unknown')}")
-                
-                # Wazuh - Con versione
-                wazuh = config['wazuh']
-                wazuh_icon = "✅" if wazuh.get('status') == 'running' else "⚠️" if wazuh.get('status') in ['configured', 'stopped'] else "❌"
-                wazuh_msg = wazuh.get('message', wazuh.get('status', 'unknown'))
-                msg.append(f"  {wazuh_icon} Wazuh: {wazuh_msg}")
-                
-                # Redis - Con versione e uptime
-                redis = config['redis']
-                if redis.get('status') == 'connected':
-                    redis_version = redis.get('version', 'unknown')
-                    redis_uptime = redis.get('uptime', 'unknown')
-                    msg.append("  ✅ **Redis**:")
-                    msg.append(f"    • Versione: v{redis_version}")
-                    msg.append(f"    • Uptime: {redis_uptime}")
-                    msg.append("    • Status: Connesso")
-                else:
-                    redis_icon = "⚠️" if redis.get('status') in ['stopped', 'cli_missing'] else "❌"
-                    msg.append(f"  {redis_icon} Redis: {redis.get('message', 'unknown')}")
-                
-                # Dashboard
-                dashboard = config['dashboard']
-                msg.append("\n🌐 **Dashboard**:")
-                msg.append(f"  • Porta: {dashboard['port']}")
-                msg.append(f"  • Auth: {dashboard['auth']}")
-                msg.append(f"  • Status: {dashboard.get('message', dashboard.get('status', 'unknown'))}")
-                
-                # Informazioni Backup
-                backups = config['backups']
-                msg.append("\n💾 **Backup**:")
-                msg.append(f"  • Totale backup: {backups['count']}")
-                if backups['last_backup'] != 'none':
-                    msg.append(f"  • Ultimo backup: {backups['last_backup_time']}")
-                    msg.append(f"  • Dimensione ultimo: {backups['last_backup_size_mb']} MB")
-                else:
-                    msg.append("  • Ultimo backup: mai eseguito")
-                
-                return "\n".join(msg)
-            else:
-                return f"❌ Errore: {result.get('error', 'Errore sconosciuto')}"
-        
+                    # 4. Inseriamo OTX dentro il profilo finale
+                    if otx_summary:
+                        profile += "\n\n━━━━━━━━━━━━━━━━━━━━━━\n"
+                        profile += otx_summary
+                except Exception as otx_err:
+                    # Se OTX fallisce, lo logghiamo ma lasciamo che il bot risponda con il resto dell'OSINT
+                    logger.error(f"[OSINT] Errore non bloccante enrichment OTX: {otx_err}")
+                    profile += "\n\n🛰️ **OTX AlienVault**\n⚠️ Servizio temporaneamente non disponibile."
+
+            return profile or "⚠️ Errore nella generazione del profilo."
+
         except Exception as e:
-            return f"❌ Errore comando /config: {str(e)}"
+            logger.error(f"[OSINT] Errore critico globale: {e}")
+            return f"🚨 Errore durante l'analisi OSINT: `{e}`"
+
+    # ---------------------------------------------------------
+    # WHOIS & ASN (Attribuzione Enterprise - Unificata V5.1)
+    # ---------------------------------------------------------
+    if cmd in ["/whois", "/asn"]:
+        if len(parts) < 2: return f"❌ Uso: `{cmd} <IP>`"
+        target = parts[1].strip()
+
+        if cmd == "/asn":
+            from modules.asn_engine import run_asn
+            report_finale = run_asn(target)
+        else:
+            from modules.whois_engine import run_whois
+            # run_whois ora include già il Triage Action Plan internamente
+            report_finale = run_whois(target)
+
+        if report_finale is None:
+            return "❌ Errore: Nessun dato restituito dal modulo."
+
+        # NON AGGIUNGERE NULLA QUI. Il report_finale è già completo.
+        return report_finale
+
+    # IOC DETECTION — IOC Engine Enterprise
+    elif cmd == "/ioc": # Usa elif se è in una catena di comandi
+        if len(parts) < 2:
+            send_message("Uso: /ioc <valore> (ip, dominio, hash, url, email, CVE, ecc.)")
+        else:
+            value = parts[1].strip()
+            from modules.ioc_engine import run_ioc
+
+            # 1. Otteniamo il report dal modulo esterno
+            report = run_ioc(value)
+
+            # 2. Lo inviamo tramite la nostra funzione send_message
+            # NON USARE RETURN QUI, o rompi il flusso del bot
+            send_message(report)
+
+    # INTELLIGENCE INTELLIGENTE (OSINT + AVANZATA + TI ESTESA)
+    if cmd == "/intel":
+        if len(parts) < 2:
+            send_message("Uso: /intel <ip>")
+            return None
+
+        ip = parts[1]
+
+        try:
+            from modules.intel_extended import build_extended_intel
+        except Exception as e:
+            send_message(f"Errore import modulo TI estesa: {e}")
+            return None
+
+        try:
+            res = build_extended_intel(ip)
+        except Exception as e:
+            send_message(f"Errore generazione report TI estesa: {e}")
+            return None
+
+        report = str(res)
+
+        # --- INTEGRAZIONE OTX ENRICHMENT (PROTEZIONE RFC 1918 + TRY ISOLATO) ---
+        try:
+            import ipaddress
+            is_private = ipaddress.ip_address(ip).is_private
+        except Exception:
+            is_private = False
+
+        if not is_private:
+            try:
+                from modules.intel_otx import otx_enrich
+                otx_summary = otx_enrich(ip)
+                if otx_summary:
+                    report += "\n\n━━━━━━━━━━━━━━━━━━━━━━\n"
+                    report += otx_summary
+            except Exception as otx_err:
+                logger.error(f"[INTEL] Errore non bloccante arricchimento OTX: {otx_err}")
+                report += "\n\n🛰️ **OTX AlienVault**\n⚠️ Servizio temporaneamente non disponibile."
+        # -----------------------------------------------------------------------
+
+        MAX = 3500
+
+        if len(report) > MAX:
+            send_message(f"🧠 *Intel per `{ip}`* (output lungo, spezzato)")
+            for i in range(0, len(report), MAX):
+                send_message(report[i:i+MAX])
+            return None
+
+        send_message(report)
+        return None
+
+    # ---------------------------------------------------------
+    # IPINFO DISPATCHER (Versione Hardened, Safe Scope & Return V5.3)
+    # ---------------------------------------------------------
+    if cmd == "/ipinfo":
+        if len(parts) < 2:
+            return "❌ Uso: `/ipinfo <IP> [correlate]`"
+
+        ip = parts[1].strip()
+        from modules.profile import add_triage_links
+        from modules.ipinfo_engine import run_ipinfo
+
+        # Estrazione preventiva dell'oggetto messaggio
+        m_obj = None
+        if 'message' in locals() and locals()['message'] is not None: m_obj = locals()['message']
+        elif 'msg' in locals() and locals()['msg'] is not None: m_obj = locals()['msg']
+        elif 'update' in locals() and locals()['update'] is not None:
+            up = locals()['update']
+            if hasattr(up, 'message'): m_obj = up.message
+
+        # Caso A: Correlazione Multi-IP
+        if len(parts) > 2 and parts[2].lower() == "correlate":
+            try:
+                from modules.ipinfo_engine import build_ipinfo_correlate
+                report = build_ipinfo_correlate(ip)
+                report += "\n" + add_triage_links(ip, 0.0)
+
+                if len(report) > 3500:
+                    target_chat = None
+                    if m_obj:
+                        if isinstance(m_obj, dict): target_chat = m_obj.get('chat', {}).get('id')
+                        else:
+                            chat_attr = getattr(m_obj, 'chat', None)
+                            if chat_attr and hasattr(chat_attr, 'id'): target_chat = chat_attr.id
+                            elif hasattr(m_obj, 'chat_id'): target_chat = m_obj.chat_id
+
+                    if not target_chat:
+                        target_chat = globals().get('TELEGRAM_CHAT_ID') or globals().get('SOC_CID') or int(get_telegram_chat_id())
+
+                    if target_chat:
+                        send_message(target_chat, f"🔗 *Correlazioni per `{ip}`*")
+                        send_message(target_chat, report)
+                        return "✅ Report di correlazione lungo inviato sul canale del SOC." # FIX: Stringa esplicita per fermare il fallback
+                    else:
+                        return report
+
+                return report
+            except Exception as e:
+                import traceback
+                logger.error(f"[IPINFO-CORR] Errore: {e}\n{traceback.format_exc()}")
+                return f"⚠️ Errore correlazione per `{ip}`: {e}"
+
+        # Caso B: Query IP Standard (Il tuo engine che abbiamo testato prima)
+        else:
+            try:
+                # Eseguiamo l'engine che ha dato ottimo output nel terminale
+                report_standard = run_ipinfo(ip)
+                if report_standard:
+                    # Aggiungiamo i link di triage rapidi per completare il report
+                    report_standard += "\n" + add_triage_links(ip, 0.0)
+                    return report_standard # FIX CRITICO: Torniamo subito la stringa al bot!
+                else:
+                    return f"🔎 Nessun dato OSINT/Intel rilevato per `{ip}`."
+            except Exception as e:
+                import traceback
+                logger.error(f"[IPINFO-STD] Errore nell'engine: {e}\n{traceback.format_exc()}")
+                return f"⚠️ Errore analisi standard per `{ip}`: {e}"
+
+    # ---------------------------------------------------------
+    # THREAT HUNTING — BLOCCO UNIFICATO ENTERPRISE (V3.2)
+    # ---------------------------------------------------------
+    if cmd.startswith("/huntsession+"):
+        from modules.hunt import hunt_session_plus
+        
+        # Uso 'cmd_text' che è l'input pulito passato dal dispatcher
+        # Non serve cercare in locals(), prendiamo l'input già parsato
+        try:
+            log_debug(f"[Hunt] Esecuzione sessione: {cmd_text}")
+            
+            # Manteniamo la compatibilità con l'array parts
+            actual_parts = cmd_text.split()
+            
+            return hunt_session_plus.handle_huntsession_plus(actual_parts, send_message)
+
+        except Exception as e:
+            log_error(f"[Hunt] Errore critico: {str(e)}")
+            return f"❌ Errore critico nel modulo Hunt: {str(e)}"    
+
+    # --- COMANDO /hunt: Radar, Domains e Analisi ---
+    elif cmd == "/hunt":
+        try:
+            # 1. RECUPERO SICURO DI SOC_CID
+            # Se la variabile globale esiste, la usa; altrimenti usa un ID di sistema o 0
+            current_cid = globals().get('SOC_CID', 0) 
+            
+            from modules.hunt.handler import hunt_dispatcher
+
+            # 2. Recupero m_obj
+            m_obj = None
+            if 'message' in locals() and locals()['message']: m_obj = locals()['message']
+            elif 'msg' in locals() and locals()['msg']: m_obj = locals()['msg']
+            elif 'update' in locals() and locals()['update'] and hasattr(locals()['update'], 'message'): 
+                m_obj = locals()['update'].message
+
+            # 3. Creazione oggetto di compatibilità (con ID sicuro)
+            if not m_obj:
+                class CompatibilityMsg:
+                    def __init__(self, fid):
+                        self.chat_id = fid
+                        self.text = "/hunt all"
+                        class FakeChat:
+                            def __init__(self, f): self.id = f
+                        self.chat = FakeChat(fid)
+                m_obj = CompatibilityMsg(current_cid)
+
+            # 4. Esecuzione Dispatcher usando current_cid invece di SOC_CID
+            if hasattr(m_obj, 'chat_id') and (not m_obj.chat_id or m_obj.chat_id == 0):
+                m_obj.chat_id = current_cid
+                if hasattr(m_obj, 'chat'):
+                    m_obj.chat.id = current_cid
+
+            risultato = hunt_dispatcher(None, m_obj, args=parts[1:] if len(parts) > 1 else ["all"])
+            
+            return risultato[0] if isinstance(risultato, (tuple, list)) else risultato
+
+        except Exception as e:
+            import traceback
+            logger.error(f"[HUNT-CRASH] {e}\n{traceback.format_exc()}")
+            return f"❌ Errore esecuzione Hunt: {e}"
+
+    # ---------------------------------------------------------
+    # SUITE HUNT (V3.1 - HARDENED SWITCH & DYNAMIC IMPORTS)
+    # ---------------------------------------------------------
+    # ID SOC FORZATO di Fallback
+    SOC_CID = int(get_telegram_chat_id())
+
+    if cmd == "/huntip":
+        if len(parts) < 2: return "❌ Uso: `/huntip <IP>`"
+        target_ip = parts[1]
+
+        try:
+            from modules.hunt.handler import hunt_dispatcher
+
+            # Ecosistema Nanobot Compliant: emuliamo sia dizionario che oggetto Pyrogram/Telebot
+            class EmergencyMsg:
+                def __init__(self, c_id):
+                    self.chat_id = c_id
+                    self.id = c_id
+                    self.text = f"/huntip {target_ip}"
+                    class FakeChat: id = c_id
+                    self.chat = FakeChat()
+                def get(self, key, default=None):
+                    # Compatibilità se l'engine lo tratta come dizionario JSON
+                    if key == 'chat': return {'id': self.chat_id}
+                    return default
+
+            msg_obj = EmergencyMsg(SOC_CID)
+
+            # Esecuzione del dispatcher di caccia
+            risultato = hunt_dispatcher(None, msg_obj, args=[target_ip])
+
+            if risultato:
+                testo = risultato[0] if isinstance(risultato, tuple) else risultato
+                clean_testo = testo.split("⚡️ TRIAGE")[0].strip()
+
+                from modules.profile import add_triage_links
+                send_message(SOC_CID, f"🎯 **HUNT REPORT: {target_ip}**\n\n{clean_testo}\n\n" + add_triage_links(target_ip, 0.0))
+
+            return None
+        except Exception as e:
+            return f"🚨 Errore: `{str(e)}`"
+
+    # --- SOTTO-MODULI HUNT PROFILE (Importazione Dinamica Protetta) ---
+    elif cmd in ["/huntsig", "/huntclass", "/huntport"]:
+        from modules.hunt import hunt_profile
+        if cmd == "/huntsig": return hunt_profile.handle_huntsig(parts, send_message)
+        if cmd == "/huntclass": return hunt_profile.handle_huntclass(parts, send_message)
+        if cmd == "/huntport": return hunt_profile.handle_huntport(parts, send_message)
+
+    # --- SOTTO-MODULI HUNT FILTERS (Filtri su Flussi e OSINT) ---
+    elif cmd in ["/huntflow", "/huntproto", "/huntasn", "/huntdomain", "/huntja3", "/huntcountry"]:
+        from modules.hunt import hunt_filters
+        if cmd == "/huntflow": return hunt_filters.handle_huntflow(parts, offset=0)
+        if cmd == "/huntproto": return hunt_filters.handle_huntproto(parts, offset=0)
+        if cmd == "/huntasn": return hunt_filters.handle_huntasn(parts, offset=0)
+        if cmd == "/huntdomain": return hunt_filters.handle_huntdomain(parts, offset=0)
+        if cmd == "/huntja3": return hunt_filters.handle_huntja3(parts, offset=0)
+        if cmd == "/huntcountry": return hunt_filters.handle_huntcountry(parts, offset=0)
+
+    # --- SOTTO-MODULI HUNT GENERIC (Core Engine delle Timeline/Storie) ---
+    elif cmd in ["/huntall", "/hunttime", "/huntcombo", "/huntthreat", "/huntprofile", "/huntcorrelate", "/huntstory", "/daily", "/huntignore", "/huntignore_remove"]:
+        from modules.hunt import hunt_generic
+        if cmd == "/huntall": return hunt_generic.handle_huntall(parts, send_message)
+        if cmd == "/hunttime": return hunt_generic.handle_hunttime(parts, send_message)
+        if cmd == "/huntcombo": return hunt_generic.handle_huntcombo(parts, send_message)
+        if cmd == "/huntthreat": return hunt_generic.handle_huntthreat(parts, send_message)
+        if cmd == "/huntprofile": return hunt_generic.handle_huntprofile(parts, send_message)
+        if cmd == "/huntcorrelate": return hunt_generic.handle_huntcorrelate(parts, send_message)
+        if cmd == "/huntstory": return hunt_generic.handle_huntstory(parts, send_message)
+        if cmd == "/daily": return hunt_generic.handle_dailyreport(parts, send_message)
+        if cmd == "/huntignore": return hunt_generic.handle_ignore_add(parts, send_message)
+        if cmd == "/huntignore_remove": return hunt_generic.handle_ignore_remove(parts, send_message)
+
+    # --- MODULI STANDALONE COMPLEMENTARI ---
+    elif cmd == "/hunttrace":
+        from modules.hunt import hunt_trace
+        return hunt_trace.handle_hunttrace(parts, send_message)
+
+    elif cmd == "/huntdeep":
+        from modules.hunt import hunt_deep
+        return hunt_deep.handle_huntdeep(parts, send_message)
+
+    elif cmd == "/hunttunnel":
+        from modules.hunt import hunt_tunnel
+        return hunt_tunnel.handle_hunttunnel(parts, send_message)
+
+    elif cmd == "/huntreport":
+        from modules.hunt import hunt_summary
+        return hunt_summary.handle_huntreport(parts, send_message)
+
+    elif cmd == "/huntpcap":
+        from modules.hunt import hunt_pcap
+        return hunt_pcap.handle_huntpcap(parts, send_message)
+
+    # ---------------------------------------------------------
+    # THREAT HUNTING — ASYNC EXECUTION & MAPPING (V3.1)
+    # ---------------------------------------------------------
+    # ID SOC di Fallback recuperato dal contesto dell'oggetto messaggio se disponibile
+    # Altrimenti usa l'ID standard del tuo SOC
+    SOC_CID = locals().get('message', {}).get('chat', {}).get('id', int(get_telegram_chat_id())) if 'message' in locals() else int(get_telegram_chat_id())
+
+    if cmd == "/huntsession":
+        if len(parts) < 2: return "❌ Uso: `/huntsession <IP>`"
+        target_ip = parts[1]
+
+        import threading
+        from modules.hunt import hunt_session
+
+        def run_huntsession_async(p, sm, c_id):
+            try:
+                # Esegue la logica pesante nel thread isolato
+                hunt_session.handle_huntsession(p, sm)
+            except Exception as e:
+                # Usiamo il logger corretto 'logger' al posto di 'lg'
+                logger.error(f"Errore nel thread huntsession: {e}")
+                sm(c_id, f"❌ **HUNT ERROR**: Impossibile completare l'analisi di sessione per `{target_ip}`")
+
+        # Avvio del thread daemonizzato per non bloccare il Core
+        thread = threading.Thread(target=run_huntsession_async, args=(parts, send_message, SOC_CID))
+        thread.daemon = True
+        thread.start()
+
+        # Risposta istantanea all'analista
+        return f"📡 `SOC ENGINE`: Analisi sessioni avviata per `{target_ip}`.\nIl report verrà inviato qui non appena pronto (Background Processing attivo)."
+
+    elif cmd == "/huntgraph":
+        from modules.hunt import hunt_graph
+        return hunt_graph.handle_huntgraph(parts, send_message)
+
+    elif cmd == "/huntseverity":
+        from modules.hunt import hunt_filters
+        return hunt_filters.handle_huntseverity(parts, offset=0)
+
+    elif cmd == "/hunt_radar":
+        from modules.hunt import hunt_radar
+        return hunt_radar.handle_hunt_radar(parts, send_message)
+
+    elif cmd == "/map":
+        from modules.hunt import correlate_ip as hunt_correlate
+        # Importiamo al volo la funzione per caricare gli eventi se non globale
+        from modules.intelligence import load_events 
+
+        try:
+            user_input = " ".join(parts[1:]).strip()
+            logger.info(f"Generating adjacency map. Mode/Filter: {user_input if user_input else 'GLOBAL'}")
+
+            # Corretto l'invio passando il canale di destinazione
+            send_message(SOC_CID, "🌐 Generazione Mappa Adiacenze in corso...")
+
+            # Carichiamo i dati (limit=10000 per visione d'insieme strutturata)
+            # include_flows=True forza il caricamento di tutti i tipi di eventi (dns, tls, http, flow)
+            events = load_events(limit=10000, include_flows=True)
+            graph = hunt_correlate.map_internal_relations(events)
+
+            # Generazione del report di adiacenza evoluto
+            report = hunt_correlate.format_internal_report(graph, user_input)
+
+            # Invio del report finale sul canale del SOC
+            send_message(SOC_CID, report)
+            return None
+
+        except Exception as e:
+            logger.error(f"[MAP ERROR] {e}")
+            send_message(SOC_CID, f"❌ Errore mappa: {str(e)}")
+            return None
+
+    # ---------------------------------------------------------
+    # GESTIONE NOTIFICHE SOC (MUTE/UNMUTE)
+    # ---------------------------------------------------------
+    if cmd == "/mute":
+        try:
+            with open("/opt/nanobot/.alert_mute", "w") as f:
+                f.write("muted")
+            # Chiamata senza chat_id: usa il default configurato
+            send_message("🔕 <b>Alerting Silenziato.</b>\nIl motore SOC continuerà l'analisi, ma le notifiche Telegram sono disattivate.")
+        except Exception as e:
+            log_error(f"Errore durante il mute: {e}")
+        return
+
+    if cmd == "/unmute":
+        import os
+        try:
+            mute_path = "/opt/nanobot/.alert_mute"
+            if os.path.exists(mute_path):
+                os.remove(mute_path)
+                send_message("🔔 <b>Alerting Attivato.</b>\nLe notifiche in tempo reale sono di nuovo operative.")
+            else:
+                send_message("L'alerting è già attivo.")
+        except Exception as e:
+            log_error(f"Errore durante l'unmute: {e}")
+        return
+
+    # ---------------------------------------------------------
+    # GESTIONE SMART MUTE SELETTIVO (v5.7)
+    # ---------------------------------------------------------
+    if cmd == "/mute_alert":
+        # Prende tutto il testo dopo il comando
+        alert_sig = " ".join(parts[1:]) if len(parts) > 1 else None
+        
+        if not alert_sig:
+            send_message("⚠️ Indica la firma dell'alert da silenziare.\nEsempio: <code>/mute_alert SURICATA QUIC failed decrypt</code>")
+            return
+            
+        try:
+            from modules.hunt.hunt_radar import mute_alert
+            res_msg = mute_alert(alert_sig, hours=4)
+            send_message(f"{res_msg}")
+        except Exception as e:
+            log_error(f"Errore Smart Mute: {e}")
+            send_message("❌ Errore durante l'attivazione dello Smart Mute.")
+        return
+
+    if cmd == "/unmute_alert":
+        alert_sig = " ".join(parts[1:]) if len(parts) > 1 else None
+        
+        if not alert_sig:
+            send_message("⚠️ Indica quale alert vuoi riattivare.\nEsempio: <code>/unmute_alert SURICATA QUIC failed decrypt</code>")
+            return
+            
+        try:
+            from modules.hunt.hunt_radar import MUTE_DB
+            # Rimuoviamo la chiave dal dizionario globale
+            # Puliamo la stringa per sicurezza
+            sig_to_remove = alert_sig.strip()
+            if sig_to_remove in MUTE_DB:
+                del MUTE_DB[sig_to_remove]
+                send_message(f"🔔 Alert <code>{sig_to_remove}</code> riattivato correttamente.")
+            else:
+                send_message("L'alert specificato non è nella lista dei silenziati.")
+        except Exception as e:
+            log_error(f"Errore Unmute Alert: {e}")
+            send_message("❌ Errore durante la riattivazione dell'alert.")
+        return
+
+    # ---------------------------------------------------------
+    # ANOMALY DETECTION (BEHAVIORAL V3.2) - NARRATIVE ENGINE
+    # ---------------------------------------------------------
+    if cmd == "/anomaly":
+        if len(parts) < 2:
+            send_message("⚠️ <b>Uso:</b> <code>/anomaly &lt;IP&gt;</code>")
+            return
+
+        target_ip = parts[1]
+        send_message(f"🧪 <b>Inizializzazione Analisi...</b>\nTarget: <code>{target_ip}</code>")
+
+        try:
+ #             import json
+            import os
+            from modules.anomaly import AnomalyEngine
+
+            # Importazione sicura di get_params
+            try:
+                from modules.geoip import get_params
+            except ImportError:
+                get_params = None
+
+            log_path = "/var/log/suricata/eve.json"
+            if not os.path.exists(log_path):
+                send_message("❌ <b>Errore:</b> Log non trovato.")
+                return
+
+            logs = []
+            # Lettura efficiente delle ultime 10k righe
+            with os.popen(f'tail -n 10000 {log_path}') as f:
+                for line in f:
+                    try:
+                        event = json.loads(line)
+                        if 'timestamp' in event:
+                            event['@timestamp'] = event['timestamp']
+
+                        # Filtro IP Sorgente o Destinazione
+                        if target_ip in [event.get('src_ip'), event.get('dest_ip')]:
+                            logs.append(event)
+                    except: continue
+
+            if not logs:
+                send_message(f"ℹ️ Nessun dato recente trovato per <code>{target_ip}</code>.")
+                return
+
+            # Avvio Motore di Analisi
+            engine = AnomalyEngine(logs, target_ip)
+            engine.run_all_checks()
+
+            # Arricchimento Geografico
+            if get_params:
+                try:
+                    geo = get_params(target_ip)
+                    if hasattr(engine, 'set_geo_context'):
+                        # FORZIAMO IL PASSAGGIO DI UNA STRINGA
+                        country_label = str(geo.get('country', 'Unknown'))
+                        engine.set_geo_context(country_label)
+                except: 
+                    pass
+            # Generazione e invio del report narrativo
+            report_text = engine.get_narrative()
+            send_message(report_text)
+
+        except Exception as e:
+            # Fallback per errori imprevisti
+            send_message(f"❌ <b>Errore critico Engine:</b> <code>{str(e)}</code>")
+        return
+
+    # ---------------------------------------------------------
+    # THREAT ACTOR PROFILING & INTELLIGENCE (v4.5 - STABLE)
+    # ---------------------------------------------------------
+    elif cmd == "/actor":
+        try:
+            import os
+ #             import json
+            from modules.geoip import get_params
+            from modules.asn import asn_lookup
+
+            target = parts[1] if len(parts) > 1 else None
+            if not target:
+                send_message("⚠️ Specifica un IP.\nEsempio: <code>/actor 1.2.3.4</code>")
+                return
+
+            # 1. Recupero Log Recenti
+            logs = []
+            log_path = "/var/log/suricata/eve.json"
+            if os.path.exists(log_path):
+                with os.popen(f'tail -n 10000 {log_path}') as f:
+                    for line in f:
+                        try:
+                            event = json.loads(line)
+                            if target in [event.get('src_ip'), event.get('dest_ip')]:
+                                logs.append(event)
+                        except: continue
+
+            # 2. Recupero Dati OSINT/Geo
+            geo = get_params(target)
+            asn = asn_lookup(target)
+            
+            # 3. CHIAMATA CORRETTA: Usiamo generate_dynamic_profile per i log
+            # L'istanza è actor_engine (definita alla fine di modules/actor.py)
+            profile_res = actor_engine.generate_dynamic_profile(target, logs)
+            cti_report = actor_engine.format_telegram_report(profile_res, target)
+
+            # 4. Intestazione Geografica (Sempre visibile)
+            header = (
+                f"👤 <b>ACTOR PROFILE: {target}</b>\n"
+                f"├ 📍 <b>Loc:</b> {geo['city']}, {geo['country']} {geo['flag']}\n"
+                f"├ 🏢 <b>ISP:</b> {geo['isp']}\n"
+                f"└ 🏗️ <b>Infra:</b> {asn.get('infrastructure', 'Unknown')}\n"
+                "---"
+            )
+
+            send_message(header + "\n" + cti_report)
+
+        except Exception as e:
+            send_message(f"❌ <b>Errore Profiling:</b> <code>{str(e)}</code>")
+        return
+
+    # ---------------------------------------------------------
+    # STATS & HUNT GENERIC
+    # ---------------------------------------------------------
+    if cmd in ["/stats", "/statsexec", "/statsanalyst", "/statscompact"]:
+        try:
+            from modules.hunt import hunt_generic
+            
+            if cmd == "/stats":
+                return hunt_generic.handle_stats(parts, send_message)
+            elif cmd == "/statsexec":
+                return hunt_generic.handle_statsexec(parts, send_message)
+            elif cmd == "/statsanalyst":
+                return hunt_generic.handle_stats(parts, send_message)
+            elif cmd == "/statscompact":
+                return hunt_generic.handle_statscompact(parts, send_message)
+                
+        except ImportError:
+            return "❌ Errore: Modulo 'hunt_generic' non trovato."
+        except Exception as e:
+            return f"❌ Errore esecuzione {cmd}: {e}"
+
+        # ---------------------------------------------------------
+        # PARSER TIMESTAMP ROBUSTO (NO FREEZE, NO BLOCCO)
+        # ---------------------------------------------------------
+        def parse_time(e):
+            ts = e.get("timestamp", "")
+
+            # Se non è stringa → scarta
+            if not isinstance(ts, str):
+                return None
+
+            # Normalizza timezone "+0000" → "+00:00"
+            if ts.endswith("+0000"):
+                ts = ts[:-5] + "+00:00"
+                print(f"[HUNTTIME] parse_time: TS FIXED OFFSET = {ts}", flush=True)
+
+            # Normalizza "Z" → "+00:00"
+            if ts.endswith("Z"):
+                ts = ts[:-1] + "+00:00"
+
+            # Rimuovi caratteri invisibili
+            ts = "".join(c for c in ts if ord(c) >= 32)
+
+            # Parser robusto SOLO con strptime (NO fromisoformat)
+            fmts = [
+                "%Y-%m-%dT%H:%M:%S.%f+00:00",
+                "%Y-%m-%dT%H:%M:%S+00:00",
+                "%Y-%m-%dT%H:%M:%S.%",
+                "%Y-%m-%dT%H:%M:%S",
+            ]
+
+            # Prova i formati standard definiti in fmts
+            for f in fmts:
+                try:
+                    # Normalizza il formato ISO (Z -> +00:00) per compatibilità totale
+                    clean_ts = ts.replace('Z', '+00:00')
+                    return datetime.datetime.fromisoformat(clean_ts)
+                except:
+                    try:
+                        return datetime.datetime.strptime(ts, f)
+                    except:
+                        pass
+
+            # Fallback Estremo: Gestione manuale dei microsecondi variabili
+            try:
+                if "." in ts:
+                    # Rimuove tutto ciò che segue il timestamp base per un parsing pulito
+                    base = ts.split("+")[0].split("Z")[0]
+                    dt = datetime.datetime.fromisoformat(base)
+                    # Forza il fuso orario UTC se manca, per allinearsi a Suricata
+                    return dt.replace(tzinfo=datetime.timezone.utc)
+            except:
+                return None
+
+        # ---------------------------------------------------------
+        # FILTRAGGIO EVENTI (Fix v3.2 - Protezione variabili)
+        # ---------------------------------------------------------
+        filtered = []
+        
+        # Recupero sicuro delle variabili di range
+        # Se non esistono nel contesto (causando il NameError), usiamo 0 e infinito
+        s_val = locals().get('start', 0)
+        e_val = locals().get('end', float('inf'))
+
+        for e in events:
+            # print("[HUNTTIME] PARSING EVENT TIMESTAMP", flush=True) 
+            t = parse_time(e)
+            
+            # Confronto sicuro: se t è None, saltiamo l'evento
+            if t is not None:
+                # Gestiamo il confronto solo se t è un oggetto datetime valido
+                if s_val <= t <= e_val:
+                    filtered.append(e)
+
+        print(f"[HUNTTIME] FILTERED EVENTS: {len(filtered)}", flush=True)
+
+        if not filtered:
+            return "Nessun evento trovato nel range richiesto."
+
+        return hunting.build_report(f"Hunting Range — {raw}", filtered)
+
+    # ---------------------------------------------------------
+    # GESTORE SOC MANAGER (Priorità Alta)
+    # ---------------------------------------------------------
+    if cmd == "/soc_monitor":
+        try:
+            from modules.soc_manager import get_enhanced_soc_report
+            report, markup = get_enhanced_soc_report()
+            send_message(MY_CHAT_ID, report, reply_markup=markup)
+        except Exception as e:
+            logging.error(f"[SOC-MANAGER] Errore critico: {e}")
+        return None
+
+    if cmd == "/topthreats_hosts":
+        try:
+            import json # IMPORTA QUI
+            from modules.soc_manager import get_topthreats_hosts
+            report, markup = get_topthreats_hosts()
+            # Passa il markup serializzato
+            send_message(MY_CHAT_ID, report, reply_markup=json.dumps(markup))
+        except Exception as e:
+            import logging
+            logging.error(f"[SOC-MANAGER] Errore critico nel dispatcher: {e}")
+        return None
+
+    if cmd == "/topthreats_details":
+        try:
+            import json # IMPORTA QUI
+            from modules.soc_manager import get_threats_details
+            report, markup = get_threats_details()
+            # Passa il markup serializzato
+            send_message(MY_CHAT_ID, report, reply_markup=json.dumps(markup))
+        except Exception as e:
+            import logging
+            logging.error(f"[SOC-MANAGER] Errore critico nel dispatcher: {e}")
+        return None
+
+    # ---------------------------------------------------------
+    # TOP LISTS — ENTERPRISE
+    # ---------------------------------------------------------
+    print(f"[DEBUG] [TOPLISTS] CMD: '{cmd}'  PARTS: {parts}", flush=True)
+
+    # ---------------------------------------------------------
+    # TOP IP (V3.0 - Asset-Aware Edition)
+    # ---------------------------------------------------------
+    if cmd == "/topip":
+        top_report = topl.handle_topip()
+
+        try:
+            import re
+            from modules.naming_engine import get_asset_info, is_internal_ip
+            from modules.oracle_engine import resolve_ip_name # Riutilizziamo la logica dell'Oracolo
+
+            # Estraiamo tutti gli IP trovati nel report per arricchirli
+            found_ips = re.findall(r'(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})', top_report)
+            
+            # Creiamo una mappa di arricchimento per i primi 10 IP per non appesantire
+            for ip in found_ips[:10]:
+                if is_internal_ip(ip):
+                    asset = get_asset_info(ip)
+                    name_label = f"🏠 **{asset['name']}**"
+                else:
+                    dns_name = resolve_ip_name(ip)
+                    name_label = f"🌐 `{dns_name[:20]}..`" if dns_name else "🌐 *Unknown WAN*"
+                
+                # Sostituiamo l'IP nel report con IP + Nome (solo la prima occorrenza)
+                top_report = top_report.replace(ip, f"`{ip}` ({name_label})", 1)
+
+            # Triage rapido sul primo della lista (il Top Talker)
+            if found_ips:
+                from modules.profile import add_triage_links
+                top_report += "\n\n🎯 **Triage Rapido (Top Talker):**"
+                top_report += "\n" + add_triage_links(found_ips[0], 0.0)
+
+        except Exception as e:
+            logging.error(f"[TOP-IP-ENRICH] Errore: {e}")
+
+        return top_report
+
+    # ---------------------------------------------------------
+    # TOP STATS (ASN & Country) + Triage "Smart" V5.3 (FIXED)
+    # ---------------------------------------------------------
+    if cmd in ["/topasn", "/topcountry"]:
+        print(f"[DEBUG] [TOPLISTS] → {cmd}", flush=True)
+        
+        try:
+            # 1. Chiamata corretta alle funzioni del modulo toplists
+            if cmd == "/topasn":
+                report = topl.handle_topasn()
+            else:
+                # Corretto: handle_topcountry è il nome definito nel tuo modulo
+                report = topl.handle_topcountry()
+                
+            import re
+            from modules.profile import add_triage_links
+            
+            # 2. Pulizia per il Triage: ignoriamo i placeholder per trovare il primo dato REALE
+            # Creiamo una versione "filtrata" del report solo per la ricerca della Regex
+            filter_pattern = r"(PRIVATE|UNKNOWN|🏠|🏳️|UNAVAILABLE)"
+            clean_for_regex = re.sub(filter_pattern, "", report)
+
+            # 3. Caccia ai Target nel report pulito
+            ip_match = re.search(r'(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})', clean_for_regex)
+            asn_match = re.search(r'(AS\d+)', clean_for_regex)
+            
+            # Cerca codici nazione (2 lettere maiuscole) che non siano parte di parole più lunghe
+            country_match = re.search(r'\b([A-Z]{2})\b', clean_for_regex)
+            
+            # 4. Iniezione Triage
+            if ip_match:
+                target = ip_match.group(1)
+                report += "\n\n🎯 **Triage rapido IP:**"
+                report += "\n" + add_triage_links(target, 0.0)
+            elif asn_match:
+                target_asn = asn_match.group(1)
+                report += "\n\n🔍 **Investigazione ASN:**"
+                report += f"\n• `/huntasn {target_asn}` — Analizza traffico"
+                report += f"\n• `/whois {target_asn}` — Dettagli proprietario"
+            elif cmd == "/topcountry" and country_match:
+                target_cc = country_match.group(1)
+                report += f"\n\n🌍 **Investigazione Geografica ({target_cc}):**"
+                report += f"\n• `/huntcountry {target_cc}` — Filtra traffico"
+                report += f"\n• `/stats {target_cc}` — Analisi trend"
+
+            return report
+
+        except Exception as e:
+            logger.error(f"[TOPLISTS] Errore critico nel comando {cmd}: {e}")
+            return f"❌ Errore durante l'esecuzione di {cmd}: {e}"
+
+    # ---------------------------------------------------------
+    # TOP SIGNATURES (Global & Per-IP) - FIXED V5.6 ELITE
+    # ---------------------------------------------------------
+
+    # Gestione unificata /topsig e /topsigip
+    if cmd in ["/topsig", "/topsigip"]:
+        # Se l'utente scrive "/topsig 192.168.1.195" o "/topsigip 192.168.1.195"
+        if len(parts) > 1 and not parts[1].lower() == "exec":
+            target_ip = parts[1].strip()
+            print(f"[DEBUG] [TOPLISTS] → handle_top_signatures_ip('{target_ip}')", flush=True)
+            try:
+                from modules.profile import add_triage_links
+                risultato = topl.handle_top_signatures_ip(target_ip)
+                if risultato:
+                    try:
+                        return risultato + "\n" + add_triage_links(target_ip, 0.0)
+                    except: return risultato
+                return f"⚠️ Nessun alert trovato per l'IP `{target_ip}`."
+            except Exception as e:
+                return f"❌ Errore analisi IP: {e}"
+
+        # Caso EXECUTIVE (se l'utente aggiunge 'exec')
+        elif len(parts) > 2 and parts[2].lower() == "exec":
+            target_ip = parts[1].strip()
+            try:
+                from modules.profile import add_triage_links
+                report_exec = topl.handle_top_signatures_ip_exec(target_ip)
+                try:
+                    return report_exec + "\n" + add_triage_links(target_ip, 0.0)
+                except: return report_exec
+            except Exception as e:
+                return f"❌ Errore Executive: {e}"
+
+        # Caso GLOBALE (solo "/topsig")
+        else:
+            print("[DEBUG] [TOPLISTS] → handle_topsig()", flush=True)
+            try:
+                report = topl.handle_topsig()
+                if not report: return "⚠️ Nessun dato globale disponibile."
+                
+                # Triage Rapido Signature #1
+                import re
+                sig_match = re.search(r'1\)\s*(.+?)(?:\s+→|\n|$)', report)
+                if sig_match:
+                    top_sig = sig_match.group(1).strip()
+                    report += "\n\n🛡️ **Analisi Rapida Signature:**"
+                    report += "\n• `/huntsig \"{top_sig}\"` — Cerca host coinvolti"
+                return report
+            except Exception as e:
+                return f"❌ Errore globale: {e}"
+
+    if cmd == "/topflows":
+        print("[DEBUG] [TOPLISTS] → handle_topflows()", flush=True)
+        return topl.handle_topflows()
+
+    # /topports
+    if cmd == "/topports":
+        print("[DEBUG] [TOPLISTS] → handle_topports()", flush=True)
+        risultato = topl.handle_topports()
+        return risultato if risultato else "⚠️ Il modulo topports non ha restituito dati."
+
+    # /topproto
+    if cmd == "/topproto":
+        print("[DEBUG] [TOPLISTS] → handle_topproto()", flush=True)
+        return topl.handle_topproto()
+
+    # --- HEATMAP (IP-Aware & Enterprise) ---
+    if cmd == "/heatmap":
+        # Import locale specifico per evitare conflitti con altre funzioni load_events
+        from modules.heatmap import build_heatmap, format_heatmap
+        from modules.toplists import load_events # <--- Importiamo la versione corretta
+        
+        target_ip = None
+        args_list = parts[1:]
+
+        if args_list:
+            potential_ip = args_list[0]
+            # Validazione IP
+            if "." in potential_ip and any(c.isdigit() for c in potential_ip):
+                target_ip = potential_ip
+
+        # Chiamata alla funzione specifica di toplists
+        events = load_events() 
+        
+        if not events:
+            return "⚠️ Nessun evento trovato in Elasticsearch."
+
+        # Esecuzione heatmap
+        data = build_heatmap(events, target_ip=target_ip)
+        print(f"[DEBUG] Struttura dati Heatmap: {data}", flush=True)
+        return format_heatmap(data, target_ip=target_ip)
+
+    # IP STATS
+    if cmd == "/ipstats":
+        if len(parts) < 2:
+            return "Uso: /ipstats <ip>"
+
+        # Import espliciti basati sui percorsi verificati
+        from modules.ipstats import get_ip_stats
+        from modules.narrative_engine import get_soc_story
+
+        ip = parts[1]
+        stats = get_ip_stats(ip)
+
+        if not stats or stats.get("total", 0) == 0:
+            # Recuperiamo comunque l'osint per mostrare almeno chi è l'IP
+            osint = stats.get("osint", {})
+            return f"_Nessun evento trovato per `{ip}`._\n\n*OSINT:* {osint.get('country', 'Unknown')} {osint.get('flag', '🏳️')}"
+
+        lines = []
+        osint = stats.get("osint", {})
+        lines.append(f"📊 *IP Stats — `{ip}`* — {osint.get('flag', '')} `{osint.get('country', 'Unknown')}`")
+        lines.append(f"- Totale eventi: `{stats.get('total', 0)}`")
+
+        lines.append("\n*Top Signature*")
+        for sig, count in stats.get("top_signatures", []):
+            lines.append(f"- `{sig}` → `{count}`")
+
+        lines.append("\n*Top Destinazioni*")
+        # Ciclo aggiornato con gestione bandiere
+        for item in stats.get("top_dest", []):
+            dst = item.get("ip")
+            count = item.get("count")
+            asn = item.get("asn", "N/A")
+            # Usa la flag dell'item o il fallback se None
+            flag = item.get("flag") or "🏳️"
+            lines.append(f"- {flag} `{dst}` (ASN: {asn}) → `{count}`")
+
+        lines.append("\n*Top Porte*")
+        for port, count in stats.get("top_ports", []):
+            lines.append(f"- `{port}` → `{count}`")
+
+        if stats.get("classes"):
+            lines.append("\n*Classificazione eventi (Suricata)*")
+            for cls, count in stats["classes"]:
+                lines.append(f"- `{cls}` → `{count}` eventi")
+        
+        # --- NARRATIVA SOC ---
+        try:
+            narrative_text = get_soc_story(stats.get("raw_events", []), ip)
+            lines.append("\n" + narrative_text)
+        except Exception as e:
+            lines.append(f"\n⚠️ _Errore nel modulo narrativa: {str(e)}_")
+
+        return "\n".join(lines)
+
+    # ---------------------------------------------------------
+    # ANALISI PIVOT (V9.5 - Asset & Behavior Aware)
+    # ---------------------------------------------------------
+    if cmd == "/pivot":
+        if len(parts) < 2:
+            return "Uso: /pivot <ip>"
+
+        ip = parts[1]
+
+        # 1. Import e analisi core
+        try:
+            from modules.correlation import correlate_ip
+            analysis_data = correlate_ip(ip)
+        except Exception as e:
+            return f"❌ Errore durante l'analisi: {str(e)}"
+
+        results = analysis_data.get("related", [])
+        summary = analysis_data.get("summary", {})
+        # Recuperiamo la narrativa già pronta dal modulo
+        brain_narrative = analysis_data.get("brain_narrative", "")
+
+        # 2. Costruzione Intestazione (Sempre visibile)
+        msg = f"🔍 *Pivoting Analysis — {ip}*\n"
+        msg += f"📌 Host: `{summary.get('profile', {}).get('hostname', 'N/A')}` | OS: `{summary.get('profile', {}).get('os', 'N/A')}`\n"
+        msg += "──────────────────────────────────────────────\n\n"
+
+        correlated_events = {}
+
+        # 3. Sezione Peer (Dinamica)
+        if results:
+            msg += "👥 *Host con Comportamento Simile (Peers):*\n"
+            for r in results[:5]:
+                rip = r["ip"]
+                score = r["score"]
+                msg += f"👤 `[{rip}]` → Score: `{score}`\n"
+                
+                if r.get("shared_protos"):
+                    msg += f"  • Protocolli: `{', '.join(r['shared_protos'])}` \n"
+                
+                if r.get("shared_doms"):
+                    msg += f"  • Domini comuni: `{len(r['shared_doms'])}` \n"
+
+                msg += "\n"
+                correlated_events[rip] = r.get("shared_sigs", [])
+        else:
+            msg += "ℹ️ *Nota:* Nessun peer con score critico identificato. L'host opera in isolamento comportamentale.\n\n"
+
+        # 4. NARRATIVA SOC (Pulita)
+        # Non aggiungiamo intestazioni qui perché sono già incluse nel brain_narrative
+        if brain_narrative:
+            msg += brain_narrative
+        else:
+            msg += "🧠 *SOC Insights*: Analisi completata, comportamento nominale."
+
+        # 5. MITRE ATT&CK OVERLAY
+        if correlated_events:
+            try:
+                from modules.correlate_mitre import correlate_mitre
+                mitre_output = correlate_mitre(ip, correlated_events)
+                if mitre_output:
+                    msg += "\n" + mitre_output
+            except Exception as e:
+                pass # Silenzioso se fallisce l'overlay
+
+        msg += f"\n\n💡 *Analisi Profonda:* `/correlate {ip}`\n"
+        msg += f"🕒 *Timeline:* `/timeline {ip}`"
+
+        return msg
+
+    # ---------------------------------------------------------
+    # SURICATA — STORY MODE IDS
+    # /storyw <ip>
+    # ---------------------------------------------------------
+
+    if cmd == "/storyw":
+        if len(parts) < 2:
+            return "Uso: /storyw <ip>"
+
+        ip = parts[1]
+
+        from modules.campaign_story import build_campaign_story
+
+        events = load_events_alert_es(limit=2000)
+        filtered = [e for e in events if e.get("src_ip") == ip or e.get("dest_ip") == ip]
+
+        return build_campaign_story(ip)
+
+    # STORY — Report completo SOC-grade (modulo ottimizzato)
+    if cmd == "/story":
+        if len(parts) < 2:
+            return "Uso: /story <ip>"
+
+        # Deprecazione: impedisce l'uso di "/story campaign"
+        if parts[1].lower() == "campaign":
+            return "❌ Comando deprecato. Usa /campaignstory <ip>"
+
+        ip = parts[1]
+        return cmd_story(ip)
+
+    # ---------------------------------------------------------
+    # ADVISOR / NEXT - Versione Resiliente (Analizzata)
+    # ---------------------------------------------------------
+    if cmd in ["/advisor", "/next"]:
+        try:
+            # 1. TENTATIVO DI ESTRAZIONE IP (Usa le variabili del contesto)
+            target_ip = None
+            
+            # 'parts' è la variabile standard passata dal dispatch del bot
+            msg_parts = parts if 'parts' in locals() else []
+
+            # Se non abbiamo l'IP in parts, cerchiamo di estrarlo dal testo grezzo
+            if len(msg_parts) < 2:
+                # Usiamo 'text' (il parametro del comando)
+                msg_parts = text.split() if 'text' in locals() else []
+            
+            # Se abbiamo trovato almeno due pezzi, il secondo è l'IP
+            if len(msg_parts) >= 2:
+                target_ip = msg_parts[1].strip()
+            
+            # Controllo finale: se non abbiamo l'IP, diamo l'errore di uso
+            if not target_ip:
+                return "❌ Uso: `/next <ip>`"
+
+            log_info(f"🚀 Advisor attivato per: {target_ip}")
+
+            # --- FASE 2: STATISTICHE (Protette da lentezza) ---
+            stats = {"ports": [], "alerts": [], "total_bytes": 0}
+            try:
+                from modules.ipstats import get_ip_stats
+                # Se questo ci mette 2 minuti, il problema è nel DB/File
+                stats = get_ip_stats(target_ip) or stats
+            except Exception as e:
+                log_error(f"Advisor Stats Error: {e}")
+
+            # --- FASE 3: ASN (Veloce con timeout) ---
+            asn_info = {}
+            try:
+                from modules.asn import asn_lookup
+                asn_info = asn_lookup(target_ip) or {}
+            except:
+                pass
+
+            # --- FASE 4: MENTORE ---
+            from modules.bot_advisor import SOCAdvisor
+            advisor = SOCAdvisor(target_ip, stats=stats, asn_info=asn_info)
+            return advisor.get_strategy()
+
+        except Exception as e:
+            log_error(f"Errore critico Advisor: {e}")
+            return f"⚠️ Errore imprevisto: {str(e)}"
+
+    # ANALYZE (SMART ALIAS: IP OR SIGNATURE)
+    if cmd == "/analyze":
+        if len(parts) < 2:
+            return "Uso corretto: /analyze <IP|signature>"
+
+        target = " ".join(parts[1:])
+        
+        # 1) Controllo se l'input è un indirizzo IP
+        import ipaddress
+        is_ip = False
+        try:
+            # Puliamo l'input da eventuali spazi
+            potential_ip = parts[1].strip()
+            ipaddress.ip_address(potential_ip)
+            is_ip = True
+            target_ip = potential_ip
+        except:
+            is_ip = False
+
+        # --- LOGICA IP (Alias di /analizza) ---
+        if is_ip:
+            log_debug(f"[DEBUG] Alias /analyze -> /analizza per IP: {target_ip}")
+            
+            # Analisi tecnica completa (Full Analysis Engine)
+            data = full_analysis(target_ip, include_scan=True)
+
+            # Integrazione OSINT con normalizzatore
+            try:
+                from modules.osint import osint_lookup
+                from modules.osint_normalizer import normalize_osint
+
+                osint_raw = osint_lookup(target_ip, data)
+                osint_norm = normalize_osint(osint_raw)
+                data["osint"] = osint_norm
+            except Exception as e:
+                log_debug(f"[DEBUG] OSINT integration failed in /analyze alias: {e}")
+                data["osint"] = {}
+
+            # Restituisce l'output formattato SOC-grade
+            return format_analysis(target_ip, data)
+
+        # --- LOGICA SIGNATURE (Originale) ---
+        log_debug(f"[DEBUG] Esecuzione analisi signature per: {target}")
+        a = analyze_signature(target)
+
+        if not a:
+            return f"Nessun evento trovato per la signature o IP non valido:\n`{target}`"
+
+        msg = f"🔍 *Analisi Signature*\n`{target}`\n\n"
+        msg += f"*Eventi totali:* `{a['count']}`\n\n"
+
+        msg += "*IP sorgenti principali:*\n"
+        for ip_src, count in a["src_ips"]:
+            msg += f"  • `{ip_src}` → {count}\n"
+
+        msg += "\n*IP destinazione principali:*\n"
+        for ip_dst, count in a["dst_ips"]:
+            msg += f"  • `{ip_dst}` → {count}\n"
+
+        msg += "\n*Categorie principali:*\n"
+        for cat, count in a["categories"]:
+            msg += f"  • {cat} → {count}\n"
+
+        msg += "\n*Ultimi eventi:*\n"
+        for ev in a["recent"]:
+            ts = ev.get("timestamp", "")
+            src = ev.get("src_ip", "")
+            dst = ev.get("dest_ip", "")
+            msg += f"  • `{ts}` → {src} → {dst}\n"
+
+        return msg
+
+    if cmd == "/add_kb":
+        # Sintassi: /add_kb "Nome Firma" "Descrizione/Azione"
+        # Usiamo shlex per gestire correttamente le virgolette nelle stringhe
+        import shlex
+        import json
+        import os
+
+        args = shlex.split(" ".join(parts[1:]))
+        if len(args) < 2:
+            return "Uso corretto: /add_kb \"Nome Firma\" \"Descrizione\""
+
+        sig_name, description = args[0], args[1]
+        kb_path = "/opt/nanobot/data/local_kb.json"
+
+        # Carica KB esistente o crea nuova
+        kb = {}
+        if os.path.exists(kb_path):
+            with open(kb_path, 'r') as f:
+                try:
+                    kb = json.load(f)
+                except:
+                    kb = {}
+        
+        # Aggiorna e salva
+        kb[sig_name] = description
+        with open(kb_path, 'w') as f:
+            json.dump(kb, f, indent=4)
+
+        return f"✅ **KB Aggiornata!**\n`{sig_name}` → `{description}`"
+
+    if cmd == "/list_kb":
+        import json
+        import os
+
+        kb_path = "/opt/nanobot/data/local_kb.json"
+        if not os.path.exists(kb_path):
+            return "❌ KB non trovata."
+
+        try:
+            with open(kb_path, 'r') as f:
+                kb = json.load(f)
+            
+            # Formattiamo l'output per renderlo leggibile su Telegram
+            msg = "📚 **Knowledge Base SOC (v1.0)**\n\n"
+            for sig, desc in kb.items():
+                # Aggiungiamo un'icona di emergenza se la descrizione contiene 🚨
+                icon = "🚨" if "🚨" in desc else "✅"
+                msg += f"{icon} ` {sig}`\n   ↳ {desc.replace('🚨', '')}\n\n"
+            
+            return msg
+        except Exception as e:
+            return f"Errore lettura KB: {e}"
+
+    if cmd == "/remove_kb":
+        import json
+        import os
+        import shlex
+
+        args = shlex.split(" ".join(parts[1:]))
+        if len(args) < 1:
+            return "Uso corretto: /remove_kb \"Nome Firma\""
+
+        query = args[0].lower()
+        kb_path = "/opt/nanobot/data/local_kb.json"
+
+        if not os.path.exists(kb_path):
+            return "❌ KB non trovata."
+
+        # Caricamento KB
+        try:
+            with open(kb_path, 'r') as f:
+                kb = json.load(f)
+        except:
+            return "❌ Errore nel caricamento del file JSON."
+
+        # Match fuzzy (case-insensitive, substring)
+        matches = [sig for sig in kb.keys() if query in sig.lower()]
+
+        if len(matches) == 0:
+            return f"❌ Nessuna firma trovata per: `{query}`"
+
+        if len(matches) > 1:
+            # Protezione: evita cancellazioni multiple involontarie
+            preview = "\n".join(f"• {m}" for m in matches)
+            return (
+                "⚠️ Più firme corrispondono alla ricerca:\n"
+                f"{preview}\n\n"
+                "Specifica meglio il nome per rimuovere una singola voce."
+            )
+
+        # Rimozione sicura
+        sig_to_remove = matches[0]
+        del kb[sig_to_remove]
+
+        with open(kb_path, 'w') as f:
+            json.dump(kb, f, indent=4)
+
+        return f"🗑️ Firma rimossa con successo:\n`{sig_to_remove}`"
+
+    # EXPLAIN SIGNATURE (Aggiornato con logica di protezione match)
+    if cmd == "/explain":
+        if len(parts) < 2:
+            return "Uso corretto: /explain <signature>"
+
+        sig_query = " ".join(parts[1:])
+        import json
+        import os
+        
+        kb_path = "/opt/nanobot/data/local_kb.json"
+        
+        # Logica di controllo pre-spiegazione per evitare ambiguità
+        if os.path.exists(kb_path):
+            with open(kb_path, 'r') as f:
+                try:
+                    kb = json.load(f)
+                    matches = [s for s in kb.keys() if sig_query.lower() in s.lower()]
+                    
+                    if len(matches) > 1:
+                        preview = "\n".join(f"• {m}" for m in matches)
+                        return (
+                            "⚠️ Più firme corrispondono alla ricerca:\n"
+                            f"{preview}\n\n"
+                            "Specifica meglio il nome per ottenere una spiegazione univoca."
+                        )
+                except:
+                    pass
+
+        # Procediamo con la spiegazione standard
+        text = explain_signature(sig_query)
+        msg = f"📘 *Spiegazione Signature*\n`{sig_query}`\n\n{text}"
+        return msg
+
+    # UPDATE INTEL (Nuovo comando)
+    if cmd == "/update_intel":
+        # Iniziamo con un feedback immediato (se il tuo dispatcher lo permette)
+        # Se il dispatcher attende il return, l'utente vedrà il messaggio alla fine.
+        try:
+            run_intel_update()
+            return "✅ *Aggiornamento Intelligence Completato*\nIl database `signatures.db` è stato sincronizzato con successo."
+        except Exception as e:
+            return f"❌ *Errore durante l'aggiornamento*\n{str(e)}"
+
+    # BEHAVIOR
+    if cmd == "/behavior":
+        if len(parts) < 2:
+            send_message("Uso corretto: /behavior <ip>")
+            return
+
+        ip = parts[1]
+
+        try:
+            from modules.threat_hunting import behavior
+            b = behavior(ip)
+        except Exception as e:
+            print("[ERROR] /behavior:", e, flush=True)
+            send_message("Errore nel modulo behavior().")
+            return
+
+        if not b:
+            send_message(f"Nessun evento trovato per `{ip}`.")
+            return
+
+        msg = f"🧠 *Analisi Comportamentale — {ip}*\n\n"
+
+        # -------------------------
+        # OSINT BLOCK
+        # -------------------------
+        msg += "🌐 *OSINT Profile*\n"
+        msg += f"- Badge: {b.get('osint_color', '')} {b.get('osint_profile', 'N/A')}\n"
+        msg += f"- Confidence: `{b.get('osint_confidence', 'N/A')}`\n"
+        msg += f"- Infrastructure: `{b.get('osint_infrastructure', 'UNKNOWN')}`\n\n"
+
+        # Distribuzione oraria
+        msg += "🕒 *Distribuzione oraria*\n"
+        if b["hourly_distribution"]:
+            for hour, count in b["hourly_distribution"]:
+                msg += f"- {hour}:00 → {count} eventi\n"
+        else:
+            msg += "- Nessun alert registrato.\n"
+
+        # Top categorie
+        msg += "\n📚 *Top categorie*\n"
+        if b["top_categories"]:
+            for cat, count in b["top_categories"]:
+                msg += f"- `{cat}` → {count} eventi\n"
+        else:
+            msg += "- Nessuna categoria rilevata.\n"
+
+        # Top signature
+        msg += "\n🧬 *Top signature*\n"
+        if b["top_signatures"]:
+            for sig, count in b["top_signatures"]:
+                msg += f"- `{sig}` → {count} eventi\n"
+        else:
+            msg += "- Nessuna signature rilevata.\n"
+
+        send_message(msg)
+        return
+
+    # ---------------------------------------------------------
     # /suricata - Executive Summary (V5.2 - Clean IPs & Filtered)
     # ---------------------------------------------------------
     if cmd == "/suricata":
@@ -5045,7 +6259,9 @@ def handle_command(text_input, m_obj=None):
     # PCAP ENGINE — V6.1 (GLOBAL PATH SYNC & MULTI-MAPPING)
     # ---------------------------------------------------------
     from pathlib import Path
+    import datetime
     import os
+    import base64
 
     # --- CONFIGURAZIONE FISSA ---
     PCAP_STORAGE = "/tmp/nanobot/pcap/"
@@ -5058,6 +6274,7 @@ def run_pcap_handler(mod_name, func_name, pcap_input):
     import sys
     import traceback
     import os
+    import datetime
 
     # IL TUO PATH REALE DI LAVORO
     CORRECT_STORAGE = "/tmp/nanobot/pcap/"
@@ -5604,6 +6821,7 @@ def telegram_loop():
                                 log_error(f"Errore callback SOC generica: {ex}")
 
         except Exception as e:
+            import sys as _system_module  
             import traceback
             error_msg = f"🔥 ERRORE CRITICO THREAD TELEGRAM: {str(e)}"
             lg.error(error_msg)
@@ -5668,6 +6886,8 @@ def suricata_loop():
 # ---------------------------------------------------------
 # MONITORAGGIO RESILIENZA (WATCHDOG) - V8.8 Professional
 # ---------------------------------------------------------
+import time
+import threading
 
 # Timestamp globale per l'uptime del sistema
 START_TIME = time.time()
@@ -5946,6 +7166,8 @@ def main():
         # 2. Import del core engine e dipendenze
         #from modules.alerting_engine import alerting_loop
         import threading
+        import sys
+        import time
         # --- AGGIUNTA SNAPSHOT v3.1 ---
         from modules.intel.intel_ja3 import load_ja3_blacklist
 
@@ -5984,6 +7206,7 @@ def main():
 
             def thread_wrapper():
                 import modules.watchdog_suricata as ws
+                import inspect
                 print(f"DEBUG: File caricato: {ws.__file__}")
                 ws.watchdog_monitor(alert_thread, shared_dispatcher)
 
@@ -6026,6 +7249,7 @@ def main():
 # AVVIO DEL PROGRAMMA
 # ---------------------------------------------------------
 if __name__ == "__main__":
+    import datetime
     import sys
     import traceback
 
