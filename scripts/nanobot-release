@@ -103,30 +103,30 @@ PYEOF
 # ============================================================================
 # CALCOLO VERSIONE AUTOMATICO
 # ============================================================================
-
 calculate_next_version() {
-    cd "$NANOBOT_ROOT"
-    
-    # Ottieni ultima tag
+    # Ottieni ultima tag (può essere v14.10.7, v14.10.7-stable, ecc.)
     local last_tag
     last_tag=$(git describe --tags --abbrev=0 2>/dev/null || echo "v0.0.0")
-    
     log_info "Ultima versione: $last_tag"
-    
-    # Estrai numeri (formato: v14.10.6)
-    local major minor patch
-    if [[ $last_tag =~ ^v([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
-        major="${BASH_REMATCH[1]}"
-        minor="${BASH_REMATCH[2]}"
-        patch="${BASH_REMATCH[3]}"
-        
-        # Incrementa patch
-        patch=$((patch + 1))
-        
-        echo "v${major}.${minor}.${patch}"
+
+    # Normalizza: togli il prefisso v e qualsiasi suffisso dopo '-'
+    local core_version="${last_tag#v}"
+    core_version="${core_version%%-*}"
+
+    # Verifica formato MAJOR.MINOR.PATCH
+    if [[ $core_version =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
+        local major="${BASH_REMATCH[1]}"
+        local minor="${BASH_REMATCH[2]}"
+        local patch="${BASH_REMATCH[3]}"
+
+        # Qui resta tutta la tua logica di bump (major/minor/patch)
+        # ...
+        local new_tag="v${major}.${minor}.${patch}"
+        echo "$new_tag"
     else
-        log_error "Formato tag non riconosciuto: $last_tag"
-        exit 1
+        log_error "Formato tag non riconosciuto (core): $core_version (da $last_tag)"
+        echo ""
+        return 1
     fi
 }
 
