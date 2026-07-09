@@ -17,6 +17,90 @@ e questo progetto aderisce a [Semantic Versioning](https://semver.org/spec/v2.0.
 ### Fixed
 - Fix conteggio comandi
 
+## [14.10] - 2026-07-09
+
+### Added
+- Aggiornamento automatico documentazione
+- Script update_docs.py
+
+### Changed
+- Migliorato workflow release
+
+### Fixed
+- Fix conteggio comandi
+
+## [14.10] - 2026-07-09
+
+### Added
+- Aggiornamento automatico documentazione
+- Script update_docs.py
+
+### Changed
+- Migliorato workflow release
+
+### Fixed
+- Fix conteggio comandi
+
+## [14.10] - 2026-07-09
+
+### Added
+- Aggiornamento automatico documentazione
+- Script update_docs.py
+
+### Changed
+- Migliorato workflow release
+
+### Fixed
+- Fix conteggio comandi
+
+## [14.10] - 2026-07-09
+
+### Added
+- Aggiornamento automatico documentazione
+- Script update_docs.py
+
+### Changed
+- Migliorato workflow release
+
+### Fixed
+- Fix conteggio comandi
+
+## [14.10] - 2026-07-09
+
+### Added
+- Aggiornamento automatico documentazione
+- Script update_docs.py
+
+### Changed
+- Migliorato workflow release
+
+### Fixed
+- Fix conteggio comandi
+
+## [14.10] - 2026-07-09
+
+### Added
+- Aggiornamento automatico documentazione
+- Script update_docs.py
+
+### Changed
+- Migliorato workflow release
+
+### Fixed
+- Fix conteggio comandi
+
+## [14.10] - 2026-07-09
+
+### Added
+- Aggiornamento automatico documentazione
+- Script update_docs.py
+
+### Changed
+- Migliorato workflow release
+
+### Fixed
+- Fix conteggio comandi
+
 ## [14.10.30] - 2026-07-08
 
 ### Added

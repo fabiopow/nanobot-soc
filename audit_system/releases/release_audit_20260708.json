@@ -253,5 +253,25 @@
     "commit": "d9bf143315611505cf8cbb72c2d5980e71b8a603",
     "commits_count": 0,
     "released_by": "nanobot-release-automation"
+  },
+  {
+    "timestamp": "2026-07-08T22:39:34+02:00",
+    "version": "v14.10.29",
+    "package": "nanobot-v14.10.29.tar.gz",
+    "package_size": 88492822,
+    "download_url": "http://localhost:3000/attachments/eb19742c-0aea-44b2-8227-b85eea7f7513",
+    "commit": "4e397023895646c8ff880dffa257ed447721397c",
+    "commits_count": 0,
+    "released_by": "nanobot-release-automation"
+  },
+  {
+    "timestamp": "2026-07-08T22:41:25+02:00",
+    "version": "v14.10.30",
+    "package": "nanobot-v14.10.30.tar.gz",
+    "package_size": 88486361,
+    "download_url": "http://localhost:3000/attachments/ab9f70f7-ecce-4286-9908-fd2423ac4da1",
+    "commit": "4dad3993cdcc0ac83faad2f07e25109ef614a866",
+    "commits_count": 0,
+    "released_by": "nanobot-release-automation"
   }
 ]
