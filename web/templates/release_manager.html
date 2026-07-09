@@ -446,6 +446,40 @@ document.getElementById('btn-start-docs-update').addEventListener('click', async
     }
 });
 
+
+<!-- Modal Aggiorna Documentazione -->
+<div id="modal-update-docs" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); z-index: 1000; justify-content: center; align-items: center;">
+    <div style="background: #0f1115; border: 1px solid #1a2a3a; border-radius: 8px; padding: 30px; max-width: 700px; width: 90%;">
+        <h2 style="color: #fff; margin-top: 0;">📚 Aggiornamento Documentazione</h2>
+        
+        <div id="docs-status" style="margin-bottom: 20px;">
+            <p style="color: #8b949e;">Clicca "Avvia Aggiornamento" per aggiornare README.md, CHANGELOG.md e altre metriche.</p>
+        </div>
+        
+        <div id="docs-progress" style="display: none; margin-bottom: 20px;">
+            <div style="background: #161b22; border: 1px solid #30363d; border-radius: 6px; padding: 15px;">
+                <div style="color: #58a6ff; font-weight: bold; margin-bottom: 10px;">⏳ Aggiornamento in corso...</div>
+                <div id="docs-output" style="background: #0d1117; border: 1px solid #30363d; border-radius: 4px; padding: 10px; font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #c9d1d9; max-height: 300px; overflow-y: auto; white-space: pre-wrap;"></div>
+            </div>
+        </div>
+        
+        <div id="docs-result" style="display: none; margin-bottom: 20px;">
+            <div style="background: #161b22; border: 1px solid #30363d; border-radius: 6px; padding: 15px;">
+                <div id="docs-result-content"></div>
+            </div>
+        </div>
+        
+        <div style="display: flex; gap: 10px; justify-content: flex-end;">
+            <button id="btn-start-docs-update" style="padding: 10px 20px; background: #8b5cf6; color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: bold;">
+                🚀 Avvia Aggiornamento
+            </button>
+            <button id="btn-close-docs-modal" style="padding: 10px 20px; background: #6e7681; color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: bold;">
+                ✖ Chiudi
+            </button>
+        </div>
+    </div>
+</div>
+
 </script>
 
 {% endblock %}
