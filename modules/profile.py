@@ -2284,25 +2284,18 @@ def profile_handler(parts):
                 elif "TUNNEL" in reason:
                     indicators.append(f"🛑 DNS_TUNNEL: {reason}")
 
-        # Assemblaggio Lista Finale - DESIGN PROFESSIONALE v14.11
+        # Assemblaggio Lista Finale - DESIGN MARKDOWN v14.11
         report = [
-            f"╔══════════════════════════════════════╗",
-            f"║ 👤 **PROFILE**: {display_name}",
-            f"║ 📍 {target_ip}",
-            f"╚══════════════════════════════════════╝",
-            "",
-            f"{v_icon} **VERDICT**: **{v_label}** (Score: {final_p_score:.1f}/100)",
+            f"👤 **Profile**: **{display_name}** ({target_ip})",
+            f"{v_icon} **Verdict**: **{v_label}** (Score: {final_p_score:.1f}/100)",
             f"🧬 **DNS Persona**: {d_status}",
             f"🏢 **ASN**: {asn_val}",
             "",
-            "┌─────────────────────────────────────",
-            "│ 📊 **NETWORK OVERVIEW**",
-            "├─────────────────────────────────────",
-            f"│ ⏳ **Asset History**: {infra_info}",
-            f"│ 📦 **Traffic Volume**: {traffic_display}",
-            f"│ 📈 **DNS/TLS Ratio**: {d_ratio} | {b_ratio}",
-            f"│ 🛣️ **Traffic Split**: WAN {stats.get('wan_events', 0)} | LAN {stats.get('lan_events', 0)} | SELF {stats.get('self_events', 0)}",
-            "└─────────────────────────────────────",
+            "📊 **Network Overview**",
+            f"• ⏳ **Asset History**: {infra_info}",
+            f"• 📦 **Traffic Volume**: {traffic_display}",
+            f"• 📈 **DNS/TLS Ratio**: {d_ratio} | {b_ratio}",
+            f"• 🛣️ **Traffic Split**: WAN {stats.get('wan_events', 0)} | LAN {stats.get('lan_events', 0)} | SELF {stats.get('self_events', 0)}",
             "",
             "🧠 **Behavioral Tags**:"
         ]
@@ -2319,14 +2312,11 @@ def profile_handler(parts):
         }
         for tag in behavioral_tags:
             icon = tag_icons.get(tag, '🏷️')
-            report.append(f"  {icon} `{tag}`")
+            report.append(f"• {icon} `{tag}`")
         
         report.append("")
-        report.append("┌─────────────────────────────────────")
-        report.append("│ 📈 **PROTOCOL ANALYSIS**")
-        report.append("├─────────────────────────────────────")
-        report.append(f"│ DNS: **{round((dns_count/len(events)*100),1) if events else 0}%** | TLS: **{round((tls_count/len(events)*100),1) if events else 0}%**")
-        report.append("└─────────────────────────────────────")
+        report.append("📈 **Protocol Analysis**")
+        report.append(f"• DNS: **{round((dns_count/len(events)*100),1) if events else 0}%** | TLS: **{round((tls_count/len(events)*100),1) if events else 0}%**")
         report.append("")
 
         if indicators:
@@ -2335,22 +2325,14 @@ def profile_handler(parts):
             report.append("")
 
         report.extend([
-            "┌─────────────────────────────────────",
-            "│ 🧬 **DEEP ANALYSIS**",
-            "├─────────────────────────────────────",
-            f"│ 🔹 **Protocols**: {metrics.get('protocol_summary', 'N/D')}",
-            f"│ 🔐 **Encryption**: {metrics.get('enc_score', 0)}%",
-            f"│ 🌐 **Top Domain**: `{current_top_domain}`",
-            "└─────────────────────────────────────",
+            "🧬 **Deep Analysis**",
+            f"• 🔹 **Protocols**: {metrics.get('protocol_summary', 'N/D')}",
+            f"• 🔐 **Encryption**: {metrics.get('enc_score', 0)}%",
+            f"• 🌐 **Top Domain**: `{current_top_domain}`",
             "",
-            "┌─────────────────────────────────────",
-            "│ 🔐 **TLS FINGERPRINTS**",
-            "├─────────────────────────────────────",
-            f"│ **JA3 (Client)**:",
-            f"│   {ja3_status}",
-            f"│ **JA3S (Server)**:",
-            f"│   {ja3s_status}",
-            "└─────────────────────────────────────",
+            "🔐 **TLS Fingerprints Intelligence**",
+            f"• **JA3 (Client)**: {ja3_status}",
+            f"• **JA3S (Server)**: {ja3s_status}",
             ""
         ])
 
@@ -2425,17 +2407,14 @@ def profile_handler(parts):
             with open(f"{cache_dir}/last_profile_{target_ip}.json", "w") as f: json.dump(snapshot, f)
         except: pass
 
-        # Triage Links - DESIGN PROFESSIONALE
+        # Triage Links - DESIGN MARKDOWN
         report.append("")
-        report.append("╔══════════════════════════════════════╗")
-        report.append("║ 🚀 **NEXT STEPS**")
-        report.append("╚══════════════════════════════════════╝")
-        report.append("")
-        report.append(f"🔍 `/hunt {target_ip}` — Ispezione flussi di rete")
-        report.append(f"🔗 `/correlate_ip {target_ip}` — Analisi relazioni e peer")
-        report.append(f"🌐 `/osintip {target_ip}` — Reputation OSINT completa")
-        report.append(f"📜 `/whois {target_ip}` — Informazioni proprietario")
-        report.append(f"⚡ `/quickscan {target_ip}` — Scansione rapida anomalie")
+        report.append("🚀 **Next Steps**")
+        report.append(f"• 🔍 `/hunt {target_ip}` — Ispezione flussi di rete")
+        report.append(f"• 🔗 `/correlate_ip {target_ip}` — Analisi relazioni e peer")
+        report.append(f"• 🌐 `/osintip {target_ip}` — Reputation OSINT completa")
+        report.append(f"• 📜 `/whois {target_ip}` — Informazioni proprietario")
+        report.append(f"• ⚡ `/quickscan {target_ip}` — Scansione rapida anomalie")
         report.append("")
 
         return "\n".join(report)
