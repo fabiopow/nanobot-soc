@@ -30,6 +30,10 @@
     <button id="btn-restart-services" style="padding: 12px 24px; background: #f0883e; color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; font-family: 'JetBrains Mono', monospace; transition: all 0.3s;">
         ⚙️ Riavvia Servizi
     </button>
+    <button id="btn-update-docs" style="padding: 12px 24px; background: #8b5cf6; color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; font-family: 'JetBrains Mono', monospace; transition: all 0.3s;">
+        📚 Aggiorna Documentazione
+    </button>
+
 </div>
 
 <!-- Statistiche Release -->
@@ -374,6 +378,74 @@ async function restartServices() {
         alert('Errore restart servizi');
     }
 }
+
+// === AGGIORNA DOCUMENTAZIONE ===
+document.getElementById('btn-update-docs').addEventListener('click', () => {
+    document.getElementById('modal-update-docs').style.display = 'flex';
+    document.getElementById('docs-status').style.display = 'block';
+    document.getElementById('docs-progress').style.display = 'none';
+    document.getElementById('docs-result').style.display = 'none';
+    document.getElementById('btn-start-docs-update').style.display = 'inline-block';
+});
+
+document.getElementById('btn-close-docs-modal').addEventListener('click', () => {
+    document.getElementById('modal-update-docs').style.display = 'none';
+});
+
+document.getElementById('btn-start-docs-update').addEventListener('click', async () => {
+    const statusDiv = document.getElementById('docs-status');
+    const progressDiv = document.getElementById('docs-progress');
+    const resultDiv = document.getElementById('docs-result');
+    const outputDiv = document.getElementById('docs-output');
+    const resultContent = document.getElementById('docs-result-content');
+    const startBtn = document.getElementById('btn-start-docs-update');
+    
+    // Nascondi status, mostra progress
+    statusDiv.style.display = 'none';
+    progressDiv.style.display = 'block';
+    resultDiv.style.display = 'none';
+    startBtn.disabled = true;
+    startBtn.textContent = '⏳ Aggiornamento...';
+    
+    outputDiv.textContent = 'Avvio script update_docs.py...\n';
+    
+    try {
+        const response = await fetch('/api/docs/update', { method: 'POST' });
+        const data = await response.json();
+        
+        outputDiv.textContent += data.output || 'Nessun output';
+        
+        if (data.success) {
+            progressDiv.style.display = 'none';
+            resultDiv.style.display = 'block';
+            resultContent.innerHTML = `
+                <div style="color: #3fb950; font-weight: bold; margin-bottom: 15px;">✅ Aggiornamento completato!</div>
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; color: #c9d1d9;">
+                    <div><strong>Versione:</strong> v${data.version}</div>
+                    <div><strong>Comandi:</strong> ${data.commands}</div>
+                    <div><strong>Anomalie:</strong> ${data.anomalies}</div>
+                </div>
+                <div style="margin-top: 15px; color: #8b949e; font-size: 13px;">
+                    📝 README.md e CHANGELOG.md aggiornati automaticamente.<br>
+                    💾 Ricorda di fare commit e push su Gitea.
+                </div>
+            `;
+        } else {
+            throw new Error(data.error || 'Errore sconosciuto');
+        }
+    } catch (error) {
+        progressDiv.style.display = 'none';
+        resultDiv.style.display = 'block';
+        resultContent.innerHTML = `
+            <div style="color: #f85149; font-weight: bold; margin-bottom: 15px;">❌ Errore durante l'aggiornamento</div>
+            <div style="color: #c9d1d9;">${error.message}</div>
+        `;
+    } finally {
+        startBtn.disabled = false;
+        startBtn.textContent = '🚀 Avvia Aggiornamento';
+    }
+});
+
 </script>
 
 {% endblock %}
