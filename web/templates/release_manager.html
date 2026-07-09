@@ -473,25 +473,34 @@ async function restartServices() {
 </div>
 
 
-// === BOTTONE AGGIORNA DOCUMENTAZIONE (MINIMAL) ===
+// === BOTTONE AGGIORNA DOCUMENTAZIONE ===
 document.addEventListener('DOMContentLoaded', function() {
     const btn = document.getElementById('btn-update-docs');
     if (btn) {
         btn.addEventListener('click', function() {
             console.log('Bottone cliccato!');
-            alert('📚 Avvio aggiornamento documentazione...');
+            alert('📚 Avio aggiornamento documentazione...');
             
             fetch('/api/docs/update', { method: 'POST' })
-                .then(r => r.json())
-                .then(data => {
+                .then(function(response) { return response.json(); })
+                .then(function(data) {
                     if (data.success) {
-                        alert('✅ Completato!\n\nVersione: v' + data.version + '\nComandi: ' + data.commands + '\nAnomalie: ' + data.anomalies);
+                        alert('✅ Completato!
+
+Versione: v' + data.version + '
+Comandi: ' + data.commands + '
+Anomalie: ' + data.anomalies);
                     } else {
                         alert('❌ Errore: ' + data.error);
                     }
                 })
-                .catch(e => alert('❌ Errore: ' + e.message));
+                .catch(function(e) { alert('❌ Errore: ' + e.message); });
         });
+        console.log('✅ Bottone docs inizializzato');
+    } else {
+        console.error('❌ Bottone btn-update-docs non trovato');
+    }
+});
         console.log('✅ Bottone docs inizializzato');
     } else {
         console.error('❌ Bottone btn-update-docs non trovato');
