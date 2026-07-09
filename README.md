@@ -1,4 +1,4 @@
-# 🤖 Nanobot SOC - XDR Engine v14
+# 🤖 Nanobot SOC - XDR Engine v14.10.30
 
 **Sistema di difesa attivo enterprise-grade con integrazione OSINT multipla**
 
@@ -60,7 +60,7 @@ Nanobot SOC è un sistema XDR (Extended Detection and Response) completo che int
 - **Host isolation**: Quarantena automatica
 - **Firewall rules**: Blocco perimetrale dinamico
 
-## 📊 Comandi Telegram (247 Totali)
+## 📊 Comandi Telegram (252 Totali)
 
 ### Categorie Principali
 
@@ -104,7 +104,7 @@ Tutte le API key sono centralizzate in `config/secrets.env`:
 
 ## 📝 Changelog
 
-### v14.10 (2026-07-07)
+### v14.10.30 (2026-07-08)
 
 **Nuove Funzionalità:**
 - ✅ Integrazione **Pulsedive** (risk scoring)
@@ -121,6 +121,109 @@ Tutte le API key sono centralizzate in `config/secrets.env`:
 - ✅ Centralizzazione in `config/secrets.env`
 - ✅ `secret_loader.py` per caricamento sicuro
 
+
+## 💻 Requisiti Hardware
+
+| Componente | Minimo | Raccomandato |
+|------------|--------|--------------|
+| **CPU** | 4 core (x86_64) | AMD Ryzen 7 / Intel i7 |
+| **RAM** | 8 GB | 16 GB |
+| **Disco** | 50 GB SSD | 150 GB SSD |
+| **OS** | Ubuntu 22.04 / Debian 12 | Ubuntu Server 22.04 LTS |
+| **Python** | 3.10+ | 3.12+ |
+
+## ⚡ Performance
+
+| Metrica | Valore |
+|---------|--------|
+| **Import time** | 0.9s (252 comandi) |
+| **Fusion Engine init** | 0.039s |
+| **Profile Engine init** | 0.224s |
+| **Response time** | <200ms |
+| **Memory usage** | ~850MB |
+| **CPU idle** | 93-97% |
+| **I/O wait** | 0-0.1% |
+
+## 🏗️ Architettura Sintetica
+
+    ┌─────────────────────────────────────────────────────────────┐
+    │                    NANOBOT SOC ENGINE                        │
+    ├─────────────────────────────────────────────────────────────┤
+    │  📡 Network Intelligence (Suricata 7)                       │
+    │     ├─ Beaconing Detection (varianza temporale)             │
+    │     ├─ DGA Detection (entropia Shannon)                     │
+    │     └─ ASN/CDN-aware filtering                              │
+    ├─────────────────────────────────────────────────────────────┤
+    │  🔧 Kernel Runtime (Falco + Sysmon/eBPF)                    │
+    │     ├─ Process monitoring                                   │
+    │     └─ MITRE ATT&CK mapping                                 │
+    ├─────────────────────────────────────────────────────────────┤
+    │  💾 Host Forensics (Osquery + Atop + Accounting)            │
+    │     ├─ SQL forensics queries                                │
+    │     └─ Historical timeline                                  │
+    ├─────────────────────────────────────────────────────────────┤
+    │  🧠 Oracle Engine v8.0 (Unified Scoring 0-100)              │
+    │     ├─ DNS Ultra-Intelligence                               │
+    │     └─ Behavioral analysis + Baseline dinamica              │
+    ├─────────────────────────────────────────────────────────────┤
+    │  🎯 Cluster & Campaign Engine (Multi-Modal)                 │
+    │     ├─ Temporal / Wide / Detail clustering                  │
+    │     └─ Story Mode SOC-grade                                 │
+    ├─────────────────────────────────────────────────────────────┤
+    │  🛡️ Defense & Deception (CrowdSec + Honeyports)             │
+    │     └─ Active Response Engine (ARE) con conferma umana      │
+    └─────────────────────────────────────────────────────────────┘
+
+## 🚀 Quick Start
+
+    # 1. Clone repository
+    cd /opt
+    sudo git clone http://192.168.1.195:3000/fabiopow/nanobot.git nanobot
+    cd nanobot
+
+    # 2. Install dependencies
+    sudo pip3 install -r requirements.txt
+
+    # 3. Configure secrets
+    sudo cp config/secrets.env.example config/secrets.env
+    sudo nano config/secrets.env
+
+    # 4. Start services
+    sudo systemctl start nanobot.service
+    sudo systemctl start nanobot-soc.service
+    sudo systemctl start nanobot-dashboard.service
+
+    # 5. Verify
+    curl http://localhost:8000/
+
+## 🧪 Testing
+
+    # Test suite completa
+    pytest tests/
+
+    # Test con coverage
+    pytest --cov=modules tests/
+
+    # Test import singolo
+    python3 -c "import sys; sys.path.insert(0, '/opt/nanobot'); import nanobot; print('OK')"
+
+## 🗺️ Roadmap
+
+### v14.11 (Q3 2026)
+- [ ] JA3/JA3S advanced fingerprinting
+- [ ] Memory forensics deep analysis
+- [ ] User Behavior Analytics (UBA)
+
+### v15.0 (Q4 2026)
+- [ ] ML integration (Isolation Forest)
+- [ ] Distributed deployment support
+- [ ] GitHub public release
+
+### v16.0 (2027)
+- [ ] Advanced MITRE Navigator integration
+- [ ] Multi-tenant architecture
+- [ ] REST API pubblica documentata
+
 ## 👤 Autore
 
 **Fabio Power**  
@@ -128,4 +231,4 @@ Telegram: @fabiopow
 
 ---
 
-**🚀 Nanobot SOC v14 - Enterprise XDR con AI**
+**🚀 Nanobot SOC v14.10.30 - Enterprise XDR con AI**
