@@ -3963,6 +3963,80 @@ def handle_command(text_input, m_obj=None):
                 send_message(f"❌ Errore Profiling: {e}")
         return
 
+    
+    # --- COMANDO: /hunt ---
+    if cmd == "/hunt":
+        if len(parts) < 2:
+            return "❌ Uso: `/hunt <pattern>`\n\nEsempi:\n• `/hunt 192.168.1.54` — Cerca IP\n• `/hunt malware` — Cerca pattern\n• `/hunt all` — Tutti i flussi"
+        
+        pattern = parts[1].strip()
+        logger.info(f"[COMMAND] /hunt richiesto per pattern: {pattern}")
+        
+        try:
+            from modules.threat_hunting import hunt
+            
+            results = hunt(pattern)
+            
+            if not results:
+                return f"🔍 Nessun risultato trovato per `{pattern}`"
+            
+            # Formatta output
+            msg = f"🎯 **THREAT HUNT** — Pattern: `{pattern}`\n"
+            msg += "━━━━━━━━━━━━━━━━━━━━━━\n\n"
+            
+            # Raggruppa per tipo
+            alerts = [r for r in results if r.get('event_type') == 'alert']
+            dns = [r for r in results if r.get('event_type') == 'dns']
+            tls = [r for r in results if r.get('event_type') == 'tls']
+            http = [r for r in results if r.get('event_type') == 'http']
+            flows = [r for r in results if r.get('event_type') == 'flow']
+            
+            if alerts:
+                msg += f"⚠️ **Alerts** ({len(alerts)})\n"
+                for a in alerts[:5]:
+                    sig = a.get('signature', 'N/D')[:60]
+                    msg += f"• {sig}\n"
+                msg += "\n"
+            
+            if dns:
+                msg += f"🔎 **DNS** ({len(dns)})\n"
+                for d in dns[:5]:
+                    query = d.get('dns', {}).get('rrname', 'N/D')[:50]
+                    msg += f"• {query}\n"
+                msg += "\n"
+            
+            if tls:
+                msg += f"🔐 **TLS** ({len(tls)})\n"
+                for t in tls[:5]:
+                    sni = t.get('tls', {}).get('sni', 'N/D')[:50]
+                    msg += f"• {sni}\n"
+                msg += "\n"
+            
+            if http:
+                msg += f"📄 **HTTP** ({len(http)})\n"
+                for h in http[:5]:
+                    url = h.get('http', {}).get('url', 'N/D')[:50]
+                    msg += f"• {url}\n"
+                msg += "\n"
+            
+            if flows:
+                msg += f"🌊 **Flussi** ({len(flows)})\n"
+                for f in flows[:5]:
+                    proto = f.get('app_proto', 'N/D')
+                    dest = f.get('dest_ip', 'N/D')
+                    port = f.get('dest_port', 'N/D')
+                    msg += f"• {proto} → {dest}:{port}\n"
+                msg += "\n"
+            
+            msg += f"📊 **Totale**: {len(results)} eventi trovati"
+            
+            return msg
+            
+        except Exception as e:
+            logger.error(f"Errore comando /hunt: {e}")
+            return f"❌ Errore durante la ricerca: {e}"
+
+
     if cmd == "/dns":
         from modules.scanner import get_dns_history
 
