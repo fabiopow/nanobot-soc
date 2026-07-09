@@ -7,7 +7,6 @@
     <h1 style="margin: 0; color: #fff; font-size: 2rem; letter-spacing: 4px; border: none; padding: 0; font-family: 'JetBrains Mono', monospace;">
         📋 NANOBOT <span style="color: #00d4ff;">COMMANDS</span>
     </h1>
-    <!-- Contatore dinamico -->
     <span id="commands-counter" style="margin-left: auto; font-size: 14px; color: #8b949e;">Caricamento...</span>
 </div>
 
@@ -49,6 +48,8 @@
 </div>
 
 <style>
+
+/* Sidebar categorie */
 .category-item {
     padding: 8px 12px;
     margin: 5px 0;
@@ -72,6 +73,7 @@
     color: #00d4ff;
 }
 
+/* Card comandi */
 .command-card {
     background: #161b22;
     border: 1px solid #30363d;
@@ -81,12 +83,98 @@
     transition: all 0.2s;
 }
 
+/* Hover generico */
 .command-card:hover {
-    border-color: #00d4ff;
     transform: translateY(-2px);
-    box-shadow: 0 4px 12px rgba(0, 212, 255, 0.2);
 }
 
+/* ===== COLORAZIONE DINAMICA CATEGORIE ===== */
+
+/* AI Support & Training */
+.command-card.ai { border-left: 4px solid #ff66ff; }
+.command-card.ai:hover { box-shadow: 0 4px 12px rgba(255,102,255,0.3); }
+
+/* Active Recon & Hunter Suite */
+.command-card.hunter { border-left: 4px solid #00d4ff; }
+.command-card.hunter:hover { box-shadow: 0 4px 12px rgba(0,212,255,0.3); }
+
+/* Fusion XDR Engine */
+.command-card.xdr { border-left: 4px solid #a020f0; }
+.command-card.xdr:hover { box-shadow: 0 4px 12px rgba(160,32,240,0.3); }
+
+/* Active Response Engine (ARE) */
+.command-card.are { border-left: 4px solid #ff3300; }
+.command-card.are:hover { box-shadow: 0 4px 12px rgba(255,51,0,0.3); }
+
+/* Kernel Telemetry */
+.command-card.kernel { border-left: 4px solid #ffaa00; }
+.command-card.kernel:hover { box-shadow: 0 4px 12px rgba(255,170,0,0.3); }
+
+/* Falco XDR */
+.command-card.falco { border-left: 4px solid #ff4444; }
+.command-card.falco:hover { box-shadow: 0 4px 12px rgba(255,68,68,0.3); }
+
+/* Suricata Hunting */
+.command-card.suricata { border-left: 4px solid #00ffaa; }
+.command-card.suricata:hover { box-shadow: 0 4px 12px rgba(0,255,170,0.3); }
+
+/* DNS Intelligence */
+.command-card.dns { border-left: 4px solid #ffee55; }
+.command-card.dns:hover { box-shadow: 0 4px 12px rgba(255,238,85,0.3); }
+
+/* Incident Engine */
+.command-card.incident { border-left: 4px solid #ff8800; }
+.command-card.incident:hover { box-shadow: 0 4px 12px rgba(255,136,0,0.3); }
+
+/* Intelligence & Deep Analysis */
+.command-card.intel { border-left: 4px solid #00aaff; }
+.command-card.intel:hover { box-shadow: 0 4px 12px rgba(0,170,255,0.3); }
+
+/* Whitelist & Policy */
+.command-card.wl { border-left: 4px solid #55ff55; }
+.command-card.wl:hover { box-shadow: 0 4px 12px rgba(85,255,85,0.3); }
+
+/* Honeyports */
+.command-card.honey { border-left: 4px solid #ffcc00; }
+.command-card.honey:hover { box-shadow: 0 4px 12px rgba(255,204,0,0.3); }
+
+/* Statistiche */
+.command-card.stats { border-left: 4px solid #00ccff; }
+.command-card.stats:hover { box-shadow: 0 4px 12px rgba(0,204,255,0.3); }
+
+/* Host Forensics */
+.command-card.hostforensics { border-left: 4px solid #ff6699; }
+.command-card.hostforensics:hover { box-shadow: 0 4px 12px rgba(255,102,153,0.3); }
+
+/* Threat Hunting */
+.command-card.thunting { border-left: 4px solid #00ffcc; }
+.command-card.thunting:hover { box-shadow: 0 4px 12px rgba(0,255,204,0.3); }
+
+/* Persona L7 */
+.command-card.persona { border-left: 4px solid #ff4444; }
+.command-card.persona:hover { box-shadow: 0 4px 12px rgba(255,68,68,0.3); }
+
+/* PCAP Analysis */
+.command-card.pcap { border-left: 4px solid #00ff88; }
+.command-card.pcap:hover { box-shadow: 0 4px 12px rgba(0,255,136,0.3); }
+
+/* Timeline */
+.command-card.timeline { border-left: 4px solid #ffaaee; }
+.command-card.timeline:hover { box-shadow: 0 4px 12px rgba(255,170,238,0.3); }
+
+/* Cluster & Campaigns */
+.command-card.cluster { border-left: 4px solid #aa55ff; }
+.command-card.cluster:hover { box-shadow: 0 4px 12px rgba(170,85,255,0.3); }
+
+/* Advanced SOC Tools */
+.command-card.advanced { border-left: 4px solid #00ffee; }
+.command-card.advanced:hover { box-shadow: 0 4px 12px rgba(0,255,238,0.3); }
+
+/* System */
+.command-card.system { border-left: 4px solid #888888; }
+.command-card.system:hover { box-shadow: 0 4px 12px rgba(136,136,136,0.3); }
+
+/* Nome comando */
 .command-name {
     font-family: 'JetBrains Mono', monospace;
     font-size: 14px;
@@ -95,34 +183,20 @@
     margin-bottom: 8px;
 }
 
+/* Descrizione */
 .command-desc {
     font-size: 12px;
     color: #8b949e;
     line-height: 1.4;
 }
 
+/* Emoji */
 .command-emoji {
     font-size: 18px;
     margin-right: 8px;
 }
 
-.loading {
-    text-align: center;
-    padding: 40px;
-    color: #8b949e;
-}
-
-/* Stato di caricamento della card */
-.command-card.loading {
-    opacity: 0.6;
-    cursor: wait !important;
-    border-color: #00d4ff !important;
-    background: #0d1117 !important;
-    pointer-events: none;
-    transition: all 0.2s ease;
-}
-
-/* Animazione spinner */
+/* Spinner */
 .spinner {
     display: inline-block;
     width: 16px;
@@ -138,24 +212,23 @@
 @keyframes spin {
     to { transform: rotate(360deg); }
 }
+
 </style>
 
 <script src="/static/js/commands.js"></script>
 
-<!-- Script per aggiornare dinamicamente il contatore dei comandi -->
+<!-- Contatore comandi -->
 <script>
 document.addEventListener('DOMContentLoaded', function() {
     fetch('/api/commands/list')
         .then(response => response.json())
         .then(data => {
             if (data.status === "ok" && data.commands) {
-                // Calcola il totale sommando i comandi di ogni categoria
                 let totalCommands = 0;
                 data.commands.forEach(category => {
                     totalCommands += category.commands.length;
                 });
-                
-                // Aggiorna il testo dell'elemento con id "commands-counter"
+
                 const counterEl = document.getElementById('commands-counter');
                 if (counterEl) {
                     counterEl.textContent = `${totalCommands} comandi disponibili`;
