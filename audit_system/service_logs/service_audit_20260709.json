@@ -1,0 +1,100 @@
+[
+  {
+    "timestamp": "2026-07-09T08:56:23.856467",
+    "action": "get_config",
+    "service": "all",
+    "status": "success",
+    "details": ""
+  },
+  {
+    "timestamp": "2026-07-09T09:06:13.858902",
+    "action": "get_config",
+    "service": "all",
+    "status": "success",
+    "details": ""
+  },
+  {
+    "timestamp": "2026-07-09T09:16:39.373395",
+    "action": "get_config",
+    "service": "all",
+    "status": "success",
+    "details": ""
+  },
+  {
+    "timestamp": "2026-07-09T09:17:04.615730",
+    "action": "get_logs",
+    "service": "dashboard",
+    "status": "success",
+    "details": "40 righe"
+  },
+  {
+    "timestamp": "2026-07-09T09:19:47.781073",
+    "action": "get_config",
+    "service": "all",
+    "status": "success",
+    "details": ""
+  },
+  {
+    "timestamp": "2026-07-09T09:22:43.568163",
+    "action": "backup",
+    "service": "all",
+    "status": "success",
+    "details": "nanobot_backup_20260709_092201.tar.gz (583.2MB)"
+  },
+  {
+    "timestamp": "2026-07-09T09:41:13.283205",
+    "action": "backup",
+    "service": "all",
+    "status": "success",
+    "details": "nanobot_backup_20260709_094012.tar.gz (1164.8MB)"
+  },
+  {
+    "timestamp": "2026-07-09T09:53:35.247000",
+    "action": "backup",
+    "service": "project",
+    "status": "success",
+    "details": "nanobot_project_20260709_095151.tar.gz (2333.3MB)"
+  },
+  {
+    "timestamp": "2026-07-09T10:07:38.731819",
+    "action": "backup",
+    "service": "project",
+    "status": "error",
+    "details": "TarFile.add() got an unexpected keyword argument 'exclude'"
+  },
+  {
+    "timestamp": "2026-07-09T10:15:04.358297",
+    "action": "backup",
+    "service": "project",
+    "status": "success",
+    "details": "nanobot_project_20260709_101443.tar.gz (41.0MB)"
+  },
+  {
+    "timestamp": "2026-07-09T10:34:43.709360",
+    "action": "backup",
+    "service": "project",
+    "status": "success",
+    "details": "nanobot_project_20260709_103422.tar.gz (41.0MB)"
+  },
+  {
+    "timestamp": "2026-07-09T10:40:31.569660",
+    "action": "backup",
+    "service": "project",
+    "status": "success",
+    "details": "nanobot_project_20260709_104010.tar.gz (41.0MB)"
+  },
+  {
+    "timestamp": "2026-07-09T10:46:56.508382",
+    "action": "backup",
+    "service": "full",
+    "status": "success",
+    "details": "nanobot_full_20260709_104632.tar.gz (44.3MB)"
+  },
+  {
+    "timestamp": "2026-07-09T10:51:47.383205",
+    "action": "backup",
+    "service": "full",
+    "status": "success",
+    "details": "nanobot_full_20260709_105100.tar.gz (87.0MB)"
+  }
+]

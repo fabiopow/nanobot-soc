@@ -13,6 +13,7 @@ import queue
 from pathlib import Path
 import modules.sentinel_engine
 from modules.traffic_filter import is_alert_noise
+from modules.service_manager import ServiceManager
 from modules.soc_manager import send_telegram_request
 from modules.fusion.fusion_tls import process_tls_event
 from modules.intelligence_alert_es import load_events_alert_es, load_pam_events, load_events_tls_es
@@ -1448,6 +1449,14 @@ def cmd_help():
         " `/anomaly` ⚠️ — Trigger manuale anomalie\n"
         " `/huntreport` 🏁 — Final Summary Report\n\n"
 
+        "🛠️ **Gestione Sistema SOC**\n"
+        " `/logs [servizio]` 📋 — Log servizi (ultime 40 righe)\n"
+        " `/restart [servizio]` 🔄 — Riavvio controllato servizi\n"
+        " `/backup` 💾 — Backup leggero progetto\n"
+        " `/backup_full` 💾🧩 — Backup FULL (progetto + data + logs + cache)\n"
+        " `/update` ⬆️ — Aggiorna da Gitea e riavvia\n"
+        " `/config` ⚙️ — Configurazione completa sistema\n\n"
+
         "⚙️ *Sistema & Navigazione*\n"
         " `/status` 🚦 — Stato del sistema\n"
         " `/status_watchdog` 🛰️ — Stato Supervisore & Uptime\n"
@@ -1466,7 +1475,7 @@ def cmd_help():
         " `/next` ➡️ — Pagina successiva menu\n"
         " `/Indietro` ⬅️ — Pagina precedente\n"
         " `/annulla` ❌ — Interrompe operazione\n\n"
-        "📦 *Totale comandi disponibili:* 247\n"
+        "📦 *Totale comandi disponibili:* 253\n"
     )
 
 def build_campaigns_message(result):
@@ -3254,6 +3263,141 @@ def handle_command(text_input, m_obj=None):
             f"• Firme attive: `{len(JA3_BLACKLIST)}`\n"
             "• Database: `Abuse.ch SSLBL`"
         )
+
+    # ============================
+    #   COMANDI SISTEMA SOC (5)
+    # ============================
+    from modules.service_manager import ServiceManager
+    service_manager = ServiceManager()
+
+    # /logs — Visualizza log servizi
+    if cmd == "/logs":
+        try:
+            if len(parts) == 1:
+                return (
+                    "📋 **Uso comando /logs**\n\n"
+                    "/logs                  → Log di nanobot (ultime 40 righe)\n"
+                    "/logs <servizio>       → Log del servizio specificato\n"
+                    "/logs <servizio> <N>   → Log del servizio (N righe)\n\n"
+                    "Esempi:\n"
+                    "• `/logs` - Log nanobot\n"
+                    "• `/logs dashboard` - Log dashboard\n"
+                    "• `/logs elastic 100` - Ultime 100 righe Elastic\n"
+                )
+
+            service = parts[1]
+            lines = int(parts[2]) if len(parts) > 2 else 40
+
+            logs = service_manager.get_logs(service, lines)
+            return f"```{logs}```"
+
+        except Exception as e:
+            return f"❌ Errore comando /logs: {str(e)}"
+
+    # /restart — Riavvio controllato
+    if cmd == "/restart":
+        try:
+            services_list = ", ".join(service_manager.service_list)
+
+            if len(parts) == 1:
+                return (
+                    f"⚠️ Uso: `/restart <servizio>`\n\n"
+                    f"Servizi disponibili:\n`{services_list}`"
+                )
+
+            service_name = parts[1]
+
+            if len(parts) == 2:
+                return (
+                    f"⚠️ **Conferma riavvio {service_name}**\n\n"
+                    f"Sei sicuro? Invia:\n`/restart {service_name} yes`"
+                )
+
+            if parts[2].lower() == "yes":
+                result = service_manager.restart_service(service_name)
+                return (
+                    f"{result['message']}\n\n"
+                    f"⚠️ Verifica status con `/logs {service_name}`"
+                )
+
+            return f"⚠️ Conferma non valida. Usa: `/restart {service_name} yes`"
+
+        except Exception as e:
+            return f"❌ Errore comando /restart: {str(e)}"
+
+    # /backup — Backup completo
+    if cmd == "/backup":
+        try:
+            result = service_manager.create_backup()
+
+            if result.get("status") != "success":
+                return f"❌ Errore backup: {result.get('error', 'errore sconosciuto')}"
+
+            filename = result.get("backup_filename", "unknown")
+            path = result.get("backup_path", "unknown")
+            size = result.get("size_mb", "unknown")
+            timestamp = result.get("timestamp", "unknown")
+
+            return (
+                "💾 **Backup completato**\n\n"
+                f"📦 File: `{filename}`\n"
+                f"📁 Percorso: `{path}`\n"
+                f"📏 Dimensione: **{size} MB**\n"
+                f"⏱️ Timestamp: `{timestamp}`\n"
+            )
+
+        except Exception as e:
+            return f"❌ Errore comando /backup: {str(e)}"
+
+    if cmd == "/backup_full":
+        try:
+            result = service_manager.create_backup_full()
+
+            if result.get("status") != "success":
+                return f"❌ Errore backup FULL: {result.get('error', 'errore sconosciuto')}"
+
+            filename = result.get("backup_filename", "unknown")
+            path = result.get("backup_path", "unknown")
+            size = result.get("size_mb", "unknown")
+            timestamp = result.get("timestamp", "unknown")
+
+            return (
+                "💾 **Backup FULL completato**\n\n"
+                f"📦 File: `{filename}`\n"
+                f"📁 Percorso: `{path}`\n"
+                f"📏 Dimensione: **{size} MB**\n"
+                f"⏱️ Timestamp: `{timestamp}`\n"
+            )
+
+        except Exception as e:
+            return f"❌ Errore comando /backup full: {str(e)}"
+
+    # /update — Aggiorna da Gitea e riavvia
+    if cmd == "/update":
+        try:
+            if len(parts) == 1:
+                return (
+                    "⚠️ **Conferma aggiornamento**\n\n"
+                    "Questo comando:\n"
+                    "1. Esegue `git pull`\n"
+                    "2. Riavvia tutti i servizi\n\n"
+                    "Sei sicuro? Invia:\n`/update yes`"
+                )
+
+            if parts[1].lower() == "yes":
+                return service_manager.perform_update()
+
+            return "⚠️ Conferma non valida. Usa: `/update yes`"
+
+        except Exception as e:
+            return f"❌ Errore comando /update: {str(e)}"
+
+    # /config — Configurazione completa del sistema
+    if cmd == "/config":
+        try:
+            return service_manager.get_config()
+        except Exception as e:
+            return f"❌ Errore comando /config: {str(e)}"
 
     # ============================================================
     # 🌐 LIVE NETWORK HUNTING (SURICATA RUNTIME)

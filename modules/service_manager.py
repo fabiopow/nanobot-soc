@@ -45,6 +45,10 @@ class ServiceManager:
     def __init__(self):
         self.audit_log_file = os.path.join(AUDIT_DIR, f"service_audit_{datetime.now().strftime('%Y%m%d')}.json")
     
+    @property
+    def service_list(self):
+        return list(MANAGED_SERVICES.keys())
+
     def _log_action(self, action, service, status, details=""):
         log_entry = {
             'timestamp': datetime.now().isoformat(),
@@ -189,6 +193,25 @@ class ServiceManager:
         except Exception as e:
             return {'status': 'error', 'error': str(e)}
     
+    def get_logs(self, service_name, lines=40):
+        """
+        Wrapper compatibile per il dispatcher.
+        Chiama get_service_logs() e restituisce solo il testo dei log.
+        """
+
+        result = self.get_service_logs(service_name, lines)
+
+        # Errore
+        if result.get("status") != "success":
+            return f"❌ Errore lettura log {service_name}: {result.get('error', 'errore sconosciuto')}"
+
+        # Log Wazuh (API remota)
+        if result.get("remote"):
+            return result.get("logs", "Nessun log disponibile")
+
+        # Log systemd
+        return result.get("logs", "Nessun log disponibile")
+
     def restart_service(self, service_name):
         if service_name not in MANAGED_SERVICES:
             return {
@@ -238,36 +261,137 @@ class ServiceManager:
             return {'status': 'error', 'error': str(e)}
     
     def create_backup(self):
+        """
+        Backup leggero del progetto Nanobot SOC.
+        Esclude backup, log, cache, venv, git e file pesanti.
+        Compatibile con tutte le versioni di Python (no exclude=).
+        """
         timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
-        backup_filename = f'nanobot_backup_{timestamp}.tar.gz'
+        backup_filename = f'nanobot_project_{timestamp}.tar.gz'
         backup_path = os.path.join(BACKUP_DIR, backup_filename)
-        
+
+        EXCLUDE_DIRS = {
+            'backups',
+            'logs',
+            'cache',
+            'venv',
+            '.git'
+        }
+
+        EXCLUDE_EXT = (
+            '.tar.gz',
+            '.bak',
+            '.db',
+            '.db-wal',
+            '.db-shm'
+        )
+
         try:
             with tarfile.open(backup_path, 'w:gz') as tar:
-                tar.add(NANOBOT_ROOT, arcname='nanobot', 
-                       filter=lambda x: None if any(p in x.name for p in [
-                           '__pycache__', '.git', 'venv', 'logs', 'cache', 
-                           '*.pyc', 'backups/*.tar.gz', 'data/*.db'
-                       ]) else x)
-            
+                for root, dirs, files in os.walk(NANOBOT_ROOT):
+
+                    # Escludi directory
+                    dirs[:] = [d for d in dirs if d not in EXCLUDE_DIRS]
+
+                    for file in files:
+                        # Escludi estensioni
+                        if file.endswith(EXCLUDE_EXT):
+                            continue
+
+                        full_path = os.path.join(root, file)
+
+                        # Percorso interno nel tar
+                        arcname = os.path.relpath(full_path, NANOBOT_ROOT)
+                        arcname = f"nanobot/{arcname}"
+
+                        tar.add(full_path, arcname=arcname)
+
             size_bytes = os.path.getsize(backup_path)
             size_mb = size_bytes / (1024 * 1024)
-            
-            self._log_action('backup', 'all', 'success', f'{backup_filename} ({size_mb:.1f}MB)')
-            
+
+            self._log_action('backup', 'project', 'success', f'{backup_filename} ({size_mb:.1f}MB)')
+
             return {
                 'status': 'success',
-                'message': f'✅ Backup creato: {backup_filename}',
+                'message': f'Backup progetto creato: {backup_filename}',
                 'backup_path': backup_path,
                 'backup_filename': backup_filename,
                 'size_mb': round(size_mb, 2),
                 'timestamp': timestamp
             }
-        
+
         except Exception as e:
-            self._log_action('backup', 'all', 'error', str(e))
+            self._log_action('backup', 'project', 'error', str(e))
             return {'status': 'error', 'error': str(e)}
     
+    def create_backup_full(self):
+        """
+        Backup completo del SOC.
+        Include progetto, data, logs e cache.
+        Esclude solo venv, .git e la cartella dei backup.
+        """
+        timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
+        backup_filename = f'nanobot_full_{timestamp}.tar.gz'
+        backup_path = os.path.join(BACKUP_DIR, backup_filename)
+
+        EXCLUDE_DIRS = {
+            'backups',
+            'venv',
+            '.git'
+        }
+
+        EXCLUDE_EXT = (
+            '.tar.gz',
+            '.bak'
+        )
+
+        try:
+            with tarfile.open(backup_path, 'w:gz') as tar:
+
+                # 🔥 INCLUSIONE FORZATA DELLE CARTELLE CRITICHE
+                INCLUDE_FORCE = [
+                    os.path.join(NANOBOT_ROOT, 'data'),
+                    os.path.join(NANOBOT_ROOT, 'logs'),
+                    os.path.join(NANOBOT_ROOT, 'cache')
+                ]
+
+                for force_path in INCLUDE_FORCE:
+                    if os.path.exists(force_path):
+                        tar.add(force_path, arcname=f"nanobot/{os.path.basename(force_path)}")
+
+                # 🔥 CAMMINA TUTTO IL RESTO DEL PROGETTO
+                for root, dirs, files in os.walk(NANOBOT_ROOT):
+
+                    dirs[:] = [d for d in dirs if d not in EXCLUDE_DIRS]
+
+                    for file in files:
+                        if file.endswith(EXCLUDE_EXT):
+                            continue
+
+                        full_path = os.path.join(root, file)
+                        arcname = os.path.relpath(full_path, NANOBOT_ROOT)
+                        arcname = f"nanobot/{arcname}"
+
+                        tar.add(full_path, arcname=arcname)
+
+            size_bytes = os.path.getsize(backup_path)
+            size_mb = size_bytes / (1024 * 1024)
+
+            self._log_action('backup', 'full', 'success', f'{backup_filename} ({size_mb:.1f}MB)')
+
+            return {
+                'status': 'success',
+                'message': f'Backup FULL creato: {backup_filename}',
+                'backup_path': backup_path,
+                'backup_filename': backup_filename,
+                'size_mb': round(size_mb, 2),
+                'timestamp': timestamp
+            }
+
+        except Exception as e:
+            self._log_action('backup', 'full', 'error', str(e))
+            return {'status': 'error', 'error': str(e)}
+
     def update_from_git(self):
         try:
             pull_cmd = ['git', '-C', NANOBOT_ROOT, 'pull', 'origin', 'master']
@@ -322,9 +446,68 @@ class ServiceManager:
             'dashboard': self._get_dashboard_config(),
             'backups': self._get_backups_info()
         }
-        
+
+        # LOG
         self._log_action('get_config', 'all', 'success')
-        return {'status': 'success', 'config': config}
+
+        # FORMATTAZIONE PER TELEGRAM
+        out = []
+        out.append("📦 **CONFIGURAZIONE SISTEMA**\n")
+
+        out.append(f"🔖 Versione: {config['version']}\n")
+
+        out.append("📁 **Percorsi**:")
+        for k, v in config['paths'].items():
+            out.append(f" - {k}: {v}")
+
+        out.append("\n🧩 **Stato Servizi**:")
+        for k, v in config['services_status'].items():
+            out.append(f" - {k}: {v}")
+
+        out.append("\n⏱️ **Uptime Servizi**:")
+        for k, v in config['services_uptime'].items():
+            out.append(f" - {k}: {v}")
+
+        du = config['disk_usage']
+        out.append("\n💽 **Disk Usage**:")
+        out.append(f" - Progetto: {du['total_project']}")
+        out.append(f" - Backups: {du['backups']}")
+        out.append(f" - Free: {du['disk_free']}")
+        out.append(f" - Uso: {du['disk_use_percent']}")
+
+        el = config['elastic']
+        out.append("\n🔍 **Elastic**:")
+        out.append(f" - Stato: {el['status']}")
+        out.append(f" - Cluster: {el.get('cluster_name', 'n/a')}")
+        out.append(f" - Versione: {el.get('cluster_version', 'n/a')}")
+        out.append(f" - Nodo: {el.get('node_name', 'n/a')}")
+        out.append(f" - Health: {el.get('health_status', 'n/a')} {el.get('health_icon', '')}")
+
+        wz = config['wazuh']
+        out.append("\n🛡️ **Wazuh**:")
+        out.append(f" - Stato: {wz['status']}")
+        out.append(f" - Versione: {wz['version']}")
+        out.append(f" - Messaggio: {wz['message']}")
+
+        rd = config['redis']
+        out.append("\n🧱 **Redis**:")
+        out.append(f" - Stato: {rd['status']}")
+        out.append(f" - Messaggio: {rd['message']}")
+
+        db = config['dashboard']
+        out.append("\n📊 **Dashboard**:")
+        out.append(f" - Porta: {db['port']}")
+        out.append(f" - Auth: {db['auth']}")
+        out.append(f" - Stato: {db['status']}")
+
+        bk = config['backups']
+        out.append("\n💾 **Backups**:")
+        out.append(f" - Count: {bk['count']}")
+        out.append(f" - Ultimo: {bk['last_backup']}")
+        out.append(f" - Tempo: {bk['last_backup_time']}")
+        out.append(f" - Size: {bk['last_backup_size_mb']} MB")
+
+        return "\n".join(out)
     
     def _get_version(self):
         try:
