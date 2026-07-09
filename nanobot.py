@@ -6412,6 +6412,9 @@ def handle_command(text_input, m_obj=None):
     MY_CHAT_ID = int(get_telegram_chat_id())  # Il tuo ID Telegram verificato
     Path(PCAP_STORAGE).mkdir(parents=True, exist_ok=True)
 
+    # Fallback universale: comando non riconosciuto
+    return f"❌ Comando non riconosciuto: {cmd_text}\nUsa /help per la lista completa dei comandi."
+
 def run_pcap_handler(mod_name, func_name, pcap_input):
     """Gestore v6.3: Esecuzione blindata con Path corretto."""
     import importlib
