@@ -151,7 +151,7 @@ def correlate_ip(ip):
     # ============================================================
     from modules.persona_engine import calculate_persona_status
     
-    target_raw_events = [e for e in events if e.get("src_ip") == ip or e.get("dest_ip") == ip]
+    target_events = [e for e in raw_events if e.get("src_ip") == ip or e.get("dest_ip") == ip]
     target_ratio, target_status, _ = calculate_persona_status(target_events, ip_filter=ip)
 
 
