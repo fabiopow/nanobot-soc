@@ -1380,7 +1380,7 @@ def cmd_help():
         " `/persona_l7 IP` 🧪 — Mappatura XDR Processo ↔ Socket\n"
         " `/persona_attr IP` ⚖️ — Threat Attribution: Identifica il processo sospetto\n"
         " `/persona_status IP` 🔴 — Stato classificazione comportamentale\n"
-        " `/persona_dns IP` 🏷️ — Analisi ratio DNS/Traffic specifica\n"
+        " `/persona_ratio IP` 🏷️ — Analisi ratio DNS/Traffic specifica\n"
         " `/persona_reset IP` 🔄 — Reset profili comportamentali host\n\n"
 
         "🔬 *Forensics & PCAP Analysis*\n"
@@ -6274,12 +6274,57 @@ def handle_command(text_input, m_obj=None):
             return "⚠️ Specifica un IP. Esempio: `/persona_attr 192.168.1.54`"
         return persona_attribution(parts[1])
 
+    if cmd == "/persona_status":
+        if len(parts) < 2:
+            return "❌ Uso: `/persona_status <IP>`"
+        ip = parts[1]
+        from modules.persona_cmd import get_persona_report
+        return get_persona_report(ip)
+
     if cmd == "/persona_reset":
         if len(parts) < 2:
             return "❌ Uso: `/persona_reset <IP>`"
         return persona_reset(parts[1])
 
+    if cmd == "/persona_ratio":
+        if len(parts) < 2:
+            return "❌ Uso: `/persona_ratio <IP>`"
+
+        ip = parts[1]
+
+        from modules.incident_engine import get_persona_profile
+        data = get_persona_profile(ip)
+
+        ratio = data.get("dns_ratio", "N/A")
+        status = data.get("persona_status", "N/A")
+        reasons = data.get("persona_reasons", [])
+
+        out = []
+        out.append(f"🏷️ **Persona DNS Ratio Report** — `{ip}`")
+        out.append("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
+        out.append(f"📉 DNS Ratio: `{ratio}`")
+        out.append(f"🧬 Persona Status: {status}")
+
+        if reasons:
+            out.append(f"🔍 Insight: {reasons[0]}")
+
+        return "\n".join(out)
+
     # --- ACTIVE RESPONSE (con conferma obbligatoria) ---
+
+    # --- COMANDO: /persona_attribution ---
+    if cmd == "/persona_attribution":
+        if len(parts) < 2:
+            return "❌ Uso: `/persona_attribution <IP>`"
+        
+        ip = parts[1]
+        
+        try:
+            from modules.persona_cmd import persona_attribution
+            result = persona_attribution(ip)
+            return result
+        except Exception as e:
+            return f"❌ Errore durante l'attribuzione: {e}"
 
     if cmd == "/kill":
         from modules.persona_cmd import create_pending_action
