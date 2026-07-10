@@ -201,84 +201,137 @@ def get_wazuh_sockets(agent_id):
 # ============================================================
 def persona_l7_map(ip):
     """
-    Mappa Processi ↔ Connessioni di rete (Process-to-Socket Mapping).
-    Fase 5: XDR Fusion con Filtro Executive (No Loopback).
+    L7 Deep Map v2.0 - Raggruppamento intelligente per processo e destinazione
+    Mostra connessioni raggruppate con label e statistiche
     """
     data = correlate_ip(ip)
-    status = data["persona_status"]
-    ratio = data["dns_ratio"]
-    label = data["asset_label"]
-
+    role = get_asset_role(ip) or "Standard Host"
+    status = data.get("persona_status", "UNKNOWN")
+    ratio = data.get("dns_ratio", 0.0)
+    
+    # Label IP noti
+    IP_LABELS = {
+        "149.154.167.92": "Telegram",
+        "149.154.166.110": "Telegram",
+        "4.207.247.138": "Microsoft OneDrive",
+        "4.207.247.137": "Microsoft Services",
+        "5.135.102.81": "Supremo Remote",
+        "192.168.1.195:8096": "Jellyfin Media",
+        "192.168.1.195:3000": "Gitea/Dev",
+        "192.168.1.155:22": "SOC SSH",
+        "192.168.1.52:1514": "Wazuh Manager",
+        "150.171.28.11": "Microsoft Edge",
+        "150.171.28.10": "Microsoft Bing",
+        "170.33.12.244": "Microsoft Services",
+        "4.176.49.0": "Windows Activity",
+        "8.211.36.15": "Alibaba Cloud",
+        "185.199.109.153": "GitHub Pages",
+        "93.43.233.100": "Dynamic DNS",
+        "74.242.255.116": "External Service",
+        "104.18.22.222": "Cloudflare CDN",
+        "192.178.194.94": "Google Services",
+        "23.216.150.138": "Akamai CDN"
+    }
+    
+    # Recupera agent e processi
     agent_id = get_wazuh_agent_id(ip)
     if not agent_id:
         return f"❌ Nessun agent Wazuh associato a {ip}."
-
+    
     processes = get_agent_processes(agent_id) or []
-    sockets = get_wazuh_sockets(agent_id)
-
-    proc_by_pid = {str(p.get("pid")): p for p in processes if p.get("pid") is not None}
-
-    lines = [
-        f"🧬 **L7 DEEP MAP: {label} ({ip})**",
-        "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
-        f"🧬 Persona: {status} — DNS Ratio: {ratio}",
-        "",
-        "🔗 **Process ↔ Socket Mapping (via Wazuh)**",
-        "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
-    ]
-
-    if not sockets:
-        lines.append("❌ Nessuna connessione di rete rilevata da Wazuh.")
-        return "\n".join(lines)
-
-    found_conn = False
+    sockets = get_wazuh_sockets(agent_id) or []
+    
+    # Mappa PID -> processo
+    proc_by_pid = {str(p.get("pid")): p for p in processes if p.get("pid")}
+    
+    # Raggruppa connessioni per processo
+    from collections import defaultdict
+    process_connections = defaultdict(lambda: defaultdict(list))
+    
     for s in sockets:
-        local_data = s.get("local", {})
         remote_data = s.get("remote", {})
-        
-        l_ip = local_data.get("ip") or s.get("local.ip")
-        l_port = local_data.get("port") or s.get("local.port")
         r_ip = remote_data.get("ip") or s.get("remote.ip")
         r_port = remote_data.get("port") or s.get("remote.port")
+        pid = str(s.get("pid"))
+        local_port = s.get("local", {}).get("port") or s.get("local.port")
         
-        proto = s.get("protocol", "tcp")
-        pid = s.get("pid")
-        state = s.get("state", "").lower()
-
-        # --- FILTRO EXECUTIVE (Anti-Noise) ---
-        # 1. Saltiamo i socket in ascolto (non connessi)
-        if state == "listening":
+        if not r_ip or not pid:
             continue
+        
+        # Skip loopback e connessioni locali non interessanti
+        if r_ip.startswith(("127.", "0.0.0", "::1")):
+            continue
+        
+        dest_key = f"{r_ip}:{r_port}"
+        process_connections[pid][dest_key].append({
+            "local_port": local_port,
+            "protocol": s.get("protocol", "TCP")
+        })
+    
+    # Costruisci output raggruppato
+    out = []
+    out.append(f"🧬 **L7 DEEP MAP v2.0: {role} ({ip})**")
+    out.append("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
+    out.append(f"🧬 Persona: {status} — DNS Ratio: {ratio}")
+    out.append("")
+    
+    if not process_connections:
+        out.append("⚠️ Nessuna connessione di rete attiva rilevata.")
+        return "\n".join(out)
+    
+    # Statistiche
+    total_connections = sum(len(conns) for pid_conns in process_connections.values() for conns in pid_conns.values())
+    unique_destinations = set()
+    for pid_conns in process_connections.values():
+        unique_destinations.update(pid_conns.keys())
+    
+    out.append(f"📊 **Statistiche:** {len(process_connections)} processi | {total_connections} connessioni | {len(unique_destinations)} destinazioni")
+    out.append("")
+    
+    # Ordina processi per numero di connessioni (descending)
+    sorted_processes = sorted(process_connections.items(), key=lambda x: sum(len(v) for v in x[1].values()), reverse=True)
+    
+    out.append("🔗 **Process ↔ Socket Mapping (Raggruppato)**")
+    out.append("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
+    
+    for pid, destinations in sorted_processes:
+        proc_info = proc_by_pid.get(pid, {})
+        proc_name = proc_info.get("name", "Unknown")
+        proc_user = proc_info.get("user", "n/a")
+        
+        # Conta connessioni totali per questo processo
+        proc_total_conns = sum(len(conns) for conns in destinations.values())
+        
+        out.append(f"\n**{proc_name}** (PID {pid}, {proc_user}) — {proc_total_conns} connessioni")
+        
+        # Ordina destinazioni per numero di connessioni
+        sorted_dests = sorted(destinations.items(), key=lambda x: len(x[1]), reverse=True)
+        
+        for dest_key, conns in sorted_dests:
+            count = len(conns)
             
-        # 2. Saltiamo se non c'è IP remoto o se è 0.0.0.0
-        if not r_ip or r_ip in ["0.0.0.0", "::", "unknown"]:
-            continue
+            # Label destinazione
+            dest_ip = dest_key.split(":")[0]
+            label = IP_LABELS.get(dest_key) or IP_LABELS.get(dest_ip) or ""
+            
+            # Determina se è locale o esterno
+            is_local = dest_ip.startswith(("192.168.", "10.", "172.16.", "172.17.", "172.18.", "172.19.", "172.20.", "172.21.", "172.22.", "172.23.", "172.24.", "172.25.", "172.26.", "172.27.", "172.28.", "172.29.", "172.30.", "172.31."))
+            
+            # Icona
+            icon = "🏠" if is_local else "🌐"
+            
+            # Formatta output
+            label_str = f" [{label}]" if label else ""
+            count_str = f" ×{count}" if count > 1 else ""
+            
+            out.append(f"  {icon} → **{dest_key}**{label_str}{count_str}")
+    
+    out.append("")
+    out.append("💡 Per analisi dettagliata: `/hunt {ip}` | `/persona_attribution {ip}`")
+    
+    return "\n".join(out)
 
-        # 3. FILTRO LOOPBACK: Ignoriamo il traffico interno dell'host
-        if r_ip.startswith("127.") or r_ip == "::1":
-            continue
 
-        found_conn = True
-        
-        # Recupero info processo
-        proc = proc_by_pid.get(str(pid), {})
-        pname = proc.get("name") or s.get("process") or "unknown"
-        user = proc.get("user", "n/a")
-        
-        lines.append(
-            f"• `{pname}` (PID {pid}, {user}) "
-            f"→ {proto.upper()} {l_ip}:{l_port} ⇢ **{r_ip}:{r_port}**"
-        )
-
-    if not found_conn:
-        lines.append("ℹ️ Nessuna connessione WAN/LAN attiva rilevata.")
-        lines.append("💡 Il traffico di loopback (127.0.0.1) è stato nascosto.")
-
-    return "\n".join(lines)
-
-# ============================================================
-#    UTILITY: FILTRO LAN REALE
-# ============================================================
 
 def filter_lan_ips(raw_ips):
     """Filtra solo gli IP privati (LAN/VPN) ignorando mDNS e broadcast."""
