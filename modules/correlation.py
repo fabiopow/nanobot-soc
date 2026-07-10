@@ -158,12 +158,6 @@ def correlate_ip(ip):
         if e.get("dest_ip") in IGNORE_IPS or e.get("src_ip") in IGNORE_IPS: continue
         events.append(e)
 
-    # --- [NEW FILTER: KIBANA & ADMIN EXCLUSION] ---
-    events = [e for e in events if not (
-        e.get("dest_port") == 5602 or
-        e.get("src_ip") == "192.168.1.195"
-    )]
-
     # ============================================================
     #   1. PERSONA ENGINE (TARGET) - v2.0 Centralized
     # ============================================================
@@ -171,6 +165,12 @@ def correlate_ip(ip):
     
     target_events = [e for e in events if e.get("src_ip") == ip or e.get("dest_ip") == ip]
     target_ratio, target_status, _ = calculate_persona_status(target_events, ip_filter=ip)
+
+    # --- [NEW FILTER: KIBANA & ADMIN EXCLUSION] ---
+    events = [e for e in events if not (
+        e.get("dest_port") == 5602 or
+        e.get("src_ip") == "192.168.1.195"
+    )]
 
     # ============================================================
     #   2. PEER ANALYSIS (LAN)
