@@ -201,8 +201,8 @@ def get_wazuh_sockets(agent_id):
 # ============================================================
 def persona_l7_map(ip):
     """
-    L7 Deep Map v2.0 - Raggruppamento intelligente per processo e destinazione
-    Mostra connessioni raggruppate con label e statistiche
+    L7 Deep Map v2.1 - Raggruppamento intelligente con filtraggio avanzato
+    Mostra connessioni raggruppate con label, ignora socket malformed/LISTEN
     """
     data = correlate_ip(ip)
     role = get_asset_role(ip) or "Standard Host"
@@ -233,6 +233,12 @@ def persona_l7_map(ip):
         "23.216.150.138": "Akamai CDN"
     }
     
+    # Label processi Windows speciali
+    WINDOWS_SPECIAL_PIDS = {
+        "0": "System Idle Process",
+        "4": "System (Kernel)"
+    }
+    
     # Recupera agent e processi
     agent_id = get_wazuh_agent_id(ip)
     if not agent_id:
@@ -255,11 +261,17 @@ def persona_l7_map(ip):
         pid = str(s.get("pid"))
         local_port = s.get("local", {}).get("port") or s.get("local.port")
         
-        if not r_ip or not pid:
+        if not pid:
             continue
         
-        # Skip loopback e connessioni locali non interessanti
-        if r_ip.startswith(("127.", "0.0.0", "::1")):
+        # FILTRO: Skip connessioni malformed o LISTEN
+        if not r_ip or r_ip in ["::", "0.0.0.0", "None", "", ":::None"]:
+            continue
+        if r_port is None or str(r_port) == "None":
+            continue
+        
+        # Skip loopback
+        if r_ip.startswith(("127.", "0.0.0.0", "::1")):
             continue
         
         dest_key = f"{r_ip}:{r_port}"
@@ -270,7 +282,7 @@ def persona_l7_map(ip):
     
     # Costruisci output raggruppato
     out = []
-    out.append(f"🧬 **L7 DEEP MAP v2.0: {role} ({ip})**")
+    out.append(f"🧬 **L7 DEEP MAP v2.1: {role} ({ip})**")
     out.append("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
     out.append(f"🧬 Persona: {status} — DNS Ratio: {ratio}")
     out.append("")
@@ -296,7 +308,7 @@ def persona_l7_map(ip):
     
     for pid, destinations in sorted_processes:
         proc_info = proc_by_pid.get(pid, {})
-        proc_name = proc_info.get("name", "Unknown")
+        proc_name = proc_info.get("name") or WINDOWS_SPECIAL_PIDS.get(pid, "Unknown")
         proc_user = proc_info.get("user", "n/a")
         
         # Conta connessioni totali per questo processo
