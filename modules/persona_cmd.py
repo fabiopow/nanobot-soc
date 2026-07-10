@@ -270,6 +270,10 @@ def persona_l7_map(ip):
         if r_port is None or str(r_port) == "None":
             continue
         
+        # FILTRO: Skip PID kernel (0=Idle, 4=System) - socket mal mappati da Wazuh
+        if pid in ["0", "4"]:
+            continue
+        
         # Skip loopback
         if r_ip.startswith(("127.", "0.0.0.0", "::1")):
             continue
@@ -314,7 +318,8 @@ def persona_l7_map(ip):
         # Conta connessioni totali per questo processo
         proc_total_conns = sum(len(conns) for conns in destinations.values())
         
-        out.append(f"\n**{proc_name}** (PID {pid}, {proc_user}) — {proc_total_conns} connessioni")
+        conn_label = "connessione" if proc_total_conns == 1 else "connessioni"
+        out.append(f"\n**{proc_name}** (PID {pid}, {proc_user}) — {proc_total_conns} {conn_label}")
         
         # Ordina destinazioni per numero di connessioni
         sorted_dests = sorted(destinations.items(), key=lambda x: len(x[1]), reverse=True)
@@ -339,7 +344,7 @@ def persona_l7_map(ip):
             out.append(f"  {icon} → **{dest_key}**{label_str}{count_str}")
     
     out.append("")
-    out.append("💡 Per analisi dettagliata: `/hunt {ip}` | `/persona_attribution {ip}`")
+    out.append(f"💡 Per analisi dettagliata: `/hunt {ip}` | `/persona_attribution {ip}`")
     
     return "\n".join(out)
 
