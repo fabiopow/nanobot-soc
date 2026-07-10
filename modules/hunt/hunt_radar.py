@@ -349,7 +349,9 @@ def calculate_threat_level(ctx):
             continue
 
         # Persona Engine v10.1
-        ratio, persona_status, persona_reasons = calculate_dns_anomaly(events_for_host)
+        # Persona Engine v2.0 - Centralized
+        from modules.persona_engine import calculate_persona_status
+        ratio, persona_status, persona_reasons = calculate_persona_status(events_for_host)
 
         persona_status_u = persona_status.upper()
 

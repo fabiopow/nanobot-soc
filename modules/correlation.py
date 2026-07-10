@@ -165,21 +165,12 @@ def correlate_ip(ip):
     )]
 
     # ============================================================
-    #   1. PERSONA ENGINE (TARGET)
+    #   1. PERSONA ENGINE (TARGET) - v2.0 Centralized
     # ============================================================
+    from modules.persona_engine import calculate_persona_status
+    
     target_events = [e for e in events if e.get("src_ip") == ip or e.get("dest_ip") == ip]
-
-    dns_target = sum(1 for e in target_events if e.get("event_type") == "dns" or e.get("dest_port") == 53)
-    wan_dest_target = set(e.get("dest_ip") for e in target_events if not is_private_ip(e.get("dest_ip", "127.0.0.1")))
-
-    target_ratio = round(dns_target / max(len(wan_dest_target), 1), 2)
-
-    if target_ratio > 0.5:
-        target_status = "🟢 NOMINALE"
-    elif target_ratio > 0.1:
-        target_status = "🟠 LOW_COVERAGE"
-    else:
-        target_status = "🔴 STEALTH_C2"
+    target_ratio, target_status, _ = calculate_persona_status(target_events, ip_filter=ip)
 
     # ============================================================
     #   2. PEER ANALYSIS (LAN)
