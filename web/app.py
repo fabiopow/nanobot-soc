@@ -1877,6 +1877,26 @@ async def execute_command(req: CommandRequest):
     except Exception as e:
         return {"status": "error", "result": f"❌ Errore: {str(e)}"}
 
+# ============================================================
+# API: Esecuzione comandi parametrici dalla dashboard
+# ============================================================
+@app.post("/api/command/run")
+async def api_run_command(request: Request):
+    try:
+        data = await request.json()
+        full_cmd = data.get("command", "").strip()
+
+        if not full_cmd:
+            return {"result": "❌ Nessun comando ricevuto"}
+
+        from nanobot import handle_command
+        result = handle_command(full_cmd)
+
+        return {"result": result}
+
+    except Exception as e:
+        return {"result": f"❌ Errore interno API: {e}"}
+
 def parse_help_commands(help_text: str):
     categories = []
     current_category = None

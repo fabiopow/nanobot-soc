@@ -5,6 +5,42 @@ Tutte le modifiche importanti a Nanobot SOC Engine saranno documentate in questo
 Il formato è basato su [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 e questo progetto aderisce a [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.3] - 2026-07-09
+
+### Added
+- Aggiornamento automatico documentazione
+- Script update_docs.py
+
+### Changed
+- Migliorato workflow release
+
+### Fixed
+- Fix conteggio comandi
+
+## [3.3] - 2026-07-09
+
+### Added
+- Aggiornamento automatico documentazione
+- Script update_docs.py
+
+### Changed
+- Migliorato workflow release
+
+### Fixed
+- Fix conteggio comandi
+
+## [3.3] - 2026-07-09
+
+### Added
+- Aggiornamento automatico documentazione
+- Script update_docs.py
+
+### Changed
+- Migliorato workflow release
+
+### Fixed
+- Fix conteggio comandi
+
 ## [14.10] - 2026-07-09
 
 ### Added

@@ -51,6 +51,44 @@ def parse_persona_for_ip(ip):
                  "raw": f"Profile: {data.get('persona')} | Score: {data.get('score')}"}]
     except: return []
 
+def get_persona_profile(ip):
+    """
+    Restituisce il profilo Persona completo per un IP.
+    Non interferisce con parse_persona_for_ip(), che è usata per timeline.
+    Compatibile con persona_engine v14.
+    """
+    try:
+        from modules.persona_engine import load_persona_cache
+        data = load_persona_cache(ip)
+
+        # Se la cache è vuota o non è un dizionario → profilo inesistente
+        if not data or not isinstance(data, dict):
+            return {
+                "dns_ratio": None,
+                "persona_status": None,
+                "persona_reasons": [],
+                "asset_label": None,
+                "timestamp": None
+            }
+
+        # Restituisce il profilo completo
+        return {
+            "dns_ratio": data.get("dns_ratio"),
+            "persona_status": data.get("persona_status"),
+            "persona_reasons": data.get("persona_reasons", []),
+            "asset_label": data.get("asset_label"),
+            "timestamp": data.get("timestamp")
+        }
+
+    except Exception as e:
+        return {
+            "dns_ratio": None,
+            "persona_status": None,
+            "persona_reasons": [f"Errore persona_engine: {e}"],
+            "asset_label": None,
+            "timestamp": None
+        }
+
 def parse_policy_for_ip(ip):
     try:
         from modules.policy_engine import load_policy_cache
