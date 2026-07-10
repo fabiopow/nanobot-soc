@@ -146,6 +146,15 @@ def correlate_ip(ip):
         log_debug(f"[DIAG] Errore critico: {e}")
         return {"related": [], "summary": {}, "target_ip": ip, "brain_narrative": f"Error: {e}"}
 
+    # ============================================================
+    #   1. PERSONA ENGINE (TARGET) - v2.0 Centralized
+    # ============================================================
+    from modules.persona_engine import calculate_persona_status
+    
+    target_events = [e for e in events if e.get("src_ip") == ip or e.get("dest_ip") == ip]
+    target_ratio, target_status, _ = calculate_persona_status(target_events, ip_filter=ip)
+
+
     # --- FILTER NOISE ---
     events = []
     for e in raw_events:
@@ -158,13 +167,6 @@ def correlate_ip(ip):
         if e.get("dest_ip") in IGNORE_IPS or e.get("src_ip") in IGNORE_IPS: continue
         events.append(e)
 
-    # ============================================================
-    #   1. PERSONA ENGINE (TARGET) - v2.0 Centralized
-    # ============================================================
-    from modules.persona_engine import calculate_persona_status
-    
-    target_events = [e for e in events if e.get("src_ip") == ip or e.get("dest_ip") == ip]
-    target_ratio, target_status, _ = calculate_persona_status(target_events, ip_filter=ip)
 
     # --- [NEW FILTER: KIBANA & ADMIN EXCLUSION] ---
     events = [e for e in events if not (
