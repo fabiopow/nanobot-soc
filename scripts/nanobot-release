@@ -732,7 +732,7 @@ main() {
 
     if [[ -z "$version" ]]; then
         if [[ "$auto_version" == true ]]; then
-            version=$(calculate_next_version)
+            version=$(calculate_next_version | tail -n 1)
             log_info "Versione calcolata automaticamente: $version"
         else
             log_error "Nessuna versione specificata. Usa -a o -v."
