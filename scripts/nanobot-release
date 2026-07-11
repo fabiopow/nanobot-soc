@@ -1,6 +1,6 @@
 #!/bin/bash
 # ============================================================================
-# Nanobot SOC - Release Automation Script v3.0
+# Nanobot SOC - Release Automation Script v3.0 (optimized)
 # Automazione completa con analisi intelligente del changelog + hardening
 # ============================================================================
 set -euo pipefail
@@ -31,11 +31,10 @@ TELEGRAM_CHAT_ID=""
 # ============================================================================
 # FUNZIONI HELPER
 # ============================================================================
-
-log_info() { echo -e "${BLUE}[INFO]${NC} $1" >&2; }
-log_success() { echo -e "${GREEN}[OK]${NC} $1" >&2; }
-log_warn() { echo -e "${YELLOW}[WARN]${NC} $1" >&2; }
-log_error() { echo -e "${RED}[ERROR]${NC} $1" >&2; }
+log_info()    { echo -e "${BLUE}[INFO]${NC} $1"; }
+log_success() { echo -e "${GREEN}[OK]${NC} $1"; }
+log_warn()    { echo -e "${YELLOW}[WARN]${NC} $1"; }
+log_error()   { echo -e "${RED}[ERROR]${NC} $1"; }
 
 usage() {
     cat << USAGE
@@ -67,7 +66,6 @@ USAGE
 # ============================================================================
 # CARICA CREDENZIALI DA secret_loader
 # ============================================================================
-
 load_secrets() {
     log_info "Caricamento credenziali Gitea + Telegram da secret_loader..."
 
@@ -83,7 +81,7 @@ try:
     print(f'GITEA_PASS="{gitea_pass}"')
     print(f'TELEGRAM_TOKEN="{token}"')
     print(f'TELEGRAM_CHAT_ID="{chat_id}"')
-except Exception as e:
+except Exception:
     print('GITEA_USER=""')
     print('GITEA_PASS=""')
     print('TELEGRAM_TOKEN=""')
@@ -107,7 +105,6 @@ PYEOF
 # ============================================================================
 # VALIDAZIONE STATO GIT
 # ============================================================================
-
 validate_git_state() {
     cd "$NANOBOT_ROOT"
 
@@ -131,7 +128,6 @@ validate_git_state() {
 # ============================================================================
 # CALCOLO VERSIONE AUTOMATICO
 # ============================================================================
-
 calculate_next_version() {
     local last_tag
     last_tag=$(git describe --tags --abbrev=0 2>/dev/null || echo "v0.0.0")
@@ -156,9 +152,8 @@ calculate_next_version() {
 }
 
 # ============================================================================
-# ANALISI INTELLIGENTE (come tua v2.0, invariata)
+# ANALISI INTELLIGENTE
 # ============================================================================
-
 analyze_new_functions() {
     local last_tag="$1"
     cd "$NANOBOT_ROOT"
@@ -205,9 +200,8 @@ analyze_modified_commands() {
 }
 
 # ============================================================================
-# GENERAZIONE CHANGELOG (basato sulla tua v2.0, con piccole aggiunte)
+# GENERAZIONE CHANGELOG
 # ============================================================================
-
 generate_changelog() {
     local version="$1"
     local last_tag="$2"
@@ -337,16 +331,16 @@ generate_changelog() {
 # ============================================================================
 # CREAZIONE TAG
 # ============================================================================
-
 create_tag() {
     local version="$1"
     cd "$NANOBOT_ROOT"
 
     log_info "Creazione tag $version..."
 
+    # Se il tag esiste già → NON è un errore
     if git rev-parse "$version" >/dev/null 2>&1; then
-        log_error "Tag $version esiste già"
-        exit 1
+        log_warn "Tag $version già esistente, salto creazione"
+        return 0
     fi
 
     git tag -a "$version" -m "Release $version"
@@ -358,7 +352,6 @@ create_tag() {
 # ============================================================================
 # BUILD PACCHETTO (hardening esclusioni)
 # ============================================================================
-
 build_package() {
     local version="$1"
     local package_name="nanobot-${version}.tar.gz"
@@ -396,7 +389,6 @@ build_package() {
 # ============================================================================
 # CREAZIONE RELEASE SU GITEA
 # ============================================================================
-
 create_gitea_release() {
     local version="$1"
     local changelog="$2"
@@ -434,7 +426,6 @@ create_gitea_release() {
 # ============================================================================
 # UPLOAD ASSET
 # ============================================================================
-
 upload_asset() {
     local release_id="$1"
     local package_path="$2"
@@ -461,12 +452,13 @@ upload_asset() {
 }
 
 # ============================================================================
-# NOTIFICA TELEGRAM
+# NOTIFICA TELEGRAM (versione corretta, senza indentazioni PYEOF)
 # ============================================================================
 send_telegram_notification() {
     local version="$1"
     local download_url="$2"
     local changelog="$3"
+    local last_tag="$4"
 
     if [[ -z "$TELEGRAM_TOKEN" || -z "$TELEGRAM_CHAT_ID" ]]; then
         log_warn "Notifica Telegram saltata (credenziali non disponibili)"
@@ -475,14 +467,12 @@ send_telegram_notification() {
 
     log_info "Invio notifica Telegram..."
 
-    # Messaggio iniziale
-    python3 - << PYEOF
+python3 - << PYEOF
 from scripts.telegram_formatter import tg_release_start
 tg_release_start("$version")
 PYEOF
 
-    # Changelog dettagliato
-    python3 - << PYEOF
+python3 - << PYEOF
 from scripts.telegram_formatter import tg_release_changelog
 import json
 
@@ -498,8 +488,7 @@ for line in """$changelog""".splitlines():
 tg_release_changelog("$version", commits)
 PYEOF
 
-    # File modificati
-    python3 - << PYEOF
+python3 - << PYEOF
 from scripts.telegram_formatter import tg_file_changes
 changes = []
 
@@ -514,14 +503,12 @@ for line in """$changelog""".splitlines():
 tg_file_changes("$version", changes)
 PYEOF
 
-    # Diff per file
-    python3 - << PYEOF
+python3 - << PYEOF
 from scripts.telegram_formatter import tg_file_diff
 import subprocess
 
 diffs = {}
 
-# Ottieni diff reale da Git
 raw = subprocess.check_output(
     ["git", "diff", "$last_tag..HEAD"],
     cwd="$NANOBOT_ROOT"
@@ -547,15 +534,13 @@ if current_file and buffer:
 tg_file_diff("$version", diffs)
 PYEOF
 
-    # Messaggio finale
-    python3 - << PYEOF
+python3 - << PYEOF
 from scripts.telegram_formatter import tg_release_done
 tg_release_done(
     "$version",
     "$GITEA_URL/$GITEA_REPO/releases/tag/$version",
     "$download_url"
 )
-PYEOF
 
     log_success "Notifica Telegram inviata"
 }
@@ -576,7 +561,7 @@ write_audit_log() {
     local timestamp
     timestamp=$(date -Iseconds)
 
-    python3 << PYEOF
+python3 - << PYEOF
 import json, os, hashlib, subprocess
 
 audit_file = "$audit_file"
@@ -621,7 +606,6 @@ PYEOF
 # ============================================================================
 # RESTART SERVIZI
 # ============================================================================
-
 restart_services() {
     log_info "Riavvio servizi Nanobot..."
 
@@ -643,11 +627,10 @@ restart_services() {
 # ============================================================================
 # CLEANUP RELEASE VECCHIE (mantieni ultime 5)
 # ============================================================================
-
 cleanup_old_releases() {
     log_info "Cleanup release vecchie (mantengo ultime 5)..."
 
-    python3 << PYEOF
+python3 - << PYEOF
 import requests
 from requests.auth import HTTPBasicAuth
 import subprocess
@@ -698,7 +681,6 @@ PYEOF
 # ============================================================================
 # MAIN
 # ============================================================================
-
 main() {
     local version=""
     local auto_version=false
@@ -759,8 +741,12 @@ main() {
     fi
 
     version="${version}${suffix}"
-
     log_info "Versione finale: $version (last_tag=$last_tag)"
+
+python3 - << PYEOF
+from scripts.telegram_formatter import tg_release_start
+tg_release_start("$version")
+PYEOF
 
     local changelog
     changelog=$(generate_changelog "$version" "$last_tag")
@@ -774,7 +760,7 @@ main() {
     download_url=$(upload_asset "$release_id" "$package_path")
 
     write_audit_log "$version" "$package_path" "$download_url"
-    send_telegram_notification "$version" "$download_url" "$changelog"
+    send_telegram_notification "$version" "$download_url" "$changelog" "$last_tag"
     cleanup_old_releases
 
     if [[ "$no_restart" == false ]]; then
