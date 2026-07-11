@@ -216,6 +216,12 @@ def are_isolate_host(ip, management_ip="192.168.1.1"):
     
     if not validate_ip(management_ip):
         return f"❌ IP di management non valido: {management_ip}"
+
+    # Sicurezza: non isolare mai l'IP di management o localhost
+    protected_ips = {management_ip, "127.0.0.1", "::1"}
+    if ip in protected_ips:
+        return (f"⚠️ ISOLAMENTO RIFIUTATO: {ip} è l'IP di management o localhost. "
+                f"Isolarlo taglierebbe fuori il SOC dal controllo dell'host.")
     
     try:
         # Regole iptables per isolamento
