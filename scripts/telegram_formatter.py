@@ -1,26 +1,70 @@
 #!/usr/bin/env python3
-import sys, re
+import sys
+import re
+import html
+
+# Legge tutto il changelog da stdin
 changelog = sys.stdin.read()
+
 output = []
+skip_code = False
+
 for line in changelog.splitlines():
-    if line.strip().startswith('```') or line.strip() == '---':
+
+    # Rimuove blocchi di codice ```python ... ```
+    if line.strip().startswith("```"):
+        skip_code = not skip_code
         continue
-    if 'Installazione' in line and '###' in line:
-        break
-    if line.startswith('|'):
-        if 'Status' in line or '---' in line:
+    if skip_code:
+        continue
+
+    # Rimuove separatori markdown
+    if line.strip() == "---":
+        continue
+
+    # Gestione tabelle markdown
+    if line.startswith("|"):
+        # Salta intestazioni e separatori
+        if "Status" in line or "---" in line:
             continue
-        cells = [c.strip() for c in line.split('|') if c.strip()]
+
+        cells = [c.strip() for c in line.split("|") if c.strip()]
         if len(cells) >= 2:
-            line = f"• {cells[0]} {cells[1].replace('`', '')}"
+            # Rimuove backticks e caratteri HTML per sicurezza
+            file_clean = cells[1].replace("`", "").replace("<", "").replace(">", "")
+            line = f"• {cells[0]} {file_clean}"
         else:
             continue
+
+    # Evita doppie righe vuote
     if not line.strip():
-        if output and output[-1] == '':
+        if output and output[-1] == "":
             continue
-    line = re.sub(r'\*\*([^*]+)\*\*', r'<b>\1</b>', line)
-    line = re.sub(r'\[([^\]]+)\]\(([^)]+)\)', r'<a href="\2">\1</a>', line)
-    if line.startswith('- '):
-        line = '• ' + line[2:]
+
+    # Bold markdown → HTML Telegram
+    line = re.sub(r"\*\*([^*]+)\*\*", r"<b>\1</b>", line)
+
+    # Link markdown → HTML Telegram
+    line = re.sub(r"
+
+\[([^\]
+
+]+)\]
+
+\(([^)]+)\)", r'<a href="\2">\1</a>', line)
+
+    # Liste markdown → bullet Telegram
+    if line.startswith("- "):
+        line = "• " + line[2:]
+
+    # Escape HTML per sicurezza
+    line = html.escape(line, quote=False)
+
+    # Reintroduce i tag HTML che abbiamo generato
+    line = line.replace("&lt;b&gt;", "<b>").replace("&lt;/b&gt;", "</b>")
+    line = line.replace("&lt;a href=", "<a href=").replace("&gt;", ">")
+    line = line.replace("&lt;/a&gt;", "</a>")
+
     output.append(line)
-print('\n'.join(output).strip())
+
+print("\n".join(output).strip())
