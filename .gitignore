@@ -60,3 +60,6 @@ verify_imports.py
 
 # ===== WEBHOOK =====
 # webhook_listener.py  <-- RIMOSSO, DEVE ESSERE VERSIONATO
+
+# ===== RELEASE AUDIT (IGNORA TUTTI I JSON DI AUDIT) =====
+audit_system/releases/*.json
