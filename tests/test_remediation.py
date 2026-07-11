@@ -132,3 +132,65 @@ class TestHostIsolation(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main(verbosity=2)
+
+
+class TestKillProcessProtection(unittest.TestCase):
+    """Test per la protezione di are_kill_process su processi critici"""
+    
+    @patch('modules.remediation._get_process_info')
+    @patch('modules.remediation.kill_process')
+    def test_kill_critical_process_requires_confirm(self, mock_kill, mock_get_info):
+        """Test che un processo critico richieda conferma invece di essere ucciso"""
+        # Simula processo critico (systemd)
+        mock_get_info.return_value = {
+            "pid": 1,
+            "name": "systemd",
+            "user": "root",
+            "exe": "/lib/systemd/systemd"
+        }
+        
+        result = remediation.are_kill_process(1)
+        
+        # Non deve aver chiamato kill_process
+        mock_kill.assert_not_called()
+        
+        # Deve aver richiesto conferma (token)
+        self.assertIn("CONFERMA AZIONE CRITICA", result)
+        self.assertIn("Token:", result)
+    
+    @patch('modules.remediation._get_process_info')
+    @patch('modules.remediation.kill_process')
+    def test_kill_non_critical_process_succeeds(self, mock_kill, mock_get_info):
+        """Test che un processo non critico venga ucciso direttamente"""
+        # Simula processo non critico
+        mock_get_info.return_value = {
+            "pid": 12345,
+            "name": "malware",
+            "user": "www-data",
+            "exe": "/tmp/malware"
+        }
+        mock_kill.return_value = True
+        
+        result = remediation.are_kill_process(12345)
+        
+        # Deve aver chiamato kill_process
+        mock_kill.assert_called_once_with(12345)
+        
+        # Deve aver restituito successo
+        self.assertIn("terminato con successo", result)
+    
+    @patch('modules.remediation._get_process_info')
+    @patch('modules.remediation.kill_process')
+    def test_kill_nonexistent_process_proceeds(self, mock_kill, mock_get_info):
+        """Test che se il processo non esiste (proc_info=None), il kill proceda"""
+        # Simula processo inesistente
+        mock_get_info.return_value = None
+        mock_kill.return_value = True
+        
+        result = remediation.are_kill_process(999999)
+        
+        # Deve aver chiamato kill_process (perché proc_info è None)
+        mock_kill.assert_called_once_with(999999)
+        
+        # Deve aver restituito successo
+        self.assertIn("terminato con successo", result)

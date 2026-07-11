@@ -97,8 +97,49 @@ def auto_remediate(process_list, risk_threshold=90):
     return terminated
 
 # Wrapper per compatibilità con persona_cmd.py
+def _get_process_info(pid):
+    """Legge info processo da /proc/<pid>/"""
+    try:
+        proc_info = {"pid": pid}
+        
+        # Nome processo
+        with open(f"/proc/{pid}/comm", "r") as f:
+            proc_info["name"] = f.read().strip()
+        
+        # Executable path
+        try:
+            proc_info["exe"] = os.readlink(f"/proc/{pid}/exe")
+        except:
+            proc_info["exe"] = None
+        
+        # Utente (da /proc/<pid>/status)
+        with open(f"/proc/{pid}/status", "r") as f:
+            for line in f:
+                if line.startswith("Uid:"):
+                    uid = int(line.split()[1])
+                    import pwd
+                    try:
+                        proc_info["user"] = pwd.getpwuid(uid).pw_name
+                    except:
+                        proc_info["user"] = str(uid)
+                    break
+        
+        return proc_info
+    except:
+        return None
+
 def are_kill_process(pid):
-    """ Termina un processo dato il PID """
+    """ Termina un processo dato il PID con protezione processi critici """
+    # Ottieni info processo
+    proc_info = _get_process_info(pid)
+    
+    # Se non riesco a leggere il processo, procedi (potrebbe essere già morto)
+    if proc_info and is_critical_process(proc_info):
+        # Processo critico: richiedi conferma
+        from modules.persona_cmd import create_pending_action
+        return create_pending_action("ARE_KILL", pid)
+    
+    # Processo non critico: procedi normalmente
     if kill_process(pid):
         return f"✅ Processo PID `{pid}` terminato con successo."
     return f"❌ Impossibile terminare il processo PID `{pid}`."
