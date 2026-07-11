@@ -98,7 +98,9 @@ def auto_remediate(process_list, risk_threshold=90):
 
 # Wrapper per compatibilità con persona_cmd.py
 def _get_process_info(pid):
-    """Legge info processo da /proc/<pid>/"""
+    """Legge info processo da /proc/<pid>/. Ritorna None solo se il processo non esiste."""
+    if not os.path.exists(f"/proc/{pid}"):
+        return None
     try:
         proc_info = {"pid": pid}
         
@@ -126,8 +128,8 @@ def _get_process_info(pid):
         
         return proc_info
     except Exception as e:
-        logger.debug(f"[REMEDIATION] Impossibile leggere info processo PID {pid}: {e}")
-        return None
+        logger.error(f"[REMEDIATION] Errore lettura info processo PID {pid}: {e}")
+        return {"pid": pid, "name": "UNKNOWN", "user": "UNKNOWN", "exe": None}
 
 def are_kill_process(pid, force=False):
     """ Termina un processo dato il PID con protezione processi critici """

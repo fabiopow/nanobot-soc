@@ -209,3 +209,10 @@ class TestKillProcessProtection(unittest.TestCase):
         mock_get_info.return_value = {"pid": 1, "name": "systemd", "user": "root", "exe": "/lib/systemd/systemd"}
         result = remediation.are_kill_process(1)
         self.assertIn("CONFERMA", result)
+
+    @patch('modules.remediation._get_process_info')
+    def test_kill_unreadable_process_requires_confirm(self, mock_get_info):
+        """Se _get_process_info fallisce con errore (non 'processo assente'), deve chiedere conferma"""
+        mock_get_info.return_value = {"pid": 9999, "name": "UNKNOWN", "user": "UNKNOWN", "exe": None}
+        result = remediation.are_kill_process(9999)
+        self.assertIn("CONFERMA", result)
