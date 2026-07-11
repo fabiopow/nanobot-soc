@@ -45,13 +45,7 @@ for line in changelog.splitlines():
     line = re.sub(r"\*\*([^*]+)\*\*", r"<b>\1</b>", line)
 
     # Link markdown → HTML Telegram
-    line = re.sub(r"
-
-\[([^\]
-
-]+)\]
-
-\(([^)]+)\)", r'<a href="\2">\1</a>', line)
+    line = re.sub(r"\[([^\]]+)\]\(([^)]+)\)", r'<a href="\2">\1</a>', line)
 
     # Liste markdown → bullet Telegram
     if line.startswith("- "):
@@ -61,9 +55,11 @@ for line in changelog.splitlines():
     line = html.escape(line, quote=False)
 
     # Reintroduce i tag HTML che abbiamo generato
+    # Ordine importante: sostituire i tag COMPLETI prima della sostituzione
+    # generica di &gt; in >, altrimenti &lt;/a&gt; si rompe in &lt;/a>
     line = line.replace("&lt;b&gt;", "<b>").replace("&lt;/b&gt;", "</b>")
-    line = line.replace("&lt;a href=", "<a href=").replace("&gt;", ">")
     line = line.replace("&lt;/a&gt;", "</a>")
+    line = line.replace("&lt;a href=", "<a href=").replace("&gt;", ">")
 
     output.append(line)
 
