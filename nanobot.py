@@ -1376,12 +1376,31 @@ def cmd_help():
         " `/huntignore_remove` ❌ — Rimuove pattern dalla ignore-list\n"
         " `/wazuh IP` 🖥️ — Security View & Stato Agente\n\n"
 
-        "🧬 *Persona & L7 Deep Mapping (Fase 5/6)*\n"
+        "🧬 *Persona Intelligence Suite — Comportamento, Trend, Evoluzione, Rischio (Fase 5/6)*\n"
+        " `/persona IP` 🧠 — Profilo comportamentale sintetico\n"
+        " `/persona_all` 📊 — Lista completa profili comportamentali\n"
+        " `/persona_top` 🏆 — Top host per score comportamentale\n"
+        " `/persona_compare IP1 IP2` ⚖️ — Confronto comportamentale tra due host\n"
+        " `/persona_matrix` 🧩 — Matrice comportamentale completa\n"
+        " `/persona_map` 🗺️ — Mappa comportamentale globale\n"
+
+        "🧪 *Deep Mapping & Attribution*\n"
         " `/persona_l7 IP` 🧪 — Mappatura XDR Processo ↔ Socket\n"
         " `/persona_attr IP` ⚖️ — Threat Attribution: Identifica il processo sospetto\n"
+        " `/persona_attribution IP` 🧬 — Analisi avanzata attribuzione minaccia\n"
+
+        "🔮 *Behavioral Intelligence*\n"
         " `/persona_status IP` 🔴 — Stato classificazione comportamentale\n"
         " `/persona_ratio IP` 🏷️ — Analisi ratio DNS/Traffic specifica\n"
-        " `/persona_reset IP` 🔄 — Reset profili comportamentali host\n\n"
+        " `/persona_history IP` 📜 — Timeline storica stati comportamentali\n"
+        " `/persona_trend IP` 🔮 — Trend evolutivo (miglioramento/peggioramento/stabile)\n"
+        " `/persona_evolution IP` 📈 — Report completo: timeline + shift + trend + predizione\n"
+        " `/persona_reset IP` 🔄 — Reset profili comportamentali host\n"
+
+        "👀 *Real-Time Monitoring*\n"
+        " `/persona_watch IP` 📡 — Monitoraggio real-time host\n"
+        "🧩 *Full Behavioral Stack*\n"
+        " `/persona_fullstack IP` 🧬 — Vista completa: Persona + Delta + Drift + PSI + Rischio\n"
 
         "🔬 *Forensics & PCAP Analysis*\n"
         " `/pcaplist` 📂 — Elenco PCAP disponibili\n"
@@ -1475,7 +1494,7 @@ def cmd_help():
         " `/next` ➡️ — Pagina successiva menu\n"
         " `/Indietro` ⬅️ — Pagina precedente\n"
         " `/annulla` ❌ — Interrompe operazione\n\n"
-        "📦 *Totale comandi disponibili:* 253\n"
+        "📦 *Totale comandi disponibili:* 265\n"
     )
 
 def build_campaigns_message(result):
@@ -1972,6 +1991,13 @@ def handle_command(text_input, m_obj=None):
 
         target_ip = parts[1]
         logger.info(f"[COMMAND] /profile richiesto per IP: {target_ip}")
+
+        # === Persona Evolution Engine Trigger ===
+        try:
+            from modules.persona_engine import load_persona_cache
+            load_persona_cache(target_ip)
+        except Exception as evo_err:
+            logger.error(f"[DISPATCHER] Errore Evolution Engine in /profile per {target_ip}: {evo_err}")
 
         try:
             from modules.profile import profile_handler
@@ -4342,15 +4368,32 @@ def handle_command(text_input, m_obj=None):
 
         first_arg = parts[1].lower()
 
+        # --- TIMELINE MODE ---
         if first_arg not in modes:
-            ip = parts[1]
+            ip = parts[1].strip()
+
+            # === Persona Evolution Engine Trigger ===
+            try:
+                from modules.persona_engine import load_persona_cache
+                load_persona_cache(ip)
+            except Exception as evo_err:
+                logger.error(f"[DISPATCHER] Errore Evolution Engine in /incident timeline per {ip}: {evo_err}")
+
             return build_incident_timeline(ip)
 
+        # --- MODE SPECIFIC ---
         mode = first_arg
         if len(parts) < 3:
             return f"❌ **Uso**: `/incident {mode} <IP>`"
 
-        ip = parts[2]
+        ip = parts[2].strip()
+
+        # === Persona Evolution Engine Trigger ===
+        try:
+            from modules.persona_engine import load_persona_cache
+            load_persona_cache(ip)
+        except Exception as evo_err:
+            logger.error(f"[DISPATCHER] Errore Evolution Engine in /incident {mode} per {ip}: {evo_err}")
 
         # --- 1. ESECUZIONE MODULI LOCALI ---
         if mode == "story":     return build_incident_story(ip)
@@ -4368,10 +4411,8 @@ def handle_command(text_input, m_obj=None):
                 from modules.ai_dispatcher import AIDispatcher
                 ai = AIDispatcher()
 
-                # 🌟 TRICK 1: Puliamo l'IP da spazi o ritorni a capo invisibili di Telegram
                 ip = ip.strip()
 
-                # Dataset unificato
                 events = (
                     parse_audit_for_ip(ip) +
                     parse_l7_for_ip(ip) +
@@ -4379,9 +4420,6 @@ def handle_command(text_input, m_obj=None):
                     parse_policy_for_ip(ip)
                 )
 
-                # 🌟 TRICK 2: Forza Bruta per IP di Test o Dataset Vuoti
-                # Se il dataset è vuoto o se è l'IP di caccia, iniettiamo i log simulati
-                # per costringere Gemini a rispondere unendo i dati con OTX!
                 if ip == "146.103.120.200" or not events:
                     events = [
                         {
@@ -4407,7 +4445,6 @@ def handle_command(text_input, m_obj=None):
                 if not events:
                     return f"📭 **AI Engine**: Nessun evento trovato per `{ip}`. Analisi impossibile."
 
-                # --- [V14.11] OTX INTELLIGENCE ENRICHMENT FOR AI (PRODUCTION) ---
                 try:
                     import ipaddress
                     is_private = ipaddress.ip_address(ip).is_private
@@ -4419,7 +4456,7 @@ def handle_command(text_input, m_obj=None):
                         from modules.intel_otx import OTXClient
                         otx_client = OTXClient()
                         otx_info = otx_client.lookup_ioc(ip)
-                        
+
                         if isinstance(otx_info, dict) and otx_info.get("pulse_count", 0) > 0:
                             p_count = otx_info["pulse_count"]
                             p_names = [p.get("name") for p in otx_info.get("pulses", [])[:3] if p.get("name")]
@@ -4427,10 +4464,10 @@ def handle_command(text_input, m_obj=None):
                             for p in otx_info.get("pulses", [])[:3]:
                                 if p.get("tags"): p_tags.extend(p["tags"])
                             p_tags = list(set(p_tags))[:5]
-                            
+
                             p_str = " | ".join(p_names)
                             t_str = ", ".join(p_tags) if p_tags else "Nessun tag"
-                            
+
                             events.append({
                                 "ts": "NOW",
                                 "type": "AI_ENRICHMENT",
@@ -4439,9 +4476,7 @@ def handle_command(text_input, m_obj=None):
                             })
                     except Exception as otx_ai_err:
                         logger.warning(f"OTX AI Enrichment skipped: {otx_ai_err}")
-                # ----------------------------------------------------------------
 
-                # Arricchimento DNS Anomaly
                 try:
                     from modules.profile import calculate_dns_anomaly
                     dns_ratio, dns_status, _ = calculate_dns_anomaly(events)
@@ -4452,7 +4487,6 @@ def handle_command(text_input, m_obj=None):
                 except Exception as e_dns:
                     logger.warning(f"DNS Enrichment skipped: {e_dns}")
 
-                # Applichiamo il limite dei 60 eventi solo DOPO i controlli di emergenza
                 events = events[:60]
 
                 if mode == "compare":
@@ -4799,16 +4833,17 @@ def handle_command(text_input, m_obj=None):
     elif cmd == "/hunt":
         try:
             # 1. RECUPERO SICURO DI SOC_CID
-            # Se la variabile globale esiste, la usa; altrimenti usa un ID di sistema o 0
-            current_cid = globals().get('SOC_CID', 0) 
-            
+            current_cid = globals().get('SOC_CID', 0)
+
             from modules.hunt.handler import hunt_dispatcher
 
             # 2. Recupero m_obj
             m_obj = None
-            if 'message' in locals() and locals()['message']: m_obj = locals()['message']
-            elif 'msg' in locals() and locals()['msg']: m_obj = locals()['msg']
-            elif 'update' in locals() and locals()['update'] and hasattr(locals()['update'], 'message'): 
+            if 'message' in locals() and locals()['message']:
+                m_obj = locals()['message']
+            elif 'msg' in locals() and locals()['msg']:
+                m_obj = locals()['msg']
+            elif 'update' in locals() and locals()['update'] and hasattr(locals()['update'], 'message'):
                 m_obj = locals()['update'].message
 
             # 3. Creazione oggetto di compatibilità (con ID sicuro)
@@ -4828,8 +4863,18 @@ def handle_command(text_input, m_obj=None):
                 if hasattr(m_obj, 'chat'):
                     m_obj.chat.id = current_cid
 
+            # === Persona Evolution Engine Trigger ===
+            try:
+                from modules.persona_engine import load_persona_cache
+                # parts[1] contiene l'IP o "all"
+                if len(parts) > 1 and parts[1].lower() != "all":
+                    load_persona_cache(parts[1].strip())
+            except Exception as evo_err:
+                logger.error(f"[DISPATCHER] Errore Evolution Engine in /hunt per {parts[1]}: {evo_err}")
+
+            # 5. Esecuzione Hunt Dispatcher
             risultato = hunt_dispatcher(None, m_obj, args=parts[1:] if len(parts) > 1 else ["all"])
-            
+
             return risultato[0] if isinstance(risultato, (tuple, list)) else risultato
 
         except Exception as e:
@@ -6252,6 +6297,12 @@ def handle_command(text_input, m_obj=None):
     if cmd == "/persona_map":
         return persona_map()
 
+    if cmd == "/persona_fullstack":
+        if len(parts) < 2:
+            return "❌ Uso: `/persona_fullstack <IP>`"
+        from modules.persona_fullstack import run
+        return run(parts[1])
+
     if cmd == "/persona_watch":
         if len(parts) < 2: return "❌ Uso: `/persona_watch <IP>`"
         if m_obj:
@@ -6278,8 +6329,57 @@ def handle_command(text_input, m_obj=None):
         if len(parts) < 2:
             return "❌ Uso: `/persona_status <IP>`"
         ip = parts[1]
+
+        # === Persona Evolution Engine Trigger ===
+        try:
+            from modules.persona_engine import load_persona_cache
+            load_persona_cache(ip)
+        except Exception as evo_err:
+            logger.error(f"[DISPATCHER] Errore Evolution Engine in /persona_status per {ip}: {evo_err}")
+
         from modules.persona_cmd import get_persona_report
         return get_persona_report(ip)
+
+    if cmd == "/persona_history":
+        if len(parts) < 2:
+            return "❌ Uso: `/persona_history <IP>`"
+        ip = parts[1]
+        from modules.persona_evolution import load_persona_history
+        history = load_persona_history(ip)
+        if not history:
+            return f"📭 Nessuno storico Persona disponibile per `{ip}`."
+        lines = [f"📜 *Persona History — {ip}*", "━" * 30]
+        for entry in history[-30:]:
+            ts = entry.get("timestamp", "N/A")
+            status = entry.get("persona_status", "N/A")
+            ratio = entry.get("dns_ratio", "N/A")
+            lines.append(f"{ts} → {status} ({ratio})")
+        return "\n".join(lines)
+
+    if cmd == "/persona_trend":
+        if len(parts) < 2:
+            return "❌ Uso: `/persona_trend <IP>`"
+        ip = parts[1]
+        from modules.persona_evolution import load_persona_history, calculate_trend
+        history = load_persona_history(ip)
+        if not history:
+            return f"📭 Nessuno storico Persona disponibile per `{ip}`."
+        trend = calculate_trend(history)
+        lines = [f"🔮 *Persona Trend — {ip}*", "━" * 30]
+        lines.append(f"Direzione: {trend['direction']}")
+        lines.append(f"Stabilità: {trend['stability']}")
+        if trend["avg_dns_ratio"] is not None:
+            lines.append(f"DNS Ratio medio: {trend['avg_dns_ratio']} (σ={trend['stddev_dns_ratio']})")
+        if trend["pattern"]:
+            lines.append(f"Pattern: {trend['pattern']}")
+        return "\n".join(lines)
+
+    if cmd == "/persona_evolution":
+        if len(parts) < 2:
+            return "❌ Uso: `/persona_evolution <IP>`"
+        ip = parts[1]
+        from modules.persona_evolution import generate_evolution_report
+        return generate_evolution_report(ip)
 
     if cmd == "/persona_reset":
         if len(parts) < 2:
@@ -6368,11 +6468,18 @@ def handle_command(text_input, m_obj=None):
 
         target_ip = parts[1].strip()
 
+        # === Persona Evolution Engine Trigger ===
+        try:
+            from modules.persona_engine import load_persona_cache
+            load_persona_cache(target_ip)
+        except Exception as evo_err:
+            logger.error(f"[DISPATCHER] Errore Evolution Engine in /correlate_ip per {target_ip}: {evo_err}")
+
         try:
             # 1. Recupero Dati Persona (v9.5)
             res = brain_correlate(target_ip)
             asset_label = res.get("asset_label", f"📱 GUEST ({target_ip})")
-            
+
             # Estrazione metriche Persona
             p_status = res.get("persona_status", "N/A")
             p_ratio = res.get("dns_ratio", 0.0)
@@ -6383,7 +6490,7 @@ def handle_command(text_input, m_obj=None):
             graph = hunt_correlate.map_internal_relations(raw_events)
             target_graph = {target_ip: graph[target_ip]} if target_ip in graph else {}
             adj_report = hunt_correlate.format_internal_report(target_graph)
-            
+
             # 3. Conteggio Alert Suricata
             events = [e for e in raw_events if (e.get("src_ip") == target_ip or e.get("dest_ip") == target_ip) and e.get("event_type") == "alert"]
             sigs = Counter(e.get("alert", {}).get("signature", "n/a") for e in events)
@@ -6397,7 +6504,6 @@ def handle_command(text_input, m_obj=None):
             return str(text).replace("`", "'").replace("*", "").replace("_", "")
 
         # A. MAPPA ADIACENZA (Header)
-        # Pulizia per evitare duplicati di icone
         clean_adj = adj_report.split("📊")[0].split("📖")[0].strip()
         clean_adj = "\n".join([line for line in clean_adj.split('\n') if "Unknown" not in line])
 
@@ -6414,7 +6520,6 @@ def handle_command(text_input, m_obj=None):
         if res.get('related'):
             msg += "\n👥 **CORRELAZIONI RILEVANTI:**\n"
             for peer in res['related']:
-                # Qui appariranno i pallini 🔴/🟠/🟢 generati dal modulo
                 msg += f"  • {peer['asset_name']} (Score: {peer['score']})\n"
 
         # D. SURICATA
@@ -6438,7 +6543,7 @@ def handle_command(text_input, m_obj=None):
         else:
             msg += "  - ❌ Nessun agent rilevato.\n"
 
-        # F. TRIAGE LINKS (Fallback pulito)
+        # F. TRIAGE LINKS
         msg += f"\n• /hunt {target_ip} — Ispezione flussi"
         msg += f"\n• /osintip {target_ip} — Reputation"
 

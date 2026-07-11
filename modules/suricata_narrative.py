@@ -215,7 +215,7 @@ def get_flow_narrative(ip, flows):
         try:
             line = f"• `{time_display}` {g.get('icon', '🔹')} {g.get('label', 'Log')} | {g.get('proto', 'TCP')} {g.get('info', '')}{count_display}"
             narrative.append(line)
-        except Exception as ex:
+        except Exception:
             # Se ancora fallisce, logghiamo esattamente cosa manca
             print(f"DEBUG CRASH TOTALE: g keys={list(g.keys())}")
             narrative.append(f"• `{time_display}` ⚠️ Errore di rendering")
@@ -396,6 +396,6 @@ def get_behavior_narrative(events):
 
         return f"📡 **Attività**: Navigazione prevalente verso `{top_sni}`."
         
-    except Exception as e:
+    except Exception:
         # Se qualcosa fallisce a livello logico, restituiamo un feedback neutro invece di crashare
         return "📡 **Attività**: Analisi comportamentale in corso (dati in elaborazione)."

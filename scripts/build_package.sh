@@ -17,7 +17,7 @@ cp *.py *.yaml *.json *.md *.sh *.txt *.xml 2>/dev/null "$BUILD/$NOME/" || true
 
 # Tolgo i segreti (non devono finire nel pacchetto)
 cd "$BUILD/$NOME"
-rm -f config/secrets.env config/api_keys.json nanobot_config.yaml
+rm -f config/secrets.env config/secrets.env.* config/api_keys.json config/api_keys.json.* nanobot_config.yaml
 rm -f *.db *.log *.pyc
 rm -rf __pycache__ dist backup backups logs cache
 

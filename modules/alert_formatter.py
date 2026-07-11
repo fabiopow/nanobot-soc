@@ -111,7 +111,7 @@ def format_event(self, event, category, severity, rule_name):
 
         try:
             message = template.format(**data)
-        except Exception as e:
+        except Exception:
             message = f"⚠️ <b>Alert SOC</b>\n{rule_description}\nTarget: {target_info}"
 
         return message

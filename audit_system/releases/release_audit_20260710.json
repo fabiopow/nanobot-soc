@@ -1,0 +1,12 @@
+[
+  {
+    "timestamp": "2026-07-10T05:13:48+02:00",
+    "version": "v14.10.36",
+    "package": "nanobot-v14.10.36.tar.gz",
+    "package_size": 87836661,
+    "download_url": "http://localhost:3000/attachments/4de345f9-e328-4553-b3df-c5e43a5bc421",
+    "commit": "6300b579b2c8533ccef180d24c9c584610ac706b",
+    "commits_count": 0,
+    "released_by": "nanobot-release-automation"
+  }
+]

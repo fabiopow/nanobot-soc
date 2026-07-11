@@ -226,7 +226,7 @@ def handle_topasn():
     try:
         events = load_events()
         print(f"[DEBUG] handle_topasn() — eventi caricati: {len(events)}", flush=True)
-    except Exception as e:
+    except Exception:
         print(f"[ERROR] handle_topasn() — errore load_events: {e}", flush=True)
         return "❌ Errore nel caricamento degli eventi."
 
@@ -473,7 +473,7 @@ def handle_topsig():
     try:
         events = load_events()
         print(f"[DEBUG] eventi caricati: {len(events)}", flush=True)
-    except Exception as e:
+    except Exception:
         print(f"[ERROR] handle_topsig() — load_events: {e}", flush=True)
         return "❌ Errore durante il caricamento degli eventi."
 
@@ -567,7 +567,7 @@ def handle_topsigip(target_ip):
 
     try:
         events = load_events()
-    except Exception as e:
+    except Exception:
         return f"❌ Errore caricamento eventi: {e}"
 
     sig_counter = Counter()
@@ -873,7 +873,7 @@ def handle_topflows():
     try:
         events = load_events()
         print(f"[DEBUG] handle_topflows() — eventi caricati: {len(events)}", flush=True)
-    except Exception as e:
+    except Exception:
         print(f"[ERROR] handle_topflows() — errore load_events: {e}", flush=True)
         return "❌ Errore durante il caricamento degli eventi."
 
@@ -940,7 +940,7 @@ def handle_topflows():
             if detail:
                 flow_meta[flow_key]["details"].add(detail)
 
-    except Exception as e:
+    except Exception:
         print(f"[ERROR] handle_topflows() — errore durante parsing: {e}", flush=True)
         return "❌ Errore durante l'analisi dei flussi."
 
@@ -984,7 +984,7 @@ def handle_topflows():
 
             msg += "\n"
 
-    except Exception as e:
+    except Exception:
         print(f"[ERROR] handle_topflows() — errore formattazione: {e}", flush=True)
         return "❌ Errore report."
 
@@ -1049,7 +1049,7 @@ def handle_topports():
                 f"    📈 Volumi: {count} ({perc:.1f}%)\n"
                 f"    {bars}\n\n"
             )
-        except Exception as e:
+        except Exception:
             # Gestione silenziosa per evitare il blocco del bot
             msg += f"{i}) Porta `{port}` — *Errore analisi*\n\n"
 
@@ -1065,7 +1065,7 @@ def handle_topproto():
     try:
         events = load_events()
         print(f"[DEBUG] handle_topproto() — eventi caricati: {len(events)}", flush=True)
-    except Exception as e:
+    except Exception:
         print(f"[ERROR] handle_topproto() — errore load_events: {e}", flush=True)
         return "❌ Errore durante il caricamento degli eventi."
 
@@ -1077,7 +1077,7 @@ def handle_topproto():
             if not proto:
                 continue
             counter[proto] += 1
-    except Exception as e:
+    except Exception:
         print(f"[ERROR] handle_topproto() — errore parsing eventi: {e}", flush=True)
         return "❌ Errore durante l'analisi dei protocolli."
 

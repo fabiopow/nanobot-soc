@@ -56,16 +56,16 @@ try:
     # questi due vanno spostati dentro le funzioni dove servono.
     
 
-except ImportError as e:
-    logger.error(f"❌ Errore critico import in profile.py: {e}")
+except ImportError:
+    logger.error("❌ Errore critico import in profile.py (dettagli errore omessi)")
     # Se il modulo narrative è pronto, scommenta qui sotto
     # from modules.narrative_engine import generate_narrative
 
     logger.info("✅ Moduli Profile V8.9 caricati (Correlation bridge active).")
 
-except ImportError as e:
+except ImportError:
     # Errore fatale: stampiamo e usciamo.
-    print(f"🚨 ERRORE CRITICO CARICAMENTO MODULI IN PROFILE: {e}")
+    print("🚨 ERRORE CRITICO CARICAMENTO MODULI IN PROFILE (dettagli errore omessi)")
     sys.exit(1)
 
 def is_whitelisted(ip_or_domain):
@@ -572,8 +572,8 @@ def _parse_timestamp(ts: str):
         # Sostituiamo la 'Z' finale con +00:00 per compatibilità ISO
         ts = ts.replace('Z', '+00:00')
         return datetime.fromisoformat(ts)
-    except Exception as e:
-        logger.debug(f"Timestamp parse error on {ts}: {e}")
+    except Exception:
+        logger.debug(f"Timestamp parse error on {ts} (dettagli errore omessi)")
         return None
 
 def _calculate_infra_age(events):
@@ -600,8 +600,8 @@ def _calculate_infra_age(events):
             status_ratio = "NO_DATA"
             
         ratio_tag = f" | 📊 Ratio: {calc_ratio} ({status_ratio})"
-    except Exception as e:
-        logger.error(f"Errore calcolo integrato behavioral ratio: {e}")
+    except Exception:
+        logger.error("Errore calcolo integrato behavioral ratio (dettagli errore omessi)")
         ratio_tag = " | 📊 Ratio: 0.0 (UNKNOWN)"
 
     try:
@@ -642,8 +642,8 @@ def _calculate_infra_age(events):
         # Restituiamo Età + Ratio
         return f"{base_age}{ratio_tag}"
 
-    except Exception as e:
-        logger.error(f"Errore calcolo infra age: {e}")
+    except Exception:
+        logger.error("Errore calcolo infra age (dettagli errore omessi)")
         return "Errore calcolo"
 
 def _build_mitre_summary(events=None, indicators=None):
@@ -928,7 +928,7 @@ def _build_executive_summary(target, events, historical_data=None):
                 osint_score=max_osint_score,
                 target_ip=target
             )
-        except Exception as e:
+        except Exception:
             threat = f"UNKNOWN (ERR: {type(e).__name__})"
             f_score = 0.0
 
@@ -1511,9 +1511,9 @@ def _get_baseline_stats(target_ip):
                     "observations": int(row['obs'])
                 }
 
-    except sqlite3.Error as e:
+    except sqlite3.Error:
         # Log di debug asincrono senza interrompere l'analisi del profilo host
-        print(f"[-] DB Error (Baseline Engine v3.0): {e}")
+        print("[-] DB Error (Baseline Engine v3.0) (dettagli errore omessi)")
 
     # Fallback sicuro in caso di IP mai visto o DB locked
     return {"avg_events": 0.0, "observations": 0}
@@ -2067,9 +2067,9 @@ def profile_handler(parts):
     try:
         from modules.intelligence import load_events
         events = load_events(ip_filter=target_ip, include_flows=True, hours=24)
-    except Exception as e:
-        logger.error(f"❌ [DB ERROR]: {e}")
-        return f"🚨 Errore Database: {e}"
+    except Exception:
+        logger.error("❌ [DB ERROR] (dettagli errore omessi)")
+        return "🚨 Errore Database (dettagli errore omessi)"
 
     if not events:
         return f"ℹ️ Nessun dato recente (24h) per {target_ip}."
@@ -2299,9 +2299,9 @@ def profile_handler(parts):
 
         return "\n".join(report)
 
-    except Exception as e:
+    except Exception:
         logger.error(f"❌ [CRITICAL ERROR]: {traceback.format_exc()}")
-        return f"🚨 Errore Fatale: {e}"
+        return "🚨 Errore Fatale (dettagli errore omessi)"
 
 def _build_extended_narrative(score, indicators, d_ratio, e_rate, events):
     """
@@ -2332,7 +2332,7 @@ def _build_extended_narrative(score, indicators, d_ratio, e_rate, events):
                 safe_domains = set(data.get("safe_domains", []))
         else:
             safe_domains = {"google.com", "microsoft.com", "akamai.net", "cloudflare.com", "apple.com"}
-    except Exception as e:
+    except Exception:
         safe_domains = {"google.com", "microsoft.com"}
 
     # --- 2. FUNZIONI DI ANALISI AVANZATA ---
@@ -2404,7 +2404,7 @@ def _build_extended_narrative(score, indicators, d_ratio, e_rate, events):
                     if z > 1.5:
                         narrative.append(f"    └ {m_name.upper()}: Z={z} ({lvl})")
 
-    except Exception as e:
+    except Exception:
         # Debug silenzioso: narrative.append(f"• Debug Baseline Error: {str(e)}")
         pass
 
@@ -2652,9 +2652,9 @@ def build_correlate_narrative(events, agent=None, alerts_wazuh=None):
                     agent_id = agent.get('id')
                     if agent_id:
                         alerts_wazuh = get_agent_alerts(agent_id)
-        except Exception as e:
+        except Exception:
             # Logghiamo l'errore internamente ma non interrompiamo il bot
-            print(f"DEBUG [SOC Brain]: Fallita ricerca automatica per {target_ip}: {e}")
+            print(f"DEBUG [SOC Brain]: Fallita ricerca automatica per {target_ip} (dettagli errore omessi)")
 
     # Inizializzazione sicura degli alert Wazuh
     if alerts_wazuh is None:
@@ -2727,8 +2727,8 @@ def build_correlate_narrative(events, agent=None, alerts_wazuh=None):
 
         return "\n".join(msg)
 
-    except Exception as e:
-        return f"🚨 **Errore SOC Brain**: `{str(e)}`"
+    except Exception:
+        return "🚨 **Errore SOC Brain**: (errore durante analisi)"
 
 def build_pivoting_narrative(ip, results):
     """
@@ -2765,8 +2765,8 @@ def get_vulnerabilities(agent_id):
                     summary[sev] += 1
                     summary["CVEs"].append(f"{v.get('cve')} ({sev})")
         return summary
-    except Exception as e:
-        print(f"DEBUG [Vuln-Query]: Errore recupero CVE per {agent_id}: {e}")
+    except Exception:
+        print(f"DEBUG [Vuln-Query]: Errore recupero CVE per {agent_id} (dettagli errore omessi)")
         return {"Critical": 0, "High": 0, "CVEs": []}
 
 def _get_all_metrics(events, target_ip):

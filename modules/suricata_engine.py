@@ -39,7 +39,7 @@ def get_suricata_frequency(ip: str, days: int = 7) -> list:
                     stats[date_part] += 1
             except:
                 continue
-    except Exception as e:
+    except Exception:
         # In caso di errore (es. file troppo grande per il buffer), restituiamo zeri
         pass
 

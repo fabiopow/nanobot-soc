@@ -174,15 +174,6 @@ def get_wazuh_sockets(agent_id):
     return []
 
 # ============================================================
-#    WAZUH NETWORK SOCKETS (Fase 5 - XDR Fusion)
-# ============================================================
-def get_wazuh_sockets(agent_id):
-    """Ritorna i socket (porte) visti da syscollector per un agent."""
-    token = get_wazuh_token()
-    if not token or not agent_id:
-        return []
-
-    headers = {"Authorization": f"Bearer {token}"}
     # Usiamo l'endpoint /ports che include i dettagli delle connessioni attive
     url = f"{WAZUH_URL}/syscollector/{agent_id}/ports?limit=500"
 

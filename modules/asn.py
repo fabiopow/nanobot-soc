@@ -26,7 +26,7 @@ try:
     else:
         reader_persistent = None
         log_error(f"[ASN] Database non trovato in {ASN_DB_PATH}")
-except Exception as e:
+except Exception:
     reader_persistent = None
     log_error(f"[ASN] Errore inizializzazione Reader: {e}")
 
@@ -114,7 +114,7 @@ def asn_lookup(ip):
             data["asn"] = str(response.autonomous_system_number)
             data["org"] = response.autonomous_system_organization
             data["prefix"] = str(response.network)
-        except Exception as e:
+        except Exception:
             # Non logghiamo ogni IP mancante per evitare spam, basta il debug
             log_debug(f"[ASN] IP {ip} non trovato nel DB locale.")
 

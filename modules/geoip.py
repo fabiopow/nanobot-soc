@@ -10,8 +10,8 @@ GEO_ASN_DB = '/opt/nanobot/data/GeoLite2-ASN.mmdb'
 try:
     reader_city = geoip2.database.Reader(GEO_CITY_DB) if os.path.exists(GEO_CITY_DB) else None
     reader_asn = geoip2.database.Reader(GEO_ASN_DB) if os.path.exists(GEO_ASN_DB) else None
-except Exception as e:
-    log_error(f"[GEOIP] Errore inizializzazione database: {e}")
+except Exception:
+    log_error("[GEOIP] Errore critico inizializzazione database DB mancante o corrotto")
     reader_city = None
     reader_asn = None
 
@@ -61,7 +61,7 @@ def get_params(ip):
             except:
                 pass
 
-    except Exception as e:
+    except Exception:
         # Silenzioso per evitare log massivi durante gli scan
         pass
 
