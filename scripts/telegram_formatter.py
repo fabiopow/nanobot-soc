@@ -1,66 +1,131 @@
 #!/usr/bin/env python3
-import sys
-import re
+# -*- coding: utf-8 -*-
+
+import requests
 import html
+from modules.secret_loader import get_telegram_token, get_telegram_chat_id
 
-# Legge tutto il changelog da stdin
-changelog = sys.stdin.read()
 
-output = []
-skip_code = False
+# ============================================================
+#  ESCAPE HTML PER TELEGRAM
+# ============================================================
+def tg_escape(text: str) -> str:
+    if text is None:
+        return ""
+    return html.escape(text)
 
-for line in changelog.splitlines():
 
-    # Rimuove blocchi di codice ```python ... ```
-    if line.strip().startswith("```"):
-        skip_code = not skip_code
-        continue
-    if skip_code:
-        continue
+# ============================================================
+#  INVIO MESSAGGI TELEGRAM
+# ============================================================
+def tg_send(message: str):
+    """Invia messaggi Telegram in HTML."""
+    token = get_telegram_token()
+    chat_id = get_telegram_chat_id()
 
-    # Rimuove separatori markdown
-    if line.strip() == "---":
-        continue
+    if not token or not chat_id:
+        print("[ERROR] Telegram token o chat_id mancanti")
+        return False
 
-    # Gestione tabelle markdown
-    if line.startswith("|"):
-        # Salta intestazioni e separatori
-        if "Status" in line or "---" in line:
-            continue
+    url = f"https://api.telegram.org/bot{token}/sendMessage"
+    payload = {
+        "chat_id": chat_id,
+        "text": message,
+        "parse_mode": "HTML",
+        "disable_web_page_preview": False
+    }
 
-        cells = [c.strip() for c in line.split("|") if c.strip()]
-        if len(cells) >= 2:
-            # Rimuove backticks e caratteri HTML per sicurezza
-            file_clean = cells[1].replace("`", "").replace("<", "").replace(">", "")
-            line = f"• {cells[0]} {file_clean}"
-        else:
-            continue
+    try:
+        r = requests.post(url, json=payload, timeout=10)
+        if r.status_code != 200:
+            print(f"[ERROR] Telegram API error: {r.text}")
+            return False
+        return True
+    except Exception as e:
+        print(f"[ERROR] Telegram exception: {e}")
+        return False
 
-    # Evita doppie righe vuote
-    if not line.strip():
-        if output and output[-1] == "":
-            continue
 
-    # Bold markdown → HTML Telegram
-    line = re.sub(r"\*\*([^*]+)\*\*", r"<b>\1</b>", line)
+# ============================================================
+#  MESSAGGIO INIZIALE
+# ============================================================
+def tg_release_start(version: str):
+    """Messaggio iniziale: creazione release in corso."""
+    msg = (
+        f"🚀 <b>Creazione release in corso…</b>\n"
+        f"Versione: <code>{tg_escape(version)}</code>\n"
+        f"Attendere qualche secondo…"
+    )
+    tg_send(msg)
 
-    # Link markdown → HTML Telegram
-    line = re.sub(r"\[([^\]]+)\]\(([^)]+)\)", r'<a href="\2">\1</a>', line)
 
-    # Liste markdown → bullet Telegram
-    if line.startswith("- "):
-        line = "• " + line[2:]
+# ============================================================
+#  CHANGELOG DETTAGLIATO
+# ============================================================
+def tg_release_changelog(version: str, commits: list):
+    """Invia changelog dettagliato."""
+    if not commits:
+        msg = (
+            f"📄 <b>Changelog v{tg_escape(version)}</b>\n"
+            f"Nessun nuovo commit rispetto alla versione precedente."
+        )
+        tg_send(msg)
+        return
 
-    # Escape HTML per sicurezza
-    line = html.escape(line, quote=False)
+    msg = f"📄 <b>Changelog v{tg_escape(version)}</b>\n\n"
 
-    # Reintroduce i tag HTML che abbiamo generato
-    # Ordine importante: sostituire i tag COMPLETI prima della sostituzione
-    # generica di &gt; in >, altrimenti &lt;/a&gt; si rompe in &lt;/a>
-    line = line.replace("&lt;b&gt;", "<b>").replace("&lt;/b&gt;", "</b>")
-    line = line.replace("&lt;/a&gt;", "</a>")
-    line = line.replace("&lt;a href=", "<a href=").replace("&gt;", ">")
+    for c in commits:
+        sha = tg_escape(c.get("sha", ""))
+        author = tg_escape(c.get("author", ""))
+        message = tg_escape(c.get("message", ""))
+        msg += f"• <b>{message}</b>\n"
+        msg += f"  <i>{author}</i> — <code>{sha}</code>\n\n"
 
-    output.append(line)
+    tg_send(msg)
 
-print("\n".join(output).strip())
+
+# ============================================================
+#  MESSAGGIO FINALE
+# ============================================================
+def tg_release_done(version: str, release_url: str, asset_url: str):
+    """Messaggio finale: release completata."""
+    msg = (
+        f"🎉 <b>Nuova Release Nanobot SOC v{tg_escape(version)}</b>\n\n"
+        f"⬇️ <b>Download Release:</b> <a href=\"{tg_escape(release_url)}\">Release v{tg_escape(version)}</a>\n"
+        f"⬇️ <b>Download Asset:</b> <a href=\"{tg_escape(asset_url)}\">Pacchetto</a>\n\n"
+        f"🤖 Rilasciato automaticamente da <code>nanobot-release</code>"
+    )
+    tg_send(msg)
+
+def tg_file_changes(version: str, file_changes: list):
+    """Invia elenco file modificati."""
+    if not file_changes:
+        tg_send(f"📁 Nessun file modificato in v{tg_escape(version)}")
+        return
+
+    msg = f"📁 <b>File modificati in v{tg_escape(version)}</b>\n\n"
+
+    for status, file in file_changes:
+        icon = {
+            "A": "🆕",
+            "M": "✏️",
+            "D": "🗑️",
+            "R": "🔄"
+        }.get(status, "📄")
+
+        msg += f"{icon} <code>{status}</code> — <i>{tg_escape(file)}</i>\n"
+
+    tg_send(msg)
+
+def tg_file_diff(version: str, diffs: dict):
+    """Invia diff per file modificati."""
+    if not diffs:
+        tg_send(f"📄 Nessun diff disponibile per v{tg_escape(version)}")
+        return
+
+    for file, diff in diffs.items():
+        msg = (
+            f"📝 <b>Diff: {tg_escape(file)}</b>\n"
+            f"<pre>{tg_escape(diff)}</pre>"
+        )
+        tg_send(msg)

@@ -463,7 +463,6 @@ upload_asset() {
 # ============================================================================
 # NOTIFICA TELEGRAM
 # ============================================================================
-
 send_telegram_notification() {
     local version="$1"
     local download_url="$2"
@@ -476,54 +475,94 @@ send_telegram_notification() {
 
     log_info "Invio notifica Telegram..."
 
-    local html_changelog
-    html_changelog=$(printf '%s' "$changelog" | python3 /opt/nanobot/scripts/telegram_formatter.py)
+    # Messaggio iniziale
+    python3 - << PYEOF
+from scripts.telegram_formatter import tg_release_start
+tg_release_start("$version")
+PYEOF
 
-    local message
-    message=$(printf '<b>🎉 Nuova Release Nanobot SOC %s</b>
+    # Changelog dettagliato
+    python3 - << PYEOF
+from scripts.telegram_formatter import tg_release_changelog
+import json
 
-%s
+commits = []
+for line in """$changelog""".splitlines():
+    if line.startswith("- "):
+        commits.append({
+            "message": line[2:].strip(),
+            "author": "Nanobot SOC",
+            "sha": "HEAD"
+        })
 
-<b>⬇️ Download Release:</b> <a href="%s/%s/releases/tag/%s">Release %s</a>
+tg_release_changelog("$version", commits)
+PYEOF
 
-<b>⬇️ Download Asset:</b> <a href="%s">Pacchetto</a>
+    # File modificati
+    python3 - << PYEOF
+from scripts.telegram_formatter import tg_file_changes
+changes = []
 
-<i>🤖 Rilasciato automaticamente da nanobot-release</i>' \
-        "$version" "$html_changelog" "$GITEA_URL" "$GITEA_REPO" "$version" "$version" "$download_url")
+for line in """$changelog""".splitlines():
+    if "|" in line and ("A " in line or "M " in line or "D " in line or "R " in line):
+        parts = [p.strip() for p in line.split("|") if p.strip()]
+        if len(parts) == 2:
+            status = parts[0].split()[0]
+            file = parts[1].replace("`", "")
+            changes.append((status, file))
 
-    # Troncamento sicuro: rigenera un messaggio corto invece di tagliare
-    # a un carattere fisso, che rischierebbe di spezzare un tag HTML a metà
-    if [[ ${#message} -gt 4000 ]]; then
-        message=$(printf '<b>🎉 Nuova Release Nanobot SOC %s</b>
+tg_file_changes("$version", changes)
+PYEOF
 
-⚠️ Changelog troppo lungo per Telegram, consultalo su Gitea.
+    # Diff per file
+    python3 - << PYEOF
+from scripts.telegram_formatter import tg_file_diff
+import subprocess
 
-<b>⬇️ Download Release:</b> <a href="%s/%s/releases/tag/%s">Release %s</a>
+diffs = {}
 
-<b>⬇️ Download Asset:</b> <a href="%s">Pacchetto</a>
+# Ottieni diff reale da Git
+raw = subprocess.check_output(
+    ["git", "diff", "$last_tag..HEAD"],
+    cwd="$NANOBOT_ROOT"
+).decode()
 
-<i>🤖 Rilasciato automaticamente da nanobot-release</i>' \
-            "$version" "$GITEA_URL" "$GITEA_REPO" "$version" "$version" "$download_url")
-    fi
+current_file = None
+buffer = []
 
-    local response
-    response=$(curl -s -X POST "https://api.telegram.org/bot${TELEGRAM_TOKEN}/sendMessage" \
-        -d "chat_id=${TELEGRAM_CHAT_ID}" \
-        --data-urlencode "text=${message}" \
-        -d "parse_mode=HTML" \
-        -d "disable_web_page_preview=true")
+for line in raw.splitlines():
+    if line.startswith("diff --git"):
+        if current_file and buffer:
+            diffs[current_file] = "\n".join(buffer)
+        buffer = []
+        parts = line.split(" ")
+        if len(parts) >= 4:
+            current_file = parts[3].replace("b/", "")
+    else:
+        buffer.append(line)
 
-    if echo "$response" | grep -q '"ok":true'; then
-        log_success "Notifica Telegram inviata"
-    else
-        log_warn "Notifica Telegram fallita: $response"
-    fi
+if current_file and buffer:
+    diffs[current_file] = "\n".join(buffer)
+
+tg_file_diff("$version", diffs)
+PYEOF
+
+    # Messaggio finale
+    python3 - << PYEOF
+from scripts.telegram_formatter import tg_release_done
+tg_release_done(
+    "$version",
+    "$GITEA_URL/$GITEA_REPO/releases/tag/$version",
+    "$download_url"
+)
+PYEOF
+
+    log_success "Notifica Telegram inviata"
 }
 
 # ============================================================================
 # AUDIT LOG
 # ============================================================================
-
 write_audit_log() {
     local version="$1"
     local package_path="$2"
