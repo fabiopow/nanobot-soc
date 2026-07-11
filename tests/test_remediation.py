@@ -194,3 +194,18 @@ class TestKillProcessProtection(unittest.TestCase):
         
         # Deve aver restituito successo
         self.assertIn("terminato con successo", result)
+
+    @patch('modules.remediation.kill_process')
+    def test_confirmed_kill_bypasses_critical_check(self, mock_kill):
+        """Con force=True, il kill su un processo critico deve eseguire, non richiedere nuova conferma"""
+        mock_kill.return_value = True
+        result = remediation.are_kill_process(1, force=True)
+        self.assertIn("terminato con successo", result)
+        mock_kill.assert_called_once()
+
+    @patch('modules.remediation._get_process_info')
+    def test_kill_critical_without_force_still_requires_confirm(self, mock_get_info):
+        """Senza force, il comportamento di richiesta conferma resta invariato"""
+        mock_get_info.return_value = {"pid": 1, "name": "systemd", "user": "root", "exe": "/lib/systemd/systemd"}
+        result = remediation.are_kill_process(1)
+        self.assertIn("CONFERMA", result)

@@ -591,11 +591,11 @@ def execute_confirm(action_id, user_name="fabiopow"):
     action = PENDING_ACTIONS.pop(action_id)
     func_name = action["func"]
     args = action["args"]
-    target_ip = args[0]
+    target = args[0]
 
     # Mappatura comandi reali
     commands = {
-        "ARE_KILL": are_kill_process,
+        "ARE_KILL": lambda pid: are_kill_process(pid, force=True),
         "ARE_ISOLATE": are_isolate_host,
         "ARE_BLOCK_IP": are_block_ip,
         "ARE_ROLLBACK": are_rollback
@@ -609,12 +609,12 @@ def execute_confirm(action_id, user_name="fabiopow"):
         status = "SUCCESS" if "Errore" not in result and "❌" not in result else "FAILED"
         
         # Registrazione nel log
-        log_xdr_action(user_name, func_name, target_ip, action_id, status, result)
+        log_xdr_action(user_name, func_name, target, action_id, status, result)
 
         return f"{result}\n\n📑 *Azione registrata nell'Audit Log.*"
 
     # Fallback per funzioni non mappate (errore di configurazione)
-    log_xdr_action(user_name, func_name, target_ip, action_id, "FAILED", "Funzione ARE non mappata nel dizionario")
+    log_xdr_action(user_name, func_name, target, action_id, "FAILED", "Funzione ARE non mappata nel dizionario")
     return "❌ **Errore**: Funzione non mappata correttamente nel motore ARE."
 
 def _read_audit_lines():

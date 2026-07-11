@@ -125,16 +125,17 @@ def _get_process_info(pid):
                     break
         
         return proc_info
-    except:
+    except Exception as e:
+        logger.debug(f"[REMEDIATION] Impossibile leggere info processo PID {pid}: {e}")
         return None
 
-def are_kill_process(pid):
+def are_kill_process(pid, force=False):
     """ Termina un processo dato il PID con protezione processi critici """
     # Ottieni info processo
     proc_info = _get_process_info(pid)
     
     # Se non riesco a leggere il processo, procedi (potrebbe essere già morto)
-    if proc_info and is_critical_process(proc_info):
+    if not force and proc_info and is_critical_process(proc_info):
         # Processo critico: richiedi conferma
         from modules.persona_cmd import create_pending_action
         return create_pending_action("ARE_KILL", pid)
