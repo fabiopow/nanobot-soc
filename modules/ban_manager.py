@@ -104,6 +104,10 @@ def ban_ip(ip, reason="manual", source="telegram", duration=None):
     Sostituisce la gestione JSON con query SQLite atomiche.
     """
     from modules.persistence_mgr import db_add_ban, db_get_violation_count
+
+    # Controllo whitelist - ritorna False immediatamente se protetto
+    if is_whitelisted(ip):
+        return False
     
     now = datetime.utcnow().isoformat() + "Z"
     protected = is_whitelisted(ip)

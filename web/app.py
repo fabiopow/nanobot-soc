@@ -1466,7 +1466,7 @@ async def dashboard_stats():
         async with httpx.AsyncClient(verify=False, timeout=10.0) as client:
             resp = await client.get(
                 "https://127.0.0.1:9200/_cluster/health",
-                auth=(ELASTIC_USER, ELASTIC_PASS)
+                auth=(USER, PASS)
             )
 
         if resp.status_code == 200:
@@ -1494,7 +1494,7 @@ async def dashboard_stats():
         try:
             shards_resp = requests.get(
                 "https://127.0.0.1:9200/_cat/shards?format=json",
-                auth=(ELASTIC_USER, ELASTIC_PASS),
+                auth=(USER, PASS),
                 verify=False,
                 timeout=15
             )
@@ -1542,7 +1542,7 @@ async def dashboard_stats():
         resp = requests.post(
             "https://127.0.0.1:9200/.ds-logs-suricata.eve-*/_count",
             json=query,
-            auth=(ELASTIC_USER, ELASTIC_PASS),
+            auth=(USER, PASS),
             verify=False,
             timeout=15
         )
@@ -1949,7 +1949,7 @@ def background_monitor():
             # Controllo Salute Elasticsearch
             resp = httpx.get(
                 "https://127.0.0.1:9200/_cluster/health",
-                auth=(ELASTIC_USER, ELASTIC_PASS),
+                auth=(USER, PASS),
                 verify=False,
                 timeout=10
             )
