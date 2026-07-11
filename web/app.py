@@ -228,7 +228,8 @@ def verify_credentials(credentials: HTTPBasicCredentials = Depends(security)):
 # Carica le variabili dal file di sistema
 load_dotenv("/opt/nanobot/config/secrets.env")
 
-ELASTIC_URL = "https://127.0.0.1:9200/logs-suricata.eve-*/_search"
+ELASTIC_URL = "https://192.168.1.155:9200/logs-suricata.eve-*/_search"
+ELASTIC_BASE = "https://192.168.1.155:9200"
 ELASTIC_USER = os.getenv("ELASTIC_USER", "elastic")
 ELASTIC_PASS = os.getenv("ELASTIC_PASS") or get_secret("ELASTIC_PASS")
 GATEWAY_IP = "192.168.1.254"
@@ -962,7 +963,7 @@ def generate_recommendations(ip: str, bans_for_ip, risk_score: int):
     return rec
 
 async def query_elasticsearch_for_ip(ip: str):
-    ELASTIC_URL = "https://127.0.0.1:9200"
+    ELASTIC_URL = ELASTIC_BASE
     user = os.getenv("ELASTIC_USER")
     password = os.getenv("ELASTIC_PASS")
     AUTH = (user, password)
@@ -1465,8 +1466,8 @@ async def dashboard_stats():
         import httpx
         async with httpx.AsyncClient(verify=False, timeout=10.0) as client:
             resp = await client.get(
-                "https://127.0.0.1:9200/_cluster/health",
-                auth=(USER, PASS)
+                f"{ELASTIC_BASE}/_cluster/health",
+                auth=(ELASTIC_USER, ELASTIC_PASS)
             )
 
         if resp.status_code == 200:
@@ -1493,8 +1494,8 @@ async def dashboard_stats():
     if elastic_status == "YELLOW":
         try:
             shards_resp = requests.get(
-                "https://127.0.0.1:9200/_cat/shards?format=json",
-                auth=(USER, PASS),
+                f"{ELASTIC_BASE}/_cat/shards?format=json",
+                auth=(ELASTIC_USER, ELASTIC_PASS),
                 verify=False,
                 timeout=15
             )
@@ -1540,9 +1541,9 @@ async def dashboard_stats():
         }
 
         resp = requests.post(
-            "https://127.0.0.1:9200/.ds-logs-suricata.eve-*/_count",
+            f"{ELASTIC_BASE}/.ds-logs-suricata.eve-*/_count",
             json=query,
-            auth=(USER, PASS),
+            auth=(ELASTIC_USER, ELASTIC_PASS),
             verify=False,
             timeout=15
         )
@@ -1754,7 +1755,7 @@ async def execute_query(req: QueryRequest):
         
         # Esegui query su Elastic
         auth = (ELASTIC_USER, ELASTIC_PASS)
-        es_url = f"https://127.0.0.1:9200/{req.index}/_search"
+        es_url = f"{ELASTIC_BASE}/{req.index}/_search"
         
         print(f"📡 Eseguo query su {es_url}")
         async with httpx.AsyncClient(verify=False, timeout=30.0) as client:
@@ -1948,8 +1949,8 @@ def background_monitor():
         try:
             # Controllo Salute Elasticsearch
             resp = httpx.get(
-                "https://127.0.0.1:9200/_cluster/health",
-                auth=(USER, PASS),
+                f"{ELASTIC_BASE}/_cluster/health",
+                auth=(ELASTIC_USER, ELASTIC_PASS),
                 verify=False,
                 timeout=10
             )
@@ -2090,7 +2091,7 @@ async def tool_search_logs(query: str, hours: int = 24) -> dict:
         auth = (ELASTIC_USER, ELASTIC_PASS)
         es_query = {"size": 10, "query": {"bool": {"must": [{"range": {"@timestamp": {"gte": f"now-{hours}h"}}}, {"query_string": {"query": query}}]}}, "sort": [{"@timestamp": {"order": "desc"}}]}
         async with httpx.AsyncClient(verify=False) as client:
-            r = await client.post("https://127.0.0.1:9200/.ds-logs-suricata.eve-*/_search", json=es_query, auth=auth, timeout=15.0)
+            r = await client.post(f"{ELASTIC_BASE}/.ds-logs-suricata.eve-*/_search", json=es_query, auth=auth, timeout=15.0)
             data = r.json()
             hits = data.get("hits", {}).get("hits", [])
             results = [{"timestamp": h["_source"].get("@timestamp"), "src_ip": h["_source"].get("src_ip"), "signature": h["_source"].get("alert", {}).get("signature")} for h in hits[:5]]
@@ -2151,7 +2152,7 @@ async def tool_get_stats(hours: int = 24) -> dict:
             }
         }
         async with httpx.AsyncClient(verify=False) as client:
-            r = await client.post("https://127.0.0.1:9200/.ds-logs-suricata.eve-*/_search", json=query, auth=auth, timeout=15.0)
+            r = await client.post(f"{ELASTIC_BASE}/.ds-logs-suricata.eve-*/_search", json=query, auth=auth, timeout=15.0)
             data = r.json()
             total = data.get("hits", {}).get("total", {}).get("value", 0)
             aggs = data.get("aggregations", {})
