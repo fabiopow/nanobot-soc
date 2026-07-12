@@ -1,4 +1,5 @@
 import subprocess
+import shlex
 import os
 from datetime import datetime, timedelta
 
@@ -22,7 +23,8 @@ def get_suricata_frequency(ip: str, days: int = 7) -> list:
         # OTTIMIZZAZIONE: Usiamo grep per filtrare l'IP e le date nel file grezzo.
         # È infinitamente più veloce del parsing JSON riga per riga in Python.
         date_pattern = "\\|".join(target_days)
-        cmd = f"grep '{ip}' {EVE_LOG_PATH} | grep -E '{date_pattern}'"
+        safe_ip = shlex.quote(ip)
+        cmd = f"grep {safe_ip} {EVE_LOG_PATH} | grep -E '{date_pattern}'"
         
         # Eseguiamo il comando shell
         result = subprocess.run(cmd, shell=True, capture_output=True, text=True)

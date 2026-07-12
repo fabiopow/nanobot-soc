@@ -3,6 +3,7 @@
 
 import logging
 import subprocess
+import shlex
 from modules.intel_extended import build_extended_intel
 
 # Configurazione Percorsi
@@ -35,7 +36,8 @@ def build_ipinfo_correlate(ip):
     try:
         # 1. Recupero Peer Interni (Chi ha parlato con l'IP target)
         # Analizziamo le ultime 50.000 righe per trovare i flussi verso il target
-        cmd_peers = f"tail -n 50000 {EVE_PATH} | grep '{ip}' | jq -r 'select(.dest_ip == \"{ip}\" and (.src_ip | startswith(\"192.168.\"))) | .src_ip' | sort | uniq -c | sort -nr | head -n 5"
+        safe_ip = shlex.quote(ip)
+        cmd_peers = f"tail -n 50000 {EVE_PATH} | grep {safe_ip} | jq -r 'select(.dest_ip == \"{ip}\" and (.src_ip | startswith(\"192.168.\"))) | .src_ip' | sort | uniq -c | sort -nr | head -n 5"
         output_peers = subprocess.check_output(cmd_peers, shell=True).decode().strip()
         
         peers = []
@@ -46,7 +48,7 @@ def build_ipinfo_correlate(ip):
                     peers.append((parts[1], parts[0])) # (IP, Count)
 
         # 2. Recupero Signature attive sul target
-        cmd_sigs = f"tail -n 20000 {EVE_PATH} | grep '{ip}' | jq -r 'select(.event_type == \"alert\" and (.src_ip == \"{ip}\" or .dest_ip == \"{ip}\")) | .alert.signature' | sort | uniq -c | sort -nr | head -n 5"
+        cmd_sigs = f"tail -n 20000 {EVE_PATH} | grep {safe_ip} | jq -r 'select(.event_type == \"alert\" and (.src_ip == \"{ip}\" or .dest_ip == \"{ip}\")) | .alert.signature' | sort | uniq -c | sort -nr | head -n 5"
         output_sigs = subprocess.check_output(cmd_sigs, shell=True).decode().strip()
         
         sigs = []

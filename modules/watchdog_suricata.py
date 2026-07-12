@@ -241,7 +241,7 @@ def _execute_actions(actions):
             os.system("systemctl restart suricata")
 
         elif act == "FIX_PERMS":
-            os.system(f"chmod 666 {EVE_PATH}")
+            os.system(f"chmod 644 {EVE_PATH}")
             os.system(f"chown suricata:suricata {EVE_PATH}")
 
 def get_watchdog_status():

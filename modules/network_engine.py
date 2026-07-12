@@ -2,6 +2,7 @@
 
 import json
 import subprocess
+import shlex
 from datetime import datetime, timedelta
 import geoip2.database  # pip install geoip2
 
@@ -179,7 +180,8 @@ def network_correlate_ip(target_ip):
     domain_set = set()
 
     try:
-        cmd = f"LC_ALL=C tail -n 5000 /var/log/suricata/eve.json | grep -F '{target_ip}'"
+        safe_ip = shlex.quote(target_ip)
+        cmd = f"LC_ALL=C tail -n 5000 /var/log/suricata/eve.json | grep -F {safe_ip}"
         result = subprocess.run(cmd, shell=True, capture_output=True, text=True)
 
         for line in result.stdout.splitlines():

@@ -1,5 +1,6 @@
 import json
 import subprocess
+import shlex
 import os
 from modules.cache import CACHE
 
@@ -52,7 +53,8 @@ class IntelCore:
 
     def get_reverse_dns(self, target_ip):
         try:
-            cmd = f"host {target_ip} | awk '{{print $NF}}' | sed 's/\\.$//'"
+            safe_ip = shlex.quote(target_ip)
+            cmd = f"host {safe_ip} | awk '{{print $NF}}' | sed 's/\\.$//'"
             res = subprocess.check_output(cmd, shell=True).decode().strip()
             if "reached" in res or "pointer" not in res.lower() and not res.endswith((".com", ".net", ".org", ".it", ".local")):
                 return "Non risolto"
