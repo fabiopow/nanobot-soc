@@ -2287,6 +2287,19 @@ def profile_handler(parts):
             with open(f"{cache_dir}/last_profile_{target_ip}.json", "w") as f: json.dump(snapshot, f)
         except: pass
 
+        # --- [EVOLUTION ENGINE] Registra stato nel sistema storico ---
+        try:
+            from modules.persona_evolution import record_persona_state
+            record_persona_state(
+                target_ip,
+                snapshot.get("persona_status", "🟢 NOMINALE"),
+                snapshot.get("dns_ratio", 0.0),
+                snapshot.get("score", 10)
+            )
+        except Exception:
+            pass
+        # -------------------------------------------------------------
+
         # Triage Links - DESIGN MARKDOWN
         report.append("")
         report.append("🚀 **Next Steps**")

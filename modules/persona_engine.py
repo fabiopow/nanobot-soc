@@ -105,6 +105,13 @@ def load_persona_cache(ip):
     Combina dati dalla cache locale con analisi live.
     """
     try:
+
+        # Cleanup automatico ogni 100 chiamate (probabilistico)
+        import random
+        if random.random() < 0.01:  # 1% di probabilità
+            from modules.persona_evolution import cleanup_old_history
+            cleanup_old_history(max_days=30)
+
         # 1. Carica dati grezzi dalla cache
         cache_file = os.path.join(CACHE_DIR, f"last_profile_{ip}.json")
         raw_data = {}

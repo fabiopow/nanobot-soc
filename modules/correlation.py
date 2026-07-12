@@ -144,6 +144,15 @@ def correlate_ip(ip):
 
     except Exception as e:
         log_debug(f"[DIAG] Errore critico: {e}")
+
+    # Registra stato nel sistema Evolution
+    try:
+        from modules.persona_evolution import record_persona_state
+        score = 85 if "STEALTH" in target_status else 45 if "LOW_COVERAGE" in target_status else 10
+        record_persona_state(ip, target_status, target_ratio, score)
+    except Exception:
+        pass
+
         return {"related": [], "summary": {}, "target_ip": ip, "brain_narrative": f"Error: {e}"}
 
     # ============================================================

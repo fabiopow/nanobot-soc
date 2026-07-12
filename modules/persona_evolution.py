@@ -246,3 +246,52 @@ def check_critical_shift(ip, history=None):
             f"⏱️ {last_shift['timestamp']}"
         )
     return None
+
+
+def cleanup_old_history(max_days=30):
+    """
+    Rimuove entry più vecchie di max_days da tutti i file JSONL.
+    Ritorna il numero di entry rimosse.
+    """
+    try:
+        if not os.path.exists(HISTORY_DIR):
+            return 0
+        
+        cutoff = datetime.now() - timedelta(days=max_days)
+        total_removed = 0
+        
+        for filename in os.listdir(HISTORY_DIR):
+            if not filename.endswith(".jsonl"):
+                continue
+            
+            filepath = os.path.join(HISTORY_DIR, filename)
+            kept_entries = []
+            removed_count = 0
+            
+            with open(filepath, "r") as f:
+                for line in f:
+                    line = line.strip()
+                    if not line:
+                        continue
+                    try:
+                        entry = json.loads(line)
+                        ts = datetime.strptime(entry["timestamp"], "%Y-%m-%d %H:%M:%S")
+                        if ts >= cutoff:
+                            kept_entries.append(line)
+                        else:
+                            removed_count += 1
+                    except (json.JSONDecodeError, KeyError, ValueError):
+                        # Entry malformata, la rimuovo
+                        removed_count += 1
+            
+            # Riscrivo il file solo se ho rimosso qualcosa
+            if removed_count > 0:
+                with open(filepath, "w") as f:
+                    f.write("\n".join(kept_entries) + "\n" if kept_entries else "")
+                total_removed += removed_count
+        
+        logger.info(f"[PERSONA_EVOLUTION] Cleanup completato: {total_removed} entry rimosse")
+        return total_removed
+    except Exception as e:
+        logger.error(f"[PERSONA_EVOLUTION] Errore cleanup: {e}")
+        return 0

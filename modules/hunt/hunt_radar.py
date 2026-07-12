@@ -353,6 +353,15 @@ def calculate_threat_level(ctx):
         from modules.persona_engine import calculate_persona_status
         ratio, persona_status, persona_reasons = calculate_persona_status(events_for_host)
 
+        # Registra stato nel sistema Evolution
+        try:
+            from modules.persona_evolution import record_persona_state
+            score = 85 if "STEALTH" in persona_status else 45 if "LOW_COVERAGE" in persona_status else 10
+            record_persona_state(ip, persona_status, ratio, score)
+        except Exception:
+            pass
+
+
         persona_status_u = persona_status.upper()
 
         # --- Overrule comportamentale ---
