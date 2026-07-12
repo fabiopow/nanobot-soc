@@ -349,6 +349,9 @@ create_tag() {
     clean_version=$(echo "$version" | sed 's/^v//')   # rimuove la v iniziale
     expected_tag="v$clean_version"
 
+    version=$(echo "$version" | tr -d '\r' | tr -d '\n' | sed 's/[[:space:]]//g')
+    expected_tag=$(echo "$expected_tag" | tr -d '\r' | tr -d '\n' | sed 's/[[:space:]]//g')
+
     if [ "$version" != "$expected_tag" ]; then
         log_error "Tag NON valido: $version"
         log_info  "Il tag corretto deve essere: $expected_tag"
