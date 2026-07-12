@@ -365,6 +365,14 @@ create_tag() {
     git push origin "$version"
 
     log_success "Tag $version creato e pushato"
+    # ============================================================================
+    # NOTIFICA TELEGRAM RELEASE
+    # ============================================================================
+    if [ -f "/opt/nanobot/scripts/telegram_formatter.py" ]; then
+        python3 /opt/nanobot/scripts/telegram_formatter.py "$version" "$changelog"
+    else
+        log_warn "telegram_formatter.py non trovato: nessuna notifica Telegram inviata"
+    fi
 }
 
 # ============================================================================
