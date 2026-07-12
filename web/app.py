@@ -653,13 +653,15 @@ def get_host_identity(ip):
             identity['first_seen'] = timestamps[0]
             identity['last_seen'] = timestamps[-1]
     
-    # 2. Persona type
+    # 2. Persona type da persona_history (ultimo stato)
     try:
-        from modules.persona_engine import load_persona_cache
-        persona_data = load_persona_cache()
-        if ip in persona_data:
-            p = persona_data[ip]
-            identity['persona_type'] = p.get('persona_status', 'UNKNOWN')
+        history_file = f"/opt/nanobot/cache/persona_history/{ip}.jsonl"
+        if os.path.exists(history_file):
+            with open(history_file, 'r') as f:
+                lines = f.readlines()
+                if lines:
+                    last_entry = json.loads(lines[-1])
+                    identity['persona_type'] = last_entry.get('persona_status', 'UNKNOWN')
     except:
         pass
     
@@ -672,6 +674,44 @@ def get_host_identity(ip):
         pass
     
     identity['os'] = "Unknown"
+    
+    # 4. MAC da ARP table (Linux)
+    try:
+        import subprocess
+        result = subprocess.run(['arp', '-n'], capture_output=True, text=True, timeout=2)
+        for line in result.stdout.split('\n'):
+            if ip in line:
+                parts = line.split()
+                if len(parts) >= 3 and ':' in parts[2]:
+                    identity['mac'] = parts[2]
+                    break
+    except:
+        pass
+    
+    # 5. OS detection da user agent o fingerprint
+    try:
+        from modules.intelligence import load_events
+        events = load_events(ip_filter=ip, include_flows=True, hours=24)
+        for event in events:
+            # Cerca user agent HTTP
+            if 'http' in event and 'hostname' in event.get('http', {}):
+                identity['hostname'] = event['http']['hostname']
+            # Cerca fingerprint OS
+            if 'http' in event and 'http_user_agent' in event.get('http', {}):
+                ua = event['http']['http_user_agent'].lower()
+                if 'windows' in ua:
+                    identity['os'] = 'Windows'
+                elif 'linux' in ua:
+                    identity['os'] = 'Linux'
+                elif 'mac' in ua or 'darwin' in ua:
+                    identity['os'] = 'macOS'
+                elif 'android' in ua:
+                    identity['os'] = 'Android'
+                elif 'iphone' in ua or 'ios' in ua:
+                    identity['os'] = 'iOS'
+                break
+    except:
+        pass
     
     return identity
 
