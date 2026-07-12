@@ -290,8 +290,7 @@ def answer_callback_query(callback_query_id, text=None):
     if text: payload["text"] = text
     try:
         requests.post(TELEGRAM_API_URL + "/answerCallbackQuery", json=payload, timeout=5)
-    except:
-        pass
+    except Exception as e: logger.debug(f"Exception caught: {e}")
 
 # ---------------------------------------------------------
 # IMPORT DEI MODULI
@@ -647,8 +646,7 @@ def check_disk_alert(threshold=10):
             return ("🚨 **SOC ALERT: STORAGE CRITICO**\n"
                     f"Lo spazio su `/var/log` è al **{free_percent:.1f}%**.\n"
                     f"Soglia minima: {threshold}%. Liberare spazio!")
-    except:
-        pass
+    except Exception as e: logger.debug(f"Exception caught: {e}")
     return None
 
 # ---------------------------------------------------------
@@ -2353,8 +2351,7 @@ def handle_command(text_input, m_obj=None):
             try:
                 bl_count = len(os.listdir(bl_dir))
                 msg += f"📂 **Blacklists Folder**: `{bl_count}` files presenti"
-            except:
-                pass
+            except Exception as e: logger.debug(f"Exception caught: {e}")
 
         return msg
 
@@ -2435,8 +2432,7 @@ def handle_command(text_input, m_obj=None):
                         with open(hash_db, "r") as f:
                             if file_hash in f.read():
                                 intel_hits.append(f"☣️ **MALWARE MATCH**: `{file_hash}`")
-                except:
-                    pass
+                except Exception as e: logger.debug(f"Exception caught: {e}")
 
             intel_msg = "\n - " + "\n - ".join(intel_hits) if intel_hits else " ✅ Nessun match noto"
 
@@ -2497,7 +2493,7 @@ def handle_command(text_input, m_obj=None):
                         if pattern in laddr or pattern in raddr.lower():
                             match_net = True
                             net_info += f"  └ 🔗 `{laddr} → {raddr}`\n"
-                except: pass
+                except Exception as e: logger.debug(f"Exception caught: {e}")
 
                 if match_proc or match_net:
                     proc_hits += 1
@@ -2541,7 +2537,7 @@ def handle_command(text_input, m_obj=None):
                     risk_hits += 1
                     found_total += 1
                     msg += f"• `{r.get('proc_name')}` (PID: {r.get('pid')}) -> Score: `{r.get('risk_score')}`\n"
-        except: pass
+        except Exception as e: logger.debug(f"Exception caught: {e}")
         if risk_hits == 0: msg += "  Nessuna anomalia correlata.\n"
 
         # Risultato finale
@@ -2628,20 +2624,17 @@ def handle_command(text_input, m_obj=None):
 
             try:
                 exe = os.readlink(f"/proc/{pid}/exe")
-            except:
-                pass
+            except Exception as e: logger.debug(f"Exception caught: {e}")
 
             try:
                 with open(f"/proc/{pid}/cmdline", "rb") as f:
                     raw = f.read().replace(b"\x00", b" ").decode(errors="ignore")
                     cmdline = raw if len(raw) < 100 else raw[:100] + "..."
-            except:
-                pass
+            except Exception as e: logger.debug(f"Exception caught: {e}")
 
             try:
                 user = pwd.getpwuid(os.stat(f"/proc/{pid}").st_uid).pw_name
-            except:
-                pass
+            except Exception as e: logger.debug(f"Exception caught: {e}")
 
             # --- 4. Output SOC-grade ---
             msg = (
@@ -2809,20 +2802,17 @@ def handle_command(text_input, m_obj=None):
 
             try:
                 exe = os.readlink(f"/proc/{pid}/exe")
-            except:
-                pass
+            except Exception as e: logger.debug(f"Exception caught: {e}")
 
             try:
                 with open(f"/proc/{pid}/cmdline", "rb") as f:
                     raw = f.read().replace(b"\x00", b" ").decode(errors="ignore")
                     cmdline = raw if len(raw) < 120 else raw[:120] + "..."
-            except:
-                pass
+            except Exception as e: logger.debug(f"Exception caught: {e}")
 
             try:
                 user = pwd.getpwuid(os.stat(f"/proc/{pid}").st_uid).pw_name
-            except:
-                pass
+            except Exception as e: logger.debug(f"Exception caught: {e}")
 
             # --- 2. Memory Forensics ---
             alerts = scan_memory_process(pid)
@@ -2840,8 +2830,7 @@ def handle_command(text_input, m_obj=None):
                             ip = ".".join(str(int(hex_ip[i:i+2], 16)) for i in (6,4,2,0))
                             if ip not in ["0.0.0.0", "127.0.0.1"]:
                                 remote_ips.add(ip)
-            except:
-                pass
+            except Exception as e: logger.debug(f"Exception caught: {e}")
 
             # --- 4. Isolamento di rete (DROP su IP remoti) ---
             if os.geteuid() != 0:
@@ -2939,20 +2928,17 @@ def handle_command(text_input, m_obj=None):
 
             try:
                 exe = os.readlink(f"/proc/{pid}/exe")
-            except:
-                pass
+            except Exception as e: logger.debug(f"Exception caught: {e}")
 
             try:
                 with open(f"/proc/{pid}/cmdline", "rb") as f:
                     raw = f.read().replace(b"\x00", b" ").decode(errors="ignore")
                     cmdline = raw if len(raw) < 120 else raw[:120] + "..."
-            except:
-                pass
+            except Exception as e: logger.debug(f"Exception caught: {e}")
 
             try:
                 user = pwd.getpwuid(os.stat(f"/proc/{pid}").st_uid).pw_name
-            except:
-                pass
+            except Exception as e: logger.debug(f"Exception caught: {e}")
 
             try:
                 with open(f"/proc/{pid}/status") as f:
@@ -2960,8 +2946,7 @@ def handle_command(text_input, m_obj=None):
                         if line.startswith("State:"):
                             state = line.split(":", 1)[1].strip()
                             break
-            except:
-                pass
+            except Exception as e: logger.debug(f"Exception caught: {e}")
 
             # --- 2. CPU & MEM snapshot ---
             cpu = "(n/a)"
@@ -2983,8 +2968,7 @@ def handle_command(text_input, m_obj=None):
                     total_time_2 = utime_2 + stime_2
                 
                 cpu = f"{(total_time_2 - total_time_1) / 100:.1f}%"
-            except:
-                pass
+            except Exception as e: logger.debug(f"Exception caught: {e}")
 
             try:
                 with open(f"/proc/{pid}/status") as f:
@@ -2992,8 +2976,7 @@ def handle_command(text_input, m_obj=None):
                         if line.startswith("VmRSS:"):
                             mem = line.split()[1] + " KB"
                             break
-            except:
-                pass
+            except Exception as e: logger.debug(f"Exception caught: {e}")
 
             # --- 3. Connessioni di rete ---
             remote_ips = set()
@@ -3006,8 +2989,7 @@ def handle_command(text_input, m_obj=None):
                             ip = ".".join(str(int(hex_ip[i:i+2], 16)) for i in (6,4,2,0))
                             if ip not in ["0.0.0.0", "127.0.0.1"]:
                                 remote_ips.add(ip)
-            except:
-                pass
+            except Exception as e: logger.debug(f"Exception caught: {e}")
 
             # --- 4. Memory Forensics ---
             alerts = scan_memory_process(pid)
@@ -3095,13 +3077,11 @@ def handle_command(text_input, m_obj=None):
 
                 try:
                     exe = os.readlink(f"/proc/{pid}/exe")
-                except:
-                    pass
+                except Exception as e: logger.debug(f"Exception caught: {e}")
 
                 try:
                     user = pwd.getpwuid(os.stat(f"/proc/{pid}").st_uid).pw_name
-                except:
-                    pass
+                except Exception as e: logger.debug(f"Exception caught: {e}")
 
                 results.append((pid, exe, user, matched))
 
@@ -3202,8 +3182,7 @@ def handle_command(text_input, m_obj=None):
             try:
                 from logger import logger
                 logger.error(f"Errore nel dispatcher xdr_summary: {e}")
-            except:
-                pass
+            except Exception as e: logger.debug(f"Exception caught: {e}")
             return f"❌ Errore critico /xdr_summary: `{e}`"
 
     # ============================================================
@@ -3221,8 +3200,7 @@ def handle_command(text_input, m_obj=None):
             if p.startswith("limit="):
                 try:
                     limit = int(p.split("=", 1)[1])
-                except:
-                    pass
+                except Exception as e: logger.debug(f"Exception caught: {e}")
             elif p.startswith("filter="):
                 filter_kw = p.split("=", 1)[1]
 
@@ -5176,8 +5154,7 @@ def handle_command(text_input, m_obj=None):
                         # FORZIAMO IL PASSAGGIO DI UNA STRINGA
                         country_label = str(geo.get('country', 'Unknown'))
                         engine.set_geo_context(country_label)
-                except: 
-                    pass
+                except Exception as e: logger.debug(f"Exception caught: {e}")
             # Generazione e invio del report narrativo
             report_text = engine.get_narrative()
             send_message(report_text)
@@ -5298,8 +5275,7 @@ def handle_command(text_input, m_obj=None):
                 except:
                     try:
                         return datetime.datetime.strptime(ts, f)
-                    except:
-                        pass
+                    except Exception as e: logger.debug(f"Exception caught: {e}")
 
             # Fallback Estremo: Gestione manuale dei microsecondi variabili
             try:
@@ -5753,8 +5729,7 @@ def handle_command(text_input, m_obj=None):
             try:
                 from modules.asn import asn_lookup
                 asn_info = asn_lookup(target_ip) or {}
-            except:
-                pass
+            except Exception as e: logger.debug(f"Exception caught: {e}")
 
             # --- FASE 4: MENTORE ---
             from modules.bot_advisor import SOCAdvisor
@@ -5961,8 +5936,7 @@ def handle_command(text_input, m_obj=None):
                             f"{preview}\n\n"
                             "Specifica meglio il nome per ottenere una spiegazione univoca."
                         )
-                except:
-                    pass
+                except Exception as e: logger.debug(f"Exception caught: {e}")
 
         # Procediamo con la spiegazione standard
         text = explain_signature(sig_query)
@@ -6826,8 +6800,7 @@ def alerting_loop():
             raw_tls = []
             try:
                 raw_tls = load_events_tls_es(since_ts=last_ts, limit=100) or []
-            except:
-                pass # Silenzioso se TLS non è configurato
+            except Exception as e: logger.debug(f"Exception caught: {e}") # Silenzioso se TLS non è configurato
 
             # 2. Estrazione e Filtraggio
             suricata_alerts = extract_suricata_alerts(raw_suricata)
@@ -7135,7 +7108,7 @@ def telegram_loop():
                             handle_soc_interaction(update, None)
                             try:
                                 answer_callback_query(cb_id)
-                            except: pass
+                            except Exception as e: logger.debug(f"Exception caught: {e}")
                             continue
 
                         # --- REFRESH BAN REPORT (v3.1 SQL) ---
@@ -7228,8 +7201,7 @@ def telegram_loop():
                             handle_pagination(chat_id, msg_id, data)
                             try:
                                 answer_callback_query(cb_id)
-                            except: 
-                                pass
+                            except Exception as e: logger.debug(f"Exception caught: {e}")
 
                         # --- DELEGA ALTRE CALLBACK (SOC Manager) ---
                         else:

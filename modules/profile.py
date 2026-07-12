@@ -74,8 +74,7 @@ def is_whitelisted(ip_or_domain):
     try:
         if ipaddress.ip_address(str(ip_or_domain)):
             return check_wl(ip_or_domain)
-    except:
-        pass
+    except Exception as e: logger.debug(f"Exception caught: {e}")
     # Se è un dominio, logica fallback o check_wl se la supporta
     return check_wl(ip_or_domain)
 # ----------------------------------------
@@ -220,7 +219,7 @@ class TimelineAggregator:
         # Riconoscimento Protocolli con distinzione LAN/WAN
         is_internal = False
         try: is_internal = ipaddress.ip_address(dest_ip).is_private
-        except: pass
+        except Exception as e: logger.debug(f"Exception caught: {e}")
 
         if app_p == 'SMB' or event.get('dest_port') in [445, 139]:
             return "📂 LAN_LATERAL_MOVE" if is_internal else "⚠️ EXFILTRATION (SMB)"
@@ -551,8 +550,9 @@ def _parse_time_window(token: str):
         if token.endswith("m"): return timedelta(minutes=val)
         if token.endswith("h"): return timedelta(hours=val)
         if token.endswith("d"): return timedelta(days=val)
-    except (ValueError, TypeError):
-        pass
+    except (ValueError, TypeError) as e:
+
+        logger.debug(f"Exception caught: {e}")
     return DEFAULT_WINDOW
 
 def _parse_timestamp(ts: str):
@@ -836,7 +836,7 @@ def _build_executive_summary(target, events, historical_data=None):
                 try:
                     if not ipaddress.ip_address(dest_ip).is_private:
                         external_ips.add(dest_ip)
-                except: pass
+                except Exception as e: logger.debug(f"Exception caught: {e}")
         proto_count[p] = proto_count.get(p, 0) + 1
 
         if not is_internal:
@@ -1595,7 +1595,7 @@ def _calculate_confidence_score_v60(events, baseline, target_ip, d_ratio, avg_e)
                 dst_obj = ipaddress.ip_address(dst)
                 if dst_obj.is_private and dst != target_ip:
                     internal_targets.add(dst)
-            except: pass
+            except Exception as e: logger.debug(f"Exception caught: {e}")
 
         dns_query = str(e.get("dns", {}).get("rrname", "")).lower()
         if any(dom in dns_query for dom in SAFE_UPDATE_DOMAINS):
@@ -1756,7 +1756,7 @@ def _get_enriched_domains_v62(events, limit=5):
                         d_obj = ipaddress.ip_address(dest_ip)
                         if not d_obj.is_private:
                             lookup_ip = dest_ip
-                    except: pass
+                    except Exception as e: logger.debug(f"Exception caught: {e}")
 
                 # Se non abbiamo un IP WAN, tentiamo la risoluzione DNS
                 if not lookup_ip:
@@ -1883,8 +1883,7 @@ def compute_threat_level_profile(class_count, filtered_events, d_ratio=0, avg_e=
                 else:
                     trusted_ips = wl_data.get("ips", [])
                     trusted_domains = wl_data.get("domains", [])
-        except:
-            pass
+        except Exception as e: logger.debug(f"Exception caught: {e}")
 
     # A. Check IP immediato
     if target_ip and (target_ip in trusted_ips or target_ip in ["127.0.0.1", "::1"]):
@@ -2264,7 +2263,7 @@ def profile_handler(parts):
                     for dom, hits, data in sorted(suspicious, key=lambda x: x[2]['score'], reverse=True)[:2]:
                         report.append(f"{'🔴' if data['score'] >= 60 else '🟠'} `{dom[:25]}..` (x{hits}) | Score: {data['score']}")
                 else: report.append("✅ Nessun pattern di tunneling rilevato.")
-            except: pass
+            except Exception as e: logger.debug(f"Exception caught: {e}")
         else: report.append("📭 Nessuna attività DNS rilevata.")
 
         # --- 6. ANALISI COMPORTAMENTALE (Baseline) ---
@@ -2285,7 +2284,7 @@ def profile_handler(parts):
                 "baseline_z": b_avg_z
             }
             with open(f"{cache_dir}/last_profile_{target_ip}.json", "w") as f: json.dump(snapshot, f)
-        except: pass
+        except Exception as e: logger.debug(f"Exception caught: {e}")
 
         # --- [EVOLUTION ENGINE] Registra stato nel sistema storico ---
         try:
@@ -2311,8 +2310,9 @@ def profile_handler(parts):
                     previous_psi=previous_psi
                 )
                 psi_v2_score = psi_result["psi"]
-            except Exception:
-                pass
+            except Exception as e:
+
+                logger.debug(f"Exception caught: {e}")
             
             record_persona_state(
                 target_ip,
@@ -2321,8 +2321,9 @@ def profile_handler(parts):
                 snapshot.get("score", 10),
                 psi_v2=psi_v2_score
             )
-        except Exception:
-            pass
+        except Exception as e:
+
+            logger.debug(f"Exception caught: {e}")
         # -------------------------------------------------------------
 
         # Triage Links - DESIGN MARKDOWN
@@ -2628,8 +2629,7 @@ def _build_extended_narrative(score, indicators, d_ratio, e_rate, events):
                 geo = get_geo_info(ip)
                 if geo and geo.get('country_code') in high_risk_cc:
                     detected_risky_ips.append(f"{ip} ({geo.get('country_code')})")
-        except:
-            pass
+        except Exception as e: logger.debug(f"Exception caught: {e}")
 
     if detected_risky_ips:
         narrative.append(f"• ⚠️ **Geofencing Alert**: Connessioni verso aree critiche: `{', '.join(detected_risky_ips)}`.")
@@ -2901,7 +2901,7 @@ def _get_all_metrics(events, target_ip):
                             # Supporto sia per timestamp_nso che per timestamp standard
                             ts = float(e.get('timestamp_nso', 0))
                             if ts > 0: dns_timestamps.append(ts)
-                        except: pass
+                        except Exception as e: logger.debug(f"Exception caught: {e}")
 
     # --- Elaborazione Statistiche ---
     mb_total = round(total_bytes / (1024 * 1024), 2)

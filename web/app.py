@@ -208,8 +208,9 @@ def is_ip_whitelisted(ip_str: str) -> bool:
         for net in WHITELIST_NETWORKS:
             if ip in ipaddress.ip_network(net, strict=False):
                 return True
-    except Exception:
-        pass
+    except Exception as e:
+
+        logger.debug(f"Exception caught: {e}")
     return False
   # CAMBIA QUESTA PASSWORD!
 
@@ -830,8 +831,9 @@ def compute_threat_level(bans):
     for b in recent:
         try:
             scores.append(float(b.get("score", 0)))
-        except Exception:
-            pass
+        except Exception as e:
+
+            logger.debug(f"Exception caught: {e}")
 
     avg_score = sum(scores) / len(scores) if scores else 0
     count = len(recent)
@@ -866,8 +868,9 @@ def geoip_enrich(bans):
             geo["country"] = city.country.iso_code
             geo["lat"] = city.location.latitude
             geo["lon"] = city.location.longitude
-        except:
-            pass 
+        except Exception as e:
+
+            logger.debug(f"Exception caught: {e}") 
         enriched.append(geo)
         
     city_reader.close() # Chiudi sempre il reader
@@ -917,8 +920,9 @@ def geoip_lookup_single(ip: str):
             "lat": city.location.latitude,
             "lon": city.location.longitude
         })
-    except Exception:
-        pass
+    except Exception as e:
+
+        logger.debug(f"Exception caught: {e}")
 
     # Lookup ASN
     try:
@@ -927,8 +931,9 @@ def geoip_lookup_single(ip: str):
             "asn": asn.autonomous_system_number,
             "org": asn.autonomous_system_organization
         })
-    except Exception:
-        pass
+    except Exception as e:
+
+        logger.debug(f"Exception caught: {e}")
 
     return geo
 
@@ -941,8 +946,9 @@ def compute_risk_from_bans(bans_for_ip):
     for b in bans_for_ip:
         try:
             scores.append(float(b.get("score", 0)))
-        except Exception:
-            pass
+        except Exception as e:
+
+            logger.debug(f"Exception caught: {e}")
 
     if not scores:
         return 0
@@ -1309,8 +1315,9 @@ async def api_ban_ip(ip: str, request: Request = None):
             try:
                 body = await request.json()
                 reason = body.get("reason", reason)
-            except:
-                pass
+            except Exception as e:
+
+                logger.debug(f"Exception caught: {e}")
 
         # 2) Aggiungi al database locale (bans.json)
         bans_file = "/opt/nanobot/data/bans.json"
@@ -1550,8 +1557,9 @@ async def dashboard_stats():
             shell=True
         ).decode().strip()
         recent_errors = int(out)
-    except:
-        pass
+    except Exception as e:
+
+        logger.debug(f"Exception caught: {e}")
 
     # ============================
     # 4) THROUGHPUT SURICATA (15m)
@@ -1580,8 +1588,9 @@ async def dashboard_stats():
         if resp.status_code == 200:
             count = resp.json().get("count", 0)
             processing_rate = round(count / 15, 1)
-    except Exception:
-        pass
+    except Exception as e:
+
+        logger.debug(f"Exception caught: {e}")
 
     # ============================
     # 5) RETURN COMPLETO
@@ -2155,7 +2164,7 @@ async def tool_get_ip_details(ip: str) -> dict:
                 row = cur.fetchone()
                 if row: last_ban = {"timestamp": row[0], "reason": row[1]}
             conn.close()
-        except: pass
+        except Exception as e: logger.debug(f"Exception caught: {e}")
         return {"ip": ip, "geo": geo, "asn": asn_info, "ban_count": ban_count, "last_ban": last_ban, "in_blacklist": ban_count > 0}
     except Exception as e:
         return {"error": str(e)}
@@ -2429,8 +2438,9 @@ async def api_get_releases():
                         if files_result.returncode == 0:
                             files_list = [f for f in files_result.stdout.strip().split('\n') if f]
                             stats["files_changed"] = len(files_list)
-                    except Exception:
-                        pass
+                    except Exception as e:
+
+                        logger.debug(f"Exception caught: {e}")
             
             enriched["stats"] = stats
             enriched_releases.append(enriched)
