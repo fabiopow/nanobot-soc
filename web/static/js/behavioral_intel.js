@@ -1,34 +1,112 @@
-// Behavioral Intelligence Dashboard - JavaScript v2
+// Behavioral Intelligence Dashboard - JavaScript v3 (Combobox)
 
 let allIPs = [];
 let currentChart = null;
 
 document.addEventListener('DOMContentLoaded', function() {
-    console.log('🧬 Behavioral Intelligence Dashboard v2 initialized');
+    console.log('🧬 Behavioral Intelligence Dashboard v3 initialized');
     
     // 1. Popola lista IP
     loadIPList();
     
-    // 2. Event listener per input IP (sia click che typing)
-    const ipInput = document.getElementById('ipSearch');
+    // 2. Setup combobox
+    setupCombobox();
+});
+
+// Setup combobox IP
+function setupCombobox() {
+    const input = document.getElementById('ipSearch');
+    const dropdown = document.getElementById('ipDropdown');
+    const toggleBtn = document.getElementById('toggleDropdown');
     
-    // Quando l'utente seleziona dalla datalist
-    ipInput.addEventListener('input', function() {
-        const ip = this.value.trim();
-        // Validazione IP base
-        if (/^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(ip)) {
-            loadAllData(ip);
+    // Click sul bottone ▼ per aprire/chiudere
+    toggleBtn.addEventListener('click', function(e) {
+        e.stopPropagation();
+        if (dropdown.style.display === 'none') {
+            showDropdown();
+        } else {
+            dropdown.style.display = 'none';
         }
     });
     
-    // Quando preme invio
-    ipInput.addEventListener('keypress', function(e) {
+    // Click sull'input per aprire dropdown
+    input.addEventListener('click', function(e) {
+        if (dropdown.style.display === 'none') {
+            showDropdown();
+        }
+    });
+    
+    // Typing per filtrare
+    input.addEventListener('input', function() {
+        const value = this.value.trim().toLowerCase();
+        filterDropdown(value);
+        
+        // Se è un IP completo valido, carica i dati
+        if (/^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(this.value)) {
+            loadAllData(this.value);
+        }
+    });
+    
+    // Invio per caricare
+    input.addEventListener('keypress', function(e) {
         if (e.key === 'Enter') {
             const ip = this.value.trim();
-            if (ip) loadAllData(ip);
+            if (ip) {
+                loadAllData(ip);
+                dropdown.style.display = 'none';
+            }
         }
     });
-});
+    
+    // Click fuori chiude dropdown
+    document.addEventListener('click', function(e) {
+        if (!e.target.closest('.combobox-container')) {
+            dropdown.style.display = 'none';
+        }
+    });
+}
+
+// Mostra dropdown con tutti gli IP
+function showDropdown() {
+    const dropdown = document.getElementById('ipDropdown');
+    const input = document.getElementById('ipSearch');
+    const value = input.value.trim().toLowerCase();
+    
+    filterDropdown(value);
+    dropdown.style.display = 'block';
+}
+
+// Filtra dropdown in base al testo
+function filterDropdown(filterText) {
+    const dropdown = document.getElementById('ipDropdown');
+    dropdown.innerHTML = '';
+    
+    const filtered = filterText 
+        ? allIPs.filter(ip => ip.toLowerCase().includes(filterText))
+        : allIPs;
+    
+    if (filtered.length === 0) {
+        dropdown.innerHTML = '<div class="dropdown-item text-muted">Nessun IP trovato</div>';
+        return;
+    }
+    
+    filtered.forEach(ip => {
+        const item = document.createElement('a');
+        item.className = 'dropdown-item';
+        item.href = '#';
+        item.textContent = ip;
+        item.style.fontFamily = 'monospace';
+        
+        item.addEventListener('click', function(e) {
+            e.preventDefault();
+            document.getElementById('ipSearch').value = ip;
+            document.getElementById('ipDropdown').style.display = 'none';
+            loadAllData(ip);
+        });
+        
+        dropdown.appendChild(item);
+    });
+}
 
 // Carica lista IP disponibili
 async function loadIPList() {
@@ -38,16 +116,6 @@ async function loadIPList() {
         
         if (data.entries && data.entries.length > 0) {
             allIPs = [...new Set(data.entries.map(e => e.ip))].sort();
-            
-            const datalist = document.getElementById('ipList');
-            datalist.innerHTML = '';
-            
-            allIPs.forEach(ip => {
-                const option = document.createElement('option');
-                option.value = ip;
-                datalist.appendChild(option);
-            });
-            
             console.log(`✅ Loaded ${allIPs.length} IPs`);
         }
     } catch (error) {
@@ -66,7 +134,7 @@ async function loadAllData(ip) {
         loadPSITimeline(ip)
     ]);
     
-    // Heatmap è globale, non dipende dall'IP
+    // Heatmap è globale
     loadHeatmap();
 }
 
@@ -157,14 +225,12 @@ function drawPSIChart(timeline) {
     const canvas = document.getElementById('psiChart');
     const ctx = canvas.getContext('2d');
     
-    // Distruggi grafico precedente se esiste
     if (currentChart) {
         currentChart.destroy();
     }
     
     const labels = timeline.map(t => {
         const ts = t.timestamp || '';
-        // Estrai solo HH:MM
         return ts.includes(' ') ? ts.split(' ')[1].substring(0, 5) : ts;
     });
     
@@ -280,7 +346,6 @@ function drawHeatmap(entries) {
     const canvas = document.getElementById('heatmapCanvas');
     const ctx = canvas.getContext('2d');
     
-    // Raggruppa per IP
     const ipData = {};
     entries.forEach(e => {
         if (!ipData[e.ip]) ipData[e.ip] = [];
@@ -290,39 +355,30 @@ function drawHeatmap(entries) {
     const ips = Object.keys(ipData).sort();
     const maxEntries = Math.max(...ips.map(ip => ipData[ip].length));
     
-    // Dimensioni celle
     const cellWidth = 30;
     const cellHeight = 25;
-    const marginLeft = 150;  // Spazio per label IP
+    const marginLeft = 150;
     const marginTop = 50;
     
-    // Imposta dimensione canvas
     canvas.width = marginLeft + (maxEntries * cellWidth) + 50;
     canvas.height = marginTop + (ips.length * cellHeight) + 50;
     
-    // Clear
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     
-    // Titolo
     ctx.fillStyle = '#333';
     ctx.font = 'bold 16px Arial';
     ctx.fillText('Behavioral Heatmap - PSI v2 per IP nel tempo', 10, 25);
     
-    // Disegna celle
     ips.forEach((ip, rowIdx) => {
         const data = ipData[ip];
         
-        // Label IP
         ctx.fillStyle = '#333';
         ctx.font = '11px monospace';
         ctx.textAlign = 'right';
         ctx.fillText(ip, marginLeft - 10, marginTop + (rowIdx * cellHeight) + cellHeight/2 + 4);
         
-        // Celle temporali
         data.forEach((entry, colIdx) => {
             const psi = entry.psi_v2 || 50;
-            
-            // Colore basato su PSI (0=rosso, 120=verde)
             const hue = (psi / 100) * 120;
             ctx.fillStyle = `hsl(${hue}, 70%, 50%)`;
             
@@ -331,7 +387,6 @@ function drawHeatmap(entries) {
             
             ctx.fillRect(x, y, cellWidth - 2, cellHeight - 2);
             
-            // Valore PSI nella cella
             ctx.fillStyle = psi > 60 ? '#fff' : '#000';
             ctx.font = '9px Arial';
             ctx.textAlign = 'center';
@@ -339,6 +394,5 @@ function drawHeatmap(entries) {
         });
     });
     
-    // Reset align
     ctx.textAlign = 'left';
 }

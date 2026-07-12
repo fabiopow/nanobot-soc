@@ -5,15 +5,22 @@
 
     <h2 class="mb-4">🧬 Behavioral Intelligence Dashboard</h2>
 
-    <!-- IP Selector con ricerca -->
+    <!-- IP Selector con combobox custom -->
     <div class="card mb-4">
         <div class="card-body">
             <label for="ipSearch" class="form-label">🔍 Cerca o seleziona IP:</label>
-            <input type="text" id="ipSearch" class="form-control" 
-                   placeholder="Inizia a digitare un IP..." 
-                   list="ipList" autocomplete="off">
-            <datalist id="ipList"></datalist>
-            <small class="text-muted">Puoi scrivere o selezionare dalla lista</small>
+            <div class="combobox-container position-relative">
+                <input type="text" id="ipSearch" class="form-control" 
+                       placeholder="Scrivi o clicca per aprire il menu..." 
+                       autocomplete="off">
+                <button type="button" id="toggleDropdown" class="btn btn-outline-secondary" 
+                        style="position: absolute; right: 0; top: 0; height: 100%; border-left: none;">
+                    ▼
+                </button>
+                <div id="ipDropdown" class="dropdown-menu" style="width: 100%; max-height: 300px; overflow-y: auto; display: none;">
+                </div>
+            </div>
+            <small class="text-muted">💡 Scrivi per filtrare o clicca ▼ per aprire il menu</small>
         </div>
     </div>
 
