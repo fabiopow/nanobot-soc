@@ -1397,6 +1397,7 @@ def cmd_help():
         " `/persona_evolution IP` 📈 — Report completo: timeline + shift + trend + predizione\n"
         " `/persona_trend_v2 IP` 🔮 — Trend comportamentale avanzato (PSI v2)\n"
         " `/persona_stability_v2 IP` 🛡️ — Dettagli componenti PSI v2\n"
+        " `/persona_evolution_v2 IP` 🧬 — Behavioral Shift Engine: shift + escalation + proiezione\n"
         " `/persona_reset IP` 🔄 — Reset profili comportamentali host\n"
 
         "👀 *Real-Time Monitoring*\n"
@@ -6457,6 +6458,44 @@ def handle_command(text_input, m_obj=None):
         lines.append(f"  • Previous PSI: {previous_psi}")
         
         return "\n".join(lines)
+
+    if cmd == "/persona_evolution_v2":
+        if len(parts) < 2:
+            return "❌ Uso: `/persona_evolution_v2 <IP>`"
+        ip = parts[1]
+        from modules.persona_evolution_v2 import persona_evolution_v2
+        evolution = persona_evolution_v2(ip)
+        if "error" in evolution:
+            return f"📭 {evolution['error']} per `{ip}`."
+        
+        lines = [f"🧬 *Persona Evolution v2 — {ip}*", "━" * 30]
+        lines.append("")
+        lines.append("*🔄 Status Shift:*")
+        lines.append(f"  • {evolution['prev_status']} → {evolution['curr_status']}")
+        lines.append(f"  • Shift: `{evolution['status_shift']}`")
+        lines.append("")
+        lines.append("*📊 PSI Shift:*")
+        lines.append(f"  • {evolution['prev_psi']} → {evolution['curr_psi']}")
+        lines.append(f"  • Delta: {evolution['psi_delta']}")
+        lines.append(f"  • Severity: `{evolution['psi_severity']}`")
+        lines.append("")
+        lines.append("*⚡ Dinamica:*")
+        lines.append(f"  • Accelerazione: {evolution['acceleration']}")
+        lines.append(f"  • Flip rilevati: {evolution['flips']}")
+        lines.append(f"  • Proiezione: {evolution['projection']}")
+        lines.append("")
+        lines.append("*🔥 Risk Escalation:*")
+        lines.append(f"  • {evolution['prev_risk']} → {evolution['curr_risk']}")
+        lines.append(f"  • `{evolution['risk_escalation']}`")
+        
+        if evolution.get('timeline'):
+            lines.append("")
+            lines.append("*📉 Timeline PSI (ultimi 10):*")
+            tl_str = " → ".join([str(int(p)) for p in evolution['timeline']])
+            lines.append(f"`{tl_str}`")
+        
+        return "\n".join(lines)
+
 
     if cmd == "/persona_evolution":
         if len(parts) < 2:
