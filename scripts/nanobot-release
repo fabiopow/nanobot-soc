@@ -344,13 +344,11 @@ create_tag() {
     fi
 
     # ============================================================================
-    # PROTEZIONE ANTI-TAG ERRATI
+    # PROTEZIONE ANTI-TAG ERRATI (FIX)
     # ============================================================================
-    # Versione attesa: vMAJOR.MINOR.PATCH
-    expected_version=$(echo "$version" | tr -d ' ')
-    expected_tag="v$expected_version"
+    clean_version=$(echo "$version" | sed 's/^v//')   # rimuove la v iniziale
+    expected_tag="v$clean_version"
 
-    # Se il tag passato NON è nel formato corretto → blocca release
     if [ "$version" != "$expected_tag" ]; then
         log_error "Tag NON valido: $version"
         log_info  "Il tag corretto deve essere: $expected_tag"
