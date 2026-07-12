@@ -1395,6 +1395,8 @@ def cmd_help():
         " `/persona_history IP` 📜 — Timeline storica stati comportamentali\n"
         " `/persona_trend IP` 🔮 — Trend evolutivo (miglioramento/peggioramento/stabile)\n"
         " `/persona_evolution IP` 📈 — Report completo: timeline + shift + trend + predizione\n"
+        " `/persona_trend_v2 IP` 🔮 — Trend comportamentale avanzato (PSI v2)\n"
+        " `/persona_stability_v2 IP` 🛡️ — Dettagli componenti PSI v2\n"
         " `/persona_reset IP` 🔄 — Reset profili comportamentali host\n"
 
         "👀 *Real-Time Monitoring*\n"
