@@ -6399,6 +6399,63 @@ def handle_command(text_input, m_obj=None):
             lines.append(f"`{psi_str}`")
         
         return "\n".join(lines)
+        help_text += "\n/persona_stability_v2 <IP> - Dettagli componenti PSI v2"
+
+    if cmd == "/persona_stability_v2":
+        if len(parts) < 2:
+            return "❌ Uso: `/persona_stability_v2 <IP>`"
+        ip = parts[1]
+        
+        # Calcola PSI v2 dettagliato
+        from modules.intelligence import load_events
+        from modules.persona_stability_v2 import calculate_persona_stability_v2
+        from modules.persona_evolution import load_persona_history
+        from modules.persona_engine import calculate_persona_status
+        
+        events = load_events(ip_filter=ip, include_flows=True, hours=1)
+        if not events:
+            return f"📭 Nessun evento trovato per `{ip}`"
+        
+        # Carica storico per previous_psi
+        history = load_persona_history(ip, max_days=1)
+        previous_psi = history[-1].get("psi_v2", 50) if history else 50
+        
+        # Calcola persona_status per risk_score
+        ratio, persona_status, _ = calculate_persona_status(events)
+        risk_score = 85 if "STEALTH" in persona_status else 45 if "LOW_COVERAGE" in persona_status else 10
+        
+        # Simula drift_score (placeholder)
+        drift_score = 0
+        
+        # Calcola PSI v2 completo
+        result = calculate_persona_stability_v2(
+            events=events,
+            drift_score=drift_score,
+            risk_score=risk_score,
+            previous_psi=previous_psi
+        )
+        
+        # Formatta output dettagliato
+        lines = [f"🛡️ *PSI v2 Details — {ip}*", "━" * 30]
+        lines.append(f"📊 *PSI Finale:* {result['psi']}")
+        lines.append(f"🎯 *Classificazione:* {result['class']}")
+        lines.append("")
+        lines.append("*🔬 Componenti:*")
+        lines.append(f"  • WES (Weighted Event Stability): {result['wes']}")
+        lines.append(f"  • Jitter Penalty: -{result['jitter_penalty']}")
+        lines.append(f"  • Drift Adjustment: {result['drift_adj']}")
+        lines.append(f"  • Risk Adjustment: {result['risk_adj']}")
+        lines.append(f"  • PSI Raw: {result['psi_raw']}")
+        lines.append("")
+        lines.append("*📈 Parametri Input:*")
+        lines.append(f"  • Eventi analizzati: {len(events)}")
+        lines.append(f"  • Persona Status: {persona_status}")
+        lines.append(f"  • DNS Ratio: {ratio}")
+        lines.append(f"  • Risk Score: {risk_score}")
+        lines.append(f"  • Drift Score: {drift_score}")
+        lines.append(f"  • Previous PSI: {previous_psi}")
+        
+        return "\n".join(lines)
 
     if cmd == "/persona_evolution":
         if len(parts) < 2:
