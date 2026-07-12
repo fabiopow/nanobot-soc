@@ -592,6 +592,10 @@ async def persona_dashboard(request: Request):
     )
 
 
+@app.get("/behavioral-intel")
+async def behavioral_intel_alias():
+    return templates.TemplateResponse("behavioral_intel.html", {"request": {}})
+
 @app.get("/behavioral_intel")
 async def behavioral_intel_page():
     return templates.TemplateResponse("behavioral_intel.html", {"request": {}})
