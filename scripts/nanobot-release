@@ -523,7 +523,7 @@ for line in """$changelog""".splitlines():
         parts = [p.strip() for p in line.split("|") if p.strip()]
         if len(parts) == 2:
             status = parts[0].split()[0]
-            file = parts[1].replace("`", "")
+            file = parts[1].replace(chr(96), "")
             changes.append((status, file))
 
 tg_file_changes("$version", changes)
