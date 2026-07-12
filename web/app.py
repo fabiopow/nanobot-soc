@@ -619,6 +619,62 @@ async def persona_api():
         "hosts": safe_load(os.path.join(DATA_DIR, "host_history.json"), {})
     }
 
+
+def get_host_identity(ip):
+    """Raccoglie dati identità host da multiple fonti."""
+    import json, os
+    
+    identity = {
+        "ip": ip,
+        "mac": None,
+        "hostname": None,
+        "os": None,
+        "persona_type": None,
+        "first_seen": None,
+        "last_seen": None
+    }
+    
+    # 1. Timestamp da persona_history
+    history_file = f"/opt/nanobot/cache/persona_history/{ip}.jsonl"
+    if os.path.exists(history_file):
+        timestamps = []
+        with open(history_file, 'r') as f:
+            for line in f:
+                try:
+                    entry = json.loads(line)
+                    ts = entry.get('timestamp')
+                    if ts:
+                        timestamps.append(ts)
+                except:
+                    pass
+        
+        if timestamps:
+            timestamps.sort()
+            identity['first_seen'] = timestamps[0]
+            identity['last_seen'] = timestamps[-1]
+    
+    # 2. Persona type
+    try:
+        from modules.persona_engine import load_persona_cache
+        persona_data = load_persona_cache()
+        if ip in persona_data:
+            p = persona_data[ip]
+            identity['persona_type'] = p.get('persona_status', 'UNKNOWN')
+    except:
+        pass
+    
+    # 3. Hostname da ASSET_MAP
+    try:
+        from modules.hunt.hunt_radar import ASSET_MAP
+        if ip in ASSET_MAP:
+            identity['hostname'] = ASSET_MAP[ip]
+    except:
+        pass
+    
+    identity['os'] = "Unknown"
+    
+    return identity
+
 @app.get("/api/persona/overview")
 async def api_persona_overview(ip: str):
     from modules.persona_evolution import load_persona_history
@@ -638,6 +694,12 @@ async def api_persona_overview(ip: str):
         "risk_score": last.get("score", 10),
         "evolution": evo
     }
+
+@app.get("/api/persona/host_identity")
+async def api_persona_host_identity(ip: str):
+    identity = get_host_identity(ip)
+    return identity
+
 
 @app.get("/api/persona/psi_timeline")
 async def api_persona_psi_timeline(ip: str):
