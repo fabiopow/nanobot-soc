@@ -964,6 +964,20 @@ def get_live_top_talkers(limit=10, scope="all", lookback=10, *args, **kwargs):
         return data.get('total', 0)
 
     # Ordinamento e taglio al limite impostato
+    # Registra stato Evolution per TUTTI gli IP analizzati
+    for ip in all_seen_ips:
+        try:
+            from modules.persona_evolution import record_persona_state
+            from modules.persona_engine import calculate_persona_status
+            host_data = ctx.hosts.get(str(ip).strip(), {})
+            events_for_persona = host_data.get("events", [])
+            if events_for_persona:
+                ratio, persona_status, _ = calculate_persona_status(events_for_persona)
+                score = 85 if "STEALTH" in persona_status else 45 if "LOW_COVERAGE" in persona_status else 10
+                record_persona_state(str(ip).strip(), persona_status, ratio, score)
+        except Exception:
+            pass
+
     sorted_ip_list = sorted(all_seen_ips, key=host_priority_score, reverse=True)[:limit]
 
     # --- 5. LOOP PRINCIPALE: GENERAZIONE REPORT ---
