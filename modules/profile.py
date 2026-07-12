@@ -2289,12 +2289,37 @@ def profile_handler(parts):
 
         # --- [EVOLUTION ENGINE] Registra stato nel sistema storico ---
         try:
-            from modules.persona_evolution import record_persona_state
+            from modules.persona_evolution import record_persona_state, load_persona_history
+            from modules.persona_stability_v2 import calculate_persona_stability_v2
+            
+            # Calcola PSI v2
+            psi_v2_score = None
+            try:
+                # Recupera eventi per calcolare PSI v2
+                from modules.intelligence import load_events
+                events = load_events(ip_filter=target_ip, include_flows=True, hours=1)
+                
+                # Recupera PSI precedente per smoothing
+                history = load_persona_history(target_ip, max_days=1)
+                previous_psi = history[-1].get("psi_v2", 50) if history else 50
+                
+                # Calcola PSI v2 con eventi, drift e risk
+                psi_result = calculate_persona_stability_v2(
+                    events=events,
+                    drift_score=snapshot.get("drift_score", 0),
+                    risk_score=snapshot.get("risk_score", 0),
+                    previous_psi=previous_psi
+                )
+                psi_v2_score = psi_result["psi"]
+            except Exception:
+                pass
+            
             record_persona_state(
                 target_ip,
                 snapshot.get("persona_status", "🟢 NOMINALE"),
                 snapshot.get("dns_ratio", 0.0),
-                snapshot.get("score", 10)
+                snapshot.get("score", 10),
+                psi_v2=psi_v2_score
             )
         except Exception:
             pass

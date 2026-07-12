@@ -967,14 +967,35 @@ def get_live_top_talkers(limit=10, scope="all", lookback=10, *args, **kwargs):
     # Registra stato Evolution per TUTTI gli IP analizzati
     for ip in all_seen_ips:
         try:
-            from modules.persona_evolution import record_persona_state
+            from modules.persona_evolution import record_persona_state, load_persona_history
             from modules.persona_engine import calculate_persona_status
+            from modules.persona_stability_v2 import calculate_persona_stability_v2
+            
             host_data = ctx.hosts.get(str(ip).strip(), {})
             events_for_persona = host_data.get("events", [])
             if events_for_persona:
                 ratio, persona_status, _ = calculate_persona_status(events_for_persona)
                 score = 85 if "STEALTH" in persona_status else 45 if "LOW_COVERAGE" in persona_status else 10
-                record_persona_state(str(ip).strip(), persona_status, ratio, score)
+                
+                # Calcola PSI v2
+                psi_v2_score = None
+                try:
+                    # Recupera PSI precedente per smoothing
+                    history = load_persona_history(str(ip).strip(), max_days=1)
+                    previous_psi = history[-1].get("psi_v2", 50) if history else 50
+                    
+                    # Calcola PSI v2 con eventi
+                    psi_result = calculate_persona_stability_v2(
+                        events=events_for_persona,
+                        drift_score=0,
+                        risk_score=score,
+                        previous_psi=previous_psi
+                    )
+                    psi_v2_score = psi_result["psi"]
+                except Exception:
+                    pass
+                
+                record_persona_state(str(ip).strip(), persona_status, ratio, score, psi_v2=psi_v2_score)
         except Exception:
             pass
 

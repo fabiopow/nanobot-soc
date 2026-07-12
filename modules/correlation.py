@@ -157,9 +157,34 @@ def correlate_ip(ip):
 
     # Registra stato nel sistema Evolution
     try:
-        from modules.persona_evolution import record_persona_state
+        from modules.persona_evolution import record_persona_state, load_persona_history
+        from modules.persona_stability_v2 import calculate_persona_stability_v2
+        
         score = 85 if "STEALTH" in target_status else 45 if "LOW_COVERAGE" in target_status else 10
-        record_persona_state(ip, target_status, target_ratio, score)
+        
+        # Calcola PSI v2
+        psi_v2_score = None
+        try:
+            # Recupera eventi per calcolare PSI v2
+            from modules.intelligence import load_events
+            events = load_events(ip_filter=ip, include_flows=True, hours=1)
+            
+            # Recupera PSI precedente per smoothing
+            history = load_persona_history(ip, max_days=1)
+            previous_psi = history[-1].get("psi_v2", 50) if history else 50
+            
+            # Calcola PSI v2 con eventi
+            psi_result = calculate_persona_stability_v2(
+                events=events,
+                drift_score=0,
+                risk_score=score,
+                previous_psi=previous_psi
+            )
+            psi_v2_score = psi_result["psi"]
+        except Exception:
+            pass
+        
+        record_persona_state(ip, target_status, target_ratio, score, psi_v2=psi_v2_score)
     except Exception:
         pass
 

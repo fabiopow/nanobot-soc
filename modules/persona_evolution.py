@@ -34,11 +34,14 @@ def _history_path(ip):
     return os.path.join(HISTORY_DIR, f"{ip}.jsonl")
 
 
-def record_persona_state(ip, persona_status, dns_ratio, score):
+def record_persona_state(ip, persona_status, dns_ratio, score, psi_v2=None):
     """
     Appende un nuovo stato comportamentale alla timeline dell'IP.
     Scrittura append-only in formato JSON Lines: ogni riga è uno snapshot
     indipendente, non serve riscrivere l'intero file ad ogni chiamata.
+    
+    Args:
+        psi_v2: PSI v2 score (opzionale, calcolato da persona_stability_v2)
     """
     try:
         os.makedirs(HISTORY_DIR, exist_ok=True)
@@ -48,6 +51,8 @@ def record_persona_state(ip, persona_status, dns_ratio, score):
             "dns_ratio": dns_ratio,
             "score": score,
         }
+        if psi_v2 is not None:
+            entry["psi_v2"] = psi_v2
         with open(_history_path(ip), "a") as f:
             f.write(json.dumps(entry) + "\n")
         return True
