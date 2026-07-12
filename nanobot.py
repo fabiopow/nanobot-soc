@@ -6399,6 +6399,7 @@ def handle_command(text_input, m_obj=None):
             lines.append(f"`{psi_str}`")
         
         return "\n".join(lines)
+        help_text += "\n/persona_trend_v2 <IP> - Trend comportamentale avanzato (PSI v2)"
         help_text += "\n/persona_stability_v2 <IP> - Dettagli componenti PSI v2"
 
     if cmd == "/persona_stability_v2":
