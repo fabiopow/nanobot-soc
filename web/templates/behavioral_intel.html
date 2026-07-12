@@ -5,17 +5,22 @@
 
     <h2 class="mb-4">🧬 Behavioral Intelligence Dashboard</h2>
 
-    <!-- IP Selector -->
+    <!-- IP Selector con combobox custom -->
     <div class="card mb-4">
         <div class="card-body">
-            <label for="ipSearch" class="form-label fw-bold">🔍 Cerca IP:</label>
-            <input type="text" id="ipSearch" class="form-control form-control-lg" 
-                   list="ipList" 
-                   placeholder="Inizia a digitare o seleziona dalla lista..." 
-                   autocomplete="off"
-                   style="max-width: 500px; font-family: monospace;">
-            <datalist id="ipList"></datalist>
-            <small class="text-muted mt-2 d-block">💡 Scrivi per cercare o seleziona dalla lista che appare</small>
+            <label for="ipSearch" class="form-label">🔍 Cerca o seleziona IP:</label>
+            <div class="combobox-container position-relative">
+                <input type="text" id="ipSearch" class="form-control" 
+                       placeholder="Scrivi o clicca per aprire il menu..." 
+                       autocomplete="off">
+                <button type="button" id="toggleDropdown" class="btn btn-outline-secondary" 
+                        style="position: absolute; right: 0; top: 0; height: 100%; border-left: none;">
+                    ▼
+                </button>
+                <div id="ipDropdown" class="dropdown-menu" style="width: 100%; max-height: 300px; overflow-y: auto; display: none;">
+                </div>
+            </div>
+            <small class="text-muted">💡 Scrivi per filtrare o clicca ▼ per aprire il menu</small>
         </div>
     </div>
 
@@ -26,11 +31,11 @@
                 <div class="card-header bg-primary text-white">
                     🧠 Persona Overview
                 </div>
-                <div class="card-body">
-                    <p class="mb-2"><strong>Status:</strong> <span id="personaStatus" class="badge bg-secondary">-</span></p>
-                    <p class="mb-2"><strong>PSI v2:</strong> <span id="psiValue" class="badge bg-info">-</span></p>
-                    <p class="mb-2"><strong>Risk Score:</strong> <span id="riskScore" class="badge bg-warning">-</span></p>
-                    <p class="mb-0"><strong>Evolution Severity:</strong> <span id="evoSeverity" class="badge bg-dark">-</span></p>
+                <div class="card-body" id="overviewPanel">
+                    <p><strong>Status:</strong> <span id="personaStatus" class="badge bg-secondary">-</span></p>
+                    <p><strong>PSI v2:</strong> <span id="psiValue" class="badge bg-info">-</span></p>
+                    <p><strong>Risk Score:</strong> <span id="riskScore" class="badge bg-warning">-</span></p>
+                    <p><strong>Evolution Severity:</strong> <span id="evoSeverity" class="badge bg-dark">-</span></p>
                 </div>
             </div>
         </div>
@@ -41,12 +46,12 @@
                 <div class="card-header bg-info text-white">
                     📈 Trend v2
                 </div>
-                <div class="card-body">
-                    <p class="mb-2"><strong>Direction:</strong> <span id="trendDirection">-</span></p>
-                    <p class="mb-2"><strong>Strength:</strong> <span id="trendStrength">-</span></p>
-                    <p class="mb-2"><strong>Acceleration:</strong> <span id="trendAccel">-</span></p>
-                    <p class="mb-2"><strong>Flips:</strong> <span id="trendFlips">-</span></p>
-                    <p class="mb-0"><strong>Projection:</strong> <span id="trendProjection">-</span></p>
+                <div class="card-body" id="trendPanel">
+                    <p><strong>Direction:</strong> <span id="trendDirection">-</span></p>
+                    <p><strong>Strength:</strong> <span id="trendStrength">-</span></p>
+                    <p><strong>Acceleration:</strong> <span id="trendAccel">-</span></p>
+                    <p><strong>Flips:</strong> <span id="trendFlips">-</span></p>
+                    <p><strong>Projection:</strong> <span id="trendProjection">-</span></p>
                 </div>
             </div>
         </div>
@@ -57,49 +62,50 @@
                 <div class="card-header bg-warning text-dark">
                     🧬 Evolution v2
                 </div>
-                <div class="card-body">
-                    <p class="mb-2"><strong>Status Shift:</strong> <span id="evoStatusShift">-</span></p>
-                    <p class="mb-2"><strong>PSI Shift:</strong> <span id="evoPsiShift">-</span></p>
-                    <p class="mb-2"><strong>Risk Escalation:</strong> <span id="evoRiskEsc">-</span></p>
-                    <p class="mb-0"><strong>Projection:</strong> <span id="evoProjection">-</span></p>
+                <div class="card-body" id="evolutionPanel">
+                    <p><strong>Status Shift:</strong> <span id="evoStatusShift">-</span></p>
+                    <p><strong>PSI Shift:</strong> <span id="evoPsiShift">-</span></p>
+                    <p><strong>Risk Escalation:</strong> <span id="evoRiskEsc">-</span></p>
+                    <p><strong>Projection:</strong> <span id="evoProjection">-</span></p>
                 </div>
             </div>
         </div>
     </div>
 
-    <!-- PSI Timeline Chart -->
+    <!-- PSI Timeline Chart - GRANDE -->
     <div class="card mb-4 shadow-sm">
         <div class="card-header bg-secondary text-white">
             📊 PSI v2 Timeline
         </div>
         <div class="card-body">
-            <div style="position: relative; height: 400px;">
+            <div style="position: relative; height: 400px; width: 100%;">
                 <canvas id="psiChart"></canvas>
             </div>
         </div>
     </div>
 
-    <!-- Heatmap -->
+    <!-- Heatmap - GRANDE E LEGGIBILE -->
     <div class="card mb-4 shadow-sm">
         <div class="card-header bg-dark text-white">
             🗺️ Behavioral Heatmap
         </div>
         <div class="card-body">
-            <div style="overflow-x: auto;">
+            <div id="heatmapContainer" style="width: 100%; overflow-x: auto;">
                 <canvas id="heatmapCanvas" height="500"></canvas>
             </div>
-            <div class="mt-3 d-flex justify-content-center gap-3 flex-wrap">
+            <!-- Legenda -->
+            <div class="mt-3 d-flex justify-content-center gap-3">
                 <div class="d-flex align-items-center">
-                    <div style="width: 30px; height: 20px; background: hsl(0, 70%, 50%); margin-right: 8px; border-radius: 3px;"></div>
-                    <small>Critical (&lt;40)</small>
+                    <div style="width: 30px; height: 20px; background: hsl(0, 70%, 50%); margin-right: 5px;"></div>
+                    <small>Critical (PSI &lt; 40)</small>
                 </div>
                 <div class="d-flex align-items-center">
-                    <div style="width: 30px; height: 20px; background: hsl(60, 70%, 50%); margin-right: 8px; border-radius: 3px;"></div>
+                    <div style="width: 30px; height: 20px; background: hsl(60, 70%, 50%); margin-right: 5px;"></div>
                     <small>Warning (40-60)</small>
                 </div>
                 <div class="d-flex align-items-center">
-                    <div style="width: 30px; height: 20px; background: hsl(120, 70%, 50%); margin-right: 8px; border-radius: 3px;"></div>
-                    <small>Stable (&gt;60)</small>
+                    <div style="width: 30px; height: 20px; background: hsl(120, 70%, 50%); margin-right: 5px;"></div>
+                    <small>Stable (PSI &gt; 60)</small>
                 </div>
             </div>
         </div>
