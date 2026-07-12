@@ -568,6 +568,7 @@ tg_release_done(
     "$download_url"
 )
 
+PYEOF
     log_success "Notifica Telegram inviata"
 }
 
