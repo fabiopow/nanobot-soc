@@ -1,18 +1,31 @@
-// Behavioral Intelligence Dashboard - JavaScript
+// Behavioral Intelligence Dashboard - JavaScript v2
+
+let allIPs = [];
+let currentChart = null;
 
 document.addEventListener('DOMContentLoaded', function() {
-    console.log('🧬 Behavioral Intelligence Dashboard initialized');
+    console.log('🧬 Behavioral Intelligence Dashboard v2 initialized');
     
-    // 1. Popola dropdown IP
+    // 1. Popola lista IP
     loadIPList();
     
-    // 2. Event listener per cambio IP
-    document.getElementById('ipSelect').addEventListener('change', function() {
-        const ip = this.value;
-        if (ip) {
+    // 2. Event listener per input IP (sia click che typing)
+    const ipInput = document.getElementById('ipSearch');
+    
+    // Quando l'utente seleziona dalla datalist
+    ipInput.addEventListener('input', function() {
+        const ip = this.value.trim();
+        // Validazione IP base
+        if (/^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(ip)) {
             loadAllData(ip);
-        } else {
-            clearAllPanels();
+        }
+    });
+    
+    // Quando preme invio
+    ipInput.addEventListener('keypress', function(e) {
+        if (e.key === 'Enter') {
+            const ip = this.value.trim();
+            if (ip) loadAllData(ip);
         }
     });
 });
@@ -23,17 +36,20 @@ async function loadIPList() {
         const response = await fetch('/api/persona/heatmap');
         const data = await response.json();
         
-        const select = document.getElementById('ipSelect');
-        const ips = [...new Set(data.entries.map(e => e.ip))].sort();
-        
-        ips.forEach(ip => {
-            const option = document.createElement('option');
-            option.value = ip;
-            option.textContent = ip;
-            select.appendChild(option);
-        });
-        
-        console.log(`✅ Loaded ${ips.length} IPs`);
+        if (data.entries && data.entries.length > 0) {
+            allIPs = [...new Set(data.entries.map(e => e.ip))].sort();
+            
+            const datalist = document.getElementById('ipList');
+            datalist.innerHTML = '';
+            
+            allIPs.forEach(ip => {
+                const option = document.createElement('option');
+                option.value = ip;
+                datalist.appendChild(option);
+            });
+            
+            console.log(`✅ Loaded ${allIPs.length} IPs`);
+        }
     } catch (error) {
         console.error('❌ Error loading IP list:', error);
     }
@@ -43,14 +59,15 @@ async function loadIPList() {
 async function loadAllData(ip) {
     console.log(`📊 Loading data for ${ip}...`);
     
-    // Carica tutti gli endpoint in parallelo
     await Promise.all([
         loadOverview(ip),
         loadTrendV2(ip),
         loadEvolutionV2(ip),
-        loadPSITimeline(ip),
-        loadHeatmap()
+        loadPSITimeline(ip)
     ]);
+    
+    // Heatmap è globale, non dipende dall'IP
+    loadHeatmap();
 }
 
 // Carica Overview
@@ -69,6 +86,14 @@ async function loadOverview(ip) {
         document.getElementById('riskScore').textContent = data.risk_score || '-';
         document.getElementById('evoSeverity').textContent = data.evolution?.psi_severity || '-';
         
+        // Color badges
+        const psi = data.psi_v2 || 50;
+        const psiBadge = document.getElementById('psiValue');
+        if (psi >= 85) psiBadge.className = 'badge bg-success';
+        else if (psi >= 60) psiBadge.className = 'badge bg-info';
+        else if (psi >= 40) psiBadge.className = 'badge bg-warning';
+        else psiBadge.className = 'badge bg-danger';
+        
         console.log('✅ Overview loaded');
     } catch (error) {
         console.error('❌ Error loading overview:', error);
@@ -82,10 +107,10 @@ async function loadTrendV2(ip) {
         const data = await response.json();
         
         document.getElementById('trendDirection').textContent = data.direction || '-';
-        document.getElementById('trendStrength').textContent = data.strength || '-';
-        document.getElementById('trendAccel').textContent = data.acceleration || '-';
-        document.getElementById('trendFlips').textContent = data.flips || '-';
-        document.getElementById('trendProjection').textContent = data.projection || '-';
+        document.getElementById('trendStrength').textContent = (data.strength || 0).toFixed(2);
+        document.getElementById('trendAccel').textContent = data.acceleration || '0';
+        document.getElementById('trendFlips').textContent = data.flips || '0';
+        document.getElementById('trendProjection').textContent = (data.projection || 0).toFixed(2);
         
         console.log('✅ Trend v2 loaded');
     } catch (error) {
@@ -100,9 +125,9 @@ async function loadEvolutionV2(ip) {
         const data = await response.json();
         
         document.getElementById('evoStatusShift').textContent = data.status_shift || '-';
-        document.getElementById('evoPsiShift').textContent = `${data.psi_delta || 0} (${data.psi_severity || '-'})`;
+        document.getElementById('evoPsiShift').textContent = `${(data.psi_delta || 0).toFixed(2)} (${data.psi_severity || '-'})`;
         document.getElementById('evoRiskEsc').textContent = data.risk_escalation || '-';
-        document.getElementById('evoProjection').textContent = data.projection || '-';
+        document.getElementById('evoProjection').textContent = (data.projection || 0).toFixed(2);
         
         console.log('✅ Evolution v2 loaded');
     } catch (error) {
@@ -110,7 +135,7 @@ async function loadEvolutionV2(ip) {
     }
 }
 
-// Carica PSI Timeline e disegna grafico
+// Carica PSI Timeline con Chart.js
 async function loadPSITimeline(ip) {
     try {
         const response = await fetch(`/api/persona/psi_timeline?ip=${ip}`);
@@ -119,75 +144,120 @@ async function loadPSITimeline(ip) {
         if (data.timeline && data.timeline.length > 0) {
             drawPSIChart(data.timeline);
             console.log('✅ PSI Timeline loaded');
+        } else {
+            console.warn('⚠️ No timeline data');
         }
     } catch (error) {
         console.error('❌ Error loading PSI timeline:', error);
     }
 }
 
-// Disegna grafico PSI Timeline
-function drawPSITimeline(timeline) {
+// Disegna grafico PSI con Chart.js
+function drawPSIChart(timeline) {
     const canvas = document.getElementById('psiChart');
     const ctx = canvas.getContext('2d');
     
-    // Clear canvas
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    // Distruggi grafico precedente se esiste
+    if (currentChart) {
+        currentChart.destroy();
+    }
     
-    // Settings
-    const padding = 40;
-    const chartWidth = canvas.width - padding * 2;
-    const chartHeight = canvas.height - padding * 2;
+    const labels = timeline.map(t => {
+        const ts = t.timestamp || '';
+        // Estrai solo HH:MM
+        return ts.includes(' ') ? ts.split(' ')[1].substring(0, 5) : ts;
+    });
     
-    // Extract data
     const values = timeline.map(t => t.psi_v2 || 50);
-    const labels = timeline.map(t => t.timestamp);
+    const riskScores = timeline.map(t => t.risk_score || 10);
     
-    const maxVal = Math.max(...values, 100);
-    const minVal = Math.min(...values, 0);
-    
-    // Draw axes
-    ctx.strokeStyle = '#ccc';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(padding, padding);
-    ctx.lineTo(padding, canvas.height - padding);
-    ctx.lineTo(canvas.width - padding, canvas.height - padding);
-    ctx.stroke();
-    
-    // Draw line
-    ctx.strokeStyle = '#007bff';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    
-    values.forEach((val, i) => {
-        const x = padding + (i / (values.length - 1)) * chartWidth;
-        const y = canvas.height - padding - ((val - minVal) / (maxVal - minVal)) * chartHeight;
-        
-        if (i === 0) {
-            ctx.moveTo(x, y);
-        } else {
-            ctx.lineTo(x, y);
+    currentChart = new Chart(ctx, {
+        type: 'line',
+        data: {
+            labels: labels,
+            datasets: [
+                {
+                    label: 'PSI v2',
+                    data: values,
+                    borderColor: 'rgb(54, 162, 235)',
+                    backgroundColor: 'rgba(54, 162, 235, 0.1)',
+                    borderWidth: 3,
+                    fill: true,
+                    tension: 0.3,
+                    pointRadius: 4,
+                    pointHoverRadius: 6
+                },
+                {
+                    label: 'Risk Score',
+                    data: riskScores,
+                    borderColor: 'rgb(255, 99, 132)',
+                    backgroundColor: 'rgba(255, 99, 132, 0.1)',
+                    borderWidth: 2,
+                    fill: false,
+                    tension: 0.3,
+                    yAxisID: 'y1'
+                }
+            ]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            interaction: {
+                mode: 'index',
+                intersect: false
+            },
+            plugins: {
+                title: {
+                    display: true,
+                    text: 'PSI v2 & Risk Score Timeline',
+                    font: { size: 16 }
+                },
+                legend: {
+                    display: true,
+                    position: 'top'
+                },
+                tooltip: {
+                    callbacks: {
+                        label: function(context) {
+                            return `${context.dataset.label}: ${context.parsed.y}`;
+                        }
+                    }
+                }
+            },
+            scales: {
+                x: {
+                    display: true,
+                    title: {
+                        display: true,
+                        text: 'Timestamp'
+                    }
+                },
+                y: {
+                    display: true,
+                    title: {
+                        display: true,
+                        text: 'PSI v2'
+                    },
+                    min: 0,
+                    max: 100,
+                    position: 'left'
+                },
+                y1: {
+                    display: true,
+                    title: {
+                        display: true,
+                        text: 'Risk Score'
+                    },
+                    min: 0,
+                    max: 100,
+                    position: 'right',
+                    grid: {
+                        drawOnChartArea: false
+                    }
+                }
+            }
         }
     });
-    
-    ctx.stroke();
-    
-    // Draw points
-    ctx.fillStyle = '#007bff';
-    values.forEach((val, i) => {
-        const x = padding + (i / (values.length - 1)) * chartWidth;
-        const y = canvas.height - padding - ((val - minVal) / (maxVal - minVal)) * chartHeight;
-        
-        ctx.beginPath();
-        ctx.arc(x, y, 3, 0, Math.PI * 2);
-        ctx.fill();
-    });
-    
-    // Labels
-    ctx.fillStyle = '#333';
-    ctx.font = '12px Arial';
-    ctx.fillText('PSI v2 Timeline', padding, 20);
-    ctx.fillText('Time →', canvas.width / 2, canvas.height - 10);
 }
 
 // Carica Heatmap
@@ -205,72 +275,70 @@ async function loadHeatmap() {
     }
 }
 
-// Disegna Heatmap
+// Disegna Heatmap migliorata
 function drawHeatmap(entries) {
     const canvas = document.getElementById('heatmapCanvas');
     const ctx = canvas.getContext('2d');
     
-    // Clear canvas
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    
-    // Group by IP
+    // Raggruppa per IP
     const ipData = {};
     entries.forEach(e => {
         if (!ipData[e.ip]) ipData[e.ip] = [];
         ipData[e.ip].push(e);
     });
     
-    const ips = Object.keys(ipData).slice(0, 20); // Max 20 IPs
-    const cellWidth = canvas.width / ips.length;
-    const cellHeight = 30;
+    const ips = Object.keys(ipData).sort();
+    const maxEntries = Math.max(...ips.map(ip => ipData[ip].length));
     
-    ips.forEach((ip, i) => {
-        const data = ipData[ip];
-        const avgPSI = data.reduce((sum, d) => sum + (d.psi_v2 || 50), 0) / data.length;
-        
-        // Color based on PSI
-        const hue = (avgPSI / 100) * 120; // 0=red, 120=green
-        ctx.fillStyle = `hsl(${hue}, 70%, 50%)`;
-        
-        const x = i * cellWidth;
-        const y = 50;
-        
-        ctx.fillRect(x, y, cellWidth - 2, cellHeight);
-        
-        // IP label
-        ctx.fillStyle = '#333';
-        ctx.font = '10px Arial';
-        ctx.save();
-        ctx.translate(x + cellWidth / 2, 40);
-        ctx.rotate(-Math.PI / 4);
-        ctx.fillText(ip.substring(0, 10), 0, 0);
-        ctx.restore();
-    });
+    // Dimensioni celle
+    const cellWidth = 30;
+    const cellHeight = 25;
+    const marginLeft = 150;  // Spazio per label IP
+    const marginTop = 50;
     
-    // Title
+    // Imposta dimensione canvas
+    canvas.width = marginLeft + (maxEntries * cellWidth) + 50;
+    canvas.height = marginTop + (ips.length * cellHeight) + 50;
+    
+    // Clear
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    
+    // Titolo
     ctx.fillStyle = '#333';
-    ctx.font = '14px Arial';
-    ctx.fillText('Behavioral Heatmap (PSI v2 average)', 10, 20);
-}
-
-// Pulisci tutti i pannelli
-function clearAllPanels() {
-    const fields = [
-        'personaStatus', 'psiValue', 'riskScore', 'evoSeverity',
-        'trendDirection', 'trendStrength', 'trendAccel', 'trendFlips', 'trendProjection',
-        'evoStatusShift', 'evoPsiShift', 'evoRiskEsc', 'evoProjection'
-    ];
+    ctx.font = 'bold 16px Arial';
+    ctx.fillText('Behavioral Heatmap - PSI v2 per IP nel tempo', 10, 25);
     
-    fields.forEach(id => {
-        document.getElementById(id).textContent = '-';
+    // Disegna celle
+    ips.forEach((ip, rowIdx) => {
+        const data = ipData[ip];
+        
+        // Label IP
+        ctx.fillStyle = '#333';
+        ctx.font = '11px monospace';
+        ctx.textAlign = 'right';
+        ctx.fillText(ip, marginLeft - 10, marginTop + (rowIdx * cellHeight) + cellHeight/2 + 4);
+        
+        // Celle temporali
+        data.forEach((entry, colIdx) => {
+            const psi = entry.psi_v2 || 50;
+            
+            // Colore basato su PSI (0=rosso, 120=verde)
+            const hue = (psi / 100) * 120;
+            ctx.fillStyle = `hsl(${hue}, 70%, 50%)`;
+            
+            const x = marginLeft + (colIdx * cellWidth);
+            const y = marginTop + (rowIdx * cellHeight);
+            
+            ctx.fillRect(x, y, cellWidth - 2, cellHeight - 2);
+            
+            // Valore PSI nella cella
+            ctx.fillStyle = psi > 60 ? '#fff' : '#000';
+            ctx.font = '9px Arial';
+            ctx.textAlign = 'center';
+            ctx.fillText(Math.round(psi), x + cellWidth/2 - 1, y + cellHeight/2 + 3);
+        });
     });
     
-    // Clear charts
-    const canvas1 = document.getElementById('psiChart');
-    const ctx1 = canvas1.getContext('2d');
-    ctx1.clearRect(0, 0, canvas1.width, canvas1.height);
-    
-    const canvas2 = document.getElementById('heatmapCanvas');
-    const ctx2 = canvas2.getContext('2d');
-    ctx2.clearRect(0, 0, canvas2.width, canvas2.height);
+    // Reset align
+    ctx.textAlign = 'left';
 }

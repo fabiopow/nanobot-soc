@@ -1,41 +1,43 @@
 {% extends "base.html" %}
 {% block content %}
 
-<div class="container mt-4">
+<div class="container-fluid mt-4 px-4">
 
     <h2 class="mb-4">🧬 Behavioral Intelligence Dashboard</h2>
 
-    <!-- IP Selector -->
+    <!-- IP Selector con ricerca -->
     <div class="card mb-4">
         <div class="card-body">
-            <label for="ipSelect" class="form-label">Seleziona IP:</label>
-            <select id="ipSelect" class="form-select">
-                <option value="">-- Seleziona un host --</option>
-            </select>
+            <label for="ipSearch" class="form-label">🔍 Cerca o seleziona IP:</label>
+            <input type="text" id="ipSearch" class="form-control" 
+                   placeholder="Inizia a digitare un IP..." 
+                   list="ipList" autocomplete="off">
+            <datalist id="ipList"></datalist>
+            <small class="text-muted">Puoi scrivere o selezionare dalla lista</small>
         </div>
     </div>
 
     <!-- Overview Panel -->
     <div class="row mb-4">
         <div class="col-md-4">
-            <div class="card shadow-sm">
+            <div class="card shadow-sm h-100">
                 <div class="card-header bg-primary text-white">
-                    Persona Overview
+                    🧠 Persona Overview
                 </div>
                 <div class="card-body" id="overviewPanel">
-                    <p><strong>Status:</strong> <span id="personaStatus">-</span></p>
-                    <p><strong>PSI v2:</strong> <span id="psiValue">-</span></p>
-                    <p><strong>Risk Score:</strong> <span id="riskScore">-</span></p>
-                    <p><strong>Evolution Severity:</strong> <span id="evoSeverity">-</span></p>
+                    <p><strong>Status:</strong> <span id="personaStatus" class="badge bg-secondary">-</span></p>
+                    <p><strong>PSI v2:</strong> <span id="psiValue" class="badge bg-info">-</span></p>
+                    <p><strong>Risk Score:</strong> <span id="riskScore" class="badge bg-warning">-</span></p>
+                    <p><strong>Evolution Severity:</strong> <span id="evoSeverity" class="badge bg-dark">-</span></p>
                 </div>
             </div>
         </div>
 
         <!-- Trend Panel -->
         <div class="col-md-4">
-            <div class="card shadow-sm">
+            <div class="card shadow-sm h-100">
                 <div class="card-header bg-info text-white">
-                    Trend v2
+                    📈 Trend v2
                 </div>
                 <div class="card-body" id="trendPanel">
                     <p><strong>Direction:</strong> <span id="trendDirection">-</span></p>
@@ -49,9 +51,9 @@
 
         <!-- Evolution Panel -->
         <div class="col-md-4">
-            <div class="card shadow-sm">
+            <div class="card shadow-sm h-100">
                 <div class="card-header bg-warning text-dark">
-                    Evolution v2
+                    🧬 Evolution v2
                 </div>
                 <div class="card-body" id="evolutionPanel">
                     <p><strong>Status Shift:</strong> <span id="evoStatusShift">-</span></p>
@@ -63,29 +65,47 @@
         </div>
     </div>
 
-    <!-- PSI Timeline Chart -->
+    <!-- PSI Timeline Chart - GRANDE -->
     <div class="card mb-4 shadow-sm">
         <div class="card-header bg-secondary text-white">
-            PSI v2 Timeline
+            📊 PSI v2 Timeline
         </div>
         <div class="card-body">
-            <canvas id="psiChart" height="120"></canvas>
+            <div style="position: relative; height: 400px; width: 100%;">
+                <canvas id="psiChart"></canvas>
+            </div>
         </div>
     </div>
 
-    <!-- Heatmap -->
+    <!-- Heatmap - GRANDE E LEGGIBILE -->
     <div class="card mb-4 shadow-sm">
         <div class="card-header bg-dark text-white">
-            Behavioral Heatmap
+            🗺️ Behavioral Heatmap
         </div>
         <div class="card-body">
-            <canvas id="heatmapCanvas" height="200"></canvas>
+            <div id="heatmapContainer" style="width: 100%; overflow-x: auto;">
+                <canvas id="heatmapCanvas" height="500"></canvas>
+            </div>
+            <!-- Legenda -->
+            <div class="mt-3 d-flex justify-content-center gap-3">
+                <div class="d-flex align-items-center">
+                    <div style="width: 30px; height: 20px; background: hsl(0, 70%, 50%); margin-right: 5px;"></div>
+                    <small>Critical (PSI &lt; 40)</small>
+                </div>
+                <div class="d-flex align-items-center">
+                    <div style="width: 30px; height: 20px; background: hsl(60, 70%, 50%); margin-right: 5px;"></div>
+                    <small>Warning (40-60)</small>
+                </div>
+                <div class="d-flex align-items-center">
+                    <div style="width: 30px; height: 20px; background: hsl(120, 70%, 50%); margin-right: 5px;"></div>
+                    <small>Stable (PSI &gt; 60)</small>
+                </div>
+            </div>
         </div>
     </div>
 
 </div>
 
-    <link rel="stylesheet" href="/static/css/behavioral_intel.css">
 <script src="/static/js/behavioral_intel.js"></script>
 
 {% endblock %}
