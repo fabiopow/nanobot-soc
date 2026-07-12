@@ -582,6 +582,35 @@ async def dashboard(request: Request):
         "total_commands": total_commands
     })
 
+# === PERSONA DASHBOARD ===
+
+@app.get("/persona_dashboard")
+async def persona_dashboard(request: Request):
+    return templates.TemplateResponse(
+        "persona_dashboard.html",
+        {"request": request}
+    )
+
+
+@app.get("/persona")
+async def persona_api():
+    DATA_DIR = "/opt/nanobot/data"
+
+    def safe_load(path, default):
+        try:
+            with open(path, "r") as f:
+                return json.load(f)
+        except Exception:
+            return default
+
+    return {
+        "delta": safe_load(os.path.join(DATA_DIR, "persona_delta.json"), {}),
+        "drift": safe_load(os.path.join(DATA_DIR, "persona_drift.json"), {}),
+        "risk": safe_load(os.path.join(DATA_DIR, "persona_risk.json"), {}),
+        "stability": safe_load(os.path.join(DATA_DIR, "persona_stability.json"), {}),
+        "hosts": safe_load(os.path.join(DATA_DIR, "host_history.json"), {})
+    }
+
 # --- VARIABILI E ALTRI SETUP ---
 TELEGRAM_TOKEN = os.getenv("TELEGRAM_TOKEN")
 TELEGRAM_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID")

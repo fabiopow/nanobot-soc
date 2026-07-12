@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}Persona Dashboard{% endblock %}
+
+{% block content %}
+<div class="container">
+    <h1>Persona Dashboard</h1>
+    <p>Telemetria comportamentale avanzata: baseline, drift, risk, stability.</p>
+
+    <!-- OVERVIEW -->
+    <div id="persona-overview" class="card"></div>
+
+    <!-- DRIFT / RISK / STABILITY -->
+    <div class="grid">
+        <div class="card">
+            <h3>Persona Drift</h3>
+            <div id="persona-drift"></div>
+        </div>
+
+        <div class="card">
+            <h3>Persona Risk</h3>
+            <div id="persona-risk"></div>
+        </div>
+
+        <div class="card">
+            <h3>Persona Stability</h3>
+            <div id="persona-stability"></div>
+        </div>
+    </div>
+
+    <!-- CHARTS AFFIANCATI FULL-WIDTH -->
+    <div style="display:flex; gap:20px; flex-wrap:nowrap; width:100%; margin-top:20px;">
+
+        <!-- DRIFT CHART -->
+        <div style="background:#161b22; padding:15px; border-radius:8px; flex:1; min-width:0;">
+            <h3 style="margin-top:0;">Trend Drift (ChartJS)</h3>
+            <canvas id="driftChart" style="width:100%; height:320px;"></canvas>
+        </div>
+
+        <!-- RISK RADAR -->
+        <div style="background:#161b22; padding:15px; border-radius:8px; flex:1; min-width:0;">
+            <h3 style="margin-top:0;">Risk Radar</h3>
+            <canvas id="riskRadar" style="width:100%; height:320px;"></canvas>
+        </div>
+
+    </div>
+
+    <!-- MINI GRAFICI PER HOST -->
+    <h3>Mini Grafici per Host</h3>
+    <div id="host-sparkline"></div>
+
+    <!-- HEATMAP -->
+    <h3 style="margin-top:30px;">Heatmap Comportamentale</h3>
+    <div id="persona-map"
+         style="height:400px; background:#0d1117; border-radius:8px; margin-bottom:20px;">
+    </div>
+
+    <!-- TIMELINE -->
+    <h3 style="margin-top:30px;">Internal Hosts</h3>
+    <div id="persona-timeline-internal" class="card"></div>
+
+    <h3 style="margin-top:30px;">External Destinations</h3>
+    <div id="persona-timeline-external" class="card"></div>
+
+</div>
+
+<script src="/static/js/persona.js"></script>
+{% endblock %}
