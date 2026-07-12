@@ -584,7 +584,6 @@ async def dashboard(request: Request):
     })
 
 # === PERSONA DASHBOARD ===
-
 @app.get("/persona_dashboard")
 async def persona_dashboard(request: Request):
     return templates.TemplateResponse(
@@ -592,6 +591,10 @@ async def persona_dashboard(request: Request):
         {"request": request}
     )
 
+
+@app.get("/behavioral_intel")
+async def behavioral_intel_page():
+    return templates.TemplateResponse("behavioral_intel.html", {"request": {}})
 
 @app.get("/persona")
 async def persona_api():
@@ -611,6 +614,76 @@ async def persona_api():
         "stability": safe_load(os.path.join(DATA_DIR, "persona_stability.json"), {}),
         "hosts": safe_load(os.path.join(DATA_DIR, "host_history.json"), {})
     }
+
+@app.get("/api/persona/overview")
+async def api_persona_overview(ip: str):
+    from modules.persona_evolution import load_persona_history
+    from modules.persona_evolution_v2 import persona_evolution_v2
+
+    history = load_persona_history(ip)
+    if not history:
+        return JSONResponse({"error": "No history"}, status_code=404)
+
+    last = history[-1]
+    evo = persona_evolution_v2(ip)
+
+    return {
+        "ip": ip,
+        "persona_status": last.get("persona_status"),
+        "psi_v2": last.get("psi_v2", 50),
+        "risk_score": last.get("score", 10),
+        "evolution": evo
+    }
+
+@app.get("/api/persona/psi_timeline")
+async def api_persona_psi_timeline(ip: str):
+    from modules.persona_evolution import load_persona_history
+    history = load_persona_history(ip)
+
+    timeline = []
+    for entry in history:
+        timeline.append({
+            "timestamp": entry.get("timestamp"),
+            "psi_v2": entry.get("psi_v2", 50),
+            "persona_status": entry.get("persona_status"),
+            "risk_score": entry.get("score", 10)
+        })
+
+    return {"ip": ip, "timeline": timeline}
+
+@app.get("/api/persona/trend_v2")
+async def api_persona_trend_v2(ip: str):
+    from modules.persona_trend_v2 import persona_trend_v2
+    trend = persona_trend_v2(ip)
+    return trend
+
+@app.get("/api/persona/evolution_v2")
+async def api_persona_evolution_v2(ip: str):
+    from modules.persona_evolution_v2 import persona_evolution_v2
+    evo = persona_evolution_v2(ip)
+    return evo
+
+@app.get("/api/persona/heatmap")
+async def api_persona_heatmap():
+    import glob, json
+
+    entries = []
+    for file in glob.glob("/opt/nanobot/cache/persona_history/*.jsonl"):
+        ip = file.split("/")[-1].replace(".jsonl", "")
+        with open(file) as f:
+            for line in f:
+                try:
+                    obj = json.loads(line)
+                    entries.append({
+                        "ip": ip,
+                        "timestamp": obj.get("timestamp"),
+                        "psi_v2": obj.get("psi_v2", 50),
+                        "risk_score": obj.get("score", 10)
+                    })
+                except:
+                    pass
+
+    return entries
 
 # --- VARIABILI E ALTRI SETUP ---
 TELEGRAM_TOKEN = os.getenv("TELEGRAM_TOKEN")
