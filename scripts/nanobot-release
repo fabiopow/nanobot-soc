@@ -498,12 +498,15 @@ from scripts.telegram_formatter import tg_release_start
 tg_release_start("$version")
 PYEOF
 
-python3 - << PYEOF
+export changelog version
+python3 - << 'PYEOF'
+import os
 from scripts.telegram_formatter import tg_release_changelog
 import json
 
+changelog = os.environ.get("changelog", "")
 commits = []
-for line in """$changelog""".splitlines():
+for line in changelog.splitlines():
     if line.startswith("- "):
         commits.append({
             "message": line[2:].strip(),
@@ -511,14 +514,17 @@ for line in """$changelog""".splitlines():
             "sha": "HEAD"
         })
 
-tg_release_changelog("$version", commits)
+tg_release_changelog(os.environ["version"], commits)
 PYEOF
 
-python3 - << PYEOF
+export changelog version
+python3 - << 'PYEOF'
+import os
 from scripts.telegram_formatter import tg_file_changes
+changelog = os.environ.get("changelog", "")
 changes = []
 
-for line in """$changelog""".splitlines():
+for line in changelog.splitlines():
     if "|" in line and ("A " in line or "M " in line or "D " in line or "R " in line):
         parts = [p.strip() for p in line.split("|") if p.strip()]
         if len(parts) == 2:
@@ -526,7 +532,7 @@ for line in """$changelog""".splitlines():
             file = parts[1].replace(chr(96), "")
             changes.append((status, file))
 
-tg_file_changes("$version", changes)
+tg_file_changes(os.environ["version"], changes)
 PYEOF
 
 python3 - << PYEOF
