@@ -340,6 +340,19 @@ def calculate_threat_level(ctx):
 
     for ip, host_data in ctx.hosts.items():
         clean_ip = str(ip).strip()
+        
+        # Registra stato nel sistema Evolution (per TUTTI gli IP, inclusi locali)
+        try:
+            from modules.persona_evolution import record_persona_state
+            from modules.persona_engine import calculate_persona_status
+            events_for_persona = host_data.get("events", [])
+            if events_for_persona:
+                ratio, persona_status, _ = calculate_persona_status(events_for_persona)
+                score = 85 if "STEALTH" in persona_status else 45 if "LOW_COVERAGE" in persona_status else 10
+                record_persona_state(clean_ip, persona_status, ratio, score)
+        except Exception:
+            pass
+        
         if is_ip_local(clean_ip):
             continue
 
@@ -352,15 +365,6 @@ def calculate_threat_level(ctx):
         # Persona Engine v2.0 - Centralized
         from modules.persona_engine import calculate_persona_status
         ratio, persona_status, persona_reasons = calculate_persona_status(events_for_host)
-
-        # Registra stato nel sistema Evolution
-        try:
-            from modules.persona_evolution import record_persona_state
-            score = 85 if "STEALTH" in persona_status else 45 if "LOW_COVERAGE" in persona_status else 10
-            record_persona_state(ip, persona_status, ratio, score)
-        except Exception:
-            pass
-
 
         persona_status_u = persona_status.upper()
 
