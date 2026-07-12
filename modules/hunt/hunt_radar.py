@@ -972,6 +972,18 @@ def get_live_top_talkers(limit=10, scope="all", lookback=10, *args, **kwargs):
         
         # Recupero dati host (se l'IP esiste solo negli alert, inizializziamo a zero)
         data = ctx.hosts.get(clean_ip)
+        
+        # Registra stato nel sistema Evolution
+        try:
+            from modules.persona_evolution import record_persona_state
+            from modules.persona_engine import calculate_persona_status
+            events_for_persona = data.get("events", []) if data else []
+            if events_for_persona:
+                ratio, persona_status, _ = calculate_persona_status(events_for_persona)
+                score = 85 if "STEALTH" in persona_status else 45 if "LOW_COVERAGE" in persona_status else 10
+                record_persona_state(clean_ip, persona_status, ratio, score)
+        except Exception:
+            pass
         if data is None:
             data = {'total': 0, 'p': {'ALERT': 1}, 'ja3': []}
 
