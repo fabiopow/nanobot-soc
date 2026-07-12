@@ -687,7 +687,7 @@ async def api_persona_heatmap():
                 except:
                     pass
 
-    return entries
+    return {"entries": entries}
 
 # --- VARIABILI E ALTRI SETUP ---
 TELEGRAM_TOKEN = os.getenv("TELEGRAM_TOKEN")
