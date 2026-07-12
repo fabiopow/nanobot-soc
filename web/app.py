@@ -2220,7 +2220,7 @@ async def api_create_release(request: Request):
         draft = data.get("draft", False)
         
         # Costruisci comando
-        cmd = ["/opt/nanobot/scripts/nanobot-release"]
+        cmd = ["/opt/nanobot/scripts/nanobot-release", "-a"]
         
         if auto_version:
             cmd.append("-a")
