@@ -6374,6 +6374,32 @@ def handle_command(text_input, m_obj=None):
             lines.append(f"Pattern: {trend['pattern']}")
         return "\n".join(lines)
 
+    if cmd == "/persona_trend_v2":
+        if len(parts) < 2:
+            return "❌ Uso: `/persona_trend_v2 <IP>`"
+        ip = parts[1]
+        from modules.persona_trend_v2 import persona_trend_v2
+        trend = persona_trend_v2(ip)
+        if "error" in trend:
+            return f"📭 {trend['error']} per `{ip}`."
+        
+        lines = [f"🔮 *Persona Trend v2 — {ip}*", "━" * 30]
+        lines.append(f"📊 *PSI Finale:* {trend['final_psi']}")
+        lines.append(f"🎯 *Stabilità:* {trend['stability']}")
+        lines.append(f"📈 *Direzione:* {trend['direction']}")
+        lines.append(f"💪 *Forza:* {trend['strength']}/100")
+        lines.append(f"⚡ *Accelerazione:* {trend['acceleration']}")
+        lines.append(f"🔄 *Flip rilevati:* {trend['flips']}")
+        lines.append(f"🔮 *Proiezione:* {trend['projection']}")
+        
+        if trend.get('psi_values'):
+            lines.append("")
+            lines.append("📉 *Ultimi 10 PSI:*")
+            psi_str = " → ".join([str(int(p)) for p in trend['psi_values'][-10:]])
+            lines.append(f"`{psi_str}`")
+        
+        return "\n".join(lines)
+
     if cmd == "/persona_evolution":
         if len(parts) < 2:
             return "❌ Uso: `/persona_evolution <IP>`"
