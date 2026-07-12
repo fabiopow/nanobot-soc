@@ -2388,136 +2388,6 @@ async def tool_get_stats(hours: int = 24) -> dict:
 # RELEASE MANAGER API ENDPOINTS
 # ============================================================================
 
-@app.get("/release-manager")
-async def release_manager_page(request: Request):
-    """Pagina Release Manager"""
-    return templates.TemplateResponse("release_manager.html", {"request": request})
-
-@app.post("/api/releases/create")
-async def api_create_release(request: Request):
-    """Crea nuova release usando script nanobot-release"""
-    try:
-        import subprocess
-        import json
-        
-        data = await request.json()
-        
-        version = data.get("version")
-        auto_version = data.get("auto_version", True)
-        no_restart = data.get("no_restart", False)
-        draft = data.get("draft", False)
-        
-        # Costruisci comando
-        cmd = ["/opt/nanobot/scripts/nanobot-release", "-a"]
-        
-        if auto_version:
-            cmd.append("-a")
-        elif version:
-            cmd.append(version)
-        else:
-            return {"success": False, "error": "Versione non specificata"}
-        
-        if no_restart:
-            cmd.append("-n")
-        
-        if draft:
-            cmd.append("-d")
-        
-        # Esegui script
-        result = subprocess.run(
-            cmd,
-            capture_output=True,
-            text=True,
-            timeout=300  # 5 minuti timeout
-        )
-        
-        if result.returncode == 0:
-            # Estrai versione dall'output
-            import re
-            version_match = re.search(r'Release:\s*(v[\d.]+)', result.stdout)
-            release_version = version_match.group(1) if version_match else "unknown"
-            
-            return {
-                "success": True,
-                "version": release_version,
-                "output": result.stdout
-            }
-        else:
-            return {
-                "success": False,
-                "error": result.stderr or result.stdout
-            }
-    
-    except subprocess.TimeoutExpired:
-        return {"success": False, "error": "Timeout creazione release"}
-    except Exception as e:
-        return {"success": False, "error": str(e)}
-
-@app.get("/api/releases/compare/{version1}/{version2}")
-async def api_compare_versions(version1: str, version2: str):
-    """Confronta due versioni"""
-    try:
-        import subprocess
-        
-        # Esegui git diff
-        result = subprocess.run(
-            ['git', 'diff', f'{version1}..{version2}', '--stat'],
-            cwd='/opt/nanobot',
-            capture_output=True,
-            text=True,
-            timeout=30
-        )
-        
-        if result.returncode != 0:
-            return {"error": f"Git error: {result.stderr}"}
-        
-        # Ottieni anche lista file modificati
-        result_files = subprocess.run(
-            ['git', 'diff', f'{version1}..{version2}', '--name-status'],
-            cwd='/opt/nanobot',
-            capture_output=True,
-            text=True,
-            timeout=30
-        )
-        
-        files_changed = []
-        if result_files.returncode == 0:
-            for line in result_files.stdout.strip().split('\n'):
-                if line:
-                    parts = line.split('\t')
-                    if len(parts) >= 2:
-                        files_changed.append({
-                            "status": parts[0],
-                            "file": parts[1]
-                        })
-        
-        # Conta commit tra le versioni
-        result_commits = subprocess.run(
-            ['git', 'log', f'{version1}..{version2}', '--oneline'],
-            cwd='/opt/nanobot',
-            capture_output=True,
-            text=True,
-            timeout=30
-        )
-        
-        commits = []
-        if result_commits.returncode == 0:
-            commits = result_commits.stdout.strip().split('\n')
-        
-        return {
-            "version1": version1,
-            "version2": version2,
-            "diff_stat": result.stdout,
-            "files_changed": files_changed,
-            "commits": commits,
-            "commits_count": len(commits),
-            "files_count": len(files_changed)
-        }
-    
-    except Exception as e:
-        return {"error": str(e)}
-
-
 # ============================================================================
 # RELEASE MANAGER API ENDPOINTS
 # ============================================================================
@@ -2697,7 +2567,7 @@ async def api_create_release(request: Request):
         
         if result.returncode == 0:
             import re
-            version_match = re.search(r'Release:\s*(v[\d.]+)', result.stdout)
+            version_match = re.search(r'Release completata:\s*(v[\d.]+)', result.stdout)
             release_version = version_match.group(1) if version_match else "unknown"
             
             return {
