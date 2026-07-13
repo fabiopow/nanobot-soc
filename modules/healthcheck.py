@@ -54,11 +54,18 @@ def check_elastic():
             timeout=3
         )
         if r.status_code != 200:
-            return {"status": "WARN", "detail": f"Status {r.status_code}"}
+            return {"status": "WARN", "detail": f"Status HTTP {r.status_code}"}
 
         data = r.json()
-        cluster_status = data.get("status", "unknown").upper()
-        return {"status": cluster_status, "detail": f"Cluster {cluster_status}"}
+        cluster_status = data.get("status", "unknown").lower()
+        
+        # Normalizza lo stato per usare le classi CSS esistenti (ok, warn, crit)
+        if cluster_status == "green":
+            return {"status": "OK", "detail": "Cluster GREEN (sano)"}
+        elif cluster_status == "yellow":
+            return {"status": "WARN", "detail": "Cluster YELLOW (repliche mancanti)"}
+        else:
+            return {"status": "CRIT", "detail": f"Cluster {cluster_status.upper()} (critico)"}
 
     except Exception as e:
         return {"status": "CRIT", "detail": str(e)}
