@@ -2808,5 +2808,25 @@ async def healthcheck_page(request: Request):
     return templates.TemplateResponse("healthcheck.html", {"request": request})
 
 
+
+# ============================================================
+# SERVICE MANAGER
+# ============================================================
+@app.get("/api/services/status/{name}")
+async def api_service_status(name: str):
+    """Restituisce lo stato di un servizio specifico"""
+    return service_status(name)
+
+@app.post("/api/services/restart/{name}")
+async def api_service_restart(name: str):
+    """Riavvia un servizio specifico"""
+    return service_restart(name)
+
+@app.get("/service-manager")
+async def service_manager_page(request: Request):
+    """Pagina Service Manager"""
+    return templates.TemplateResponse("service_manager.html", {"request": request})
+
+
 if __name__ == "__main__":
     uvicorn.run(app, host="0.0.0.0", port=8000)
