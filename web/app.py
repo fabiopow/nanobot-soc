@@ -2726,10 +2726,10 @@ async def update_documentation():
         # Parsa output per estrarre metriche
         output = result.stdout
         
-        # Estrai valori con regex
+        # Estrai valori con regex (formato v2.0)
         import re
-        version_match = re.search(r'Versione: v([\d.]+)', output)
-        commands_match = re.search(r'Comandi: (\d+)', output)
+        version_match = re.search(r'Versione da git: v([\d.]+)', output)
+        commands_match = re.search(r'Comandi trovati in cmd_help\(\): (\d+)', output)
         anomalies_match = re.search(r'Anomalie totali: (\d+)', output)
         
         response = {
