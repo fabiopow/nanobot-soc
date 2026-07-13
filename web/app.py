@@ -2730,13 +2730,22 @@ async def update_documentation():
         import re
         version_match = re.search(r'Versione da git: v([\d.]+)', output)
         commands_match = re.search(r'Comandi trovati in cmd_help\(\): (\d+)', output)
-        anomalies_match = re.search(r'Anomalie Totali Rilevate nel Core:\s*(\d+)', output)
+        # Leggi anomalie direttamente dal file audit
+        anomalies = 0
+        try:
+            with open('/opt/nanobot/audit_system/legacy_report.txt', 'r') as audit_file:
+                audit_content = audit_file.read()
+            anomalies_match = re.search(r'Anomalie Totali Rilevate nel Core:\\s*(\\d+)', audit_content)
+            if anomalies_match:
+                anomalies = int(anomalies_match.group(1))
+        except:
+            pass
         
         response = {
             "success": result.returncode == 0,
             "version": version_match.group(1) if version_match else "unknown",
             "commands": int(commands_match.group(1)) if commands_match else 0,
-            "anomalies": int(anomalies_match.group(1)) if anomalies_match else 0,
+            "anomalies": anomalies,
             "output": output,
             "error": result.stderr if result.returncode != 0 else None
         }
