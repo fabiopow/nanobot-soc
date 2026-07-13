@@ -621,7 +621,7 @@ async def persona_api():
 
 
 def get_host_identity(ip):
-    """Raccoglie dati identità host da multiple fonti."""
+    """Raccoglie dati identità host da naming_engine + persona_history."""
     import json, os
     
     identity = {
@@ -634,86 +634,43 @@ def get_host_identity(ip):
         "last_seen": None
     }
     
-    # 1. Timestamp da persona_history
+    # 1. Dati da naming_engine (fonte principale)
+    try:
+        from modules.naming_engine import get_asset_info
+        asset = get_asset_info(ip)
+        if asset:
+            identity["hostname"] = asset.get("name")
+            identity["persona_type"] = asset.get("role")
+    except Exception as e:
+        print(f"[host_identity] Errore naming_engine: {e}")
+    
+    # 2. Timestamp da persona_history
     history_file = f"/opt/nanobot/cache/persona_history/{ip}.jsonl"
     if os.path.exists(history_file):
         timestamps = []
-        with open(history_file, 'r') as f:
-            for line in f:
-                try:
-                    entry = json.loads(line)
-                    ts = entry.get('timestamp')
-                    if ts:
-                        timestamps.append(ts)
-                except:
-                    pass
-        
-        if timestamps:
-            timestamps.sort()
-            identity['first_seen'] = timestamps[0]
-            identity['last_seen'] = timestamps[-1]
-    
-    # 2. Persona type da persona_history (ultimo stato)
-    try:
-        history_file = f"/opt/nanobot/cache/persona_history/{ip}.jsonl"
-        if os.path.exists(history_file):
+        try:
             with open(history_file, 'r') as f:
-                lines = f.readlines()
-                if lines:
-                    last_entry = json.loads(lines[-1])
-                    identity['persona_type'] = last_entry.get('persona_status', 'UNKNOWN')
-    except:
-        pass
+                for line in f:
+                    try:
+                        entry = json.loads(line)
+                        ts = entry.get('timestamp')
+                        if ts:
+                            timestamps.append(ts)
+                    except:
+                        pass
+            
+            if timestamps:
+                timestamps.sort()
+                identity['first_seen'] = timestamps[0]
+                identity['last_seen'] = timestamps[-1]
+        except Exception as e:
+            print(f"[host_identity] Errore lettura history: {e}")
     
-    # 3. Hostname da ASSET_MAP
-    try:
-        from modules.hunt.hunt_radar import ASSET_MAP
-        if ip in ASSET_MAP:
-            identity['hostname'] = ASSET_MAP[ip]
-    except:
-        pass
-    
-    identity['os'] = "Unknown"
-    
-    # 4. MAC da ARP table (Linux)
-    try:
-        import subprocess
-        result = subprocess.run(['arp', '-n'], capture_output=True, text=True, timeout=2)
-        for line in result.stdout.split('\n'):
-            if ip in line:
-                parts = line.split()
-                if len(parts) >= 3 and ':' in parts[2]:
-                    identity['mac'] = parts[2]
-                    break
-    except:
-        pass
-    
-    # 5. OS detection da user agent o fingerprint
-    try:
-        from modules.intelligence import load_events
-        events = load_events(ip_filter=ip, include_flows=True, hours=24)
-        for event in events:
-            # Cerca user agent HTTP
-            if 'http' in event and 'hostname' in event.get('http', {}):
-                identity['hostname'] = event['http']['hostname']
-            # Cerca fingerprint OS
-            if 'http' in event and 'http_user_agent' in event.get('http', {}):
-                ua = event['http']['http_user_agent'].lower()
-                if 'windows' in ua:
-                    identity['os'] = 'Windows'
-                elif 'linux' in ua:
-                    identity['os'] = 'Linux'
-                elif 'mac' in ua or 'darwin' in ua:
-                    identity['os'] = 'macOS'
-                elif 'android' in ua:
-                    identity['os'] = 'Android'
-                elif 'iphone' in ua or 'ios' in ua:
-                    identity['os'] = 'iOS'
-                break
-    except:
-        pass
+    # MAC e OS non disponibili come fonte dati
+    # (servirebbero ARP table, fingerprinting attivo, o database asset esterno)
     
     return identity
+
 
 @app.get("/api/persona/overview")
 async def api_persona_overview(ip: str):
