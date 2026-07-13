@@ -668,15 +668,56 @@ def get_host_identity(ip):
     
     # 3. MAC address da ARP table
     try:
-        result = subprocess.run(['arp', '-n'], capture_output=True, text=True, timeout=2)
-        for line in result.stdout.split('\n'):
-            if ip in line:
-                parts = line.split()
-                if len(parts) >= 3 and ':' in parts[2]:
-                    identity['mac'] = parts[2]
-                    break
+        # Caso speciale: se IP è locale (SOC stesso), prendi MAC dall'interfaccia
+        import socket
+        hostname = socket.gethostname()
+        local_ips = []
+        try:
+            import netifaces
+            for iface in netifaces.interfaces():
+                addrs = netifaces.ifaddresses(iface)
+                if netifaces.AF_INET in addrs:
+                    for addr in addrs[netifaces.AF_INET]:
+                        local_ips.append(addr['addr'])
+        except ImportError:
+            # Fallback senza netifaces
+            import subprocess as sp
+            result_ip = sp.run(['hostname', '-I'], capture_output=True, text=True, timeout=2)
+            local_ips = result_ip.stdout.strip().split()
+        
+        if ip in local_ips or ip == '127.0.0.1':
+            # IP locale: prendi MAC dall'interfaccia principale
+            try:
+                import netifaces
+                for iface in netifaces.interfaces():
+                    addrs = netifaces.ifaddresses(iface)
+                    if netifaces.AF_LINK in addrs:
+                        mac = addrs[netifaces.AF_LINK][0].get('addr')
+                        if mac and mac != '00:00:00:00:00:00':
+                            identity['mac'] = mac
+                            break
+            except ImportError:
+                # Fallback: leggi da /sys/class/net
+                import os
+                for iface in os.listdir('/sys/class/net/'):
+                    mac_file = f'/sys/class/net/{iface}/address'
+                    if os.path.exists(mac_file):
+                        with open(mac_file) as f:
+                            mac = f.read().strip()
+                            if mac and mac != '00:00:00:00:00:00':
+                                identity['mac'] = mac
+                                break
+        else:
+            # IP remoto: usa ARP table
+            result = subprocess.run(['arp', '-n'], capture_output=True, text=True, timeout=2)
+            for line in result.stdout.split('\n'):
+                if ip in line:
+                    parts = line.split()
+                    if len(parts) >= 3 and ':' in parts[2]:
+                        identity['mac'] = parts[2]
+                        break
     except Exception as e:
-        print(f"[host_identity] Errore lettura ARP: {e}")
+        print(f"[host_identity] Errore lettura MAC: {e}")
     
     # 4. OS da Wazuh API
     try:
