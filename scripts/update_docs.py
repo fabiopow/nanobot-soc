@@ -19,16 +19,28 @@ class DocsUpdater:
         self.audit_path = self.base_path / 'audit_system' / 'legacy_report.txt'
         
     def get_version(self):
+        """Legge versione da tag git (fonte di verità)"""
+        try:
+            result = subprocess.run(
+                ['git', 'describe', '--tags', '--abbrev=0'],
+                capture_output=True, text=True, cwd=self.base_path, timeout=5
+            )
+            if result.returncode == 0:
+                version = result.stdout.strip().lstrip('v')
+                print(f"   📊 Versione da git: v{version}")
+                return version
+        except Exception as e:
+            print(f"⚠️ Errore lettura git: {e}")
+        
+        # Fallback: leggi da nanobot.py
         try:
             with open(self.nanobot_path, 'r') as f:
                 content = f.read()
                 match = re.search(r'VERSION\s*=\s*["\']([^"\']+)["\']', content)
                 if match: return match.group(1)
-                match = re.search(r'v(\d+\.\d+(?:\.\d+)?)', content)
-                if match: return match.group(1)
-        except Exception as e:
-            print(f"⚠️ Errore lettura versione: {e}")
-        return "14.10"
+        except:
+            pass
+        return "14.10.66"
     
     def count_commands(self):
         """Estrae il numero di comandi da cmd_help()"""
