@@ -1495,7 +1495,7 @@ def cmd_help():
         " `/next` ➡️ — Pagina successiva menu\n"
         " `/Indietro` ⬅️ — Pagina precedente\n"
         " `/annulla` ❌ — Interrompe operazione\n\n"
-        "📦 *Totale comandi disponibili:* 265\n"
+        "📦 *Totale comandi disponibili:* 268\n"
     )
 
 def build_campaigns_message(result):

@@ -60,7 +60,7 @@ Nanobot SOC è un sistema XDR (Extended Detection and Response) completo che int
 - **Host isolation**: Quarantena automatica
 - **Firewall rules**: Blocco perimetrale dinamico
 
-## 📊 Comandi Telegram (265 Totali)
+## 📊 Comandi Telegram (268 Totali)
 
 ### Categorie Principali
 
@@ -136,7 +136,7 @@ Tutte le API key sono centralizzate in `config/secrets.env`:
 
 | Metrica | Valore |
 |---------|--------|
-| **Import time** | 0.969s (265 comandi) |
+| **Import time** | 0.967s (268 comandi) |
 | **Fusion Engine init** | 0.039s |
 | **Profile Engine init** | 0.224s |
 | **Response time** | <200ms |
