@@ -2730,7 +2730,7 @@ async def update_documentation():
         import re
         version_match = re.search(r'Versione da git: v([\d.]+)', output)
         commands_match = re.search(r'Comandi trovati in cmd_help\(\): (\d+)', output)
-        anomalies_match = re.search(r'Anomalie totali: (\d+)', output)
+        anomalies_match = re.search(r'Anomalie Totali Rilevate nel Core:\s*(\d+)', output)
         
         response = {
             "success": result.returncode == 0,
