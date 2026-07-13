@@ -736,3 +736,62 @@ canvas.leaflet-heatmap-layer {
     cursor: not-allowed;
     opacity: 0.7;
 }
+
+/* Service Manager Extensions */
+.pipeline-btn {
+    background: #3498db;
+    color: white;
+    border: none;
+    padding: 12px 20px;
+    border-radius: 8px;
+    cursor: pointer;
+    font-weight: bold;
+    font-size: 0.9rem;
+    transition: background 0.2s;
+}
+.pipeline-btn:hover { background: #2980b9; }
+.pipeline-btn:disabled { background: #95a5a6; cursor: not-allowed; }
+
+.svc-actions {
+    display: flex;
+    gap: 10px;
+    margin-top: 15px;
+}
+.svc-actions button {
+    flex: 1;
+    padding: 8px;
+    border: none;
+    border-radius: 6px;
+    cursor: pointer;
+    font-weight: bold;
+    transition: opacity 0.2s;
+}
+.btn-restart { background: rgba(0,0,0,0.3); color: #fff; }
+.btn-restart:hover { background: rgba(0,0,0,0.5); }
+.btn-logs { background: rgba(255,255,255,0.2); color: #fff; }
+.btn-logs:hover { background: rgba(255,255,255,0.4); }
+
+.hc-badge {
+    font-size: 0.7em;
+    background: rgba(0,0,0,0.3);
+    padding: 2px 6px;
+    border-radius: 4px;
+    float: right;
+}
+
+.log-container {
+    margin-top: 15px;
+    background: rgba(0,0,0,0.4);
+    border-radius: 6px;
+    padding: 10px;
+    max-height: 300px;
+    overflow-y: auto;
+}
+.log-container pre {
+    margin: 0;
+    font-family: 'Courier New', monospace;
+    font-size: 0.8rem;
+    color: #ecf0f1;
+    white-space: pre-wrap;
+    word-wrap: break-word;
+}

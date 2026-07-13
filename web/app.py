@@ -2828,5 +2828,35 @@ async def service_manager_page(request: Request):
     return templates.TemplateResponse("service_manager.html", {"request": request})
 
 
+
+# ============================================================
+# SERVICE MANAGER - EXTENDED ROUTES
+# ============================================================
+@app.get("/api/services/uptime/{name}")
+async def api_service_uptime(name: str):
+    from modules.service_manager import service_uptime
+    return service_uptime(name)
+
+@app.get("/api/services/usage/{name}")
+async def api_service_usage(name: str):
+    from modules.service_manager import service_usage
+    return service_usage(name)
+
+@app.get("/api/services/logs/{name}")
+async def api_service_logs(name: str):
+    from modules.service_manager import service_logs
+    return service_logs(name)
+
+@app.post("/api/services/restart_pipeline")
+async def api_restart_pipeline():
+    from modules.service_manager import restart_pipeline
+    return restart_pipeline()
+
+@app.get("/api/services/global_health")
+async def api_global_health():
+    from modules.service_manager import get_global_health
+    return get_global_health()
+
+
 if __name__ == "__main__":
     uvicorn.run(app, host="0.0.0.0", port=8000)

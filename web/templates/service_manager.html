@@ -1,11 +1,24 @@
 {% extends "base.html" %}
 {% block content %}
 
-<h2>🛠️ Service Manager</h2>
-<p style="color: #aaa; margin-bottom: 20px;">Gestione e monitoraggio in tempo reale dei servizi core di Nanobot SOC.</p>
+<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+    <div>
+        <h2>🛠️ Service Manager</h2>
+        <p style="color: #aaa; margin: 0;">Gestione e monitoraggio in tempo reale dei servizi core.</p>
+    </div>
+    <button id="restart-pipeline" class="pipeline-btn" onclick="restartPipeline(this)">🔄 Restart Pipeline (Suricata → Elastic → Dashboard)</button>
+</div>
 
 <div id="svc-grid" class="svc-grid"></div>
 
-<script src="/static/js/service_manager.js"></script>
+<!-- Modale per i Log -->
+<div id="log-modal" class="log-modal" style="display: none;">
+    <div class="log-modal-content">
+        <span class="log-close" onclick="closeLogModal()">&times;</span>
+        <h3 id="log-modal-title">Logs</h3>
+        <pre id="log-modal-body"></pre>
+    </div>
+</div>
 
+<script src="/static/js/service_manager.js"></script>
 {% endblock %}
