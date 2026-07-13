@@ -135,13 +135,7 @@ async function updateHostIdentity(ip) {
         const response = await fetch(`/api/profile?ip=${ip}`);
         const data = await response.json();
 
-        document.getElementById('hostIp').textContent = data.ip || '-';
-        document.getElementById('hostMac').textContent = data.mac || '-';
-        document.getElementById('hostName').textContent = data.hostname || '-';
-        document.getElementById('hostOs').textContent = data.os || '-';
-        document.getElementById('hostPersona').textContent = data.persona_type || '-';
-        document.getElementById('hostFirstSeen').textContent = data.first_seen || '-';
-        document.getElementById('hostLastSeen').textContent = data.last_seen || '-';
+
 
     } catch (error) {
         console.error("❌ Host Identity error:", error);
