@@ -28,23 +28,36 @@ def check_suricata():
         return {"status": "CRIT", "detail": str(e)}
 
 def check_wazuh():
-    """Controlla se Wazuh API risponde (su .52)."""
+    """Controlla se Wazuh API risponde (su .52 con BasicAuth)."""
     try:
-        r = requests.get("https://192.168.1.52:55000/", verify=False, timeout=3)
+        r = requests.get(
+            "https://192.168.1.52:55000/",
+            auth=("fabiopow", "Power_000"),
+            verify=False,
+            timeout=3
+        )
         if r.status_code == 200:
-            return {"status": "OK", "detail": "API raggiungibile su .52"}
+            return {"status": "OK", "detail": "API Wazuh OK (autenticato)"}
         return {"status": "WARN", "detail": f"Status {r.status_code}"}
     except Exception as e:
         return {"status": "CRIT", "detail": str(e)}
 
 def check_elastic():
-    """Controllo rapido Elasticsearch (su .155 con HTTPS)."""
+    """Controllo rapido Elasticsearch (HTTPS + BasicAuth)."""
     try:
-        r = requests.get("https://192.168.1.155:9200/_cluster/health", verify=False, timeout=3)
+        r = requests.get(
+            "https://192.168.1.155:9200/_cluster/health",
+            auth=("elastic", "Power_000"),
+            verify=False,
+            timeout=3
+        )
         if r.status_code != 200:
             return {"status": "WARN", "detail": f"Status {r.status_code}"}
+
         data = r.json()
-        return {"status": data.get("status", "WARN").upper(), "detail": f"Cluster {data.get('status', 'unknown')}"}
+        cluster_status = data.get("status", "unknown").upper()
+        return {"status": cluster_status, "detail": f"Cluster {cluster_status}"}
+
     except Exception as e:
         return {"status": "CRIT", "detail": str(e)}
 
