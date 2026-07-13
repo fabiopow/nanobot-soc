@@ -28,20 +28,18 @@ def check_suricata():
         return {"status": "CRIT", "detail": str(e)}
 
 def check_wazuh():
-    """Controlla se Wazuh API risponde (su .52) usando le credenziali di sistema."""
+    """Controlla se Wazuh API risponde (su .52) usando JWT Token."""
     try:
-        from modules.secret_loader import get_wazuh_user, get_wazuh_password
-        wazuh_user = get_wazuh_user()
-        wazuh_pass = get_wazuh_password()
+        from modules.correlation import get_wazuh_token
+        token = get_wazuh_token()
+        if not token:
+            return {"status": "CRIT", "detail": "Impossibile ottenere token Wazuh"}
         
-        r = requests.get(
-            "https://192.168.1.52:55000/",
-            auth=(wazuh_user, wazuh_pass),
-            verify=False,
-            timeout=3
-        )
+        headers = {"Authorization": f"Bearer {token}"}
+        r = requests.get("https://192.168.1.52:55000/", headers=headers, verify=False, timeout=3)
+        
         if r.status_code == 200:
-            return {"status": "OK", "detail": "API Wazuh OK (autenticato)"}
+            return {"status": "OK", "detail": "API Wazuh OK (autenticato con JWT)"}
         return {"status": "WARN", "detail": f"Status {r.status_code}"}
     except Exception as e:
         return {"status": "CRIT", "detail": str(e)}
