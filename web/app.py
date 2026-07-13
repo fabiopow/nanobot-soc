@@ -2735,7 +2735,7 @@ async def update_documentation():
         try:
             with open('/opt/nanobot/audit_system/legacy_report.txt', 'r') as audit_file:
                 audit_content = audit_file.read()
-            anomalies_match = re.search(r'Anomalie Totali Rilevate nel Core:\\s*(\\d+)', audit_content)
+            anomalies_match = re.search(r'Anomalie Totali Rilevate nel Core:\s*(\d+)', audit_content)
             if anomalies_match:
                 anomalies = int(anomalies_match.group(1))
         except:
