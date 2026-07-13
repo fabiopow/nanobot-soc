@@ -4,6 +4,7 @@ import sys
 sys.path.insert(0, '/opt/nanobot')
 import ipaddress
 from modules.healthcheck import run_healthcheck
+from modules.service_manager import service_status, service_restart
 from modules.secret_loader import get_secret
 import json
 import httpx
@@ -2621,7 +2622,6 @@ async def api_create_release(request: Request):
 async def api_restart_services():
     """Riavvia servizi Nanobot"""
     try:
-        from modules.service_manager import service_manager
         
         results = {}
         services = ['nanobot', 'dashboard', 'soc', 'xdr']
