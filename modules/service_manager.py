@@ -75,3 +75,15 @@ def get_global_health():
         "xdr": hc["elastic"]["status"],
         "webhook": "OK" # Fallback per webhook
     }
+
+def service_restart(name):
+    try:
+        svc = SERVICES.get(name)
+        if not svc:
+            return {"status": "CRIT", "detail": "Servizio sconosciuto"}
+
+        subprocess.check_output(["sudo", "systemctl", "restart", svc])
+        return {"status": "OK", "detail": "Riavviato con successo"}
+
+    except Exception as e:
+        return {"status": "CRIT", "detail": str(e)}
