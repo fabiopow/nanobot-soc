@@ -28,11 +28,15 @@ def check_suricata():
         return {"status": "CRIT", "detail": str(e)}
 
 def check_wazuh():
-    """Controlla se Wazuh API risponde (su .52 con BasicAuth)."""
+    """Controlla se Wazuh API risponde (su .52) usando le credenziali di sistema."""
     try:
+        from modules.secret_loader import get_wazuh_user, get_wazuh_password
+        wazuh_user = get_wazuh_user()
+        wazuh_pass = get_wazuh_password()
+        
         r = requests.get(
             "https://192.168.1.52:55000/",
-            auth=("fabiopow", "Power_000"),
+            auth=(wazuh_user, wazuh_pass),
             verify=False,
             timeout=3
         )
