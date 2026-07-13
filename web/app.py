@@ -3,6 +3,7 @@
 import sys
 sys.path.insert(0, '/opt/nanobot')
 import ipaddress
+from modules.healthcheck import run_healthcheck
 from modules.secret_loader import get_secret
 import json
 import httpx
@@ -2422,13 +2423,6 @@ async def tool_get_stats(hours: int = 24) -> dict:
 # RELEASE MANAGER API ENDPOINTS
 # ============================================================================
 
-
-@app.get("/healthcheck")
-async def healthcheck_page(request: Request):
-    """Pagina Healthcheck Avanzato"""
-    return templates.TemplateResponse("healthcheck.html", {"request": request})
-
-
 @app.get("/release-manager")
 async def release_manager_page(request: Request):
     """Pagina Release Manager"""
@@ -2780,22 +2774,7 @@ async def get_documentation_status():
         'CONTRIBUTING.md': base_path / 'CONTRIBUTING.md'
     }
     
-    sta
-# ============================================================
-# HEALTHCHECK AVANZATO
-# ============================================================
-from modules.healthcheck import run_healthcheck
-
-@app.get("/api/healthcheck")
-async def api_healthcheck():
-    """Healthcheck avanzato di tutti i servizi SOC"""
-    try:
-        return run_healthcheck()
-    except Exception as e:
-        return {"error": str(e)}
-
-
-tus = {}
+    status = {}
     for name, path in files.items():
         if path.exists():
             stat = path.stat()
@@ -2808,6 +2787,25 @@ tus = {}
             status[name] = {'exists': False}
     
     return {"files": status}
+
+
+
+# ============================================================
+# HEALTHCHECK AVANZATO
+# ============================================================
+@app.get("/api/healthcheck")
+async def api_healthcheck():
+    """Healthcheck avanzato di tutti i servizi SOC"""
+    try:
+        return run_healthcheck()
+    except Exception as e:
+        return {"error": str(e)}
+
+
+@app.get("/healthcheck")
+async def healthcheck_page(request: Request):
+    """Pagina Healthcheck Avanzato"""
+    return templates.TemplateResponse("healthcheck.html", {"request": request})
 
 
 if __name__ == "__main__":
