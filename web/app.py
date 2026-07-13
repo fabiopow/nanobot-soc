@@ -621,8 +621,8 @@ async def persona_api():
 
 
 def get_host_identity(ip):
-    """Raccoglie dati identità host da naming_engine + persona_history."""
-    import json, os
+    """Raccoglie dati identità host da naming_engine + persona_history + ARP + Wazuh."""
+    import json, os, subprocess
     
     identity = {
         "ip": ip,
@@ -666,8 +666,40 @@ def get_host_identity(ip):
         except Exception as e:
             print(f"[host_identity] Errore lettura history: {e}")
     
-    # MAC e OS non disponibili come fonte dati
-    # (servirebbero ARP table, fingerprinting attivo, o database asset esterno)
+    # 3. MAC address da ARP table
+    try:
+        result = subprocess.run(['arp', '-n'], capture_output=True, text=True, timeout=2)
+        for line in result.stdout.split('\n'):
+            if ip in line:
+                parts = line.split()
+                if len(parts) >= 3 and ':' in parts[2]:
+                    identity['mac'] = parts[2]
+                    break
+    except Exception as e:
+        print(f"[host_identity] Errore lettura ARP: {e}")
+    
+    # 4. OS da Wazuh API
+    try:
+        from modules.correlation import get_wazuh_token, WAZUH_URL
+        import requests
+        
+        token = get_wazuh_token()
+        if token:
+            headers = {"Authorization": f"Bearer {token}"}
+            
+            # Cerca agent per IP
+            url = f"{WAZUH_URL}/agents?ip={ip}&select=os"
+            r = requests.get(url, headers=headers, verify=False, timeout=5)
+            if r.status_code == 200:
+                agents = r.json().get('data', {}).get('affected_items', [])
+                if agents:
+                    os_info = agents[0].get('os', {})
+                    os_name = os_info.get('name', '')
+                    os_version = os_info.get('version', '')
+                    if os_name:
+                        identity['os'] = f"{os_name} {os_version}".strip()
+    except Exception as e:
+        print(f"[host_identity] Errore Wazuh API: {e}")
     
     return identity
 
