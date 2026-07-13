@@ -687,8 +687,8 @@ def get_host_identity(ip):
         if token:
             headers = {"Authorization": f"Bearer {token}"}
             
-            # Cerca agent per IP
-            url = f"{WAZUH_URL}/agents?ip={ip}&select=os"
+            # Cerca agent per IP (senza select, Wazuh ritorna tutto)
+            url = f"{WAZUH_URL}/agents?ip={ip}"
             r = requests.get(url, headers=headers, verify=False, timeout=5)
             if r.status_code == 200:
                 agents = r.json().get('data', {}).get('affected_items', [])
