@@ -9,15 +9,15 @@
     <div class="card mb-4">
         <div class="card-body">
             <label for="ipSearch" class="form-label">🔍 Cerca o seleziona IP:</label>
-            <input type="text" id="ipSearch" class="form-control" 
-                   placeholder="Inizia a digitare un IP..." 
+            <input type="text" id="ipSearch" class="form-control"
+                   placeholder="Inizia a digitare un IP..."
                    list="ipList" autocomplete="off">
             <datalist id="ipList"></datalist>
             <small class="text-muted">Puoi scrivere o selezionare dalla lista</small>
         </div>
     </div>
 
-    <!-- Overview Panel -->
+    <!-- Overview / Trend / Evolution -->
     <div class="row mb-4">
         <div class="col-md-4">
             <div class="card shadow-sm h-100">
@@ -33,7 +33,6 @@
             </div>
         </div>
 
-        <!-- Trend Panel -->
         <div class="col-md-4">
             <div class="card shadow-sm h-100">
                 <div class="card-header bg-info text-white">
@@ -49,7 +48,6 @@
             </div>
         </div>
 
-        <!-- Evolution Panel -->
         <div class="col-md-4">
             <div class="card shadow-sm h-100">
                 <div class="card-header bg-warning text-dark">
@@ -65,7 +63,81 @@
         </div>
     </div>
 
-    <!-- PSI Timeline Chart - GRANDE -->
+    <!-- Persona Risk Summary + Behavioral Drift -->
+    <div class="row mb-4">
+        <div class="col-md-6">
+            <div class="card shadow-sm h-100 soc-panel">
+                <div class="card-header bg-dark text-white">
+                    🛡️ Persona Risk Summary
+                </div>
+                <div class="card-body">
+                    <p><strong>Status:</strong> <span id="summaryStatus">-</span></p>
+                    <p><strong>PSI:</strong> <span id="summaryPsi">-</span></p>
+                    <p><strong>Trend:</strong> <span id="summaryTrend">-</span></p>
+                    <p><strong>Severity:</strong> <span id="summarySeverity">-</span></p>
+                    <p><strong>Escalation:</strong> <span id="summaryEsc">-</span></p>
+                    <p><strong>Projection:</strong> <span id="summaryProjection">-</span></p>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-6">
+            <div class="card shadow-sm h-100 soc-panel">
+                <div class="card-header bg-secondary text-white">
+                    🌀 Behavioral Drift
+                </div>
+                <div class="card-body">
+                    <p><strong>PSI Δ:</strong> <span id="driftPsi">-</span></p>
+                    <p><strong>Risk Δ:</strong> <span id="driftRisk">-</span></p>
+                    <p><strong>Shift:</strong> <span id="driftShift">-</span></p>
+                    <p><strong>Severity:</strong> <span id="driftSeverity">-</span></p>
+                    <p><strong>Direction:</strong> <span id="driftDirection">-</span></p>
+                    <p><strong>Magnitude:</strong> <span id="driftMagnitude">-</span></p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Host Identity -->
+    <div class="row mb-4">
+        <div class="col-md-12">
+            <div class="card shadow-sm h-100 soc-panel">
+                <div class="card-header bg-dark text-white">
+                    🖥️ Host Identity
+                </div>
+                <div class="card-body">
+                    <p><strong>IP:</strong> <span id="hostIp">-</span></p>
+                    <p><strong>MAC:</strong> <span id="hostMac">-</span></p>
+                    <p><strong>Hostname:</strong> <span id="hostName">-</span></p>
+                    <p><strong>OS:</strong> <span id="hostOs">-</span></p>
+                    <p><strong>Persona:</strong> <span id="hostPersona">-</span></p>
+                    <p><strong>First Seen:</strong> <span id="hostFirstSeen">-</span></p>
+                    <p><strong>Last Seen:</strong> <span id="hostLastSeen">-</span></p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Threat Gauge -->
+    <div class="row mb-4">
+        <div class="col-md-12">
+            <div class="card shadow-sm h-100 soc-panel">
+                <div class="card-header bg-danger text-white">
+                    ⚡ Threat Gauge
+                </div>
+                <div class="card-body">
+                    <p><strong>Threat Level:</strong> <span id="threatLevel">-</span></p>
+                    <p><strong>Category:</strong> <span id="threatCategory">-</span></p>
+
+                    <div class="threat-gauge-container mt-3">
+                        <div id="threatGaugeBar" class="threat-gauge-bar"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- PSI Timeline -->
     <div class="card mb-4 shadow-sm">
         <div class="card-header bg-secondary text-white">
             📊 PSI v2 Timeline
@@ -77,7 +149,7 @@
         </div>
     </div>
 
-    <!-- Heatmap - GRANDE E LEGGIBILE -->
+    <!-- Heatmap -->
     <div class="card mb-4 shadow-sm">
         <div class="card-header bg-dark text-white">
             🗺️ Behavioral Heatmap
@@ -86,7 +158,7 @@
             <div id="heatmapContainer" style="width: 100%; overflow-x: auto;">
                 <canvas id="heatmapCanvas" height="500"></canvas>
             </div>
-            <!-- Legenda -->
+
             <div class="mt-3 d-flex justify-content-center gap-3">
                 <div class="d-flex align-items-center">
                     <div style="width: 30px; height: 20px; background: hsl(0, 70%, 50%); margin-right: 5px;"></div>
