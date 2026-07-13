@@ -173,19 +173,6 @@ def get_wazuh_sockets(agent_id):
         print(f"[WAZUH] Errore API ports: {e}")
     return []
 
-# ============================================================
-    # Usiamo l'endpoint /ports che include i dettagli delle connessioni attive
-    url = f"{WAZUH_URL}/syscollector/{agent_id}/ports?limit=500"
-
-    try:
-        res = requests.get(url, headers=headers, verify=False, timeout=5)
-        if res.status_code == 200:
-            return res.json().get("data", {}).get("affected_items", [])
-        else:
-            print(f"[DEBUG] Errore API Ports: {res.status_code}")
-    except Exception as e:
-        print(f"[WAZUH] Errore API ports: {e}")
-    return []
 
 # ============================================================
 #    L7 MAPPING: PROCESS <-> SOCKET
@@ -575,7 +562,8 @@ def execute_confirm(action_id, user_name="fabiopow"):
     # 1. Controllo validità Token
     if action_id not in PENDING_ACTIONS:
         # Registriamo il fallimento per scopi di sicurezza (es. brute force del token)
-        log_xdr_action(user_name, "ARE_CONFIRM_FAIL", "UNKNOWN", action_id, "FAILED", "Token non valido o scaduto")
+        log_xdr_action(user_name, "ARE_CONFIRM_FAIL", "UNKNOWN", action_id, "FAILED",
+                       "Token non valido o scaduto")
         return "❌ **Errore**: Token scaduto o non valido."
 
     # 2. Recupero dati azione
@@ -584,29 +572,49 @@ def execute_confirm(action_id, user_name="fabiopow"):
     args = action["args"]
     target = args[0]
 
-    # Mappatura comandi reali
-    commands = {
-        "ARE_KILL": lambda pid: are_kill_process(pid, force=True),
-        "ARE_ISOLATE": are_isolate_host,
-        "ARE_BLOCK_IP": are_block_ip,
-        "ARE_ROLLBACK": are_rollback
-    }
+    # 3. Esecuzione azione
+    try:
+        result = execute_are(func_name, args, user_name, action_id)
+        return result
+    except Exception as e:
+        log_xdr_action(user_name, func_name, target, action_id, "FAILED", str(e))
+        return f"❌ **Errore durante l'esecuzione**: {e}"
 
-    # 3. Esecuzione e Logging
-    if func_name in commands:
-        result = commands[func_name](*args)
+# ============================================================
+# API: /api_profile <IP>
+# ============================================================
+def cmd_api_profile(parts):
+    if len(parts) < 2:
+        return "Uso: /api_profile <IP>"
 
-        # Analisi esito per l'Audit
-        status = "SUCCESS" if "Errore" not in result and "❌" not in result else "FAILED"
-        
-        # Registrazione nel log
-        log_xdr_action(user_name, func_name, target, action_id, status, result)
+    ip = parts[1]
+    return generate_profile_api(ip)
 
-        return f"{result}\n\n📑 *Azione registrata nell'Audit Log.*"
+# ============================================================
+# Mappatura comandi reali ARE
+# ============================================================
+commands = {
+    "ARE_KILL": lambda pid: are_kill_process(pid, force=True),
+    "ARE_ISOLATE": are_isolate_host,
+    "ARE_BLOCK_IP": are_block_ip,
+    "ARE_ROLLBACK": are_rollback,
 
-    # Fallback per funzioni non mappate (errore di configurazione)
-    log_xdr_action(user_name, func_name, target, action_id, "FAILED", "Funzione ARE non mappata nel dizionario")
-    return "❌ **Errore**: Funzione non mappata correttamente nel motore ARE."
+    # API custom
+}
+
+# ============================================================
+# Esecuzione e Logging ARE
+# ============================================================
+def execute_are(func_name, args, user_name, action_id):
+    result = commands[func_name](*args)
+
+    # Analisi esito per l'Audit
+    status = "SUCCESS" if "Errore" not in result and "❌" not in result else "FAILED"
+
+    # Registrazione nel log
+    log_xdr_action(user_name, func_name, args[0], action_id, status, result)
+
+    return f"{result}\n\n📑 *Azione registrata nell'Audit Log.*"
 
 def _read_audit_lines():
     if not os.path.exists(AUDIT_LOG_PATH):
@@ -678,3 +686,32 @@ def audit_stats():
         out.append(f"  • {emoji} {k}: `{v}`")
 
     return "\n".join(out)
+
+# ============================================================
+# API: /api/profile?ip=<IP>
+# Genera file JSON statico nella cache
+# ============================================================
+import json
+import os
+from modules.naming_engine import get_asset_info
+
+CACHE_DIR = "/opt/nanobot/cache"
+
+def generate_profile_api(ip):
+    asset = get_asset_info(ip) or {}
+
+    out = {
+        "ip": ip,
+        "hostname": asset.get("hostname"),
+        "os": asset.get("os"),
+        "mac": asset.get("mac"),
+        "persona_type": asset.get("type"),
+        "first_seen": asset.get("first_seen"),
+        "last_seen": asset.get("last_seen")
+    }
+
+    path = os.path.join(CACHE_DIR, f"asset_{ip}.json")
+    with open(path, "w") as f:
+        json.dump(out, f, indent=2)
+
+    return f"API profile generated for {ip}: {path}"
