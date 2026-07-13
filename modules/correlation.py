@@ -80,12 +80,30 @@ from modules.secret_loader import get_wazuh_user, get_wazuh_password
 WAZUH_USER = get_wazuh_user()
 WAZUH_PASS = get_wazuh_password()
 
+# Cache globale per token Wazuh (evita autenticazione ripetuta)
+_WAZUH_TOKEN_CACHE = None
+_WAZUH_TOKEN_TIMESTAMP = 0
+_WAZUH_TOKEN_TTL = 300  # 5 minuti
+
 def get_wazuh_token():
+    """Ottiene token Wazuh con cache (TTL 5 minuti)."""
+    global _WAZUH_TOKEN_CACHE, _WAZUH_TOKEN_TIMESTAMP
+    
+    import time
+    now = time.time()
+    
+    # Se cache valida, ritorna subito
+    if _WAZUH_TOKEN_CACHE and (now - _WAZUH_TOKEN_TIMESTAMP) < _WAZUH_TOKEN_TTL:
+        return _WAZUH_TOKEN_CACHE
+    
+    # Altrimenti richiedi nuovo token
     url = f"{WAZUH_URL}/security/user/authenticate?raw=true"
     try:
         res = requests.post(url, auth=HTTPBasicAuth(WAZUH_USER, WAZUH_PASS), verify=False, timeout=5)
         if res.status_code == 200:
-            return res.text.strip()
+            _WAZUH_TOKEN_CACHE = res.text.strip()
+            _WAZUH_TOKEN_TIMESTAMP = now
+            return _WAZUH_TOKEN_CACHE
     except:
         pass
     return None
