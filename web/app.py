@@ -2422,6 +2422,13 @@ async def tool_get_stats(hours: int = 24) -> dict:
 # RELEASE MANAGER API ENDPOINTS
 # ============================================================================
 
+
+@app.get("/healthcheck")
+async def healthcheck_page(request: Request):
+    """Pagina Healthcheck Avanzato"""
+    return templates.TemplateResponse("healthcheck.html", {"request": request})
+
+
 @app.get("/release-manager")
 async def release_manager_page(request: Request):
     """Pagina Release Manager"""
@@ -2773,7 +2780,22 @@ async def get_documentation_status():
         'CONTRIBUTING.md': base_path / 'CONTRIBUTING.md'
     }
     
-    status = {}
+    sta
+# ============================================================
+# HEALTHCHECK AVANZATO
+# ============================================================
+from modules.healthcheck import run_healthcheck
+
+@app.get("/api/healthcheck")
+async def api_healthcheck():
+    """Healthcheck avanzato di tutti i servizi SOC"""
+    try:
+        return run_healthcheck()
+    except Exception as e:
+        return {"error": str(e)}
+
+
+tus = {}
     for name, path in files.items():
         if path.exists():
             stat = path.stat()
