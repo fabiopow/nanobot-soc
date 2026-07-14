@@ -34,6 +34,7 @@ async function loadAlerts() {
                     <p><b>JA3 Hash:</b> <code>${a.ja3 || 'N/A'}</code></p>
                     <p><b>SNI:</b> ${a.tls ? a.tls.sni : 'N/A'}</p>
                     <p><b>Tags:</b> ${tags}</p>
+                    <p><b>MITRE ATT&CK:</b> <span class="badge-mitre">${mitre}</span></p>
                 </div>
             `;
             container.appendChild(card);

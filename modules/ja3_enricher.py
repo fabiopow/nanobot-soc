@@ -102,6 +102,21 @@ def check_ja3(ja3, ja3s, intel, cache):
         return lookup_ja3_api(ja3, cache)
     return {"status": "UNKNOWN", "name": "No JA3 Hash", "type": "unknown", "api_count": 0, "tags": []}
 
+
+def get_mitre_techniques(description):
+    """Restituisce le tecniche MITRE ATT&CK associate alla famiglia di minaccia"""
+    try:
+        with open("/opt/nanobot/data/ja3_mitre_map.json", "r") as f:
+            mapping = json.load(f)
+        # Cerca una corrispondenza (case-insensitive) nella descrizione
+        desc_lower = description.lower() if description else ""
+        for key, techniques in mapping.items():
+            if key.lower() in desc_lower:
+                return techniques
+        return []
+    except Exception:
+        return []
+
 def tail_eve(lines=100):
     if not os.path.exists(EVE_PATH):
         return []
@@ -141,6 +156,7 @@ def process_and_enrich():
                     "ja3_tags": threat["tags"],
                     "ja3_api_count": threat.get("api_count", 0),
                     "ja3_description": threat["name"],
+                    "mitre_techniques": get_mitre_techniques(threat["name"]),
                     "nanobot_enriched": True
                 }
                 

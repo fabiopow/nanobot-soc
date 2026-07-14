@@ -59,6 +59,9 @@ def trigger_ja3_alert(ev):
         print(f"[JA3 ALERT] ⏸️ Cooldown attivo per {ja3_hash[:16]}... (salto invio)")
         return
 
+    mitre = ev.get("mitre_techniques", [])
+    mitre_str = f"\n<b>MITRE:</b> <code>{', '.join(mitre)}</code>" if mitre else ""
+    
     msg = (
         f"🚨 <b>JA3 Threat Detected</b>\n"
         f"<b>Family:</b> <code>{ev.get('ja3_family', 'Unknown')}</code>\n"
@@ -67,7 +70,7 @@ def trigger_ja3_alert(ev):
         f"<b>Destination:</b> <code>{ev.get('destination', {}).get('ip')}:{ev.get('destination', {}).get('port')}</code>\n"
         f"<b>JA3:</b> <code>{ev.get('ja3', 'N/A')}</code>\n"
         f"<b>SNI:</b> {ev.get('tls', {}).get('sni', 'N/A')}\n"
-        f"<b>Tags:</b> {', '.join(ev.get('ja3_tags', []))}\n"
+        f"<b>Tags:</b> {', '.join(ev.get('ja3_tags', []))}{mitre_str}\n"
         f"<b>Timestamp:</b> {ev.get('@timestamp')}"
     )
 
