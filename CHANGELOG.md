@@ -5,6 +5,20 @@ Tutte le modifiche importanti a Nanobot SOC Engine saranno documentate in questo
 Il formato è basato su [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 e questo progetto aderisce a [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [14.10.70] - 2026-07-14
+
+### Commits
+- 672c9c5 🔧 Fix Anti-Spam: aggiunto cooldown di 15 minuti per hash JA3 negli alert Telegram
+- cb8bbeb 🔧 Fix definitivo JA3: auth Elastic corretta (Base64 header) e alert Telegram disaccoppiato da Elastic
+- 2c54898 🔧 Fix Python path: aggiunto sys.path.insert per esecuzione standalone dei worker
+- 0cc03db 🔧 Fix JA3 Alert: corretto import modulo telegram_alert e formattazione HTML messaggio
+- 7e64ebb 🔧 Fix sintassi app.py: usato splitlines() per lettura sicura log allarmi JA3
+- 0591e9c ✨ JA3 Alert Engine: Allarmi attivi Telegram + Dashboard
+- eec5468 🔧 Fix: soppresso warning SSL urllib3 nei log del worker JA3
+- 339f36c ✨ JA3 Elastic Enrichment: Worker dedicato per SIEM
+- 8d7c557 ✨ JA3 API Enrichment: risoluzione automatica hash sconosciuti via ja3er.com
+- a7e712a ✨ JA3 Threat Intelligence: matching in tempo reale con database minacce
+
 ## [14.10.69] - 2026-07-14
 
 ### Commits

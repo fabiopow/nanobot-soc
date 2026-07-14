@@ -1,4 +1,4 @@
-# 🤖 Nanobot SOC - XDR Engine v14.10.69
+# 🤖 Nanobot SOC - XDR Engine v14.10.70
 
 **Sistema di difesa attivo enterprise-grade con integrazione OSINT multipla**
 
@@ -136,7 +136,7 @@ Tutte le API key sono centralizzate in `config/secrets.env`:
 
 | Metrica | Valore |
 |---------|--------|
-| **Import time** | 1.037s (268 comandi) |
+| **Import time** | 0.941s (268 comandi) |
 | **Fusion Engine init** | 0.039s |
 | **Profile Engine init** | 0.224s |
 | **Response time** | <200ms |
@@ -231,4 +231,4 @@ Telegram: @fabiopow
 
 ---
 
-**🚀 Nanobot SOC v14.10.69 - Enterprise XDR con AI**
+**🚀 Nanobot SOC v14.10.70 - Enterprise XDR con AI**
