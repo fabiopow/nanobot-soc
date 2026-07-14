@@ -4,6 +4,7 @@ import sys
 sys.path.insert(0, '/opt/nanobot')
 import ipaddress
 from modules.healthcheck import run_healthcheck
+from modules.ja3_fingerprinting import extract_ja3_events
 from modules.service_manager import service_status, service_restart
 from modules.secret_loader import get_secret
 import json
@@ -2856,6 +2857,24 @@ async def api_restart_pipeline():
 async def api_global_health():
     from modules.service_manager import get_global_health
     return get_global_health()
+
+
+
+# ============================================================
+# JA3 / JA3S FINGERPRINTING
+# ============================================================
+@app.get("/api/ja3")
+async def api_ja3():
+    """Restituisce gli ultimi eventi TLS con fingerprint JA3/JA3S"""
+    try:
+        return {"events": extract_ja3_events(500)}
+    except Exception as e:
+        return {"error": str(e)}
+
+@app.get("/ja3")
+async def ja3_page(request: Request):
+    """Pagina JA3 / JA3S Fingerprinting"""
+    return templates.TemplateResponse("ja3.html", {"request": request})
 
 
 if __name__ == "__main__":

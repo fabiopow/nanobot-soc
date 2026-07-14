@@ -795,3 +795,34 @@ canvas.leaflet-heatmap-layer {
     white-space: pre-wrap;
     word-wrap: break-word;
 }
+
+/* JA3 Table Styles */
+.ja3-table {
+    width: 100%;
+    border-collapse: collapse;
+    background: rgba(255, 255, 255, 0.05);
+    border-radius: 8px;
+    overflow: hidden;
+    font-size: 0.9rem;
+}
+.ja3-table th, .ja3-table td {
+    padding: 12px 15px;
+    text-align: left;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+.ja3-table th {
+    background: rgba(0, 0, 0, 0.3);
+    font-weight: bold;
+    text-transform: uppercase;
+    font-size: 0.8rem;
+    letter-spacing: 0.5px;
+}
+.ja3-table tr:hover {
+    background: rgba(255, 255, 255, 0.08);
+}
+.hash-cell {
+    font-family: 'Courier New', monospace;
+    font-size: 0.8rem;
+    color: #3498db;
+    word-break: break-all;
+}
