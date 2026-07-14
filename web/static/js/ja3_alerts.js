@@ -1,48 +1,53 @@
 async function loadAlerts() {
-    const container = document.getElementById("ja3-alerts-container");
+    const container = document.getElementById("alerts-container");
+    
+    if (!container) {
+        console.error("Container alerts-container non trovato");
+        return;
+    }
+    
+    container.innerHTML = "<p class='loading'>Caricamento allarmi...</p>";
     
     try {
         const res = await fetch("/api/ja3/alerts");
         const data = await res.json();
-        const alerts = data.alerts || [];
-
-        container.innerHTML = "";
-
-        if (!alerts.length) {
-            container.innerHTML = "<p style='color: #2ecc71;'>✅ Nessun allarme JA3 recente. Il sistema è sicuro.</p>";
+        
+        if (!data.alerts || data.alerts.length === 0) {
+            container.innerHTML = "<p>Nessun allarme attivo.</p>";
             return;
         }
-
-        // Mostra gli allarmi più recenti per primi
-        alerts.reverse().forEach(a => {
-            const card = document.createElement("div");
-            card.className = "alert-card ja3-alert";
+        
+        container.innerHTML = "";
+        
+        data.alerts.forEach(a => {
+            const tags = a.ja3_tags && a.ja3_tags.length > 0 ? a.ja3_tags.join(', ') : 'Nessun tag';
+            const mitre = a.mitre_techniques && a.mitre_techniques.length > 0 ? a.mitre_techniques.join(', ') : 'N/A';
             
-            const src = a.source ? `${a.source.ip}:${a.source.port}` : "N/A";
-            const dst = a.destination ? `${a.destination.ip}:${a.destination.port}` : "N/A";
-            const tags = a.ja3_tags && a.ja3_tags.length > 0 ? a.ja3_tags.join(", ") : "Nessun tag";
-
+            const card = document.createElement("div");
+            card.className = `alert-card alert-${a.ja3_threat_level ? a.ja3_threat_level.toLowerCase() : 'unknown'}`;
             card.innerHTML = `
                 <div class="alert-header">
-                    <h3>🚨 ${a.ja3_family || 'Unknown Threat'}</h3>
-                    <span class="alert-time">${a['@timestamp'] || a.timestamp}</span>
+                    <h3>${a.ja3_description || 'Unknown Threat'}</h3>
+                    <span class="badge">${a.ja3_threat_level || 'UNKNOWN'}</span>
                 </div>
                 <div class="alert-body">
-                    <p><b>Status:</b> <span class="badge-${(a.ja3_threat_level || 'UNKNOWN').toLowerCase()}">${a.ja3_threat_level || 'UNKNOWN'}</span></p>
-                    <p><b>Source:</b> ${src}</p>
-                    <p><b>Destination:</b> ${dst}</p>
-                    <p><b>JA3 Hash:</b> <code>${a.ja3 || 'N/A'}</code></p>
+                    <p><b>Source:</b> ${a.source ? a.source.ip : 'N/A'}:${a.source ? a.source.port : 'N/A'}</p>
+                    <p><b>Destination:</b> ${a.destination ? a.destination.ip : 'N/A'}:${a.destination ? a.destination.port : 'N/A'}</p>
+                    <p><b>JA3:</b> <code>${a.ja3 || 'N/A'}</code></p>
                     <p><b>SNI:</b> ${a.tls ? a.tls.sni : 'N/A'}</p>
                     <p><b>Tags:</b> ${tags}</p>
                     <p><b>MITRE ATT&CK:</b> <span class="badge-mitre">${mitre}</span></p>
+                    <p><b>Timestamp:</b> ${a['@timestamp'] || 'N/A'}</p>
                 </div>
             `;
             container.appendChild(card);
         });
+        
     } catch (err) {
-        container.innerHTML = `<p style='color: #e74c3c;'>❌ Errore nel caricamento degli allarmi: ${err}</p>`;
+        console.error("Errore caricamento allarmi:", err);
+        container.innerHTML = `<p class="error">❌ Errore nel caricamento degli allarmi: ${err.message}</p>`;
     }
 }
 
 loadAlerts();
-setInterval(loadAlerts, 10000); // Aggiorna ogni 10 secondi
+setInterval(loadAlerts, 10000);
