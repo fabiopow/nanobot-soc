@@ -64,3 +64,8 @@ verify_imports.py
 # ===== RELEASE AUDIT (IGNORA TUTTI I JSON DI AUDIT) =====
 audit_system/releases/*.json
 
+
+# File di backup locali (non tracciati da git ma conservati su disco)
+*.backup*
+*.backup_*
+backups/
