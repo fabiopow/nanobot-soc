@@ -2,6 +2,7 @@
 import json
 import os
 from datetime import datetime
+from modules.telegram_alert import send_alert as send_telegram
 
 LOG_PATH = "/opt/nanobot/logs/ja3_alerts.log"
 
@@ -13,7 +14,6 @@ def log_alert(data):
         print(f"[JA3 ALERT] Errore scrittura log: {e}")
 
 def should_alert(ev):
-    # Allineato con le chiavi generate da ja3_enricher.py
     if ev.get("ja3_threat_level") == "CRIT":
         return True
     if ev.get("ja3_family") in ["malware", "c2", "tor"]:
@@ -23,32 +23,23 @@ def should_alert(ev):
         return True
     return False
 
-def send_alert(ev):
-    try:
-        from modules.alert_dispatcher import send_telegram_alert
-    except ImportError:
-        # Fallback se il modulo si chiama diversamente nel tuo progetto
-        try:
-            from modules.telegram_bot import send_telegram_alert
-        except ImportError:
-            print("[JA3 ALERT] Impossibile importare send_telegram_alert")
-            return
-
+def trigger_ja3_alert(ev):
+    # Formattato in HTML per compatibilità con parse_mode di telegram_alert.py
     msg = (
-        f"🚨 *JA3 Threat Detected*\n"
-        f"*Family:* `{ev.get('ja3_family', 'Unknown')}`\n"
-        f"*Status:* {ev.get('ja3_threat_level', 'UNKNOWN')}\n"
-        f"*Source:* `{ev.get('source', {}).get('ip')}:{ev.get('source', {}).get('port')}`\n"
-        f"*Destination:* `{ev.get('destination', {}).get('ip')}:{ev.get('destination', {}).get('port')}`\n"
-        f"*JA3:* `{ev.get('ja3', 'N/A')}`\n"
-        f"*SNI:* {ev.get('tls', {}).get('sni', 'N/A')}\n"
-        f"*Tags:* {', '.join(ev.get('ja3_tags', []))}\n"
-        f"*Timestamp:* {ev.get('@timestamp')}"
+        f"🚨 <b>JA3 Threat Detected</b>\n"
+        f"<b>Family:</b> <code>{ev.get('ja3_family', 'Unknown')}</code>\n"
+        f"<b>Status:</b> {ev.get('ja3_threat_level', 'UNKNOWN')}\n"
+        f"<b>Source:</b> <code>{ev.get('source', {}).get('ip')}:{ev.get('source', {}).get('port')}</code>\n"
+        f"<b>Destination:</b> <code>{ev.get('destination', {}).get('ip')}:{ev.get('destination', {}).get('port')}</code>\n"
+        f"<b>JA3:</b> <code>{ev.get('ja3', 'N/A')}</code>\n"
+        f"<b>SNI:</b> {ev.get('tls', {}).get('sni', 'N/A')}\n"
+        f"<b>Tags:</b> {', '.join(ev.get('ja3_tags', []))}\n"
+        f"<b>Timestamp:</b> {ev.get('@timestamp')}"
     )
 
     try:
-        send_telegram_alert(msg)
+        send_telegram(msg)
         log_alert(ev)
-        print(f"[JA3 ALERT] Inviato: {ev.get('ja3_family')} da {ev.get('source', {}).get('ip')}")
+        print(f"[JA3 ALERT] ✅ Inviato a Telegram: {ev.get('ja3_family')} da {ev.get('source', {}).get('ip')}")
     except Exception as e:
-        print(f"[JA3 ALERT] Errore invio Telegram: {e}")
+        print(f"[JA3 ALERT] ❌ Errore invio Telegram: {e}")

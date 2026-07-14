@@ -1,4 +1,4 @@
-from modules.ja3_alert_engine import should_alert, send_alert
+from modules.ja3_alert_engine import should_alert, trigger_ja3_alert
 # modules/ja3_enricher.py
 import subprocess
 import urllib3
@@ -143,7 +143,7 @@ def process_and_enrich():
                     
                     # 🔥 JA3 ALERT ENGINE: Controlla se generare un allarme
                     if should_alert(doc):
-                        send_alert(doc)
+                        trigger_ja3_alert(doc)
                         
                 except Exception as e:
                     print(f"[JA3 ENRICHER] Errore invio a Elastic: {e}")
