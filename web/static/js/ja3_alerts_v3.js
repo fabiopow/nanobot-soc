@@ -9,7 +9,9 @@ async function loadAlerts() {
     container.innerHTML = "<p class='loading'>Caricamento allarmi...</p>";
     
     try {
+        console.log("🚀 [DEBUG] Inizio fetch /api/ja3/alerts");
         const res = await fetch("/api/ja3/alerts");
+        console.log("✅ [DEBUG] Fetch completato, status:", res.status);
         const data = await res.json();
         
         if (!data.alerts || data.alerts.length === 0) {
@@ -44,6 +46,7 @@ async function loadAlerts() {
         });
         
     } catch (err) {
+        console.error("❌ [DEBUG] ERRORE FATALE:", err);
         console.error("Errore caricamento allarmi:", err);
         container.innerHTML = `<p class="error">❌ Errore nel caricamento degli allarmi: ${err.message}</p>`;
     }
