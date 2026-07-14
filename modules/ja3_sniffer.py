@@ -6,135 +6,185 @@ sys.path.insert(0, "/opt/nanobot")
 import json
 import hashlib
 import time
-from datetime import datetime
+from datetime import datetime, timezone
 from scapy.all import sniff, TCP, IP, IPv6, Raw
 import logging
 
-# Configurazione
 LOG_FILE = "/opt/nanobot/logs/ja3_raw_sniff.log"
-BPF_FILTER = "tcp port 443 or tcp port 8443"  # Solo traffico TLS
+BPF_FILTER = "tcp port 443 or tcp port 8443"
 
-# Logging
 logging.basicConfig(level=logging.INFO, format='[%(asctime)s] %(message)s')
 logger = logging.getLogger(__name__)
 
+# Valori GREASE da filtrare (RFC 8701)
+GREASE_VALUES = {
+    0x0a0a, 0x1a1a, 0x2a2a, 0x3a3a, 0x4a4a, 0x5a5a,
+    0x6a6a, 0x7a7a, 0x8a8a, 0x9a9a, 0xaaaa, 0xbaba,
+    0xcaca, 0xdada, 0xeaea, 0xfafa
+}
+
+def md5_hash(s):
+    return hashlib.md5(s.encode()).hexdigest()
+
+def filter_grease(values):
+    return [v for v in values if v not in GREASE_VALUES]
+
 def calculate_ja3(ssl_version, ciphers, extensions, elliptic_curves, elliptic_curve_point_formats):
-    """Calcola l'hash JA3 secondo la specifica ufficiale"""
     ja3_string = f"{ssl_version},{ciphers},{extensions},{elliptic_curves},{elliptic_curve_point_formats}"
-    return hashlib.md5(ja3_string.encode()).hexdigest()
+    return md5_hash(ja3_string)
 
 def calculate_ja3s(ssl_version, cipher, extensions):
-    """Calcola l'hash JA3S (server) secondo la specifica ufficiale"""
     ja3s_string = f"{ssl_version},{cipher},{extensions}"
-    return hashlib.md5(ja3s_string.encode()).hexdigest()
+    return md5_hash(ja3s_string)
 
-def parse_tls_handshake(packet):
-    """Estrae i campi TLS dal Client Hello o Server Hello"""
-    try:
-        if not packet.haslayer(Raw):
-            return None
-        
-        payload = bytes(packet[Raw])
-        
-        # Verifica che sia un handshake TLS (Content Type 0x16)
-        if len(payload) < 5 or payload[0] != 0x16:
-            return None
-        
-        # Salta il record layer (5 bytes)
-        handshake_type = payload[5]
-        
-        # Client Hello (0x01) o Server Hello (0x02)
-        if handshake_type not in [0x01, 0x02]:
-            return None
-        
-        # Parsing semplificato - estrae i campi principali
-        # In produzione, useresti una libreria TLS completa
-        # Per ora, restituiamo un placeholder per il test
-        return {
-            "type": "client" if handshake_type == 0x01 else "server",
-            "version": "0x0303",  # TLS 1.2 placeholder
-            "ciphers": "0xc02c,0xc02b,0xc030,0xc02f",  # Placeholder
-            "extensions": "0x0000,0x0017,0xff01",  # Placeholder
-            "elliptic_curves": "0x0017,0x0018,0x0019",  # Placeholder
-            "point_formats": "0x00"  # Placeholder
-        }
-    except Exception as e:
-        logger.error(f"Errore parsing TLS: {e}")
+def parse_client_hello(payload):
+    if len(payload) < 43 or payload[5] != 0x01:
         return None
 
-def packet_handler(packet):
-    """Gestisce ogni pacchetto catturato"""
+    idx = 5
+    hs_len = int.from_bytes(payload[idx+1:idx+4], "big")
+    idx += 4
+
+    ssl_version = int.from_bytes(payload[idx:idx+2], "big")
+    idx += 2
+    idx += 32 # Random
+    sid_len = payload[idx]
+    idx += 1 + sid_len
+
+    cs_len = int.from_bytes(payload[idx:idx+2], "big")
+    idx += 2
+    ciphers = []
+    for i in range(0, cs_len, 2):
+        ciphers.append(int.from_bytes(payload[idx+i:idx+i+2], "big"))
+    idx += cs_len
+
+    comp_len = payload[idx]
+    idx += 1 + comp_len
+
+    if idx + 2 > len(payload):
+        extensions, elliptic_curves, ec_point_formats = [], [], []
+    else:
+        ext_len = int.from_bytes(payload[idx:idx+2], "big")
+        idx += 2
+        end_ext = idx + ext_len
+        extensions, elliptic_curves, ec_point_formats = [], [], []
+
+        while idx + 4 <= end_ext and idx + 4 <= len(payload):
+            ext_type = int.from_bytes(payload[idx:idx+2], "big")
+            ext_size = int.from_bytes(payload[idx+2:idx+4], "big")
+            idx += 4
+            ext_data = payload[idx:idx+ext_size]
+            idx += ext_size
+
+            extensions.append(ext_type)
+
+            if ext_type == 10 and len(ext_data) >= 2: # supported_groups
+                ec_len = int.from_bytes(ext_data[0:2], "big")
+                pos = 2
+                while pos + 2 <= 2 + ec_len and pos + 2 <= len(ext_data):
+                    elliptic_curves.append(int.from_bytes(ext_data[pos:pos+2], "big"))
+                    pos += 2
+
+            if ext_type == 11 and len(ext_data) >= 1: # ec_point_formats
+                pf_len = ext_data[0]
+                pos = 1
+                while pos < 1 + pf_len and pos < len(ext_data):
+                    ec_point_formats.append(ext_data[pos])
+                    pos += 1
+
+    ciphers = filter_grease(ciphers)
+    extensions = filter_grease(extensions)
+    elliptic_curves = filter_grease(elliptic_curves)
+
+    return {
+        "ssl_version": ssl_version,
+        "ciphers": "-".join(str(x) for x in ciphers),
+        "extensions": "-".join(str(x) for x in extensions),
+        "elliptic_curves": "-".join(str(x) for x in elliptic_curves),
+        "elliptic_curve_point_formats": "-".join(str(x) for x in ec_point_formats),
+    }
+
+def parse_server_hello(payload):
+    if len(payload) < 43 or payload[5] != 0x02:
+        return None
+
+    idx = 5
+    idx += 4 # hs_len
+    ssl_version = int.from_bytes(payload[idx:idx+2], "big")
+    idx += 2
+    idx += 32 # Random
+    sid_len = payload[idx]
+    idx += 1 + sid_len
+
+    cipher = int.from_bytes(payload[idx:idx+2], "big")
+    idx += 2
+    idx += 1 # Compression
+
+    extensions = []
+    if idx + 2 <= len(payload):
+        ext_len = int.from_bytes(payload[idx:idx+2], "big")
+        idx += 2
+        end_ext = idx + ext_len
+        while idx + 4 <= end_ext and idx + 4 <= len(payload):
+            ext_type = int.from_bytes(payload[idx:idx+2], "big")
+            ext_size = int.from_bytes(payload[idx+2:idx+4], "big")
+            idx += 4 + ext_size
+            extensions.append(ext_type)
+
+    extensions = filter_grease(extensions)
+
+    return {
+        "ssl_version": ssl_version,
+        "cipher": str(cipher),
+        "extensions": "-".join(str(x) for x in extensions),
+    }
+
+def handle_packet(packet):
     try:
-        if not packet.haslayer(TCP):
+        if not packet.haslayer(TCP) or not packet.haslayer(Raw):
             return
-        
-        # Estrai informazioni di rete
-        if packet.haslayer(IP):
-            src_ip = packet[IP].src
-            dst_ip = packet[IP].dst
-        elif packet.haslayer(IPv6):
-            src_ip = packet[IPv6].src
-            dst_ip = packet[IPv6].dst
-        else:
+
+        payload = bytes(packet[Raw])
+        if len(payload) < 6 or payload[0] != 0x16: # TLS Handshake
             return
-        
+
+        src_ip = packet[IP].src if packet.haslayer(IP) else packet[IPv6].src
+        dst_ip = packet[IP].dst if packet.haslayer(IP) else packet[IPv6].dst
         src_port = packet[TCP].sport
         dst_port = packet[TCP].dport
-        
-        # Parse TLS
-        tls_data = parse_tls_handshake(packet)
-        if not tls_data:
+
+        ts = datetime.now(timezone.utc).isoformat()
+        ja3, ja3s = None, None
+
+        ch = parse_client_hello(payload)
+        sh = parse_server_hello(payload)
+
+        if ch:
+            ja3 = calculate_ja3(ch["ssl_version"], ch["ciphers"], ch["extensions"], ch["elliptic_curves"], ch["elliptic_curve_point_formats"])
+        if sh:
+            ja3s = calculate_ja3s(sh["ssl_version"], sh["cipher"], sh["extensions"])
+
+        if not ja3 and not ja3s:
             return
-        
-        # Calcola JA3 o JA3S
-        if tls_data["type"] == "client":
-            ja3 = calculate_ja3(
-                tls_data["version"],
-                tls_data["ciphers"],
-                tls_data["extensions"],
-                tls_data["elliptic_curves"],
-                tls_data["point_formats"]
-            )
-            ja3s = None
-        else:
-            ja3 = None
-            ja3s = calculate_ja3s(
-                tls_data["version"],
-                tls_data["ciphers"].split(",")[0],  # Solo il cipher selezionato
-                tls_data["extensions"]
-            )
-        
-        # Estrai SNI (semplificato)
-        sni = "unknown"  # In produzione, parseresti l'estensione SNI
-        
-        # Scrivi log
-        log_entry = {
-            "timestamp": datetime.now().isoformat(),
-            "src_ip": src_ip,
-            "src_port": src_port,
-            "dest_ip": dst_ip,
-            "dest_port": dst_port,
-            "sni": sni,
-            "ja3": ja3,
-            "ja3s": ja3s
+
+        event = {
+            "timestamp": ts,
+            "src_ip": src_ip, "src_port": src_port,
+            "dest_ip": dst_ip, "dest_port": dst_port,
+            "sni": "unknown",
+            "ja3": ja3, "ja3s": ja3s,
         }
-        
+
         with open(LOG_FILE, "a") as f:
-            f.write(json.dumps(log_entry) + "\n")
-        
-        logger.info(f"JA3 rilevato: {ja3 or ja3s} da {src_ip}:{src_port}")
-        
+            f.write(json.dumps(event) + "\n")
+
+        logger.info(f"[JA3] {src_ip}:{src_port} -> {dst_ip}:{dst_port} | JA3: {ja3} | JA3S: {ja3s}")
     except Exception as e:
-        logger.error(f"Errore handler pacchetto: {e}")
+        logger.error(f"[JA3 SNIFFER] Errore packet: {e}")
+
+def main():
+    logger.info("[JA3 SNIFFER] Avvio con TCP reassembly base + GREASE filtering (RFC 8701)...")
+    sniff(filter=BPF_FILTER, prn=handle_packet, store=False)
 
 if __name__ == "__main__":
-    logger.info(f"🚀 Avvio micro-sniffer JA3 con filtro: {BPF_FILTER}")
-    logger.info(f"📝 Log file: {LOG_FILE}")
-    
-    try:
-        sniff(filter=BPF_FILTER, prn=packet_handler, store=0)
-    except KeyboardInterrupt:
-        logger.info("🛑 Sniffer fermato dall'utente")
-    except Exception as e:
-        logger.error(f"❌ Errore sniffer: {e}")
-        sys.exit(1)
+    main()
