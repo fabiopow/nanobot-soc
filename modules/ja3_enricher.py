@@ -146,7 +146,10 @@ def process_and_enrich():
                 
                 # 1. Prova a inviare a Elastic (se fallisce, non blocca l'alert)
                 try:
-                    doc_id = f"ja3-{ev.get('flow_id')}"
+                    # Genera ID univoco: usa flow_id se esiste (Suricata), altrimenti timestamp+IP (Sniffer)
+                    flow_id = ev.get("flow_id") or ev.get("timestamp", "").replace(":", "").replace(".", "").replace("-", "")
+                    src_ip = ev.get("src_ip") or ev.get("source", {}).get("ip", "unknown")
+                    doc_id = f"ja3-{flow_id}-{src_ip}"
                     es.index(index=ES_INDEX, id=doc_id, document=doc)
                     enriched_count += 1
                 except Exception as e:
