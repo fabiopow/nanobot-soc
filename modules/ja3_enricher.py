@@ -9,7 +9,7 @@ import requests
 import base64
 from datetime import datetime
 from modules.ja3_alert_engine import should_alert, trigger_ja3_alert
-from modules.persona_engine import get_persona_profile
+from modules.persona_engine import load_persona_cache
 
 EVE_PATH = "/opt/nanobot/logs/ja3_raw_sniff.log"
 INTEL_PATH = "/opt/nanobot/data/ja3_threat_intel.json"
@@ -114,7 +114,7 @@ def enrich_with_persona(ip):
     try:
         if not ip:
             return {}
-        persona = get_persona_profile(ip)
+        persona = load_persona_cache(ip)
         if not persona or not isinstance(persona, dict):
             return {}
         
@@ -132,7 +132,8 @@ def enrich_with_persona(ip):
             result["persona_status"] = persona["persona_status"]
             
         return result
-    except Exception:
+    except Exception as e:
+        print(f"[DEBUG PERSONA] Errore per IP {ip}: {e}")
         return {}
 
 def tail_eve(lines=100):
