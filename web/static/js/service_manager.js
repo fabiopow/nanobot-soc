@@ -30,7 +30,8 @@ async function loadServices() {
             const usage = await usageRes.json();
             
             // Il colore della card si basa sullo stato REALE del servizio (systemctl)
-            const statusClass = \`svc-\${status.status.toLowerCase()}\`;
+            const statusClass = `svc-${status.status.toLowerCase()}`;
+            
             // L'healthcheck globale viene mostrato solo come badge informativo
             const hcStatus = healthMap[svc] || status.status;
 
@@ -47,7 +48,7 @@ async function loadServices() {
                 <p><b>CPU:</b> ${usage.cpu}s | <b>RAM:</b> ${usage.mem}</p>
                 <div class="svc-actions">
                     <button class="btn-restart" onclick="restartService('${svc}', this)">🔄 Restart</button>
-                    <button class="btn-logs" onclick="viewLogs('${svc}', this)">📜 Logs</div>
+                    <button class="btn-logs" onclick="viewLogs('${svc}', this)">📜 Logs</button>
                 </div>
                 <div id="log-container-${svc}" class="log-container" style="display:none;"><pre></pre></div>
             `;
@@ -125,4 +126,4 @@ async function restartPipeline(btnElement) {
 }
 
 loadServices();
-setInterval(loadServices, 15000); // 15 secondi per ridurre il carico
+setInterval(loadServices, 15000);
