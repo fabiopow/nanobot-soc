@@ -18,13 +18,13 @@ async function loadJA3() {
         table.innerHTML = `
             <thead>
                 <tr>
+                    <th>Threat</th>
                     <th>Timestamp</th>
                     <th>Source</th>
                     <th>Destination</th>
                     <th>JA3 (Client)</th>
                     <th>JA3S (Server)</th>
                     <th>SNI</th>
-                    <th>TLS Version</th>
                 </tr>
             </thead>
             <tbody></tbody>
@@ -34,14 +34,36 @@ async function loadJA3() {
 
         for (const ev of events) {
             const row = document.createElement("tr");
+            
+            // Determina la classe della riga in base alla minaccia
+            let rowClass = "";
+            let threatBadge = '<span class="threat-badge badge-unknown">Unknown</span>';
+            
+            if (ev.threat) {
+                if (ev.threat.status === "CRIT") {
+                    rowClass = "row-malware";
+                    threatBadge = `<span class="threat-badge badge-crit">🚨 ${ev.threat.name}</span>`;
+                } else if (ev.threat.status === "WARN") {
+                    rowClass = "row-tor";
+                    threatBadge = `<span class="threat-badge badge-warn">🧅 ${ev.threat.name}</span>`;
+                } else if (ev.threat.status === "OK") {
+                    rowClass = "row-benign";
+                    threatBadge = `<span class="threat-badge badge-ok">✅ ${ev.threat.name}</span>`;
+                }
+            }
+            
+            if (rowClass) row.className = rowClass;
+
+            const time = ev.timestamp ? ev.timestamp.split('T')[1]?.split('.')[0] : ev.timestamp;
+            
             row.innerHTML = `
-                <td>${ev.timestamp.split('T')[1]?.split('.')[0] || ev.timestamp}</td>
+                <td>${threatBadge}</td>
+                <td>${time || "-"}</td>
                 <td>${ev.src_ip}:${ev.src_port}</td>
                 <td>${ev.dest_ip}:${ev.dest_port}</td>
                 <td class="hash-cell">${ev.ja3 || "-"}</td>
                 <td class="hash-cell">${ev.ja3s || "-"}</td>
                 <td>${ev.sni || "-"}</td>
-                <td>${ev.version || "-"}</td>
             `;
             tbody.appendChild(row);
         }
@@ -53,5 +75,4 @@ async function loadJA3() {
 }
 
 loadJA3();
-// Auto-refresh ogni 10 secondi
 setInterval(loadJA3, 10000);
