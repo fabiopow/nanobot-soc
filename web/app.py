@@ -5,7 +5,8 @@ sys.path.insert(0, '/opt/nanobot')
 import ipaddress
 from modules.healthcheck import run_healthcheck
 from modules.ja3_fingerprinting import extract_ja3_events
-from modules.service_manager import service_status, service_restart
+from modules.service_manager import service_status, service_restart, ServiceManager
+service_manager = ServiceManager()
 from modules.secret_loader import get_secret
 import json
 import httpx
