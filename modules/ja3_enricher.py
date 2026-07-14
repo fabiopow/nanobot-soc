@@ -110,33 +110,30 @@ def get_mitre_techniques(description):
 
 
 def enrich_with_persona(ip):
-    """Arricchisce l'evento con i dati comportamentali della Persona Engine"""
     try:
         if not ip:
             return {}
         persona = load_persona_cache(ip)
-        print(f"
-[DEBUG PERSONA] Dati grezzi per IP {ip}: {persona}")
+        print("[DEBUG PERSONA] Dati grezzi: " + str(persona))
         if not persona or not isinstance(persona, dict):
             return {}
         result = {}
-        if persona.get("process_name") is not None:
-            result["persona_process"] = persona["process_name"]
-        if persona.get("risk_score") is not None:
-            result["persona_risk_score"] = persona["risk_score"]
-        elif persona.get("score") is not None:
+        if persona.get("asset_label") is not None:
+            result["persona_process"] = persona["asset_label"]
+        if persona.get("score") is not None:
             result["persona_risk_score"] = persona["score"]
         if persona.get("dns_ratio") is not None:
             result["persona_dns_ratio"] = persona["dns_ratio"]
-        if persona.get("behavior_tags"):
-            result["persona_behavior_tags"] = persona["behavior_tags"]
+        if persona.get("persona_reasons"):
+            result["persona_behavior_tags"] = persona["persona_reasons"]
+        elif persona.get("reasons"):
+            result["persona_behavior_tags"] = persona["reasons"]
         if persona.get("persona_status") is not None:
             result["persona_status"] = persona["persona_status"]
-        print(f"[DEBUG PERSONA] Dizionario finale: {result}
-")
+        print("[DEBUG PERSONA] Finale: " + str(result))
         return result
     except Exception as e:
-        print(f"[DEBUG PERSONA] Eccezione: {e}")
+        print("[DEBUG PERSONA] Eccezione: " + str(e))
         return {}
 
 def tail_eve(lines=100):
