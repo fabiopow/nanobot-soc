@@ -606,6 +606,9 @@ async def behavioral_intel_page(request: Request):
 
 @app.get("/persona")
 async def persona_api():
+    import os, json, time
+    from datetime import datetime
+
     DATA_DIR = "/opt/nanobot/data"
 
     def safe_load(path, default):
@@ -615,14 +618,135 @@ async def persona_api():
         except Exception:
             return default
 
-    return {
-        "delta": safe_load(os.path.join(DATA_DIR, "persona_delta.json"), {}),
-        "drift": safe_load(os.path.join(DATA_DIR, "persona_drift.json"), {}),
-        "risk": safe_load(os.path.join(DATA_DIR, "persona_risk.json"), {}),
-        "stability": safe_load(os.path.join(DATA_DIR, "persona_stability.json"), {}),
-        "hosts": safe_load(os.path.join(DATA_DIR, "host_history.json"), {})
-    }
+    # === CARICAMENTO ORIGINALE ===
+    delta = safe_load(os.path.join(DATA_DIR, "persona_delta.json"), {})
+    drift = safe_load(os.path.join(DATA_DIR, "persona_drift.json"), {})
+    risk = safe_load(os.path.join(DATA_DIR, "persona_risk.json"), {})
+    stability = safe_load(os.path.join(DATA_DIR, "persona_stability.json"), {})
+    hosts = safe_load(os.path.join(DATA_DIR, "host_history.json"), {})
 
+    # ============================================================
+    #   FILTRO 24H + LIMITE 100 (DRIFT)
+    # ============================================================
+    cutoff = time.time() - 24 * 3600
+    filtered_drift = {}
+
+    for ip, entries in drift.items():
+        new_entries = []
+        for entry in entries:
+            ts_raw = entry.get("timestamp") or entry.get("ts")
+            if not ts_raw:
+                continue
+            try:
+                ts = datetime.strptime(ts_raw, "%Y-%m-%d %H:%M:%S").timestamp()
+            except:
+                continue
+            if ts >= cutoff:
+                new_entries.append(entry)
+
+        new_entries.sort(
+            key=lambda x: datetime.strptime(
+                x.get("timestamp") or x.get("ts"), "%Y-%m-%d %H:%M:%S"
+            ).timestamp(),
+            reverse=True
+        )
+        filtered_drift[ip] = new_entries[:100]
+
+    # ============================================================
+    #   FILTRO 24H + LIMITE 100 (RISK) — VERSIONE CORRETTA
+    # ============================================================
+    filtered_risk = {}
+
+    for ip, entries in risk.items():
+        new_entries = []
+        for entry in entries:
+            ts_raw = entry.get("ts")
+            if not ts_raw:
+                continue
+
+            # Timestamp formato: "2026-07-14 08:45:41"
+            try:
+                ts = datetime.strptime(ts_raw, "%Y-%m-%d %H:%M:%S").timestamp()
+            except:
+                continue
+            if ts >= cutoff:
+                new_entries.append(entry)
+
+        # Ordina per timestamp decrescente
+        new_entries.sort(
+            key=lambda x: datetime.strptime(x["ts"], "%Y-%m-%d %H:%M:%S").timestamp(),
+            reverse=True
+        )
+
+        filtered_risk[ip] = new_entries[:100]
+
+    # ============================================================
+    #   FILTRO 24H + LIMITE 100 (STABILITY)
+    # ============================================================
+    filtered_stability = {}
+
+    for ip, entries in stability.items():
+        new_entries = []
+        for entry in entries:
+            ts_raw = entry.get("ts")
+            if not ts_raw:
+                continue
+
+            try:
+                ts = datetime.strptime(ts_raw, "%Y-%m-%d %H:%M:%S").timestamp()
+            except:
+                continue
+
+            if ts >= cutoff:
+                new_entries.append(entry)
+
+        new_entries.sort(
+            key=lambda x: datetime.strptime(x["ts"], "%Y-%m-%d %H:%M:%S").timestamp(),
+            reverse=True
+        )
+
+        filtered_stability[ip] = new_entries[:100]
+
+    # ============================================================
+    #   FILTRO 24H + LIMITE 100 (HOST HISTORY)
+    # ============================================================
+    filtered_hosts = {}
+
+    for ip, entries in hosts.items():
+        new_entries = []
+        for entry in entries:
+            ts_raw = entry.get("timestamp")
+            if not ts_raw:
+                continue
+            try:
+                ts = datetime.strptime(
+                    ts_raw.split(".")[0],
+                    "%Y-%m-%dT%H:%M:%S"
+                ).timestamp()
+            except:
+                continue
+            if ts >= cutoff:
+                new_entries.append(entry)
+
+        new_entries.sort(
+            key=lambda x: datetime.strptime(
+                x.get("timestamp").split(".")[0],
+                "%Y-%m-%dT%H:%M:%S"
+            ).timestamp(),
+            reverse=True
+        )
+        filtered_hosts[ip] = new_entries[:100]
+
+    # ============================================================
+    #   RITORNO DATI OTTIMIZZATI
+    # ============================================================
+    return {
+        "delta": delta,
+        "drift": filtered_drift,
+        "risk": filtered_risk,
+        "stability": filtered_stability,
+        "hosts": filtered_hosts
+    }
 
 def get_host_identity(ip):
     """Raccoglie dati identità host da naming_engine + persona_history + ARP + Wazuh."""
@@ -650,6 +774,7 @@ def get_host_identity(ip):
     
     # 2. Timestamp da persona_history
     history_file = f"/opt/nanobot/cache/persona_history/{ip}.jsonl"
+
     if os.path.exists(history_file):
         timestamps = []
         try:

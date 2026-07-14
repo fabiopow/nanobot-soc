@@ -18,6 +18,7 @@ from datetime import datetime, timedelta
 from modules.asn import asn_lookup as real_asn_lookup
 from modules.geoip import geoip_lookup as real_geoip_lookup
 
+
 def load_events(ip_filter=None, include_flows=False, hours=24, minutes=None, limit=None, **kwargs):
     """
     [V5.5 ENTERPRISE - FIXED] Caricamento bilanciato con supporto granularità minuti,
@@ -60,36 +61,42 @@ def load_events(ip_filter=None, include_flows=False, hours=24, minutes=None, lim
     eve_files.extend(other_files[:history_limit])
 
     for path in eve_files:
-        if len(events) >= MAX_EVENTS: 
+        if len(events) >= MAX_EVENTS:
             break
 
         try:
-            # --- Costruzione comando di estrazione rapida (Grep) ---
-            if ip_filter:
-                safe_ip = str(ip_filter).replace("'", "").replace(";", "")
-                cmd = f"grep --text '{safe_ip}' {path} | tail -n 2000" if not path.endswith(".gz") else f"zcat {path} | grep --text '{safe_ip}' | tail -n 2000"
-            else:
-                # Se include_flows è False, stringiamo su 'alert', altrimenti prendiamo tutto il giorno corrente
-                grep_target = 'alert' if not include_flows else today_str
-                cmd = f"grep --text '{grep_target}' {path} | tail -n 2000" if not path.endswith(".gz") else f"zcat {path} | grep --text '{grep_target}' | tail -n 2000"
-
+            # --- Lettura sicura e limitata, senza grep bloccante ---
             try:
-                # Aggiunto timeout=10 per evitare hang infiniti
-                output = subprocess.check_output(cmd, shell=True, stderr=subprocess.STDOUT, timeout=10)
-                lines = output.decode(errors="ignore").splitlines()
+                if not path.endswith(".gz"):
+                    # Tail limitato per evitare blocchi su file enormi
+                    output = subprocess.check_output(
+                        ["tail", "-n", "2000", path],
+                        text=True,
+                        stderr=subprocess.STDOUT,
+                        timeout=10
+                    )
+                else:
+                    # zcat per i gz, sempre con timeout
+                    output = subprocess.check_output(
+                        ["zcat", path],
+                        text=True,
+                        stderr=subprocess.STDOUT,
+                        timeout=10
+                    )
+                lines = output.splitlines()
             except subprocess.TimeoutExpired:
                 print(f"[DEBUG] CRITICO: Timeout su file {path}, saltato.")
-                continue # Passa al prossimo file invece di crashare
+                continue
             except subprocess.CalledProcessError:
-                lines = [] # Nessun risultato trovato
+                lines = []
 
             # Parsing inverso (dai più recenti ai più vecchi) per efficienza temporale
             for line in reversed(lines):
-                if len(events) >= MAX_EVENTS: 
+                if len(events) >= MAX_EVENTS:
                     break
                 try:
                     ev = json.loads(line)
-                    if not isinstance(ev, dict): 
+                    if not isinstance(ev, dict):
                         continue
 
                     # --- Filtro Temporale Granulare ---
@@ -100,29 +107,29 @@ def load_events(ip_filter=None, include_flows=False, hours=24, minutes=None, lim
 
                         # Se l'evento è fuori soglia (più vecchio), usciamo o saltiamo
                         if ev_time < time_threshold:
-                            if not ip_filter: 
+                            if not ip_filter:
                                 break  # Stop se analizziamo il flusso generico cronologico
-                            else: 
+                            else:
                                 continue  # Continua a cercare l'IP specifico nel resto del file
 
                     # --- Validazione Tipo Evento ---
                     etype = ev.get("event_type") or ev.get("type")
-                    
-                    # CORREZIONE CRITICA: Se stiamo cercando alert generici (no ip_filter), 
+
+                    # CORREZIONE CRITICA: Se stiamo cercando alert generici (no ip_filter),
                     # accettiamo anche 'anomaly', 'tls', 'quic' se contengono dati di rilievo legati ad alert
-                    if not force_all and etype not in ["alert", "anomaly", "tls", "quic"]: 
+                    if not force_all and etype not in ["alert", "anomaly", "tls", "quic"]:
                         continue
 
                     # --- Filtro IP Preventivo ---
                     src = ev.get("src_ip")
                     dst = ev.get("dest_ip")
-                    if ip_filter and src != ip_filter and dst != ip_filter: 
+                    if ip_filter and src != ip_filter and dst != ip_filter:
                         continue
 
                     # --- Filtro Anti-Rumore (Silenziamento QUIC Flood) ---
                     alert_obj = ev.get("alert") if isinstance(ev.get("alert"), dict) else {}
                     signature = alert_obj.get("signature") or ev.get("signature")
-                    
+
                     if signature and "QUIC failed decrypt" in signature:
                         continue
                     if ev.get("anomaly", {}).get("event") == "failed_decrypt":
@@ -150,13 +157,14 @@ def load_events(ip_filter=None, include_flows=False, hours=24, minutes=None, lim
                         "dest_port": ev.get("dest_port"),
                         "proto": ev.get("proto")
                     })
-                except: 
+                except:
                     continue
         except Exception as e:
             logger.debug(f"Salto file {path}: {e}")
             continue
 
     return events
+
 
 # --- STATISTICHE E TOP LISTS ---
 def get_stats(events):
@@ -166,57 +174,76 @@ def get_stats(events):
         "flows": sum(1 for e in events if e.get("event_type") == "flow"),
     }
 
+
 def top_signature(events):
     counter = Counter(e.get("signature") for e in events if e.get("signature"))
     return counter.most_common(5)
 
+
 def top_ip(events):
     counter = Counter()
     for e in events:
-        if e.get("src_ip"): counter[e["src_ip"]] += 1
-        if e.get("dest_ip"): counter[e["dest_ip"]] += 1
+        if e.get("src_ip"):
+            counter[e["src_ip"]] += 1
+        if e.get("dest_ip"):
+            counter[e["dest_ip"]] += 1
     return counter.most_common(5)
+
 
 # --- CACHED ENRICHMENT ENGINE ---
 
 @lru_cache(maxsize=2048)
 def _asn_cached(ip):
     try:
-        if not ip or ":" in ip: return "Unknown"
+        if not ip or ":" in ip:
+            return "Unknown"
         ip_obj = ipaddress.ip_address(ip)
-        if ip_obj.is_private or ip_obj.is_loopback: return "Local"
+        if ip_obj.is_private or ip_obj.is_loopback:
+            return "Local"
         res = real_asn_lookup(ip)
         return res if res else "Unknown"
-    except: return "Unknown"
+    except:
+        return "Unknown"
+
 
 @lru_cache(maxsize=2048)
 def _geoip_cached(ip):
     try:
-        if not ip or ":" in ip: return "Unknown"
+        if not ip or ":" in ip:
+            return "Unknown"
         ip_obj = ipaddress.ip_address(ip)
-        if ip_obj.is_private or ip_obj.is_loopback: return "Local"
+        if ip_obj.is_private or ip_obj.is_loopback:
+            return "Local"
         res = real_geoip_lookup(ip)
         return res if res else "Unknown"
-    except: return "Unknown"
+    except:
+        return "Unknown"
+
 
 def top_asn(events):
     counter = Counter()
     for e in events:
-        if e.get("src_ip"): counter[_asn_cached(e["src_ip"])] += 1
-        if e.get("dest_ip"): counter[_asn_cached(e["dest_ip"])] += 1
+        if e.get("src_ip"):
+            counter[_asn_cached(e["src_ip"])] += 1
+        if e.get("dest_ip"):
+            counter[_asn_cached(e["dest_ip"])] += 1
     return counter.most_common(5)
+
 
 def top_country(events):
     counter = Counter()
     for e in events:
-        if e.get("src_ip"): counter[_geoip_cached(e["src_ip"])] += 1
-        if e.get("dest_ip"): counter[_geoip_cached(e["dest_ip"])] += 1
+        if e.get("src_ip"):
+            counter[_geoip_cached(e["src_ip"])] += 1
+        if e.get("dest_ip"):
+            counter[_geoip_cached(e["dest_ip"])] += 1
     return counter.most_common(5)
 
+
 def format_top_list(title, items):
-    if not items: return f"📊 *{title}*\nNessun dato."
+    if not items:
+        return f"📊 *{title}*\nNessun dato."
     lines = [f"📊 *{title}*\n"]
     for idx, (val, count) in enumerate(items, 1):
         lines.append(f"{idx}) `{val}` — {count} eventi")
     return "\n".join(lines)
-

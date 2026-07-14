@@ -44,7 +44,10 @@ function renderHostSparklines(data) {
     let html = "";
     for (const ip in data.hosts) {
         const history = data.hosts[ip];
-        const values = history.map(e => e.dns_count + e.tls_count);
+        const values = history.map(e =>
+            (e.dns_count ?? e.dns ?? e.dns_queries ?? 0) +
+            (e.tls_count ?? e.tls ?? e.tls_sessions ?? 0)
+        );
         html += `
             <div style="margin-bottom:10px;">
                 <strong style="color:#00d4ff;">${ip}</strong><br>
@@ -56,7 +59,7 @@ function renderHostSparklines(data) {
 }
 
 /* ============================
-   TABELLE
+   TABELLE (ORIGINALE)
    ============================ */
 function renderTable(data) {
     const ips = Object.keys(data);
@@ -95,6 +98,365 @@ function renderTable(data) {
 
     html += "</table>";
     return html;
+}
+
+function renderPaginatedTable(containerId, data, perPage = 20) {
+    const container = document.getElementById(containerId);
+    container.innerHTML = "";
+
+    const ips = Object.keys(data);
+    let rows = [];
+
+    ips.forEach(ip => {
+        data[ip].forEach(entry => {
+            rows.push({ ip, ...entry });
+        });
+    });
+
+    // Sort by timestamp desc
+    rows.sort((a, b) => {
+        const ta = a.ts || a.timestamp || 0;
+        const tb = b.ts || b.timestamp || 0;
+        return new Date(tb) - new Date(ta);
+    });
+
+    let page = 0;
+
+    function renderPage() {
+        const start = page * perPage;
+        const end = start + perPage;
+        const slice = rows.slice(start, end);
+
+        if (slice.length === 0) {
+            container.innerHTML = `<p style="color:#8b949e;">Nessun dato disponibile.</p>`;
+            return;
+        }
+
+        let html = "<table class='table'><tr>";
+        const keys = Object.keys(slice[0]);
+        keys.forEach(k => html += `<th style="color:#00d4ff;">${k}</th>`);
+        html += "</tr>";
+
+        slice.forEach(entry => {
+            html += "<tr>";
+            keys.forEach(k => html += `<td style="color:#c9d1d9;">${entry[k]}</td>`);
+            html += "</tr>";
+        });
+
+        html += "</table>";
+        container.innerHTML = html;
+
+        // Navigation buttons
+        const nav = document.createElement("div");
+        nav.style = "margin-top:10px;display:flex;gap:10px;";
+
+        const prevBtn = document.createElement("button");
+        prevBtn.textContent = "Pagina precedente";
+        prevBtn.style = "padding:8px 12px;background:#00d4ff;color:#000;border:none;border-radius:4px;cursor:pointer;";
+        prevBtn.onclick = () => { if (page > 0) { page--; renderPage(); } };
+
+        const nextBtn = document.createElement("button");
+        nextBtn.textContent = "Pagina successiva";
+        nextBtn.style = "padding:8px 12px;background:#00d4ff;color:#000;border:none;border-radius:4px;cursor:pointer;";
+        nextBtn.onclick = () => { if (end < rows.length) { page++; renderPage(); } };
+
+        if (page > 0) nav.appendChild(prevBtn);
+        if (end < rows.length) nav.appendChild(nextBtn);
+
+        container.appendChild(nav);
+    }
+
+    renderPage();
+}
+
+function renderTableLimited(data, limit = 20) {
+    const ips = Object.keys(data);
+    if (ips.length === 0) {
+        return `<p style="color:#8b949e;">Nessun dato disponibile.</p>`;
+    }
+
+    let rows = [];
+    ips.forEach(ip => {
+        data[ip].forEach(entry => {
+            rows.push({ ip, ...entry });
+        });
+    });
+
+    // Sort by timestamp desc
+    rows.sort((a, b) => {
+        const ta = a.ts || a.timestamp || 0;
+        const tb = b.ts || b.timestamp || 0;
+        return new Date(tb) - new Date(ta);
+    });
+
+    const limited = rows.slice(0, limit);
+
+    let html = "<table class='table'><tr>";
+    const keys = Object.keys(limited[0]);
+    keys.forEach(k => html += `<th style="color:#00d4ff;">${k}</th>`);
+    html += "</tr>";
+
+    limited.forEach(entry => {
+        html += "<tr>";
+        keys.forEach(k => html += `<td style="color:#c9d1d9;">${entry[k]}</td>`);
+        html += "</tr>";
+    });
+
+    html += "</table>";
+    return html;
+}
+
+function appendPaginatedRows(containerId, data) {
+    let page = 1;
+    const perPage = 20;
+
+    const container = document.getElementById(containerId);
+    if (!container) return;
+
+    const table = container.querySelector("table");
+    if (!table) return;
+
+    // Flatten
+    const ips = Object.keys(data);
+    let rows = [];
+    ips.forEach(ip => {
+        data[ip].forEach(entry => {
+            rows.push({ ip, ...entry });
+        });
+    });
+
+    // Sort by timestamp desc
+    rows.sort((a, b) => {
+        const ta = a.ts || a.timestamp || 0;
+        const tb = b.ts || b.timestamp || 0;
+        return new Date(tb) - new Date(ta);
+    });
+
+    function appendPage() {
+        const start = page * perPage;
+        const end = start + perPage;
+        const slice = rows.slice(start, end);
+
+        if (slice.length === 0) return;
+
+        const keys = Object.keys(slice[0]);
+
+        slice.forEach(entry => {
+            let tr = "<tr>";
+            keys.forEach(k => tr += `<td style="color:#c9d1d9;">${entry[k]}</td>`);
+            tr += "</tr>";
+            table.innerHTML += tr;
+        });
+
+        page++;
+
+        if (end >= rows.length) {
+            loadBtn.style.display = "none";
+        }
+    }
+
+    const loadBtn = document.createElement("button");
+    loadBtn.textContent = "Carica altri";
+    loadBtn.style = "margin-top:10px;padding:8px 12px;background:#00d4ff;color:#000;border:none;border-radius:4px;cursor:pointer;";
+    loadBtn.onclick = appendPage;
+
+    if (rows.length > perPage) {
+        container.appendChild(loadBtn);
+    }
+}
+
+/* ============================
+   PAGINAZIONE DRIFT (NUOVO)
+   ============================ */
+function paginateDrift(data, page, perPage) {
+    const ips = Object.keys(data);
+    let rows = [];
+
+    // Filtro 24h
+    const cutoff = Date.now() - (24 * 60 * 60 * 1000);
+
+    ips.forEach(ip => {
+        data[ip].forEach(entry => {
+            const ts = new Date(entry.timestamp || entry.ts).getTime();
+            if (ts >= cutoff) {
+                rows.push({ ip, ...entry });
+            }
+        });
+    });
+
+    // Ordina per timestamp decrescente
+    rows.sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
+
+    // Limite massimo 100
+    rows = rows.slice(0, 100);
+
+    // Paginazione
+    const start = (page - 1) * perPage;
+    const end = start + perPage;
+
+    return {
+        pageRows: rows.slice(start, end),
+        total: rows.length
+    };
+}
+
+function renderDriftPaginated(data) {
+    let page = 1;
+    const perPage = 20;
+
+    const container = document.getElementById("persona-drift");
+    container.innerHTML = "";
+
+    function renderPage() {
+        const { pageRows, total } = paginateDrift(data, page, perPage);
+
+        if (pageRows.length === 0 && page === 1) {
+            container.innerHTML = `<p style="color:#8b949e;">Nessun dato disponibile (ultime 24h).</p>`;
+            return;
+        }
+
+        let html = "<table class='table'><tr>";
+
+        const keys = Object.keys(pageRows[0]);
+        keys.forEach(k => {
+            html += `<th style="color:#00d4ff;">${k}</th>`;
+        });
+        html += "</tr>";
+
+        pageRows.forEach(entry => {
+            html += "<tr>";
+            keys.forEach(k => {
+                html += `<td style="color:#c9d1d9;">${entry[k]}</td>`;
+            });
+            html += "</tr>";
+        });
+
+        html += "</table>";
+
+        container.innerHTML = html;
+
+        // Bottone "Carica altri"
+        if (page * perPage < total) {
+            const btn = document.createElement("button");
+            btn.textContent = "Carica altri";
+            btn.style = "margin-top:10px;padding:8px 12px;background:#00d4ff;color:#000;border:none;border-radius:4px;cursor:pointer;";
+            btn.onclick = () => {
+                page++;
+                renderPage();
+            };
+            container.appendChild(btn);
+        }
+    }
+
+    renderPage();
+}
+
+function renderRiskPaginated(data) {
+    let page = 1;
+    const perPage = 20;
+
+    const container = document.getElementById("persona-risk");
+    container.innerHTML = "";
+
+    function renderPage() {
+        const ips = Object.keys(data);
+        let rows = [];
+
+        ips.forEach(ip => {
+            data[ip].forEach(entry => {
+                rows.push({ ip, ...entry });
+            });
+        });
+
+        rows.sort((a, b) => new Date(b.ts) - new Date(a.ts));
+
+        const start = (page - 1) * perPage;
+        const end = start + perPage;
+        const pageRows = rows.slice(start, end);
+
+        if (pageRows.length === 0 && page === 1) {
+            container.innerHTML = `<p style="color:#8b949e;">Nessun dato disponibile.</p>`;
+            return;
+        }
+
+        let html = "<table class='table'><tr>";
+        const keys = Object.keys(pageRows[0]);
+        keys.forEach(k => html += `<th style="color:#00d4ff;">${k}</th>`);
+        html += "</tr>";
+
+        pageRows.forEach(entry => {
+            html += "<tr>";
+            keys.forEach(k => html += `<td style="color:#c9d1d9;">${entry[k]}</td>`);
+            html += "</tr>";
+        });
+
+        html += "</table>";
+        container.innerHTML = html;
+
+        if (end < rows.length) {
+            const btn = document.createElement("button");
+            btn.textContent = "Carica altri";
+            btn.style = "margin-top:10px;padding:8px 12px;background:#00d4ff;color:#000;border:none;border-radius:4px;cursor:pointer;";
+            btn.onclick = () => { page++; renderPage(); };
+            container.appendChild(btn);
+        }
+    }
+
+    renderPage();
+}
+
+function renderStabilityPaginated(data) {
+    let page = 1;
+    const perPage = 20;
+
+    const container = document.getElementById("persona-stability");
+    container.innerHTML = "";
+
+    function renderPage() {
+        const ips = Object.keys(data);
+        let rows = [];
+
+        ips.forEach(ip => {
+            data[ip].forEach(entry => {
+                rows.push({ ip, ...entry });
+            });
+        });
+
+        rows.sort((a, b) => new Date(b.ts) - new Date(a.ts));
+
+        const start = (page - 1) * perPage;
+        const end = start + perPage;
+        const pageRows = rows.slice(start, end);
+
+        if (pageRows.length === 0 && page === 1) {
+            container.innerHTML = `<p style="color:#8b949e;">Nessun dato disponibile.</p>`;
+            return;
+        }
+
+        let html = "<table class='table'><tr>";
+        const keys = Object.keys(pageRows[0]);
+        keys.forEach(k => html += `<th style="color:#00d4ff;">${k}</th>`);
+        html += "</tr>";
+
+        pageRows.forEach(entry => {
+            html += "<tr>";
+            keys.forEach(k => html += `<td style="color:#c9d1d9;">${entry[k]}</td>`);
+            html += "</tr>";
+        });
+
+        html += "</table>";
+        container.innerHTML = html;
+
+        if (end < rows.length) {
+            const btn = document.createElement("button");
+            btn.textContent = "Carica altri";
+            btn.style = "margin-top:10px;padding:8px 12px;background:#00d4ff;color:#000;border:none;border-radius:4px;cursor:pointer;";
+            btn.onclick = () => { page++; renderPage(); };
+            container.appendChild(btn);
+        }
+    }
+
+    renderPage();
 }
 
 /* ============================
@@ -146,12 +508,11 @@ function renderDriftChart(driftData) {
 }
 
 /* ============================
-   MAPPA DARK + HEATMAP AGGRESSIVA
+   MAPPA DARK + HEATMAP
    ============================ */
 function renderHeatmap(hosts) {
     const map = L.map("persona-map").setView([41.1, 16.8], 11);
 
-    // DARK MODE TILE (NO 401)
     L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png", {
         maxZoom: 18
     }).addTo(map);
@@ -163,7 +524,6 @@ function renderHeatmap(hosts) {
             const dns = entry.dns_count || 0;
             const tls = entry.tls_count || 0;
 
-            // HEATMAP AGGRESSIVA
             let intensity = (dns + tls) / 500;
             if (intensity < 0.05) intensity = 0.05;
 
@@ -298,23 +658,22 @@ async function loadPersona() {
                 hosts_tracked: Object.keys(data.hosts).length,
             });
 
-        // TABELLE
-        document.getElementById("persona-drift").innerHTML =
-            renderTable(data.drift);
+        // DRIFT PAGINATO (NUOVO)
+        renderPaginatedTable("persona-drift", data.drift, 20);
 
-        document.getElementById("persona-risk").innerHTML =
-            renderTable(data.risk);
+        // RISK PAGINATO
+        renderPaginatedTable("persona-risk", data.risk, 20);
 
-        document.getElementById("persona-stability").innerHTML =
-            renderTable(data.stability);
+        // STABILITY PAGINATO
+        renderPaginatedTable("persona-stability", data.stability, 20);
 
         // DRIFT CHART
         renderDriftChart(data.drift);
 
-        // MAPPA DARK + HEATMAP AGGRESSIVA
+        // MAPPA
         renderHeatmap(data.hosts);
 
-        // TIMELINE SEPARATA INTERNAL / EXTERNAL
+        // TIMELINE
         const timelines = renderTimeline(data.hosts);
 
         document.getElementById("persona-timeline-internal").innerHTML =

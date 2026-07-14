@@ -25,12 +25,15 @@ def is_private_ip(ip):
     """Check if IP is private (RFC 1918)."""
     if not ip:
         return True
-    return (ip.startswith("192.168.") or
-            ip.startswith("10.") or
-            ip.startswith("172.") or
-            ip.startswith("127.") or
-            ip.startswith("169.254.") or
-            ip == "::1" or ip.startswith("fe80:"))
+    return (
+        ip.startswith("192.168.") or
+        ip.startswith("10.") or
+        ip.startswith("172.") or
+        ip.startswith("127.") or
+        ip.startswith("169.254.") or
+        ip == "::1" or ip.startswith("fe80:")
+    )
+
 
 def calculate_persona_status(events, ip_filter=None):
     """
@@ -99,16 +102,15 @@ def calculate_persona_status(events, ip_filter=None):
     # Caso C: NOMINALE
     return dns_ratio, "🟢 NOMINALE", []
 
+
 def load_persona_cache(ip):
     """
     Carica il profilo Persona completo per un IP.
     Combina dati dalla cache locale con analisi live.
     """
     try:
-
-        # Cleanup automatico ogni 100 chiamate (probabilistico)
         import random
-        if random.random() < 0.01:  # 1% di probabilità
+        if random.random() < 0.01:
             from modules.persona_evolution import cleanup_old_history
             cleanup_old_history(max_days=30)
 
@@ -136,7 +138,7 @@ def load_persona_cache(ip):
         # 4. Calcola score
         score = 85 if "STEALTH" in persona_status else 45 if "LOW_COVERAGE" in persona_status else 10
 
-        # 5. Persona Evolution Engine — dedup + shift detection + alert
+        # 5. Persona Evolution Engine
         try:
             from modules.persona_evolution import (
                 record_persona_state, load_persona_history,
@@ -163,9 +165,8 @@ def load_persona_cache(ip):
         except Exception as e:
             logger.error(f"[PERSONA_EVOLUTION] Errore integrazione evolution engine per {ip}: {e}")
 
-        # 6. Behavioral Delta Engine — micro‑variazioni
+        # 6. Behavioral Delta Engine
         try:
-            # Costruiamo un "prev" sintetico dai dati grezzi, se presenti
             prev = {
                 "dns_ratio": raw_data.get("dns_ratio", 0),
                 "tls_entropy": raw_data.get("tls_entropy", 0),
@@ -186,7 +187,6 @@ def load_persona_cache(ip):
                 "tags": raw_data.get("tags", [])
             }
 
-            # Se abbiamo almeno un dato precedente, registriamo il delta
             if raw_data:
                 from modules.persona_engine_delta import record_delta
                 record_delta(ip, prev, curr)
@@ -194,7 +194,7 @@ def load_persona_cache(ip):
         except Exception as delta_err:
             logger.error(f"[DELTA] Errore Delta Engine per {ip}: {delta_err}")
 
-        # 7. Persona Drift Engine — trend 24h
+        # 7. Persona Drift Engine
         try:
             from modules.persona_drift_engine import calculate_drift_for_ip
             drift = calculate_drift_for_ip(ip, hours=24)
@@ -217,7 +217,7 @@ def load_persona_cache(ip):
             logger.debug(f"[RISK] Risk Projection per {ip}: {risk}")
         except Exception as risk_err:
             logger.error(f"[RISK] Errore Risk Projection per {ip}: {risk_err}")
-
+            risk = None
 
         # 10. Costruisci profilo completo
         profile = {
@@ -233,7 +233,10 @@ def load_persona_cache(ip):
             "dns_count": raw_data.get("dns_count", 0),
             "bytes_out": raw_data.get("bytes_out", 0),
             "ports": raw_data.get("ports", []),
-            "baseline_z": raw_data.get("baseline_z", 0)
+            "baseline_z": raw_data.get("baseline_z", 0),
+            "risk": risk,
+            "drift": raw_data.get("drift", None),
+            "psi": raw_data.get("psi", None)
         }
 
         return profile
@@ -241,6 +244,7 @@ def load_persona_cache(ip):
     except Exception as e:
         logger.error(f"[PERSONA_ENGINE] Errore caricamento profilo per {ip}: {e}")
         return None
+
 
 def save_persona_cache(ip, data):
     """Salva dati grezzi nella cache."""
@@ -253,6 +257,7 @@ def save_persona_cache(ip, data):
     except Exception as e:
         logger.error(f"[PERSONA_ENGINE] Errore salvataggio cache per {ip}: {e}")
         return False
+
 
 def get_all_personas():
     """Restituisce tutti i profili Persona salvati."""
@@ -272,6 +277,7 @@ def get_all_personas():
     except Exception as e:
         logger.error(f"[PERSONA_ENGINE] Errore caricamento tutte le personas: {e}")
         return personas
+
 
 def reset_persona(ip):
     """Resetta il profilo Persona per un IP."""

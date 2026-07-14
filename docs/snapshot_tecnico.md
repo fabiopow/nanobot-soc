@@ -1,25 +1,25 @@
-# 🛰️ NANOBOT SOC — SNAPSHOT TECNICO v14.10.71
-Aggiornato al: 2026-07-14 05:35
+# 🛰️ NANOBOT SOC — SNAPSHOT TECNICO v14.10.73
+Aggiornato al: 2026-07-14 06:52
 
 ## 📊 Performance Reali (Misurate)
 | Componente | Valore |
 |------------|--------|
-| Import Time | 0.959s |
+| Import Time | 0.931s |
 | Comandi Totali | 268 |
-| Memory Totale | 2411MB |
-| CPU Idle | 69.2% |
+| Memory Totale | 2262MB |
+| CPU Idle | 97.3% |
 | Anomalie Totali | 258 |
 | Unused Imports | 124 |
 | Redefinitions | 70 |
 
 ## 📝 Ultimi Commit
-- a1534ae 🔧 Fix critico Elastic URL: rimosso '/_search' dal path base per consentire l'indicizzazione corretta dei documenti
-- bfdd0cb 🔧 Fix critico Elastic: usato requests.post invece del client Python per bypassare UnsupportedProductError
-- 9230169 🔧 Fix ID Elastic: generato ID univoco ibrido (flow_id o timestamp+IP) per compatibilità Micro-Sniffer
-- 1ce60b8 🔧 Fix compatibilità: ja3_enricher ora supporta sia formato Suricata che Micro-Sniffer
-- 659d111 ✨ JA3 Micro-Sniffer: cattura TLS indipendente da Suricata
-- bc6d8be 🔧 Fix: restart_service si bloccava riavviando il proprio processo (dashboard)
-- 838240b 🔧 Fix critico: ServiceManager non istanziata in web/app.py
-- a23971e 📚 Auto-update docs v2.0: v14.10.70, 268 commands, 258 anomalies
-- b27be29 🔧 Fix critico Service Manager: ripristinata sintassi JS valida per rendering card
-- 48d0a88 🔧 Fix Service Manager: card colorate ora usano stato reale servizio (non healthcheck)
+- d8e0d32 🧹 Cleanup: rimosso alert di debug dalla dashboard JA3 alerts
+- 12635fd 🔧 Fix typo: corretto 'contaner' in 'container' (alerts-container) per far renderizzare gli allarmi
+- 98d85b0 🔬 Diagnosi infallibile: aggiunto alert() e log dettagliati per tracciare l'esecuzione JS
+- 3c56455 💥 Fix nucleare cache: rinominato ja3_alerts.js in ja3_alerts_v3.js + debug console
+- e9a69f1 🔧 Fix cache browser: aggiunto cache-buster (?v=2) a ja3_alerts.js
+- dc8ce3f 🔧 Fix dashboard JA3: riscrittura completa ja3_alerts.js con variabile mitre correttamente dichiarata
+- de267f8 🔧 Fix definitivo: riscrittura completa e pulita di ja3_enricher.py con MITRE mapping corretto
+- 8419f5f 🔧 Fix definitivo MITRE Mapping: funzione get_mitre_techniques applicata correttamente al dizionario doc
+- 20808bb ✨ MITRE ATT&CK Mapping: integrazione tattica negli alert JA3
+- 4d5b0a9 ✨ JA3 Sniffer v2: Parsing TLS completo, reassembly base e filtro GREASE (RFC 8701) per hash matematicamente accurati

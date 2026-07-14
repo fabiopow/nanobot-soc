@@ -5,6 +5,20 @@ Tutte le modifiche importanti a Nanobot SOC Engine saranno documentate in questo
 Il formato è basato su [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 e questo progetto aderisce a [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [14.10.73] - 2026-07-14
+
+### Commits
+- d8e0d32 🧹 Cleanup: rimosso alert di debug dalla dashboard JA3 alerts
+- 12635fd 🔧 Fix typo: corretto 'contaner' in 'container' (alerts-container) per far renderizzare gli allarmi
+- 98d85b0 🔬 Diagnosi infallibile: aggiunto alert() e log dettagliati per tracciare l'esecuzione JS
+- 3c56455 💥 Fix nucleare cache: rinominato ja3_alerts.js in ja3_alerts_v3.js + debug console
+- e9a69f1 🔧 Fix cache browser: aggiunto cache-buster (?v=2) a ja3_alerts.js
+- dc8ce3f 🔧 Fix dashboard JA3: riscrittura completa ja3_alerts.js con variabile mitre correttamente dichiarata
+- de267f8 🔧 Fix definitivo: riscrittura completa e pulita di ja3_enricher.py con MITRE mapping corretto
+- 8419f5f 🔧 Fix definitivo MITRE Mapping: funzione get_mitre_techniques applicata correttamente al dizionario doc
+- 20808bb ✨ MITRE ATT&CK Mapping: integrazione tattica negli alert JA3
+- 4d5b0a9 ✨ JA3 Sniffer v2: Parsing TLS completo, reassembly base e filtro GREASE (RFC 8701) per hash matematicamente accurati
+
 ## [14.10.71] - 2026-07-14
 
 ### Commits
