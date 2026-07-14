@@ -103,12 +103,15 @@ def check_ja3(ja3, ja3s, intel, cache):
     return {"status": "UNKNOWN", "name": "No JA3 Hash", "type": "unknown", "api_count": 0, "tags": []}
 
 
+    except Exception:
+        return []
+
+
 def get_mitre_techniques(description):
     """Restituisce le tecniche MITRE ATT&CK associate alla famiglia di minaccia"""
     try:
         with open("/opt/nanobot/data/ja3_mitre_map.json", "r") as f:
             mapping = json.load(f)
-        # Cerca una corrispondenza (case-insensitive) nella descrizione
         desc_lower = description.lower() if description else ""
         for key, techniques in mapping.items():
             if key.lower() in desc_lower:
@@ -158,9 +161,7 @@ def process_and_enrich():
                     "ja3_description": threat["name"],
                     "mitre_techniques": get_mitre_techniques(threat["name"]),
                     "nanobot_enriched": True
-                }
-                
-                # 1. Invia a Elastic usando requests (bypassa i controlli rigidi del client Python v8)
+                }# 1. Invia a Elastic usando requests (bypassa i controlli rigidi del client Python v8)
                 try:
                     flow_id = ev.get("flow_id") or ev.get("timestamp", "").replace(":", "").replace(".", "").replace("-", "")
                     src_ip = ev.get("src_ip") or "unknown"
