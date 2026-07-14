@@ -223,6 +223,26 @@ class ServiceManager:
             return self._restart_wazuh_api()
         
         systemd_service = MANAGED_SERVICES[service_name]
+
+        # Caso speciale: il servizio dashboard non può attendere in modo
+        # sincrono il proprio riavvio, perché il processo che dovrebbe
+        # rispondere è quello che viene terminato a metà. Lo lanciamo in
+        # background e rispondiamo subito, senza attendere l'esito.
+        if systemd_service == 'nanobot-dashboard.service':
+            try:
+                subprocess.Popen(
+                    ['bash', '-c', 'sleep 1 && systemctl restart nanobot-dashboard.service'],
+                    start_new_session=True
+                )
+                self._log_action('restart', service_name, 'success', 'Riavvio dashboard avviato in background')
+                return {
+                    'status': 'success',
+                    'message': '✅ Riavvio dashboard avviato (la connessione potrebbe interrompersi per qualche secondo)',
+                    'service': service_name
+                }
+            except Exception as e:
+                self._log_action('restart', service_name, 'error', str(e))
+                return {'status': 'error', 'error': f'Errore avvio riavvio dashboard: {e}'}
         
         try:
             cmd = ['systemctl', 'restart', systemd_service]
