@@ -8,7 +8,6 @@ import os
 import requests
 import base64
 from datetime import datetime
-from elasticsearch import Elasticsearch
 from modules.ja3_alert_engine import should_alert, trigger_ja3_alert
 
 EVE_PATH = "/opt/nanobot/logs/ja3_raw_sniff.log"
@@ -16,23 +15,13 @@ INTEL_PATH = "/opt/nanobot/data/ja3_threat_intel.json"
 CACHE_PATH = "/opt/nanobot/data/ja3_api_cache.json"
 ES_INDEX = "nanobot-ja3-enriched"
 
-# Connessione a Elasticsearch con la sintassi corretta del tuo sistema
 from modules.secret_loader import get_elastic_user, get_elastic_pass, get_elastic_url
 es_user = get_elastic_user()
 es_pass = get_elastic_pass()
 es_url = get_elastic_url()
 
-# Codifica Base64 per l'header di autorizzazione
 auth_string = f"{es_user}:{es_pass}"
 encoded_auth = base64.b64encode(auth_string.encode('utf-8')).decode('utf-8')
-
-es = Elasticsearch(
-    [es_url],
-    headers={"Authorization": f"Basic {encoded_auth}"},
-    verify_certs=False,
-    ssl_show_warn=False,
-    request_timeout=10
-)
 
 def load_ja3_intel():
     try:
@@ -70,9 +59,12 @@ def lookup_ja3_api(ja3_hash, cache):
             if isinstance(data, list) and len(data) > 0:
                 tags = data[0].get("tags", [])
                 count = data[0].get("count", 0)
+                name = data[0].get("name", "Unknown")
+                if isinstance(name, list):
+                    name = ", ".join(name)
                 result = {
                     "status": "WARN",
-                    "name": f"API: {', '.join(tags) if tags else 'Known Fingerprint'}",
+                    "name": f"API: {name}" if name != "Unknown" else "Known Fingerprint",
                     "type": "api_lookup",
                     "api_count": count,
                     "tags": tags
@@ -101,11 +93,6 @@ def check_ja3(ja3, ja3s, intel, cache):
     if ja3:
         return lookup_ja3_api(ja3, cache)
     return {"status": "UNKNOWN", "name": "No JA3 Hash", "type": "unknown", "api_count": 0, "tags": []}
-
-
-    except Exception:
-        return []
-
 
 def get_mitre_techniques(description):
     """Restituisce le tecniche MITRE ATT&CK associate alla famiglia di minaccia"""
@@ -152,7 +139,6 @@ def process_and_enrich():
                         "sni": ev.get("tls", {}).get("sni") or ev.get("sni", "unknown"),
                         "version": ev.get("tls", {}).get("version") or "TLS"
                     },
-                    "data_source": "micro_sniffer" if "ja3" in ev and "event_type" not in ev else "suricata",
                     "ja3_status": threat["status"],
                     "ja3_threat_level": threat["status"],
                     "ja3_family": threat["type"],
@@ -160,14 +146,15 @@ def process_and_enrich():
                     "ja3_api_count": threat.get("api_count", 0),
                     "ja3_description": threat["name"],
                     "mitre_techniques": get_mitre_techniques(threat["name"]),
+                    "data_source": "micro_sniffer" if "ja3" in ev and "event_type" not in ev else "suricata",
                     "nanobot_enriched": True
-                }# 1. Invia a Elastic usando requests (bypassa i controlli rigidi del client Python v8)
+                }
+                
                 try:
                     flow_id = ev.get("flow_id") or ev.get("timestamp", "").replace(":", "").replace(".", "").replace("-", "")
                     src_ip = ev.get("src_ip") or "unknown"
                     doc_id = f"ja3-{flow_id}-{src_ip}"
                     
-                    # Puliamo l'URL base da eventuali '/_search' finali, necessari per le query ma non per l'indicizzazione
                     clean_es_url = es_url.rstrip('/')
                     if clean_es_url.endswith('/_search'):
                         clean_es_url = clean_es_url[:-8]
@@ -183,7 +170,6 @@ def process_and_enrich():
                 except Exception as e:
                     print(f"[JA3 ENRICHER] Errore Elastic: {e}")
                 
-                # 2. Controlla e invia Alert Telegram (INDIPENDENTE da Elastic)
                 if should_alert(doc):
                     trigger_ja3_alert(doc)
                     
