@@ -1,12 +1,16 @@
+# modules/ja3_alert_engine.py
 import sys
 sys.path.insert(0, "/opt/nanobot")
-# modules/ja3_alert_engine.py
+
 import json
 import os
+import time
 from datetime import datetime
 from modules.telegram_alert import send_alert as send_telegram
 
 LOG_PATH = "/opt/nanobot/logs/ja3_alerts.log"
+COOLDOWN_PATH = "/opt/nanobot/data/ja3_alert_cooldown.json"
+COOLDOWN_MINUTES = 15
 
 def log_alert(data):
     try:
@@ -14,6 +18,28 @@ def log_alert(data):
             f.write(json.dumps(data) + "\n")
     except Exception as e:
         print(f"[JA3 ALERT] Errore scrittura log: {e}")
+
+def is_cooldown_active(ja3_hash):
+    """Restituisce True se l'allarme per questo JA3 è stato inviato di recente"""
+    try:
+        if os.path.exists(COOLDOWN_PATH):
+            with open(COOLDOWN_PATH, 'r') as f:
+                cooldowns = json.load(f)
+        else:
+            cooldowns = {}
+        
+        now = time.time()
+        if ja3_hash in cooldowns:
+            if now - cooldowns[ja3_hash] < (COOLDOWN_MINUTES * 60):
+                return True  # Ancora in cooldown
+        
+        # Aggiorna o imposta il nuovo cooldown
+        cooldowns[ja3_hash] = now
+        with open(COOLDOWN_PATH, 'w') as f:
+            json.dump(cooldowns, f)
+        return False
+    except Exception:
+        return False  # In caso di errore, permette l'allarme (fail-open)
 
 def should_alert(ev):
     if ev.get("ja3_threat_level") == "CRIT":
@@ -26,7 +52,13 @@ def should_alert(ev):
     return False
 
 def trigger_ja3_alert(ev):
-    # Formattato in HTML per compatibilità con parse_mode di telegram_alert.py
+    ja3_hash = ev.get('ja3') or ev.get('ja3s') or 'unknown'
+    
+    # 🛡️ CONTROLLO ANTI-SPAM
+    if is_cooldown_active(ja3_hash):
+        print(f"[JA3 ALERT] ⏸️ Cooldown attivo per {ja3_hash[:16]}... (salto invio)")
+        return
+
     msg = (
         f"🚨 <b>JA3 Threat Detected</b>\n"
         f"<b>Family:</b> <code>{ev.get('ja3_family', 'Unknown')}</code>\n"
