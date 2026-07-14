@@ -115,15 +115,22 @@ def enrich_with_persona(ip):
         if not ip:
             return {}
         persona = load_persona_cache(ip)
+        print(f"\n[DEBUG PERSONA] Dati grezzi per IP {ip}: {persona}")
+        
         if not persona or not isinstance(persona, dict):
+            print(f"[DEBUG PERSONA] Nessun dato valido, restituisco {{}}")
             return {}
         
-        # Costruiamo il dizionario includendo solo i valori non None
         result = {}
         if persona.get("process_name") is not None:
             result["persona_process"] = persona["process_name"]
+            
+        # Fallback: usa 'score' se 'risk_score' non esiste
         if persona.get("risk_score") is not None:
             result["persona_risk_score"] = persona["risk_score"]
+        elif persona.get("score") is not None:
+            result["persona_risk_score"] = persona["score"]
+            
         if persona.get("dns_ratio") is not None:
             result["persona_dns_ratio"] = persona["dns_ratio"]
         if persona.get("behavior_tags"):
@@ -131,9 +138,12 @@ def enrich_with_persona(ip):
         if persona.get("persona_status") is not None:
             result["persona_status"] = persona["persona_status"]
             
+        print(f"[DEBUG PERSONA] Dizionario finale costruito: {result}\n")
         return result
     except Exception as e:
-        print(f"[DEBUG PERSONA] Errore per IP {ip}: {e}")
+        print(f"[DEBUG PERSONA] Eccezione per IP {ip}: {e}")
+        import traceback
+        traceback.print_exc()
         return {}
 
 def tail_eve(lines=100):
