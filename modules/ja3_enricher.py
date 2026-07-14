@@ -110,12 +110,13 @@ def get_mitre_techniques(description):
 
 
 def enrich_with_persona(ip):
-    """Arricchisce l evento con i dati comportamentali della Persona Engine"""
+    """Arricchisce l'evento con i dati comportamentali della Persona Engine"""
     try:
         if not ip:
             return {}
         persona = load_persona_cache(ip)
-        print(f"\n[DEBUG PERSONA] Dati grezzi per IP {ip}: {persona}")
+        print(f"
+[DEBUG PERSONA] Dati grezzi per IP {ip}: {persona}")
         if not persona or not isinstance(persona, dict):
             return {}
         result = {}
@@ -131,13 +132,14 @@ def enrich_with_persona(ip):
             result["persona_behavior_tags"] = persona["behavior_tags"]
         if persona.get("persona_status") is not None:
             result["persona_status"] = persona["persona_status"]
-        print(f"[DEBUG PERSONA] Dizionario finale: {result}\n")
+        print(f"[DEBUG PERSONA] Dizionario finale: {result}
+")
         return result
     except Exception as e:
         print(f"[DEBUG PERSONA] Eccezione: {e}")
         return {}
 
-def tail_eve
+def tail_eve(lines=100):
     if not os.path.exists(EVE_PATH):
         return []
     try:
