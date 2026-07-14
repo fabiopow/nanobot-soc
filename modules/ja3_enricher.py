@@ -1,3 +1,4 @@
+from modules.ja3_alert_engine import should_alert, send_alert
 # modules/ja3_enricher.py
 import subprocess
 import urllib3
@@ -139,6 +140,11 @@ def process_and_enrich():
                     doc_id = f"ja3-{ev.get('flow_id')}"
                     es.index(index=ES_INDEX, id=doc_id, document=doc)
                     enriched_count += 1
+                    
+                    # 🔥 JA3 ALERT ENGINE: Controlla se generare un allarme
+                    if should_alert(doc):
+                        send_alert(doc)
+                        
                 except Exception as e:
                     print(f"[JA3 ENRICHER] Errore invio a Elastic: {e}")
                     

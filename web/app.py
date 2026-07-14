@@ -2877,5 +2877,36 @@ async def ja3_page(request: Request):
     return templates.TemplateResponse("ja3.html", {"request": request})
 
 
+
+@app.get("/api/ja3/alerts")
+async def api_ja3_alerts():
+    """Restituisce gli ultimi 200 allarmi JA3 dal file di log"""
+    import subprocess
+    import json
+    log_path = "/opt/nanobot/logs/ja3_alerts.log"
+    alerts = []
+    if os.path.exists(log_path):
+        try:
+            # Usa tail per efficienza invece di caricare tutto il file in memoria
+            out = subprocess.check_output(['tail', '-n', '200', log_path], text=True, timeout=5)
+            for line in out.strip().split('
+'):
+                if line.strip():
+                    try:
+                        alerts.append(json.loads(line))
+                    except json.JSONDecodeError:
+                        pass
+        except Exception:
+            pass
+    return {"alerts": alerts}
+
+
+
+@app.get("/ja3-alerts")
+async def ja3_alerts_page(request: Request):
+    """Pagina Dashboard Allarmi JA3"""
+    return templates.TemplateResponse("ja3_alerts.html", {"request": request})
+
+
 if __name__ == "__main__":
     uvicorn.run(app, host="0.0.0.0", port=8000)
