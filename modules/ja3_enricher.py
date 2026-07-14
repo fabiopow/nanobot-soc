@@ -118,7 +118,7 @@ def process_and_enrich():
     enriched_count = 0
 
     for ev in events:
-        if ev.get("event_type") == "tls":
+        if ev.get("event_type") == "tls" or "ja3" in ev or "ja3s" in ev:
             ja3 = ev.get("ja3")
             ja3s = ev.get("ja3s")
             if ja3 or ja3s:
@@ -131,9 +131,10 @@ def process_and_enrich():
                     "ja3": ja3,
                     "ja3s": ja3s,
                     "tls": {
-                        "sni": ev.get("tls", {}).get("sni"),
-                        "version": ev.get("tls", {}).get("version")
+                        "sni": ev.get("tls", {}).get("sni") or ev.get("sni", "unknown"),
+                        "version": ev.get("tls", {}).get("version") or "TLS"
                     },
+                    "data_source": "micro_sniffer" if "ja3" in ev and "event_type" not in ev else "suricata",
                     "ja3_status": threat["status"],
                     "ja3_threat_level": threat["status"],
                     "ja3_family": threat["type"],
