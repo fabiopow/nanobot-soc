@@ -1,26 +1,37 @@
+# modules/ja3_enricher.py
 import sys
 sys.path.insert(0, "/opt/nanobot")
-from modules.ja3_alert_engine import should_alert, trigger_ja3_alert
-# modules/ja3_enricher.py
+
 import subprocess
-import urllib3
-urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 import json
 import os
 import requests
+import base64
 from datetime import datetime
 from elasticsearch import Elasticsearch
+from modules.ja3_alert_engine import should_alert, trigger_ja3_alert
 
 EVE_PATH = "/var/log/suricata/eve.json"
 INTEL_PATH = "/opt/nanobot/data/ja3_threat_intel.json"
 CACHE_PATH = "/opt/nanobot/data/ja3_api_cache.json"
 ES_INDEX = "nanobot-ja3-enriched"
 
-# Connessione a Elasticsearch (usa le stesse credenziali del sistema)
+# Connessione a Elasticsearch con la sintassi corretta del tuo sistema
+from modules.secret_loader import get_elastic_user, get_elastic_pass, get_elastic_url
+es_user = get_elastic_user()
+es_pass = get_elastic_pass()
+es_url = get_elastic_url()
+
+# Codifica Base64 per l'header di autorizzazione
+auth_string = f"{es_user}:{es_pass}"
+encoded_auth = base64.b64encode(auth_string.encode('utf-8')).decode('utf-8')
+
 es = Elasticsearch(
-    "https://192.168.1.155:9200",
-    basic_auth=("elastic", "Power_000"),
-    verify_certs=False
+    [es_url],
+    headers={"Authorization": f"Basic {encoded_auth}"},
+    verify_certs=False,
+    ssl_show_warn=False,
+    request_timeout=10
 )
 
 def load_ja3_intel():
@@ -78,7 +89,6 @@ def lookup_ja3_api(ja3_hash, cache):
     return result
 
 def check_ja3(ja3, ja3s, intel, cache):
-    # 1. Controllo locale (priorità massima)
     for j in [ja3, ja3s]:
         if not j: continue
         if j in intel.get("known_malware", {}):
@@ -88,7 +98,6 @@ def check_ja3(ja3, ja3s, intel, cache):
         if j in intel.get("known_benign", {}):
             return {"status": "OK", "name": intel["known_benign"][j], "type": "benign", "api_count": 0, "tags": ["benign", "browser"]}
 
-    # 2. Lookup API se sconosciuto
     if ja3:
         return lookup_ja3_api(ja3, cache)
     return {"status": "UNKNOWN", "name": "No JA3 Hash", "type": "unknown", "api_count": 0, "tags": []}
@@ -103,7 +112,6 @@ def tail_eve(lines=100):
         return []
 
 def process_and_enrich():
-    """Legge gli ultimi eventi, arricchisce e invia a Elastic SOLO se rilevante"""
     events = tail_eve(100)
     intel = load_ja3_intel()
     cache = load_cache()
@@ -116,8 +124,6 @@ def process_and_enrich():
             if ja3 or ja3s:
                 threat = check_ja3(ja3, ja3s, intel, cache)
                 
-                # Invia a Elastic TUTTI gli eventi TLS con JA3, o solo quelli WARN/CRIT? 
-                # Per un SIEM completo, inviamo tutti, ma con il tag di threat level chiaro.
                 doc = {
                     "@timestamp": ev.get("timestamp", datetime.now().isoformat()),
                     "source": {"ip": ev.get("src_ip"), "port": ev.get("src_port")},
@@ -129,7 +135,7 @@ def process_and_enrich():
                         "version": ev.get("tls", {}).get("version")
                     },
                     "ja3_status": threat["status"],
-                    "ja3_threat_level": threat["status"], # CRIT, WARN, OK, UNKNOWN
+                    "ja3_threat_level": threat["status"],
                     "ja3_family": threat["type"],
                     "ja3_tags": threat["tags"],
                     "ja3_api_count": threat.get("api_count", 0),
@@ -137,18 +143,17 @@ def process_and_enrich():
                     "nanobot_enriched": True
                 }
                 
+                # 1. Prova a inviare a Elastic (se fallisce, non blocca l'alert)
                 try:
-                    # Usa l'ID del flusso come ID del documento per evitare duplicati
                     doc_id = f"ja3-{ev.get('flow_id')}"
                     es.index(index=ES_INDEX, id=doc_id, document=doc)
                     enriched_count += 1
-                    
-                    # 🔥 JA3 ALERT ENGINE: Controlla se generare un allarme
-                    if should_alert(doc):
-                        trigger_ja3_alert(doc)
-                        
                 except Exception as e:
-                    print(f"[JA3 ENRICHER] Errore invio a Elastic: {e}")
+                    print(f"[JA3 ENRICHER] Avviso Elastic (non critico): {e}")
+                
+                # 2. Controlla e invia Alert Telegram (INDIPENDENTE da Elastic)
+                if should_alert(doc):
+                    trigger_ja3_alert(doc)
                     
     return enriched_count
 
