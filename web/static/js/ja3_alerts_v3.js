@@ -1,32 +1,44 @@
+console.log("🚀 [DEBUG] File ja3_alerts_v3.js CARICATO DAL BROWSER!");
+alert("✅ JAVASCRIPT CARICATO CON SUCCESSO! Se vedi questo messaggio, il problema è nei dati, non nel codice.");
+
 async function loadAlerts() {
-    const container = document.getElementById("alerts-container");
+    const containerId = "ja3-alerts-contaner";
+    console.log("🔍 [DEBUG] Cerco il contenitore con ID:", containerId);
+    const container = document.getElementById(containerId);
     
     if (!container) {
-        console.error("Container alerts-container non trovato");
+        console.error("❌ [DEBUG] ERRORE: Contenitore '" + containerId + "' NON TROVATO nell'HTML!");
+        alert("ERRORE: Il contenitore '" + containerId + "' non esiste nella pagina HTML.");
         return;
     }
     
-    container.innerHTML = "<p class='loading'>Caricamento allarmi...</p>";
+    container.innerHTML = "<p class='loading'>🔄 Caricamento allarmi in corso...</p>";
     
     try {
         console.log("🚀 [DEBUG] Inizio fetch /api/ja3/alerts");
         const res = await fetch("/api/ja3/alerts");
-        console.log("✅ [DEBUG] Fetch completato, status:", res.status);
+        console.log("✅ [DEBUG] Fetch completato, status HTTP:", res.status);
+        
+        if (!res.ok) {
+            throw new Error("Errore HTTP: " + res.status);
+        }
+        
         const data = await res.json();
+        console.log("📦 [DEBUG] Dati ricevuti:", data);
         
         if (!data.alerts || data.alerts.length === 0) {
-            container.innerHTML = "<p>Nessun allarme attivo.</p>";
+            container.innerHTML = "<p>✅ Nessun allarme attivo al momento.</p>";
             return;
         }
         
-        container.innerHTML = "";
+        container.innerHTML = ""; // Pulisce il messaggio di caricamento
         
         data.alerts.forEach(a => {
             const tags = a.ja3_tags && a.ja3_tags.length > 0 ? a.ja3_tags.join(', ') : 'Nessun tag';
             const mitre = a.mitre_techniques && a.mitre_techniques.length > 0 ? a.mitre_techniques.join(', ') : 'N/A';
             
             const card = document.createElement("div");
-            card.className = `alert-card alert-${a.ja3_threat_level ? a.ja3_threat_level.toLowerCase() : 'unknown'}`;
+            card.className = "alert-card"; // Classe base, lo stile lo gestisce il CSS
             card.innerHTML = `
                 <div class="alert-header">
                     <h3>${a.ja3_description || 'Unknown Threat'}</h3>
@@ -45,12 +57,20 @@ async function loadAlerts() {
             container.appendChild(card);
         });
         
+        console.log("✅ [DEBUG] Rendering completato con successo!");
+        
     } catch (err) {
-        console.error("❌ [DEBUG] ERRORE FATALE:", err);
-        console.error("Errore caricamento allarmi:", err);
-        container.innerHTML = `<p class="error">❌ Errore nel caricamento degli allarmi: ${err.message}</p>`;
+        console.error("❌ [DEBUG] ERRORE FATALE nel caricamento:", err);
+        container.innerHTML = `<p class="error" style="color:red;">❌ Errore nel caricamento: ${err.message}</p>`;
+        alert("ERRORE JS: " + err.message);
     }
 }
 
-loadAlerts();
-setInterval(loadAlerts, 10000);
+// Esegui al caricamento
+document.addEventListener("DOMContentLoaded", function() {
+    console.log("🟢 [DEBUG] DOMContentLoaded, avvio loadAlerts()");
+    loadAlerts();
+});
+
+// Aggiorna ogni 15 secondi
+setInterval(loadAlerts, 15000);
