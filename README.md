@@ -136,7 +136,7 @@ Tutte le API key sono centralizzate in `config/secrets.env`:
 
 | Metrica | Valore |
 |---------|--------|
-| **Import time** | 0.941s (268 comandi) |
+| **Import time** | 0.950s (268 comandi) |
 | **Fusion Engine init** | 0.039s |
 | **Profile Engine init** | 0.224s |
 | **Response time** | <200ms |
