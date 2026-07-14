@@ -2,7 +2,7 @@ console.log("🚀 [DEBUG] File ja3_alerts_v3.js CARICATO DAL BROWSER!");
 alert("✅ JAVASCRIPT CARICATO CON SUCCESSO! Se vedi questo messaggio, il problema è nei dati, non nel codice.");
 
 async function loadAlerts() {
-    const containerId = "ja3-alerts-contaner";
+    const containerId = "alerts-container";
     console.log("🔍 [DEBUG] Cerco il contenitore con ID:", containerId);
     const container = document.getElementById(containerId);
     
