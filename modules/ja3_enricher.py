@@ -1,5 +1,7 @@
 # modules/ja3_enricher.py
 import subprocess
+import urllib3
+urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 import json
 import os
 import requests
