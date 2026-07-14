@@ -5,6 +5,20 @@ Tutte le modifiche importanti a Nanobot SOC Engine saranno documentate in questo
 Il formato è basato su [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 e questo progetto aderisce a [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [14.10.71] - 2026-07-14
+
+### Commits
+- a1534ae 🔧 Fix critico Elastic URL: rimosso '/_search' dal path base per consentire l'indicizzazione corretta dei documenti
+- bfdd0cb 🔧 Fix critico Elastic: usato requests.post invece del client Python per bypassare UnsupportedProductError
+- 9230169 🔧 Fix ID Elastic: generato ID univoco ibrido (flow_id o timestamp+IP) per compatibilità Micro-Sniffer
+- 1ce60b8 🔧 Fix compatibilità: ja3_enricher ora supporta sia formato Suricata che Micro-Sniffer
+- 659d111 ✨ JA3 Micro-Sniffer: cattura TLS indipendente da Suricata
+- bc6d8be 🔧 Fix: restart_service si bloccava riavviando il proprio processo (dashboard)
+- 838240b 🔧 Fix critico: ServiceManager non istanziata in web/app.py
+- a23971e 📚 Auto-update docs v2.0: v14.10.70, 268 commands, 258 anomalies
+- b27be29 🔧 Fix critico Service Manager: ripristinata sintassi JS valida per rendering card
+- 48d0a88 🔧 Fix Service Manager: card colorate ora usano stato reale servizio (non healthcheck)
+
 ## [14.10.70] - 2026-07-14
 
 ### Commits
