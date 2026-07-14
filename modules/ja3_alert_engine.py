@@ -1,3 +1,5 @@
+import sys
+sys.path.insert(0, "/opt/nanobot")
 # modules/ja3_alert_engine.py
 import json
 import os

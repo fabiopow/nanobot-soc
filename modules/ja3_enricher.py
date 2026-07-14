@@ -1,3 +1,5 @@
+import sys
+sys.path.insert(0, "/opt/nanobot")
 from modules.ja3_alert_engine import should_alert, trigger_ja3_alert
 # modules/ja3_enricher.py
 import subprocess
