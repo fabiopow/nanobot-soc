@@ -71,7 +71,6 @@ def trigger_ja3_alert(ev):
         f"<b>JA3:</b> <code>{ev.get('ja3', 'N/A')}</code>\n"
         f"<b>SNI:</b> {ev.get('tls', {}).get('sni', 'N/A')}\n"
         f"<b>Tags:</b> {', '.join(ev.get('ja3_tags', []))}{mitre_str}\n"
-        f"<b>Timestamp:</b> {ev.get('@timestamp')}"
     )
 
     try:

@@ -9,6 +9,7 @@ import requests
 import base64
 from datetime import datetime
 from modules.ja3_alert_engine import should_alert, trigger_ja3_alert
+from modules.persona_engine import get_persona_profile
 
 EVE_PATH = "/opt/nanobot/logs/ja3_raw_sniff.log"
 INTEL_PATH = "/opt/nanobot/data/ja3_threat_intel.json"
@@ -106,6 +107,23 @@ def get_mitre_techniques(description):
         return []
     except Exception:
         return []
+
+
+def enrich_with_persona(ip):
+    """Arricchisce l'evento con i dati comportamentali della Persona Engine"""
+    try:
+        if not ip:
+            return {}
+        persona = get_persona_profile(ip)
+        return {
+            "persona_process": persona.get("process_name"),
+            "persona_risk_score": persona.get("risk_score"),
+            "persona_dns_ratio": persona.get("dns_ratio"),
+            "persona_behavior_tags": persona.get("behavior_tags", []),
+            "persona_status": persona.get("persona_status")
+        }
+    except Exception:
+        return {}
 
 def tail_eve(lines=100):
     if not os.path.exists(EVE_PATH):
