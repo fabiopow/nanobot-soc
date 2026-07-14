@@ -29,9 +29,10 @@ async function loadServices() {
             const uptime = await uptimeRes.json();
             const usage = await usageRes.json();
             
-            // Determina colore badge in base all'healthcheck globale
+            // Il colore della card si basa sullo stato REALE del servizio (systemctl)
+            const statusClass = \`svc-\${status.status.toLowerCase()}\`;
+            // L'healthcheck globale viene mostrato solo come badge informativo
             const hcStatus = healthMap[svc] || status.status;
-            const statusClass = `svc-${hcStatus.toLowerCase()}`;
 
             const oldCard = document.getElementById(`svc-card-${svc}`);
             if (oldCard) oldCard.remove();
