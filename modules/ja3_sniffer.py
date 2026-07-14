@@ -68,6 +68,7 @@ def parse_client_hello(payload):
         idx += 2
         end_ext = idx + ext_len
         extensions, elliptic_curves, ec_point_formats = [], [], []
+        sni_value = None
 
         while idx + 4 <= end_ext and idx + 4 <= len(payload):
             ext_type = int.from_bytes(payload[idx:idx+2], "big")
@@ -77,6 +78,15 @@ def parse_client_hello(payload):
             idx += ext_size
 
             extensions.append(ext_type)
+
+            if ext_type == 0 and len(ext_data) >= 5: # server_name (SNI)
+                try:
+                    # server_name_list_len(2) + name_type(1) + name_len(2) + name
+                    name_len = int.from_bytes(ext_data[3:5], "big")
+                    sni_bytes = ext_data[5:5+name_len]
+                    sni_value = sni_bytes.decode("ascii", errors="ignore")
+                except Exception:
+                    sni_value = None
 
             if ext_type == 10 and len(ext_data) >= 2: # supported_groups
                 ec_len = int.from_bytes(ext_data[0:2], "big")
@@ -102,6 +112,7 @@ def parse_client_hello(payload):
         "extensions": "-".join(str(x) for x in extensions),
         "elliptic_curves": "-".join(str(x) for x in elliptic_curves),
         "elliptic_curve_point_formats": "-".join(str(x) for x in ec_point_formats),
+        "sni": sni_value if 'sni_value' in dir() else None,
     }
 
 def parse_server_hello(payload):
@@ -167,11 +178,13 @@ def handle_packet(packet):
         if not ja3 and not ja3s:
             return
 
+        sni_value = (ch or {}).get("sni") or "unknown"
+
         event = {
             "timestamp": ts,
             "src_ip": src_ip, "src_port": src_port,
             "dest_ip": dst_ip, "dest_port": dst_port,
-            "sni": "unknown",
+            "sni": sni_value,
             "ja3": ja3, "ja3s": ja3s,
         }
 
