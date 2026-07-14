@@ -110,18 +110,28 @@ def get_mitre_techniques(description):
 
 
 def enrich_with_persona(ip):
-    """Arricchisce l'evento con i dati comportamentali della Persona Engine"""
+    """Arricchisce l'evento con i dati comportamentali della Persona Engine, filtrando i None"""
     try:
         if not ip:
             return {}
         persona = get_persona_profile(ip)
-        return {
-            "persona_process": persona.get("process_name"),
-            "persona_risk_score": persona.get("risk_score"),
-            "persona_dns_ratio": persona.get("dns_ratio"),
-            "persona_behavior_tags": persona.get("behavior_tags", []),
-            "persona_status": persona.get("persona_status")
-        }
+        if not persona or not isinstance(persona, dict):
+            return {}
+        
+        # Costruiamo il dizionario includendo solo i valori non None
+        result = {}
+        if persona.get("process_name") is not None:
+            result["persona_process"] = persona["process_name"]
+        if persona.get("risk_score") is not None:
+            result["persona_risk_score"] = persona["risk_score"]
+        if persona.get("dns_ratio") is not None:
+            result["persona_dns_ratio"] = persona["dns_ratio"]
+        if persona.get("behavior_tags"):
+            result["persona_behavior_tags"] = persona["behavior_tags"]
+        if persona.get("persona_status") is not None:
+            result["persona_status"] = persona["persona_status"]
+            
+        return result
     except Exception:
         return {}
 
