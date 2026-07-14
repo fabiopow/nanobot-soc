@@ -150,14 +150,19 @@ def process_and_enrich():
                     src_ip = ev.get("src_ip") or "unknown"
                     doc_id = f"ja3-{flow_id}-{src_ip}"
                     
-                    url = f"{es_url}/{ES_INDEX}/_doc/{doc_id}"
+                    # Puliamo l'URL base da eventuali '/_search' finali, necessari per le query ma non per l'indicizzazione
+                    clean_es_url = es_url.rstrip('/')
+                    if clean_es_url.endswith('/_search'):
+                        clean_es_url = clean_es_url[:-8]
+                    
+                    url = f"{clean_es_url}/{ES_INDEX}/_doc/{doc_id}"
                     headers = {"Authorization": f"Basic {encoded_auth}", "Content-Type": "application/json"}
                     
                     r = requests.post(url, json=doc, headers=headers, verify=False, timeout=5)
-                    if r.status_code in [200, 201]:
+                    if r.status_code in [200, 201, 202]:
                         enriched_count += 1
                     else:
-                        print(f"[JA3 ENRICHER] Elastic HTTP {r.status_code}: {r.text[:100]}")
+                        print(f"[JA3 ENRICHER] Elastic HTTP {r.status_code}: {r.text[:150]}")
                 except Exception as e:
                     print(f"[JA3 ENRICHER] Errore Elastic: {e}")
                 
