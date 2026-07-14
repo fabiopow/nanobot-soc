@@ -2880,17 +2880,14 @@ async def ja3_page(request: Request):
 
 @app.get("/api/ja3/alerts")
 async def api_ja3_alerts():
-    """Restituisce gli ultimi 200 allarmi JA3 dal file di log"""
     import subprocess
     import json
     log_path = "/opt/nanobot/logs/ja3_alerts.log"
     alerts = []
     if os.path.exists(log_path):
         try:
-            # Usa tail per efficienza invece di caricare tutto il file in memoria
             out = subprocess.check_output(['tail', '-n', '200', log_path], text=True, timeout=5)
-            for line in out.strip().split('
-'):
+            for line in out.strip().splitlines():
                 if line.strip():
                     try:
                         alerts.append(json.loads(line))
@@ -2900,11 +2897,8 @@ async def api_ja3_alerts():
             pass
     return {"alerts": alerts}
 
-
-
 @app.get("/ja3-alerts")
 async def ja3_alerts_page(request: Request):
-    """Pagina Dashboard Allarmi JA3"""
     return templates.TemplateResponse("ja3_alerts.html", {"request": request})
 
 
