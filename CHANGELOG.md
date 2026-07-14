@@ -5,6 +5,118 @@ Tutte le modifiche importanti a Nanobot SOC Engine saranno documentate in questo
 Il formato è basato su [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 e questo progetto aderisce a [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [14.10.69] - 2026-07-14
+
+### Commits
+- efc1e85 🔧 Fix critico: ServiceManager mancante rompeva import di nanobot.py e la pagina commands
+- 8a40067 🔧 Fix: request finto ({}) nelle route behavioral_intel
+- e3fa6e7 🔧 Fix Service Manager: aggiunta funzione service_restart mancante
+- cb08a74 ✨ Service Manager V2: Uptime, Logs, CPU/RAM, Restart Pipeline, Health Badges
+- 0829369 🔧 Fix Service Manager: corretto import in app.py
+- d3ada30 ✨ Service Manager: gestione e monitoraggio servizi core
+- 8a113f3 🔧 Fix healthcheck Elastic: normalizza stato GREEN in OK per compatibilità CSS
+- ba83cd1 🔧 Fix healthcheck Wazuh: usa JWT Token (get_wazuh_token) invece di BasicAuth
+- 3302bb8 🔧 Fix healthcheck Wazuh: usa secret_loader per credenziali corrette
+- cc4ef40 🔧 Fix healthcheck: aggiunta BasicAuth per Wazuh e Elastic
+
+## [14.10.69] - 2026-07-13
+
+### Commits
+- ae06e4f 🔧 Fix anomalie: lettura diretta da audit_system/legacy_report.txt
+- 622eba5 🔧 Fix regex anomalie: legge da audit_system/legacy_report.txt
+- 4048b1c 📚 Documentazione aggiornata v14.10.67
+- a472213 🔧 Fix route /api/docs/update: regex aggiornate per formato v2.0
+- ec0bb7b ✨ update_docs.py v2.0: performance reali, audit automatico, snapshot tecnico
+- 8eadaa4 🔧 Fix update_docs.py: legge versione da git tag invece di nanobot.py
+- 47546b0 📦 v14.10.66: Behavioral Intelligence Dashboard + Host Identity + Cache Wazuh Token
+- a9ed00c ⚡ Performance: cache Wazuh token (TTL 5min) - Oracle Engine 3.2s → <1s
+- 1a94d78 ✨ Behavioral Intelligence Dashboard completa + Host Identity con MAC/OS
+- 29bf77e ✨ Fix MAC: rileva localhost e legge MAC da interfaccia locale
+
+## [14.10.69] - 2026-07-13
+
+### Commits
+- 622eba5 🔧 Fix regex anomalie: legge da audit_system/legacy_report.txt
+- 4048b1c 📚 Documentazione aggiornata v14.10.67
+- a472213 🔧 Fix route /api/docs/update: regex aggiornate per formato v2.0
+- ec0bb7b ✨ update_docs.py v2.0: performance reali, audit automatico, snapshot tecnico
+- 8eadaa4 🔧 Fix update_docs.py: legge versione da git tag invece di nanobot.py
+- 47546b0 📦 v14.10.66: Behavioral Intelligence Dashboard + Host Identity + Cache Wazuh Token
+- a9ed00c ⚡ Performance: cache Wazuh token (TTL 5min) - Oracle Engine 3.2s → <1s
+- 1a94d78 ✨ Behavioral Intelligence Dashboard completa + Host Identity con MAC/OS
+- 29bf77e ✨ Fix MAC: rileva localhost e legge MAC da interfaccia locale
+- 8e12e38 🔧 Fix OS: rimosso select=os che causava errore 400 da Wazuh API
+
+## [14.10.69] - 2026-07-13
+
+### Commits
+- 622eba5 🔧 Fix regex anomalie: legge da audit_system/legacy_report.txt
+- 4048b1c 📚 Documentazione aggiornata v14.10.67
+- a472213 🔧 Fix route /api/docs/update: regex aggiornate per formato v2.0
+- ec0bb7b ✨ update_docs.py v2.0: performance reali, audit automatico, snapshot tecnico
+- 8eadaa4 🔧 Fix update_docs.py: legge versione da git tag invece di nanobot.py
+- 47546b0 📦 v14.10.66: Behavioral Intelligence Dashboard + Host Identity + Cache Wazuh Token
+- a9ed00c ⚡ Performance: cache Wazuh token (TTL 5min) - Oracle Engine 3.2s → <1s
+- 1a94d78 ✨ Behavioral Intelligence Dashboard completa + Host Identity con MAC/OS
+- 29bf77e ✨ Fix MAC: rileva localhost e legge MAC da interfaccia locale
+- 8e12e38 🔧 Fix OS: rimosso select=os che causava errore 400 da Wazuh API
+
+## [14.10.69] - 2026-07-13
+
+### Commits
+- 622eba5 🔧 Fix regex anomalie: legge da audit_system/legacy_report.txt
+- 4048b1c 📚 Documentazione aggiornata v14.10.67
+- a472213 🔧 Fix route /api/docs/update: regex aggiornate per formato v2.0
+- ec0bb7b ✨ update_docs.py v2.0: performance reali, audit automatico, snapshot tecnico
+- 8eadaa4 🔧 Fix update_docs.py: legge versione da git tag invece di nanobot.py
+- 47546b0 📦 v14.10.66: Behavioral Intelligence Dashboard + Host Identity + Cache Wazuh Token
+- a9ed00c ⚡ Performance: cache Wazuh token (TTL 5min) - Oracle Engine 3.2s → <1s
+- 1a94d78 ✨ Behavioral Intelligence Dashboard completa + Host Identity con MAC/OS
+- 29bf77e ✨ Fix MAC: rileva localhost e legge MAC da interfaccia locale
+- 8e12e38 🔧 Fix OS: rimosso select=os che causava errore 400 da Wazuh API
+
+## [14.10.69] - 2026-07-13
+
+### Commits
+- 4048b1c 📚 Documentazione aggiornata v14.10.67
+- a472213 🔧 Fix route /api/docs/update: regex aggiornate per formato v2.0
+- ec0bb7b ✨ update_docs.py v2.0: performance reali, audit automatico, snapshot tecnico
+- 8eadaa4 🔧 Fix update_docs.py: legge versione da git tag invece di nanobot.py
+- 47546b0 📦 v14.10.66: Behavioral Intelligence Dashboard + Host Identity + Cache Wazuh Token
+- a9ed00c ⚡ Performance: cache Wazuh token (TTL 5min) - Oracle Engine 3.2s → <1s
+- 1a94d78 ✨ Behavioral Intelligence Dashboard completa + Host Identity con MAC/OS
+- 29bf77e ✨ Fix MAC: rileva localhost e legge MAC da interfaccia locale
+- 8e12e38 🔧 Fix OS: rimosso select=os che causava errore 400 da Wazuh API
+- 5dd2a6e ✨ Host Identity: aggiunto MAC da ARP table + OS da Wazuh API
+
+## [14.10.69] - 2026-07-13
+
+### Commits
+- 4048b1c 📚 Documentazione aggiornata v14.10.67
+- a472213 🔧 Fix route /api/docs/update: regex aggiornate per formato v2.0
+- ec0bb7b ✨ update_docs.py v2.0: performance reali, audit automatico, snapshot tecnico
+- 8eadaa4 🔧 Fix update_docs.py: legge versione da git tag invece di nanobot.py
+- 47546b0 📦 v14.10.66: Behavioral Intelligence Dashboard + Host Identity + Cache Wazuh Token
+- a9ed00c ⚡ Performance: cache Wazuh token (TTL 5min) - Oracle Engine 3.2s → <1s
+- 1a94d78 ✨ Behavioral Intelligence Dashboard completa + Host Identity con MAC/OS
+- 29bf77e ✨ Fix MAC: rileva localhost e legge MAC da interfaccia locale
+- 8e12e38 🔧 Fix OS: rimosso select=os che causava errore 400 da Wazuh API
+- 5dd2a6e ✨ Host Identity: aggiunto MAC da ARP table + OS da Wazuh API
+
+## [14.10.69] - 2026-07-13
+
+### Commits
+- 4048b1c 📚 Documentazione aggiornata v14.10.67
+- a472213 🔧 Fix route /api/docs/update: regex aggiornate per formato v2.0
+- ec0bb7b ✨ update_docs.py v2.0: performance reali, audit automatico, snapshot tecnico
+- 8eadaa4 🔧 Fix update_docs.py: legge versione da git tag invece di nanobot.py
+- 47546b0 📦 v14.10.66: Behavioral Intelligence Dashboard + Host Identity + Cache Wazuh Token
+- a9ed00c ⚡ Performance: cache Wazuh token (TTL 5min) - Oracle Engine 3.2s → <1s
+- 1a94d78 ✨ Behavioral Intelligence Dashboard completa + Host Identity con MAC/OS
+- 29bf77e ✨ Fix MAC: rileva localhost e legge MAC da interfaccia locale
+- 8e12e38 🔧 Fix OS: rimosso select=os che causava errore 400 da Wazuh API
+- 5dd2a6e ✨ Host Identity: aggiunto MAC da ARP table + OS da Wazuh API
+
 ## [14.10.67] - 2026-07-13
 
 ### Commits
