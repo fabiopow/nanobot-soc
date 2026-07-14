@@ -11,7 +11,7 @@ from datetime import datetime
 from elasticsearch import Elasticsearch
 from modules.ja3_alert_engine import should_alert, trigger_ja3_alert
 
-EVE_PATH = "/var/log/suricata/eve.json"
+EVE_PATH = "/opt/nanobot/logs/ja3_raw_sniff.log"
 INTEL_PATH = "/opt/nanobot/data/ja3_threat_intel.json"
 CACHE_PATH = "/opt/nanobot/data/ja3_api_cache.json"
 ES_INDEX = "nanobot-ja3-enriched"
