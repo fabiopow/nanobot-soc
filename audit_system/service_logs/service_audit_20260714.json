@@ -1,0 +1,58 @@
+[
+  {
+    "timestamp": "2026-07-14T04:28:08.522227",
+    "action": "restart",
+    "service": "nanobot",
+    "status": "success",
+    "details": "Servizio riavviato correttamente"
+  },
+  {
+    "timestamp": "2026-07-14T04:28:08.531813",
+    "action": "restart",
+    "service": "dashboard",
+    "status": "error",
+    "details": ""
+  },
+  {
+    "timestamp": "2026-07-14T04:28:08.565947",
+    "action": "restart",
+    "service": "soc",
+    "status": "success",
+    "details": "Servizio riavviato correttamente"
+  },
+  {
+    "timestamp": "2026-07-14T04:28:08.608124",
+    "action": "restart",
+    "service": "xdr",
+    "status": "success",
+    "details": "Servizio riavviato correttamente"
+  },
+  {
+    "timestamp": "2026-07-14T04:32:41.011381",
+    "action": "restart",
+    "service": "nanobot",
+    "status": "success",
+    "details": "Servizio riavviato correttamente"
+  },
+  {
+    "timestamp": "2026-07-14T04:32:41.012842",
+    "action": "restart",
+    "service": "dashboard",
+    "status": "success",
+    "details": "Riavvio dashboard avviato in background"
+  },
+  {
+    "timestamp": "2026-07-14T04:32:41.045238",
+    "action": "restart",
+    "service": "soc",
+    "status": "success",
+    "details": "Servizio riavviato correttamente"
+  },
+  {
+    "timestamp": "2026-07-14T04:32:41.081514",
+    "action": "restart",
+    "service": "xdr",
+    "status": "success",
+    "details": "Servizio riavviato correttamente"
+  }
+]
