@@ -144,16 +144,22 @@ def process_and_enrich():
                     "nanobot_enriched": True
                 }
                 
-                # 1. Prova a inviare a Elastic (se fallisce, non blocca l'alert)
+                # 1. Invia a Elastic usando requests (bypassa i controlli rigidi del client Python v8)
                 try:
-                    # Genera ID univoco: usa flow_id se esiste (Suricata), altrimenti timestamp+IP (Sniffer)
                     flow_id = ev.get("flow_id") or ev.get("timestamp", "").replace(":", "").replace(".", "").replace("-", "")
-                    src_ip = ev.get("src_ip") or ev.get("source", {}).get("ip", "unknown")
+                    src_ip = ev.get("src_ip") or "unknown"
                     doc_id = f"ja3-{flow_id}-{src_ip}"
-                    es.index(index=ES_INDEX, id=doc_id, document=doc)
-                    enriched_count += 1
+                    
+                    url = f"{es_url}/{ES_INDEX}/_doc/{doc_id}"
+                    headers = {"Authorization": f"Basic {encoded_auth}", "Content-Type": "application/json"}
+                    
+                    r = requests.post(url, json=doc, headers=headers, verify=False, timeout=5)
+                    if r.status_code in [200, 201]:
+                        enriched_count += 1
+                    else:
+                        print(f"[JA3 ENRICHER] Elastic HTTP {r.status_code}: {r.text[:100]}")
                 except Exception as e:
-                    print(f"[JA3 ENRICHER] Avviso Elastic (non critico): {e}")
+                    print(f"[JA3 ENRICHER] Errore Elastic: {e}")
                 
                 # 2. Controlla e invia Alert Telegram (INDIPENDENTE da Elastic)
                 if should_alert(doc):
