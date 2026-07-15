@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
-UBA Engine v3.0
-Motore di analisi comportamentale con baseline, anomaly detection (Sudo + SSH Login), risk scoring e correlation.
+UBA Engine v3.1
+Fix: Brute Force detection con finestra temporale stretta (60 secondi).
 """
 
 import re
@@ -21,14 +21,16 @@ LOG_FILE = "/var/log/auth.log"
 OUTPUT_FILE = "/opt/nanobot/data/uba_alerts.json"
 MAX_ALERTS = 100
 
-# Regex per Failed SSH (Brute Force)
 RE_FAILED_SSH = re.compile(r'(\d{4}-\d{2}-\d{2}T[\d:\.]+\+\d{2}:\d{2})\s+\S+\s+sshd\[\d+\]:\s+Failed password for (?:invalid user )?(\S+) from (\S+) port')
-
-# Regex per Successful SSH Login
 RE_ACCEPTED_SSH = re.compile(r'(\d{4}-\d{2}-\d{2}T[\d:\.]+\+\d{2}:\d{2})\s+\S+\s+sshd\[\d+\]:\s+Accepted\s+\S+\s+for\s+(\S+)\s+from\s+(\S+)\s+port')
-
-# Regex per Sudo Command
 RE_SUDO_CMD = re.compile(r'(\d{4}-\d{2}-\d{2}T[\d:\.]+\+\d{2}:\d{2})\s+\S+\s+sudo:\s+(\S+)\s+:\s+.*COMMAND=(.+)')
+
+def parse_ts(ts_str: str) -> datetime:
+    """Converte stringa timestamp ISO in oggetto datetime."""
+    try:
+        return datetime.fromisoformat(ts_str)
+    except Exception:
+        return datetime.now()
 
 def analyze_auth_log():
     alerts = []
@@ -43,7 +45,7 @@ def analyze_auth_log():
             lines = f.readlines()[-5000:]
             
             for line in lines:
-                # 1. Controllo Failed SSH (Brute Force)
+                # 1. Controllo Failed SSH
                 match_ssh = RE_FAILED_SSH.search(line)
                 if match_ssh:
                     ts_str, user, ip = match_ssh.groups()
@@ -54,10 +56,7 @@ def analyze_auth_log():
                 match_accepted = RE_ACCEPTED_SSH.search(line)
                 if match_accepted:
                     ts_str, username, ip = match_accepted.groups()
-                    try:
-                        hour = int(ts_str.split('T')[1].split(':')[0])
-                    except Exception:
-                        hour = 0
+                    hour = parse_ts(ts_str).hour
 
                     profile = get_profile(username)
                     anomalies = detect_login_anomalies(username, hour, ip, profile)
@@ -79,20 +78,15 @@ def analyze_auth_log():
                             "correlation": context
                         })
                     
-                    # Aggiorna baseline (impara il nuovo IP e orario se legittimo)
                     update_profile(username, hour, None, ip)
                     continue
 
-                # 3. Controllo Sudo con Baseline, Anomalie, Risk e Correlation
+                # 3. Controllo Sudo
                 match_sudo = RE_SUDO_CMD.search(line)
                 if match_sudo:
                     ts_str, executor_user, command = match_sudo.groups()
                     username = executor_user.strip()
-                    
-                    try:
-                        hour = int(ts_str.split('T')[1].split(':')[0])
-                    except Exception:
-                        hour = 0
+                    hour = parse_ts(ts_str).hour
 
                     profile = get_profile(username)
                     anomalies = detect_sudo_anomalies(username, hour, command.strip(), "localhost", profile)
@@ -117,13 +111,31 @@ def analyze_auth_log():
                     
                     update_profile(username, hour, command.strip(), "localhost")
 
-        # 4. Analisi Brute Force (>= 5 tentativi falliti dallo stesso IP)
+        # 4. Analisi Brute Force con FINESTRA TEMPORALE DI 60 SECONDI
         for ip, attempts in failed_attempts.items():
-            if len(attempts) >= 5:
-                attempts.sort(key=lambda x: x["ts"])
-                last_ts = attempts[-1]["ts"]
-                users_targeted = list(set(a["user"] for a in attempts))
-                risk_info = calculate_risk_level(80)
+            # Ordina cronologicamente
+            attempts.sort(key=lambda x: parse_ts(x["ts"]))
+            
+            is_brute_force = False
+            targeted_users = set()
+            last_ts = None
+            
+            # Sliding window: controlla se 5 tentativi avvengono entro 60 secondi
+            for i in range(len(attempts) - 4):
+                t1 = parse_ts(attempts[i]["ts"])
+                t2 = parse_ts(attempts[i+4]["ts"])
+                
+                if (t2 - t1).total_seconds() <= 60:
+                    is_brute_force = True
+                    # Raccogli gli utenti mirati in questa finestra di attacco
+                    for j in range(i, i+5):
+                        targeted_users.add(attempts[j]["user"])
+                    last_ts = attempts[i+4]["ts"]
+                    break # Basta trovare una finestra per flaggare l'IP
+            
+            if is_brute_force:
+                users_targeted = list(targeted_users)
+                risk_info = calculate_risk_level(80) # 80 = CRITICAL
                 context = enrich_alert_context(ip, ", ".join(users_targeted))
                 
                 alerts.append({
@@ -133,7 +145,7 @@ def analyze_auth_log():
                     "risk_score": risk_info["score"],
                     "risk_icon": risk_info["icon"],
                     "source_ip": ip,
-                    "details": f"{len(attempts)} tentativi falliti. Utenti mirati: {', '.join(users_targeted)}",
+                    "details": f"ATTACCO BRUTE FORCE: {len(targeted_users)} utente/i mirati in <60s. Totale tentativi nel log: {len(attempts)}. Utenti: {', '.join(users_targeted)}",
                     "user": ", ".join(users_targeted),
                     "correlation": context
                 })
@@ -146,13 +158,12 @@ def analyze_auth_log():
         with open(OUTPUT_FILE, 'w') as f:
             json.dump({"last_update": datetime.now().isoformat(), "alerts": final_alerts}, f, indent=2)
             
-        print(f"[UBA v3.0] Analisi completata. Generati {len(final_alerts)} alert.")
+        print(f"[UBA v3.1] Analisi completata. Generati {len(final_alerts)} alert.")
         
-        # Statistiche rapide
         sudo_count = sum(1 for a in final_alerts if a.get("type") == "SUDO_ANOMALY")
         login_count = sum(1 for a in final_alerts if a.get("type") == "SSH_LOGIN_ANOMALY")
         brute_count = sum(1 for a in final_alerts if a.get("type") == "SSH_BRUTE_FORCE")
-        print(f"[UBA v3.0] Dettaglio: {sudo_count} Sudo, {login_count} Login Anomalo, {brute_count} Brute Force")
+        print(f"[UBA v3.1] Dettaglio: {sudo_count} Sudo, {login_count} Login Anomalo, {brute_count} Brute Force (finestra 60s)")
 
     except Exception as e:
         print(f"[UBA] Errore durante l'analisi: {e}")
