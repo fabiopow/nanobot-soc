@@ -43,30 +43,41 @@ function renderSparkline(values) {
 function renderHostSparklines(data) {
     let html = "";
     for (const ip in data.hosts) {
-        const history = data.hosts[ip];
         const safeId = ip.replace(/\./g, '-');
+        // Contenitore con altezza FISSA per evitare l'espansione di Chart.js
         html += `
-            <div style="margin-bottom:15px; background:#161b22; padding:10px; border-radius:6px;">
-                <strong style="color:#58a6ff; display:block; margin-bottom:5px;">${ip}</strong>
-                <canvas id="spark-${safeId}" height="50"></canvas>
+            <div style="margin-bottom:15px; background:#161b22; padding:10px; border-radius:6px; height: 80px; position: relative;">
+                <strong style="color:#58a6ff; display:block; margin-bottom:5px; font-size: 0.9em;">${ip}</strong>
+                <div style="height: 50px; position: relative;">
+                    <canvas id="spark-${safeId}"></canvas>
+                </div>
             </div>
         `;
     }
     
-    // Inizializza i grafici dopo che l'HTML è stato inserito nel DOM
+    // Inizializzazione differita per assicurare che il DOM sia pronto
     setTimeout(() => {
         for (const ip in data.hosts) {
             const history = data.hosts[ip];
             const safeId = ip.replace(/\./g, '-');
-            const ctx = document.getElementById(`spark-${safeId}`);
-            if (ctx && typeof Chart !== 'undefined') {
-                // Genera dati fittizi di trend basati sulla lunghezza della history per lo sparkline
-                const trendData = history.map((_, i) => 20 + Math.random() * 60); 
-                
-                new Chart(ctx, {
+            const canvasEl = document.getElementById(`spark-${safeId}`);
+            
+            if (canvasEl && typeof Chart !== 'undefined') {
+                // FIX CRUCIALE: Distruggi il grafico esistente se c'è, per evitare sovrapposizioni nere
+                const existingChart = Chart.getChart(canvasEl);
+                if (existingChart) {
+                    existingChart.destroy();
+                }
+
+                // Usa dati reali se disponibili, altrimenti fallback
+                const trendData = history.length > 1 
+                    ? history.map(e => (e.dns_count ?? e.dns ?? 0) + (e.tls_count ?? e.tls ?? 0))
+                    : [10, 20, 15, 30, 25, 40];
+
+                new Chart(canvasEl, {
                     type: 'line',
                     data: {
-                        labels: history.map((_, i) => i),
+                        labels: trendData.map((_, i) => i),
                         datasets: [{
                             data: trendData,
                             borderColor: '#3fb950',
@@ -79,14 +90,15 @@ function renderHostSparklines(data) {
                     },
                     options: {
                         responsive: true,
-                        maintainAspectRatio: false,
-                        plugins: { legend: { display: false } },
-                        scales: { x: { display: false }, y: { display: false } }
+                        maintainAspectRatio: false, // Ora sicuro perché il parent ha height: 50px
+                        plugins: { legend: { display: false }, tooltip: { enabled: false } },
+                        scales: { x: { display: false }, y: { display: false } },
+                        animation: { duration: 0 } // Disabilita animazione per performance e stabilità
                     }
                 });
             }
         }
-    }, 100);
+    }, 150);
     
     return html;
 }
@@ -615,15 +627,6 @@ function renderRiskRadar(data) {
 }
 
 /* ============================
-   DETTAGLI HOST (CLICK HANDLER)
-   ============================ */
-function showHostDetails(ip, isInternal) {
-    console.log("🔍 Richiesta dettagli per IP:", ip, "Internal:", isInternal);
-    alert(`📊 Dettagli comportamentali per: ${ip}\n\nTipo: ${isInternal ? 'Host Interno' : 'Destinazione Esterna'}\n\n(Qui si aprirà il modal con il profilo completo della Persona Engine)`);
-    // In futuro: window.location.href = '/persona/profile/' + ip;
-}
-
-/* ============================
    TIMELINE
    ============================ */
 function renderTimeline(hosts) {
@@ -636,7 +639,7 @@ function renderTimeline(hosts) {
 
         let sectionHTML = `
             <details style="margin-top:10px;">
-                <summary style="color:${isInternal ? "#3fb950" : "#ff5555"}; cursor:pointer;" onclick="showHostDetails('${ip}', ${isInternal})">
+                <summary style="color:${isInternal ? "#3fb950" : "#ff5555"};cursor:pointer;">
                     ${ip} ${isInternal ? "(Internal)" : "(External)"}
                 </summary>
                 <ul style="list-style:none; padding-left:0; margin-top:8px;">
