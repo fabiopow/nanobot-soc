@@ -648,7 +648,7 @@ function renderTimeline(hosts) {
 
         let sectionHTML = `
             <details style="margin-top:10px;">
-                <summary style="color:${isInternal ? "#3fb950" : "#ff5555"}; cursor:pointer;" onclick="showHostDetails('${ip}', ${isInternal})">
+                <summary style="color:${isInternal ? "#3fb950" : "#ff5555"}; cursor:pointer;">
                     ${ip} ${isInternal ? "(Internal)" : "(External)"}
                 </summary>
                 <ul style="list-style:none; padding-left:0; margin-top:8px;">
