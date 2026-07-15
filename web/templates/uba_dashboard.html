@@ -161,7 +161,10 @@
                 const sev = alert.severity ? alert.severity.toLowerCase() : 'info';
                 const dt = new Date(alert.timestamp);
                 const timeStr = dt.toLocaleString('it-IT');
-                const icon = alert.risk_icon || (alert.type === 'SSH_BRUTE_FORCE' ? '🚨' : '🔑');
+                let icon = alert.risk_icon || '🔑';
+                if (alert.type === 'SSH_BRUTE_FORCE') icon = '🚨';
+                else if (alert.type === 'SSH_LOGIN_ANOMALY') icon = '🚪';
+                else if (alert.type === 'SUDO_ANOMALY') icon = '⚙️';
                 
                 html += `
                     <div class="uba-event ${sev}">
