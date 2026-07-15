@@ -44,7 +44,6 @@ function renderHostSparklines(data) {
     let html = "";
     for (const ip in data.hosts) {
         const safeId = ip.replace(/\./g, '-');
-        // Contenitore con altezza FISSA per evitare l'espansione di Chart.js
         html += `
             <div style="margin-bottom:15px; background:#161b22; padding:10px; border-radius:6px; height: 80px; position: relative;">
                 <strong style="color:#58a6ff; display:block; margin-bottom:5px; font-size: 0.9em;">${ip}</strong>
@@ -55,21 +54,15 @@ function renderHostSparklines(data) {
         `;
     }
     
-    // Inizializzazione differita per assicurare che il DOM sia pronto
     setTimeout(() => {
         for (const ip in data.hosts) {
             const history = data.hosts[ip];
             const safeId = ip.replace(/\./g, '-');
             const canvasEl = document.getElementById(`spark-${safeId}`);
-            
             if (canvasEl && typeof Chart !== 'undefined') {
-                // FIX CRUCIALE: Distruggi il grafico esistente se c'è, per evitare sovrapposizioni nere
                 const existingChart = Chart.getChart(canvasEl);
-                if (existingChart) {
-                    existingChart.destroy();
-                }
-
-                // Usa dati reali se disponibili, altrimenti fallback
+                if (existingChart) existingChart.destroy();
+                
                 const trendData = history.length > 1 
                     ? history.map(e => (e.dns_count ?? e.dns ?? 0) + (e.tls_count ?? e.tls ?? 0))
                     : [10, 20, 15, 30, 25, 40];
@@ -90,10 +83,10 @@ function renderHostSparklines(data) {
                     },
                     options: {
                         responsive: true,
-                        maintainAspectRatio: false, // Ora sicuro perché il parent ha height: 50px
+                        maintainAspectRatio: false,
                         plugins: { legend: { display: false }, tooltip: { enabled: false } },
                         scales: { x: { display: false }, y: { display: false } },
-                        animation: { duration: 0 } // Disabilita animazione per performance e stabilità
+                        animation: { duration: 0 }
                     }
                 });
             }
@@ -555,31 +548,60 @@ function renderDriftChart(driftData) {
 /* ============================
    MAPPA DARK + HEATMAP
    ============================ */
-function renderHeatmap(hosts) {
-    const map = L.map("persona-map").setView([41.1, 16.8], 11);
+let personaMapInstance = null;
+let heatLayerInstance = null;
 
-    L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png", {
-        maxZoom: 18
-    }).addTo(map);
-
-    const points = [];
-
-    for (const ip in hosts) {
-        hosts[ip].forEach(entry => {
-            const dns = entry.dns_count || 0;
-            const tls = entry.tls_count || 0;
-
-            let intensity = (dns + tls) / 500;
-            if (intensity < 0.05) intensity = 0.05;
-
-            const lat = 41.1 + (Math.random() - 0.5) * 0.1;
-            const lon = 16.8 + (Math.random() - 0.5) * 0.1;
-
-            points.push([lat, lon, intensity]);
+function renderHeatmap(data) {
+    if (!personaMapInstance) {
+        personaMapInstance = L.map("persona-map", {
+            center: [41.1, 16.8],
+            zoom: 6,
+            zoomControl: false
         });
+        L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png", {
+            maxZoom: 18,
+            attribution: '&copy; OpenStreetMap &copy; CARTO'
+        }).addTo(personaMapInstance);
+        L.control.zoom({ position: 'topright' }).addTo(personaMapInstance);
     }
 
-    L.heatLayer(points, { radius: 35, blur: 25 }).addTo(map);
+    const points = [];
+    const riskData = data.risk || {};
+    const ipsToMap = Array.isArray(riskData) ? riskData : Object.keys(riskData);
+
+    ipsToMap.forEach(item => {
+        const ip = Array.isArray(riskData) ? item.ip : item;
+        const entry = Array.isArray(riskData) ? item : (riskData[ip] && riskData[ip].length > 0 ? riskData[ip][riskData[ip].length - 1] : null);
+        if (!entry) return;
+
+        const score = entry.risk_score ?? entry.score ?? 0;
+        let intensity = Math.min(score / 100, 1.0);
+        if (intensity < 0.1) intensity = 0.1;
+
+        let hash = 0;
+        for (let i = 0; i < ip.length; i++) {
+            hash = ((hash << 5) - hash) + ip.charCodeAt(i);
+            hash |= 0;
+        }
+        
+        const lat = 41.0 + (Math.abs(hash) % 100) / 100 * 10;
+        const lon = 12.0 + (Math.abs(hash >> 8) % 100) / 100 * 15;
+
+        points.push([lat, lon, intensity]);
+    });
+
+    if (heatLayerInstance) {
+        personaMapInstance.removeLayer(heatLayerInstance);
+    }
+
+    if (points.length > 0) {
+        heatLayerInstance = L.heatLayer(points, { 
+            radius: 25, 
+            blur: 15,
+            maxZoom: 10,
+            gradient: { 0.2: 'blue', 0.5: 'lime', 0.8: 'yellow', 1.0: 'red' }
+        }).addTo(personaMapInstance);
+    }
 }
 
 /* ============================
@@ -626,33 +648,94 @@ function renderRiskRadar(data) {
     });
 }
 
-
-/* ============================
-   DETTAGLI HOST (CLICK HANDLER)
-   ============================ */
-function showHostDetails(ip, isInternal) {
-    console.log("🔥 [CLICK REGISTRATO] IP:", ip, "Internal:", isInternal);
-    alert(`📊 Dettagli comportamentali per: ${ip}\n\nTipo: ${isInternal ? 'Host Interno' : 'Destinazione Esterna'}\n\n(Futuro: apertura modal con profilo completo)`);
-}
-
 /* ============================
    TIMELINE
    ============================ */
-function renderTimeline(hosts) {
-    let internalHTML = "";
-    let externalHTML = "";
 
-    for (const ip in hosts) {
-        const isInternal = ip.startsWith("192.168.") || ip.startsWith("10.") || ip.startsWith("172.");
-        const hostData = hosts[ip];
-        
-        // Estraiamo i dati per il riepilogo (prendiamo l'ultimo elemento o valori di default)
-        const lastEntry = Array.isArray(hostData) ? hostData[hostData.length - 1] : hostData;
-        const status = lastEntry?.persona_status || lastEntry?.status || "N/A";
-        const risk = lastEntry?.risk_score || lastEntry?.score || "N/A";
-        const dnsRatio = lastEntry?.dns_ratio !== undefined ? lastEntry.dns_ratio : "N/A";
-        const tags = lastEntry?.persona_reasons || lastEntry?.behavior_tags || [];
-        const tagsStr = Array.isArray(tags) && tags.length > 0 ? tags.join(', ') : 'Nessun tag anomalo';
+function isPrivateIP(ip) {
+    if (!ip) return false;
+    if (ip.startsWith("10.") || ip.startsWith("192.168.") || ip.startsWith("127.") || ip.startsWith("169.254.") || ip === "::1" || ip.startsWith("fe80:")) {
+        return true;
+    }
+    if (ip.startsWith("172.")) {
+        const parts = ip.split('.');
+        if (parts.length >= 2) {
+            const secondOctet = parseInt(parts[1], 10);
+            return secondOctet >= 16 && secondOctet <= 31;
+        }
+    }
+    return false;
+}
+
+
+let timelineState = {
+    internalPage: 1,
+    externalPage: 1,
+    itemsPerPage: 10
+};
+
+function changeTimelinePage(type, direction) {
+    if (type === 'internal') {
+        timelineState.internalPage = Math.max(1, timelineState.internalPage + direction);
+    } else {
+        timelineState.externalPage = Math.max(1, timelineState.externalPage + direction);
+    }
+    // Ricarica i dati
+    if (window.lastPersonaData) {
+        updateTimelineDOM(window.lastPersonaData);
+    }
+}
+
+function updateTimelineDOM(data) {
+    const timelines = renderTimeline(data);
+    const intContainer = document.getElementById("persona-timeline-internal");
+    const extContainer = document.getElementById("persona-timeline-external");
+    if (intContainer) intContainer.innerHTML = timelines.internalHTML;
+    if (extContainer) extContainer.innerHTML = timelines.externalHTML;
+}
+
+function renderTimeline(data) {
+    window.lastPersonaData = data;
+    let internalItems = [];
+    let externalItems = [];
+
+    function getIpData(ip) {
+        let info = { status: "N/A", risk_score: "N/A", dns_ratio: "N/A", behavior_tags: [] };
+        if (data.risk && data.risk[ip]) {
+            const riskArray = data.risk[ip];
+            if (Array.isArray(riskArray) && riskArray.length > 0) {
+                const latest = riskArray[riskArray.length - 1];
+                info.risk_score = latest.risk_score ?? latest.score ?? "N/A";
+                info.status = latest.risk_level ?? latest.persona_status ?? info.status;
+            }
+        }
+        if (data.drift && Array.isArray(data.drift)) {
+            const driftEntries = data.drift.filter(d => d.ip === ip);
+            if (driftEntries.length > 0) {
+                const latestDrift = driftEntries[driftEntries.length - 1];
+                info.dns_ratio = latestDrift.avg_dns_ratio_delta ?? latestDrift.dns_ratio ?? "N/A";
+                if (latestDrift.direction) info.behavior_tags.push("Drift: " + latestDrift.direction);
+                if (latestDrift.instability_score) info.behavior_tags.push("Instability: " + latestDrift.instability_score);
+            }
+        }
+        if (data.stability && Array.isArray(data.stability)) {
+            const stabEntries = data.stability.filter(s => s.ip === ip);
+            if (stabEntries.length > 0) {
+                info.status = stabEntries[stabEntries.length - 1].stability ?? info.status;
+            }
+        }
+        return info;
+    }
+
+    const knownIps = new Set([
+        ...(data.hosts ? Object.keys(data.hosts) : []),
+        ...(data.risk && !Array.isArray(data.risk) ? Object.keys(data.risk) : [])
+    ]);
+
+    for (const ip of knownIps) {
+        const isInternal = isPrivateIP(ip);
+        const info = getIpData(ip);
+        const tagsStr = info.behavior_tags.length > 0 ? info.behavior_tags.join(', ') : 'Nessun tag anomalo';
 
         let sectionHTML = `
             <details style="margin-top:10px; background:#161b22; padding:10px; border-radius:6px; border-left: 3px solid ${isInternal ? '#3fb950' : '#f85149'};">
@@ -660,19 +743,51 @@ function renderTimeline(hosts) {
                     ${ip} <span style="font-size:0.85em; opacity:0.8; font-weight:normal;">${isInternal ? "(Host Interno)" : "(Destinazione Esterna)"}</span>
                 </summary>
                 <div style="margin-top:12px; padding-top:10px; border-top:1px solid #30363d; color:#c9d1d9; font-size:0.9em; line-height:1.6;">
-                    <p style="margin:4px 0;"><strong>🛡️ Stato Persona:</strong> <span style="color:#58a6ff;">${status}</span></p>
-                    <p style="margin:4px 0;"><strong>⚠️ Risk Score:</strong> <span style="color:#f85149;">${risk}</span></p>
-                    <p style="margin:4px 0;"><strong>🌐 DNS Ratio:</strong> ${dnsRatio}</p>
+                    <p style="margin:4px 0;"><strong>🛡️ Stato Persona:</strong> <span style="color:#58a6ff;">${info.status}</span></p>
+                    <p style="margin:4px 0;"><strong>⚠️ Risk Score:</strong> <span style="color:#f85149;">${info.risk_score}</span></p>
+                    <p style="margin:4px 0;"><strong>🌐 DNS Ratio:</strong> ${info.dns_ratio}</p>
                     <p style="margin:4px 0;"><strong>🏷️ Behavior Tags:</strong> ${tagsStr}</p>
                 </div>
             </details>
         `;
 
-        if (isInternal) internalHTML += sectionHTML;
-        else externalHTML += sectionHTML;
+        if (isInternal) internalItems.push(sectionHTML);
+        else externalItems.push(sectionHTML);
     }
 
-    return { internalHTML, externalHTML };
+    // Controlli paginazione
+    const getPaginationControls = (type, currentPage, totalPages) => {
+        if (totalPages <= 1) return '';
+        return `
+            <div style="margin-top:15px; display:flex; justify-content:space-between; align-items:center; padding:10px; background:#0d1117; border-radius:6px;">
+                <button onclick="changeTimelinePage('${type}', -1)" ${currentPage === 1 ? 'disabled style="opacity:0.5; cursor:not-allowed;"' : 'style="cursor:pointer;"'} 
+                    style="padding:6px 12px; background:#21262d; color:#c9d1d9; border:1px solid #30363d; border-radius:6px;">
+                    ← Indietro
+                </button>
+                <span style="color:#8b949e; font-size:0.9em; font-weight:bold;">Pagina ${currentPage} di ${totalPages}</span>
+                <button onclick="changeTimelinePage('${type}', 1)" ${currentPage === totalPages ? 'disabled style="opacity:0.5; cursor:not-allowed;"' : 'style="cursor:pointer;"'} 
+                    style="padding:6px 12px; background:#21262d; color:#c9d1d9; border:1px solid #30363d; border-radius:6px;">
+                    Avanti →
+                </button>
+            </div>
+        `;
+    };
+
+    const totalIntPages = Math.ceil(internalItems.length / timelineState.itemsPerPage);
+    const totalExtPages = Math.ceil(externalItems.length / timelineState.itemsPerPage);
+
+    const startInt = (timelineState.internalPage - 1) * timelineState.itemsPerPage;
+    const endInt = startInt + timelineState.itemsPerPage;
+    const startExt = (timelineState.externalPage - 1) * timelineState.itemsPerPage;
+    const endExt = startExt + timelineState.itemsPerPage;
+
+    let finalInternalHTML = internalItems.slice(startInt, endInt).join('');
+    finalInternalHTML += getPaginationControls('internal', timelineState.internalPage, totalIntPages);
+
+    let finalExternalHTML = externalItems.slice(startExt, endExt).join('');
+    finalExternalHTML += getPaginationControls('external', timelineState.externalPage, totalExtPages);
+
+    return { internalHTML: finalInternalHTML, externalHTML: finalExternalHTML };
 }
 
 /* ============================
@@ -712,10 +827,10 @@ async function loadPersona() {
         renderDriftChart(data.drift);
 
         // MAPPA
-        renderHeatmap(data.hosts);
+        renderHeatmap(data);
 
         // TIMELINE
-        const timelines = renderTimeline(data.hosts);
+        const timelines = renderTimeline(data);
 
         document.getElementById("persona-timeline-internal").innerHTML =
             timelines.internalHTML;

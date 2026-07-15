@@ -625,10 +625,9 @@ async def persona_api():
     stability = safe_load(os.path.join(DATA_DIR, "persona_stability.json"), {})
     hosts = safe_load(os.path.join(DATA_DIR, "host_history.json"), {})
 
-    # ============================================================
-    #   FILTRO 24H + LIMITE 100 (DRIFT)
-    # ============================================================
     cutoff = time.time() - 24 * 3600
+
+    # ---------------- DRIFT ----------------
     filtered_drift = {}
 
     for ip, entries in drift.items():
@@ -637,34 +636,39 @@ async def persona_api():
             ts_raw = entry.get("timestamp") or entry.get("ts")
             if not ts_raw:
                 continue
+
+            # Normalizzazione formato timestamp
             try:
-                ts = datetime.strptime(ts_raw, "%Y-%m-%d %H:%M:%S").timestamp()
+                ts_clean = ts_raw.split(".")[0]  # rimuove microsecondi
+                if "T" in ts_clean:
+                    ts = datetime.strptime(ts_clean, "%Y-%m-%dT%H:%M:%S").timestamp()
+                else:
+                    ts = datetime.strptime(ts_clean, "%Y-%m-%d %H:%M:%S").timestamp()
             except:
                 continue
+
             if ts >= cutoff:
                 new_entries.append(entry)
 
-        new_entries.sort(
-            key=lambda x: datetime.strptime(
-                x.get("timestamp") or x.get("ts"), "%Y-%m-%d %H:%M:%S"
-            ).timestamp(),
-            reverse=True
-        )
+        # Ordinamento coerente con Trend Drift (ChartJS)
+        def drift_sort_key(e):
+            raw = e.get("timestamp") or e.get("ts")
+            raw = raw.split(".")[0]
+            if "T" in raw:
+                return datetime.strptime(raw, "%Y-%m-%dT%H:%M:%S").timestamp()
+            return datetime.strptime(raw, "%Y-%m-%d %H:%M:%S").timestamp()
+
+        new_entries.sort(key=drift_sort_key, reverse=True)
         filtered_drift[ip] = new_entries[:100]
 
-    # ============================================================
-    #   FILTRO 24H + LIMITE 100 (RISK) — VERSIONE CORRETTA
-    # ============================================================
+    # ---------------- RISK ----------------
     filtered_risk = {}
-
     for ip, entries in risk.items():
         new_entries = []
         for entry in entries:
             ts_raw = entry.get("ts")
             if not ts_raw:
                 continue
-
-            # Timestamp formato: "2026-07-14 08:45:41"
             try:
                 ts = datetime.strptime(ts_raw, "%Y-%m-%d %H:%M:%S").timestamp()
             except:
@@ -672,46 +676,48 @@ async def persona_api():
             if ts >= cutoff:
                 new_entries.append(entry)
 
-        # Ordina per timestamp decrescente
         new_entries.sort(
             key=lambda x: datetime.strptime(x["ts"], "%Y-%m-%d %H:%M:%S").timestamp(),
             reverse=True
         )
-
         filtered_risk[ip] = new_entries[:100]
 
-    # ============================================================
-    #   FILTRO 24H + LIMITE 100 (STABILITY)
-    # ============================================================
+    # ---------------- STABILITY ----------------
     filtered_stability = {}
 
     for ip, entries in stability.items():
         new_entries = []
         for entry in entries:
-            ts_raw = entry.get("ts")
+            ts_raw = entry.get("timestamp") or entry.get("ts")
             if not ts_raw:
                 continue
 
+            # Normalizzazione formato timestamp
             try:
-                ts = datetime.strptime(ts_raw, "%Y-%m-%d %H:%M:%S").timestamp()
+                ts_clean = ts_raw.split(".")[0]  # rimuove microsecondi
+                if "T" in ts_clean:
+                    ts = datetime.strptime(ts_clean, "%Y-%m-%dT%H:%M:%S").timestamp()
+                else:
+                    ts = datetime.strptime(ts_clean, "%Y-%m-%d %H:%M:%S").timestamp()
             except:
                 continue
 
             if ts >= cutoff:
                 new_entries.append(entry)
 
-        new_entries.sort(
-            key=lambda x: datetime.strptime(x["ts"], "%Y-%m-%d %H:%M:%S").timestamp(),
-            reverse=True
-        )
+        # Ordinamento coerente con Trend Stability (ChartJS)
+        def stability_sort_key(e):
+            raw = e.get("timestamp") or e.get("ts")
+            raw = raw.split(".")[0]
+            if "T" in raw:
+                return datetime.strptime(raw, "%Y-%m-%dT%H:%M:%S").timestamp()
+            return datetime.strptime(raw, "%Y-%m-%d %H:%M:%S").timestamp()
 
+        new_entries.sort(key=stability_sort_key, reverse=True)
         filtered_stability[ip] = new_entries[:100]
 
-    # ============================================================
-    #   FILTRO 24H + LIMITE 100 (HOST HISTORY)
-    # ============================================================
+    # ---------------- HOST HISTORY ----------------
     filtered_hosts = {}
-
     for ip, entries in hosts.items():
         new_entries = []
         for entry in entries:
@@ -737,11 +743,57 @@ async def persona_api():
         )
         filtered_hosts[ip] = new_entries[:100]
 
-    # ============================================================
-    #   RITORNO DATI OTTIMIZZATI
-    # ============================================================
+    # ---------------- DELTA ----------------
+    filtered_delta = {}
+    for ip, entries in delta.items():
+        new_entries = []
+        for entry in entries:
+            ts_raw = entry.get("ts")
+            if not ts_raw:
+                continue
+            try:
+                ts = datetime.strptime(ts_raw, "%Y-%m-%d %H:%M:%S").timestamp()
+            except:
+                continue
+            if ts >= cutoff:
+                new_entries.append(entry)
+
+        new_entries.sort(
+            key=lambda x: datetime.strptime(x["ts"], "%Y-%m-%d %H:%M:%S").timestamp(),
+            reverse=True
+        )
+        filtered_delta[ip] = new_entries[:100]
+
+    # ---------------- AGGIUNTA DNS/TLS (ROBUSTA) ----------------
+    try:
+        from modules.persona_cmd import get_all_personas
+        persona_data = get_all_personas()
+
+        # Se è stringa, prova a fare json.loads
+        if isinstance(persona_data, str):
+            try:
+                persona_data = json.loads(persona_data)
+            except Exception:
+                persona_data = {}
+
+        # Se non è dict, non facciamo nulla
+        if isinstance(persona_data, dict):
+            for ip, pdata in persona_data.items():
+                if ip not in filtered_hosts:
+                    filtered_hosts[ip] = []
+
+                filtered_hosts[ip].append({
+                    "timestamp": pdata.get("timestamp", ""),
+                    "dns_count": pdata.get("dns_count", 0),
+                    "tls_count": pdata.get("tls_count", 0)
+                })
+    except Exception:
+        # Se qualcosa va storto, ignoriamo e NON rompiamo la dashboard
+        pass
+
+    # ---------------- RETURN ----------------
     return {
-        "delta": delta,
+        "delta": filtered_delta,
         "drift": filtered_drift,
         "risk": filtered_risk,
         "stability": filtered_stability,
@@ -874,6 +926,19 @@ def get_host_identity(ip):
     return identity
 
 
+
+
+async def get_external_intel_api(ip: str):
+    """Endpoint per recuperare intelligence esterna con cache"""
+    try:
+        import sys
+        sys.path.insert(0, '/opt/nanobot')
+        from modules.external_intel import get_external_intel
+        
+        result = get_external_intel(ip)
+        return result
+    except Exception as e:
+        return {"error": str(e), "ip": ip}
 @app.get("/api/persona/overview")
 async def api_persona_overview(ip: str):
     from modules.persona_evolution import load_persona_history
