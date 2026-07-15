@@ -115,6 +115,13 @@
     let currentPage = 1;
     const itemsPerPage = 15;
 
+    function escapeHtml(str) {
+        if (str === null || str === undefined) return '';
+        const div = document.createElement('div');
+        div.textContent = String(str);
+        return div.innerHTML;
+    }
+
     async function loadUBAAlerts() {
         try {
             const response = await fetch('/api/uba/alerts');
@@ -205,18 +212,18 @@
             html += `
                 <div class="uba-event ${sev}">
                     <div class="uba-event-header">
-                        <div class="uba-event-type ${sev}">${icon} ${alert.type}</div>
-                        <div class="uba-event-time">${timeStr}</div>
+                        <div class="uba-event-type ${sev}">${icon} ${escapeHtml(alert.type)}</div>
+                        <div class="uba-event-time">${escapeHtml(timeStr)}</div>
                     </div>
-                    <div class="uba-event-details">${alert.details}</div>
+                    <div class="uba-event-details">${escapeHtml(alert.details)}</div>
                     <div class="uba-event-meta">
-                        <div class="uba-meta-item"><strong>Utente:</strong> ${alert.user || 'N/A'}</div>
-                        ${alert.source_ip ? `<div class="uba-meta-item"><strong>IP:</strong> ${alert.source_ip}</div>` : ''}
-                        <div class="uba-meta-item"><strong>Risk:</strong> <span style="color:${sev.includes('high') || sev.includes('critical') ? '#f85149' : '#d29922'}; font-weight:bold;">${alert.risk_score || 'N/A'} (${alert.severity || 'N/A'})</span></div>
+                        <div class="uba-meta-item"><strong>Utente:</strong> ${escapeHtml(alert.user) || 'N/A'}</div>
+                        ${alert.source_ip ? `<div class="uba-meta-item"><strong>IP:</strong> ${escapeHtml(alert.source_ip)}</div>` : ''}
+                        <div class="uba-meta-item"><strong>Risk:</strong> <span style="color:${sev.includes('high') || sev.includes('critical') ? '#f85149' : '#d29922'}; font-weight:bold;">${escapeHtml(alert.risk_score) || 'N/A'} (${escapeHtml(alert.severity) || 'N/A'})</span></div>
                     </div>
                     ${alert.correlation ? `<div class="uba-event-meta" style="margin-top:10px; padding-top:10px; border-top:1px dashed #30363d;">
-                        <div class="uba-meta-item"><strong>🔗 Persona:</strong> ${alert.correlation.persona_stability || 'N/A'}</div>
-                        <div class="uba-meta-item"><strong>🌍 Geo:</strong> ${alert.correlation.geo_info || 'N/A'}</div>
+                        <div class="uba-meta-item"><strong>🔗 Persona:</strong> ${escapeHtml(alert.correlation.persona_stability) || 'N/A'}</div>
+                        <div class="uba-meta-item"><strong>🌍 Geo:</strong> ${escapeHtml(alert.correlation.geo_info) || 'N/A'}</div>
                     </div>` : ''}
                 </div>`;
         });
