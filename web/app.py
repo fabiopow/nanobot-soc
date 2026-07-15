@@ -3093,5 +3093,25 @@ async def ja3_alerts_page(request: Request):
     return templates.TemplateResponse("ja3_alerts.html", {"request": request})
 
 
+
+# ==========================================
+# UBA (User Behavior Analytics) Endpoints
+# ==========================================
+@app.get("/uba_dashboard")
+async def uba_dashboard(request: Request):
+    return templates.TemplateResponse("uba_dashboard.html", {"request": request})
+
+@app.get("/api/uba/alerts")
+async def api_uba_alerts():
+    import json
+    import os
+    try:
+        with open("/opt/nanobot/data/uba_alerts.json", "r") as f:
+            return json.load(f)
+    except Exception as e:
+        return {"error": str(e), "alerts": []}
+
+
 if __name__ == "__main__":
     uvicorn.run(app, host="0.0.0.0", port=8000)
+
