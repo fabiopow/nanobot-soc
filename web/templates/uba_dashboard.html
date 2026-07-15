@@ -2,96 +2,63 @@
 
 {% block content %}
 <style>
-    .uba-container {
-        max-width: 1400px;
-        margin: 0 auto;
-        padding: 20px;
-    }
-    .uba-title {
-        color: #58a6ff;
-        margin-bottom: 10px;
-        font-size: 2em;
-    }
-    .uba-subtitle {
-        color: #8b949e;
-        margin-bottom: 30px;
-        font-size: 0.95em;
-    }
-    .uba-stats {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-        gap: 15px;
-        margin-bottom: 30px;
-    }
-    .uba-stat-card {
-        background: #161b22;
-        padding: 20px;
-        border-radius: 8px;
-        border-left: 4px solid #58a6ff;
-    }
+    .uba-container { max-width: 1400px; margin: 0 auto; padding: 20px; }
+    .uba-title { color: #58a6ff; margin-bottom: 10px; font-size: 2em; }
+    .uba-subtitle { color: #8b949e; margin-bottom: 30px; font-size: 0.95em; }
+    
+    .uba-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px; margin-bottom: 30px; }
+    .uba-stat-card { background: #161b22; padding: 20px; border-radius: 8px; border-left: 4px solid #58a6ff; }
     .uba-stat-card.high { border-left-color: #f85149; }
     .uba-stat-card.info { border-left-color: #58a6ff; }
     .uba-stat-label { color: #8b949e; font-size: 0.85em; margin-bottom: 5px; }
     .uba-stat-value { font-size: 2em; font-weight: bold; color: #f0f6fc; }
-    
-    .uba-timeline {
-        background: #161b22;
-        border-radius: 8px;
-        padding: 20px;
+
+    .uba-filters {
+        background: #161b22; border-radius: 8px; padding: 15px; margin-bottom: 20px;
+        display: flex; flex-wrap: wrap; gap: 10px; align-items: center;
     }
-    .uba-timeline-header {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        margin-bottom: 20px;
-        padding-bottom: 15px;
-        border-bottom: 1px solid #30363d;
+    .uba-filter-input, .uba-filter-select {
+        background: #0d1117; border: 1px solid #30363d; color: #c9d1d9;
+        padding: 8px 12px; border-radius: 6px; font-size: 0.9em; flex: 1; min-width: 150px;
     }
+    .uba-filter-input:focus, .uba-filter-select:focus { outline: none; border-color: #58a6ff; }
+    .uba-filter-btn {
+        background: #238636; color: white; border: none; padding: 8px 16px;
+        border-radius: 6px; cursor: pointer; font-weight: bold;
+    }
+    .uba-filter-btn:hover { background: #2ea043; }
+    .uba-reset-btn { background: #da3633; }
+    .uba-reset-btn:hover { background: #f85149; }
+
+    .uba-timeline { background: #161b22; border-radius: 8px; padding: 20px; }
+    .uba-timeline-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; padding-bottom: 15px; border-bottom: 1px solid #30363d; }
     .uba-timeline-title { font-size: 1.3em; color: #f0f6fc; }
     .uba-last-update { color: #8b949e; font-size: 0.85em; }
     
-    .uba-event {
-        padding: 15px;
-        margin-bottom: 10px;
-        background: #0d1117;
-        border-radius: 6px;
-        border-left: 3px solid #58a6ff;
-        transition: all 0.2s;
-    }
+    .uba-event { padding: 15px; margin-bottom: 10px; background: #0d1117; border-radius: 6px; border-left: 3px solid #58a6ff; transition: all 0.2s; }
     .uba-event:hover { background: #161b22; transform: translateX(5px); }
-    .uba-event.high { border-left-color: #f85149; }
+    .uba-event.high, .uba-event.critical { border-left-color: #f85149; }
     .uba-event.medium { border-left-color: #d29922; }
-    .uba-event.info { border-left-color: #58a6ff; }
+    .uba-event.info, .uba-event.low { border-left-color: #58a6ff; }
     
-    .uba-event-header {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        margin-bottom: 8px;
-    }
+    .uba-event-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
     .uba-event-type { font-weight: bold; font-size: 0.95em; }
-    .uba-event-type.high { color: #f85149; }
+    .uba-event-type.high, .uba-event-type.critical { color: #f85149; }
     .uba-event-type.medium { color: #d29922; }
-    .uba-event-type.info { color: #58a6ff; }
+    .uba-event-type.info, .uba-event-type.low { color: #58a6ff; }
     .uba-event-time { color: #8b949e; font-size: 0.85em; font-family: 'Courier New', monospace; }
     .uba-event-details { color: #c9d1d9; font-size: 0.9em; margin-top: 5px; }
-    .uba-event-meta {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 15px;
-        margin-top: 8px;
-        font-size: 0.85em;
-        color: #8b949e;
-    }
+    .uba-event-meta { display: flex; flex-wrap: wrap; gap: 15px; margin-top: 8px; font-size: 0.85em; color: #8b949e; }
     .uba-meta-item { display: flex; align-items: center; gap: 5px; }
-    .uba-loading { text-align: center; padding: 40px; color: #8b949e; }
-    .uba-error {
-        background: #f8514920;
-        border: 1px solid #f85149;
-        padding: 15px;
-        border-radius: 6px;
-        color: #f85149;
-    }
+    
+    .uba-pagination { display: flex; justify-content: center; align-items: center; gap: 10px; margin-top: 20px; padding-top: 15px; border-top: 1px solid #30363d; }
+    .uba-page-btn { background: #21262d; color: #c9d1d9; border: 1px solid #30363d; padding: 6px 12px; border-radius: 6px; cursor: pointer; }
+    .uba-page-btn:hover:not(:disabled) { background: #30363d; }
+    .uba-page-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .uba-page-info { color: #8b949e; font-size: 0.9em; }
+
+    .uba-loading, .uba-no-data { text-align: center; padding: 40px; color: #8b949e; }
+    .uba-error { background: #f8514920; border: 1px solid #f85149; padding: 15px; border-radius: 6px; color: #f85149; }
 </style>
 
 <div class="uba-container">
@@ -108,9 +75,24 @@
             <div class="uba-stat-value" id="high-alerts">-</div>
         </div>
         <div class="uba-stat-card info">
-            <div class="uba-stat-label">Eventi INFO/LOW</div>
+            <div class="uba-stat-label">Eventi INFO/LOW/MEDIUM</div>
             <div class="uba-stat-value" id="info-events">-</div>
         </div>
+    </div>
+
+    <div class="uba-filters">
+        <input type="text" id="filter-search" class="uba-filter-input" placeholder="🔍 Cerca nei dettagli o comandi...">
+        <select id="filter-user" class="uba-filter-select"><option value="">👤 Tutti gli utenti</option></select>
+        <select id="filter-type" class="uba-filter-select"><option value="">📋 Tutti i tipi</option></select>
+        <select id="filter-severity" class="uba-filter-select">
+            <option value="">🚦 Tutte le severità</option>
+            <option value="CRITICAL">🚨 CRITICAL</option>
+            <option value="HIGH">🔴 HIGH</option>
+            <option value="MEDIUM">🟠 MEDIUM</option>
+            <option value="LOW">🔵 LOW</option>
+            <option value="INFO">⚪ INFO</option>
+        </select>
+        <button class="uba-filter-btn uba-reset-btn" onclick="resetFilters()">Reset Filtri</button>
     </div>
 
     <div class="uba-timeline">
@@ -118,89 +100,156 @@
             <div class="uba-timeline-title">📊 Timeline Eventi</div>
             <div class="uba-last-update" id="last-update">Caricamento...</div>
         </div>
-        <div id="timeline-content">
-            <div class="uba-loading">Caricamento eventi in corso...</div>
+        <div id="timeline-content"><div class="uba-loading">Caricamento eventi in corso...</div></div>
+        <div class="uba-pagination" id="pagination" style="display: none;">
+            <button class="uba-page-btn" id="prev-btn" onclick="changePage(-1)">← Precedente</button>
+            <span class="uba-page-info" id="page-info">Pagina 1 di 1</span>
+            <button class="uba-page-btn" id="next-btn" onclick="changePage(1)">Successiva →</button>
         </div>
     </div>
 </div>
 
 <script>
+    let allAlerts = [];
+    let filteredAlerts = [];
+    let currentPage = 1;
+    const itemsPerPage = 15;
+
     async function loadUBAAlerts() {
         try {
             const response = await fetch('/api/uba/alerts');
             const data = await response.json();
-            
             if (data.error) {
-                document.getElementById('timeline-content').innerHTML = 
-                    `<div class="uba-error">Errore: ${data.error}</div>`;
+                document.getElementById('timeline-content').innerHTML = `<div class="uba-error">Errore: ${data.error}</div>`;
                 return;
             }
-
-            const alerts = data.alerts || [];
-            const highCount = alerts.filter(a => a.severity === 'HIGH' || a.severity === 'CRITICAL').length;
-            const infoCount = alerts.filter(a => a.severity === 'INFO' || a.severity === 'LOW' || a.severity === 'MEDIUM').length;
+            allAlerts = data.alerts || [];
             
-            document.getElementById('total-events').textContent = alerts.length;
-            document.getElementById('high-alerts').textContent = highCount;
-            document.getElementById('info-events').textContent = infoCount;
+            // Statistiche globali (non filtrate)
+            document.getElementById('total-events').textContent = allAlerts.length;
+            document.getElementById('high-alerts').textContent = allAlerts.filter(a => a.severity === 'HIGH' || a.severity === 'CRITICAL').length;
+            document.getElementById('info-events').textContent = allAlerts.filter(a => ['INFO','LOW','MEDIUM'].includes(a.severity)).length;
             
             if (data.last_update) {
-                const dt = new Date(data.last_update);
-                document.getElementById('last-update').textContent = 
-                    `Ultimo aggiornamento: ${dt.toLocaleString('it-IT')}`;
+                document.getElementById('last-update').textContent = `Ultimo aggiornamento: ${new Date(data.last_update).toLocaleString('it-IT')}`;
             }
 
-            if (alerts.length === 0) {
-                document.getElementById('timeline-content').innerHTML = 
-                    '<div class="uba-loading">Nessun evento anomalo rilevato. Ottimo lavoro! 🛡️</div>';
-                return;
-            }
-
-            let html = '';
-            alerts.forEach(alert => {
-                const sev = alert.severity ? alert.severity.toLowerCase() : 'info';
-                const dt = new Date(alert.timestamp);
-                const timeStr = dt.toLocaleString('it-IT');
-                let icon = alert.risk_icon || '🔑';
-                if (alert.type === 'SSH_BRUTE_FORCE') icon = '🚨';
-                else if (alert.type === 'SSH_LOGIN_ANOMALY') icon = '🚪';
-                else if (alert.type === 'SUDO_ANOMALY') icon = '⚙️';
-                
-                html += `
-                    <div class="uba-event ${sev}">
-                        <div class="uba-event-header">
-                            <div class="uba-event-type ${sev}">
-                                ${icon} ${alert.type}
-                            </div>
-                            <div class="uba-event-time">${timeStr}</div>
-                        </div>
-                        <div class="uba-event-details">${alert.details}</div>
-                        <div class="uba-event-meta">
-                            <div class="uba-meta-item"><strong>Utente:</strong> ${alert.user || 'N/A'}</div>
-                            ${alert.source_ip ? `<div class="uba-meta-item"><strong>IP:</strong> ${alert.source_ip}</div>` : ''}
-                            <div class="uba-meta-item">
-                                <strong>Risk Score:</strong> 
-                                <span style="color:${sev === 'high' || sev === 'critical' ? '#f85149' : '#d29922'}; font-weight:bold;">
-                                    ${alert.risk_score || 'N/A'} (${alert.severity || 'N/A'})
-                                </span>
-                            </div>
-                        </div>
-                        ${alert.correlation ? `
-                        <div class="uba-event-meta" style="margin-top:10px; padding-top:10px; border-top:1px dashed #30363d;">
-                            <div class="uba-meta-item"><strong>🔗 Persona Risk:</strong> ${alert.correlation.persona_risk || 'N/A'}</div>
-                            <div class="uba-meta-item"><strong>🌍 Geo:</strong> ${alert.correlation.geo_info || 'N/A'}</div>
-                        </div>` : ''}
-                    </div>
-                `;
-            });
-
-            document.getElementById('timeline-content').innerHTML = html;
-
+            populateFilters();
+            applyFilters(); // Applica filtri e renderizza
         } catch (error) {
-            document.getElementById('timeline-content').innerHTML = 
-                `<div class="uba-error">Errore di caricamento: ${error.message}</div>`;
+            document.getElementById('timeline-content').innerHTML = `<div class="uba-error">Errore: ${error.message}</div>`;
         }
     }
+
+    function populateFilters() {
+        const userSelect = document.getElementById('filter-user');
+        const typeSelect = document.getElementById('filter-type');
+        const currentUser = userSelect.value;
+        const currentType = typeSelect.value;
+
+        const users = [...new Set(allAlerts.map(a => a.user).filter(Boolean))].sort();
+        const types = [...new Set(allAlerts.map(a => a.type).filter(Boolean))].sort();
+
+        userSelect.innerHTML = '<option value="">👤 Tutti gli utenti</option>';
+        users.forEach(u => {
+            const opt = document.createElement('option');
+            opt.value = u; opt.textContent = u;
+            if (u === currentUser) opt.selected = true;
+            userSelect.appendChild(opt);
+        });
+
+        typeSelect.innerHTML = '<option value="">📋 Tutti i tipi</option>';
+        types.forEach(t => {
+            const opt = document.createElement('option');
+            opt.value = t; opt.textContent = t;
+            if (t === currentType) opt.selected = true;
+            typeSelect.appendChild(opt);
+        });
+    }
+
+    function applyFilters() {
+        const search = document.getElementById('filter-search').value.toLowerCase();
+        const user = document.getElementById('filter-user').value;
+        const type = document.getElementById('filter-type').value;
+        const severity = document.getElementById('filter-severity').value;
+
+        filteredAlerts = allAlerts.filter(a => {
+            const matchSearch = !search || (a.details && a.details.toLowerCase().includes(search)) || (a.command && a.command.toLowerCase().includes(search));
+            return (!user || a.user === user) && (!type || a.type === type) && (!severity || a.severity === severity) && matchSearch;
+        });
+
+        currentPage = 1;
+        renderPage();
+    }
+
+    function renderPage() {
+        const contentDiv = document.getElementById('timeline-content');
+        const paginationDiv = document.getElementById('pagination');
+        
+        if (filteredAlerts.length === 0) {
+            contentDiv.innerHTML = '<div class="uba-no-data">Nessun evento corrisponde ai filtri applicati.</div>';
+            paginationDiv.style.display = 'none';
+            return;
+        }
+
+        const totalPages = Math.ceil(filteredAlerts.length / itemsPerPage);
+        const start = (currentPage - 1) * itemsPerPage;
+        const pageAlerts = filteredAlerts.slice(start, start + itemsPerPage);
+
+        let html = '';
+        pageAlerts.forEach(alert => {
+            const sev = (alert.severity || 'info').toLowerCase();
+            const icon = alert.risk_icon || (alert.type === 'SSH_BRUTE_FORCE' ? '🚨' : alert.type === 'SSH_LOGIN_ANOMALY' ? '🚪' : '⚙️');
+            const timeStr = new Date(alert.timestamp).toLocaleString('it-IT');
+            
+            html += `
+                <div class="uba-event ${sev}">
+                    <div class="uba-event-header">
+                        <div class="uba-event-type ${sev}">${icon} ${alert.type}</div>
+                        <div class="uba-event-time">${timeStr}</div>
+                    </div>
+                    <div class="uba-event-details">${alert.details}</div>
+                    <div class="uba-event-meta">
+                        <div class="uba-meta-item"><strong>Utente:</strong> ${alert.user || 'N/A'}</div>
+                        ${alert.source_ip ? `<div class="uba-meta-item"><strong>IP:</strong> ${alert.source_ip}</div>` : ''}
+                        <div class="uba-meta-item"><strong>Risk:</strong> <span style="color:${sev.includes('high') || sev.includes('critical') ? '#f85149' : '#d29922'}; font-weight:bold;">${alert.risk_score || 'N/A'} (${alert.severity || 'N/A'})</span></div>
+                    </div>
+                    ${alert.correlation ? `<div class="uba-event-meta" style="margin-top:10px; padding-top:10px; border-top:1px dashed #30363d;">
+                        <div class="uba-meta-item"><strong>🔗 Persona:</strong> ${alert.correlation.persona_stability || 'N/A'}</div>
+                        <div class="uba-meta-item"><strong>🌍 Geo:</strong> ${alert.correlation.geo_info || 'N/A'}</div>
+                    </div>` : ''}
+                </div>`;
+        });
+
+        contentDiv.innerHTML = html;
+        document.getElementById('page-info').textContent = `Pagina ${currentPage} di ${totalPages} (${filteredAlerts.length} risultati)`;
+        document.getElementById('prev-btn').disabled = currentPage === 1;
+        document.getElementById('next-btn').disabled = currentPage === totalPages;
+        paginationDiv.style.display = 'flex';
+    }
+
+    function changePage(direction) {
+        const totalPages = Math.ceil(filteredAlerts.length / itemsPerPage);
+        const newPage = currentPage + direction;
+        if (newPage >= 1 && newPage <= totalPages) {
+            currentPage = newPage;
+            renderPage();
+            document.querySelector('.uba-timeline').scrollIntoView({ behavior: 'smooth' });
+        }
+    }
+
+    function resetFilters() {
+        document.getElementById('filter-search').value = '';
+        document.getElementById('filter-user').value = '';
+        document.getElementById('filter-type').value = '';
+        document.getElementById('filter-severity').value = '';
+        applyFilters();
+    }
+
+    // Event listeners
+    ['filter-search', 'filter-user', 'filter-type', 'filter-severity'].forEach(id => {
+        document.getElementById(id).addEventListener(id === 'filter-search' ? 'input' : 'change', applyFilters);
+    });
 
     loadUBAAlerts();
     setInterval(loadUBAAlerts, 60000);
