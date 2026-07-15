@@ -643,41 +643,28 @@ function renderTimeline(hosts) {
     let externalHTML = "";
 
     for (const ip in hosts) {
-
-        const isInternal = ip.startsWith("192.168.");
+        const isInternal = ip.startsWith("192.168.") || ip.startsWith("10.") || ip.startsWith("172.");
+        const hostData = hosts[ip];
+        
+        // Estraiamo i dati per il riepilogo (prendiamo l'ultimo elemento o valori di default)
+        const lastEntry = Array.isArray(hostData) ? hostData[hostData.length - 1] : hostData;
+        const status = lastEntry?.persona_status || lastEntry?.status || "N/A";
+        const risk = lastEntry?.risk_score || lastEntry?.score || "N/A";
+        const dnsRatio = lastEntry?.dns_ratio !== undefined ? lastEntry.dns_ratio : "N/A";
+        const tags = lastEntry?.persona_reasons || lastEntry?.behavior_tags || [];
+        const tagsStr = Array.isArray(tags) && tags.length > 0 ? tags.join(', ') : 'Nessun tag anomalo';
 
         let sectionHTML = `
-            <details style="margin-top:10px;">
-                <summary style="color:${isInternal ? "#3fb950" : "#ff5555"}; cursor:pointer;">
-                    ${ip} ${isInternal ? "(Internal)" : "(External)"}
+            <details style="margin-top:10px; background:#161b22; padding:10px; border-radius:6px; border-left: 3px solid ${isInternal ? '#3fb950' : '#f85149'};">
+                <summary style="color:${isInternal ? '#3fb950' : '#f85149'}; cursor:pointer; font-weight:bold; font-size:1.05em;">
+                    ${ip} <span style="font-size:0.85em; opacity:0.8; font-weight:normal;">${isInternal ? "(Host Interno)" : "(Destinazione Esterna)"}</span>
                 </summary>
-                <ul style="list-style:none; padding-left:0; margin-top:8px;">
-        `;
-
-        hosts[ip].forEach(entry => {
-            const dns = entry.dns_count;
-            const tls = entry.tls_count;
-            const e = entry.avg_e;
-
-            const color =
-                dns === 0 && tls === 0 ? "#8b949e" :
-                dns > 1000 || tls > 1000 ? "#ff5555" :
-                dns > 100 || tls > 100 ? "#ffaa00" :
-                "#3fb950";
-
-            sectionHTML += `
-                <li style="margin-bottom:8px; padding:10px; background:#161b22; border-radius:6px;">
-                    <span style="color:${color}; font-weight:bold;">${entry.timestamp}</span>
-                    <br>
-                    <span style="color:#00d4ff;">DNS:</span> ${dns}
-                    <span style="color:#00d4ff;"> | TLS:</span> ${tls}
-                    <span style="color:#00d4ff;"> | avg_e:</span> ${e}
-                </li>
-            `;
-        });
-
-        sectionHTML += `
-                </ul>
+                <div style="margin-top:12px; padding-top:10px; border-top:1px solid #30363d; color:#c9d1d9; font-size:0.9em; line-height:1.6;">
+                    <p style="margin:4px 0;"><strong>🛡️ Stato Persona:</strong> <span style="color:#58a6ff;">${status}</span></p>
+                    <p style="margin:4px 0;"><strong>⚠️ Risk Score:</strong> <span style="color:#f85149;">${risk}</span></p>
+                    <p style="margin:4px 0;"><strong>🌐 DNS Ratio:</strong> ${dnsRatio}</p>
+                    <p style="margin:4px 0;"><strong>🏷️ Behavior Tags:</strong> ${tagsStr}</p>
+                </div>
             </details>
         `;
 
