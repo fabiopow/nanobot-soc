@@ -1,42 +1,52 @@
 """
-UBA Correlation Engine v1.0
-Arricchisce gli alert UBA con dati provenienti da altri motori del SOC
-(Persona Engine, JA3, GeoIP, External Risk).
+UBA Correlation Engine v2.0
+Arricchisce gli alert UBA con dati provenienti dalla Persona Engine (Stability/PSI).
 """
 import os
 import json
 
+PERSONA_STABILITY_FILE = "/opt/nanobot/data/persona_stability.json"
+
 def enrich_alert_context(ip: str, username: str) -> dict:
     """
-    Cerca dati di correlazione per l'IP e l'utente forniti.
+    Cerca dati di correlazione per l'IP fornito, interrogando la Persona Engine.
     """
     context = {
-        "persona_risk": "N/A",
-        "ja3_status": "N/A",
-        "geo_info": "N/A"
+        "persona_stability": "N/A",
+        "persona_psi": None,
+        "geo_info": "Localhost / Internal"
     }
     
-    # Se l'IP non è localhost, proviamo a correlare con la Persona Engine
+    # Se l'IP non è localhost, cerchiamo il PSI nella Persona Engine
     if ip and ip != "localhost":
-        # Esempio: lettura semplificata dai dati della persona (se disponibili in formato JSON)
-        # In un'architettura completa, questo farebbe una chiamata API o leggerebbe un DB condiviso
-        persona_risk_file = "/opt/nanobot/data/persona_risk.json"
-        if os.path.exists(persona_risk_file):
+        context["geo_info"] = "External IP"
+        
+        if os.path.exists(PERSONA_STABILITY_FILE):
             try:
-                with open(persona_risk_file, 'r') as f:
-                    persona_data = json.load(f)
-                    # Cerca l'IP nei dati della persona
-                    if isinstance(persona_data, dict) and ip in persona_data:
-                        ip_data = persona_data[ip]
-                        if isinstance(ip_data, list) and len(ip_data) > 0:
-                            latest = ip_data[-1]
-                            context["persona_risk"] = f"{latest.get('risk_score', 'N/A')} ({latest.get('risk_level', 'N/A')})"
-            except Exception:
+                with open(PERSONA_STABILITY_FILE, 'r') as f:
+                    stability_data = json.load(f)
+                
+                # Cerca l'IP nei dati di stabilità (cerca l'entry più recente)
+                if isinstance(stability_data, list):
+                    # Trova tutte le entry per questo IP
+                    ip_entries = [entry for entry in stability_data if entry.get("ip") == ip]
+                    
+                    if ip_entries:
+                        # Prendi l'entry più recente (ordinata per timestamp)
+                        latest = max(ip_entries, key=lambda x: x.get("ts", ""))
+                        psi = latest.get("psi", 100)
+                        stability_label = latest.get("stability", "UNKNOWN")
+                        
+                        context["persona_psi"] = psi
+                        context["persona_stability"] = f"{psi} ({stability_label})"
+                        
+                        # Se il PSI è basso, l'IP è instabile/sospetto
+                        if psi < 70:
+                            context["geo_info"] = "External IP (INSTABLE - Suspicious)"
+                        elif psi < 90:
+                            context["geo_info"] = "External IP (Moderate Stability)"
+                            
+            except Exception as e:
                 pass # Silenzioso in caso di errore di lettura
-        
-        context["geo_info"] = "External IP (Check OSINT)"
-        context["ja3_status"] = "To be correlated"
-    else:
-        context["geo_info"] = "Localhost / Internal"
-        
+    
     return context

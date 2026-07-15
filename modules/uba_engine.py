@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
-UBA Engine v3.1
-Fix: Brute Force detection con finestra temporale stretta (60 secondi).
+UBA Engine v3.2
+Integrazione con Persona Engine: il risk score UBA viene aumentato se l'IP ha un PSI basso.
 """
 
 import re
@@ -26,11 +26,26 @@ RE_ACCEPTED_SSH = re.compile(r'(\d{4}-\d{2}-\d{2}T[\d:\.]+\+\d{2}:\d{2})\s+\S+\s
 RE_SUDO_CMD = re.compile(r'(\d{4}-\d{2}-\d{2}T[\d:\.]+\+\d{2}:\d{2})\s+\S+\s+sudo:\s+(\S+)\s+:\s+.*COMMAND=(.+)')
 
 def parse_ts(ts_str: str) -> datetime:
-    """Converte stringa timestamp ISO in oggetto datetime."""
     try:
         return datetime.fromisoformat(ts_str)
     except Exception:
         return datetime.now()
+
+def calculate_combined_risk(uba_weight: int, persona_psi: int) -> dict:
+    """
+    Calcola un risk score combinato:
+    - Se l'IP ha un PSI basso (< 70), aggiungi +20 al peso UBA
+    - Se l'IP ha un PSI medio (70-90), aggiungi +10 al peso UBA
+    """
+    adjusted_weight = uba_weight
+    
+    if persona_psi is not None:
+        if persona_psi < 70:
+            adjusted_weight += 20  # IP instabile = più sospetto
+        elif persona_psi < 90:
+            adjusted_weight += 10  # IP moderatamente stabile
+    
+    return calculate_risk_level(adjusted_weight)
 
 def analyze_auth_log():
     alerts = []
@@ -52,7 +67,7 @@ def analyze_auth_log():
                     failed_attempts[ip].append({"user": user, "ts": ts_str})
                     continue
                 
-                # 2. Controllo Successful SSH Login (Anomaly Detection)
+                # 2. Controllo Successful SSH Login
                 match_accepted = RE_ACCEPTED_SSH.search(line)
                 if match_accepted:
                     ts_str, username, ip = match_accepted.groups()
@@ -63,8 +78,10 @@ def analyze_auth_log():
                     
                     if anomalies:
                         total_weight = sum(a["weight"] for a in anomalies)
-                        risk_info = calculate_risk_level(total_weight)
                         context = enrich_alert_context(ip, username)
+                        
+                        # Calcola risk score combinato (UBA + Persona)
+                        risk_info = calculate_combined_risk(total_weight, context.get("persona_psi"))
                         
                         alerts.append({
                             "timestamp": ts_str,
@@ -93,8 +110,8 @@ def analyze_auth_log():
                     
                     if anomalies:
                         total_weight = sum(a["weight"] for a in anomalies)
-                        risk_info = calculate_risk_level(total_weight)
                         context = enrich_alert_context("localhost", username)
+                        risk_info = calculate_combined_risk(total_weight, context.get("persona_psi"))
                         
                         alerts.append({
                             "timestamp": ts_str,
@@ -111,32 +128,31 @@ def analyze_auth_log():
                     
                     update_profile(username, hour, command.strip(), "localhost")
 
-        # 4. Analisi Brute Force con FINESTRA TEMPORALE DI 60 SECONDI
+        # 4. Analisi Brute Force con finestra 60s
         for ip, attempts in failed_attempts.items():
-            # Ordina cronologicamente
             attempts.sort(key=lambda x: parse_ts(x["ts"]))
             
             is_brute_force = False
             targeted_users = set()
             last_ts = None
             
-            # Sliding window: controlla se 5 tentativi avvengono entro 60 secondi
             for i in range(len(attempts) - 4):
                 t1 = parse_ts(attempts[i]["ts"])
                 t2 = parse_ts(attempts[i+4]["ts"])
                 
                 if (t2 - t1).total_seconds() <= 60:
                     is_brute_force = True
-                    # Raccogli gli utenti mirati in questa finestra di attacco
                     for j in range(i, i+5):
                         targeted_users.add(attempts[j]["user"])
                     last_ts = attempts[i+4]["ts"]
-                    break # Basta trovare una finestra per flaggare l'IP
+                    break
             
             if is_brute_force:
                 users_targeted = list(targeted_users)
-                risk_info = calculate_risk_level(80) # 80 = CRITICAL
                 context = enrich_alert_context(ip, ", ".join(users_targeted))
+                
+                # Brute force ha peso base 80, aggiungi bonus se IP instabile
+                risk_info = calculate_combined_risk(80, context.get("persona_psi"))
                 
                 alerts.append({
                     "timestamp": last_ts,
@@ -145,7 +161,7 @@ def analyze_auth_log():
                     "risk_score": risk_info["score"],
                     "risk_icon": risk_info["icon"],
                     "source_ip": ip,
-                    "details": f"ATTACCO BRUTE FORCE: {len(targeted_users)} utente/i mirati in <60s. Totale tentativi nel log: {len(attempts)}. Utenti: {', '.join(users_targeted)}",
+                    "details": f"ATTACCO BRUTE FORCE: {len(targeted_users)} utente/i mirati in <60s. Totale tentativi: {len(attempts)}. Utenti: {', '.join(users_targeted)}",
                     "user": ", ".join(users_targeted),
                     "correlation": context
                 })
@@ -158,12 +174,7 @@ def analyze_auth_log():
         with open(OUTPUT_FILE, 'w') as f:
             json.dump({"last_update": datetime.now().isoformat(), "alerts": final_alerts}, f, indent=2)
             
-        print(f"[UBA v3.1] Analisi completata. Generati {len(final_alerts)} alert.")
-        
-        sudo_count = sum(1 for a in final_alerts if a.get("type") == "SUDO_ANOMALY")
-        login_count = sum(1 for a in final_alerts if a.get("type") == "SSH_LOGIN_ANOMALY")
-        brute_count = sum(1 for a in final_alerts if a.get("type") == "SSH_BRUTE_FORCE")
-        print(f"[UBA v3.1] Dettaglio: {sudo_count} Sudo, {login_count} Login Anomalo, {brute_count} Brute Force (finestra 60s)")
+        print(f"[UBA v3.2] Analisi completata. Generati {len(final_alerts)} alert con correlazione Persona Engine.")
 
     except Exception as e:
         print(f"[UBA] Errore durante l'analisi: {e}")
