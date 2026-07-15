@@ -626,6 +626,15 @@ function renderRiskRadar(data) {
     });
 }
 
+
+/* ============================
+   DETTAGLI HOST (CLICK HANDLER)
+   ============================ */
+function showHostDetails(ip, isInternal) {
+    console.log("🔥 [CLICK REGISTRATO] IP:", ip, "Internal:", isInternal);
+    alert(`📊 Dettagli comportamentali per: ${ip}\n\nTipo: ${isInternal ? 'Host Interno' : 'Destinazione Esterna'}\n\n(Futuro: apertura modal con profilo completo)`);
+}
+
 /* ============================
    TIMELINE
    ============================ */
@@ -639,7 +648,7 @@ function renderTimeline(hosts) {
 
         let sectionHTML = `
             <details style="margin-top:10px;">
-                <summary style="color:${isInternal ? "#3fb950" : "#ff5555"};cursor:pointer;">
+                <summary style="color:${isInternal ? "#3fb950" : "#ff5555"}; cursor:pointer;" onclick="showHostDetails('${ip}', ${isInternal})">
                     ${ip} ${isInternal ? "(Internal)" : "(External)"}
                 </summary>
                 <ul style="list-style:none; padding-left:0; margin-top:8px;">
