@@ -166,6 +166,10 @@ def check_last_errors(args=None, log_path="/var/log/nanobot/nanobot.log"):
 # 3) DASHBOARD PRINCIPALE
 # ---------------------------------------------------------
 def build_dashboard():
+    import json
+    try:
+        with open("/opt/nanobot/data/persona_stability.json", "r") as f: psi_data = json.load(f)
+    except: psi_data = {"psi": "N/D", "class": "N/D"}
     """
     Costruisce una dashboard SOC compatta in formato testo (Telegram-ready).
     Non solleva eccezioni: in caso di errore restituisce un messaggio pulito.
@@ -252,7 +256,7 @@ def build_dashboard():
         # -------------------------------
         # 5) COSTRUZIONE MESSAGGIO
         # -------------------------------
-        msg = """📊 *Nanobot SOC Dashboard — v1.3*
+        msg = f"""📊 *Nanobot SOC Dashboard — v1.3*
 Ultimo aggiornamento: `{now_str}`
 
 🟢 *Stato Sistema*
@@ -263,6 +267,7 @@ Ultimo aggiornamento: `{now_str}`
 📡 *Telemetria Suricata (cache RAM)*
 • IP indicizzati: `{total_ips}`
 • Eventi totali (cache): `{total_events}`
+  • Stabilità: {psi_data.get("psi")} ({psi_data.get("class")})
 
 🚫 *Enforcement*
 • Ban attivi: `{bans}`

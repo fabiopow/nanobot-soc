@@ -1,5 +1,5 @@
 # modules/persona_risk_projection.py
-# Persona Risk Projection v1.0 — Predictive Behavioral Risk Engine
+# Persona Risk Projection v1.1 — Predictive Behavioral Risk Engine (Dashboard‑Compatible)
 
 import json
 import os
@@ -10,6 +10,7 @@ DRIFT_PATH = "/opt/nanobot/data/persona_drift.json"
 STABILITY_PATH = "/opt/nanobot/data/persona_stability.json"
 RISK_PATH = "/opt/nanobot/data/persona_risk.json"
 
+
 def _load_json(path):
     if not os.path.exists(path):
         return {}
@@ -19,11 +20,14 @@ def _load_json(path):
     except:
         return {}
 
+
 def _save_json(path, data):
     with open(path, "w") as f:
         json.dump(data, f, indent=2)
 
+
 def calculate_risk(ip):
+    # --- LOAD DATA ---
     delta_data = _load_json(DELTA_PATH)
     drift_data = _load_json(DRIFT_PATH)
     stability_data = _load_json(STABILITY_PATH)
@@ -41,9 +45,6 @@ def calculate_risk(ip):
     psi = latest_stability.get("psi", 100) if latest_stability else 100
 
     # --- RISK MODEL ---
-    # Instability → 40%
-    # Drift → 30%
-    # Stability → 30%
     risk_raw = (
         (instability * 0.4) +
         (abs(avg_delta) * 100 * 0.3) +
@@ -61,6 +62,7 @@ def calculate_risk(ip):
     else:
         level = "LOW"
 
+    # --- ENTRY (DASHBOARD‑COMPATIBLE) ---
     entry = {
         "ip": ip,
         "risk_score": risk_score,
@@ -68,16 +70,19 @@ def calculate_risk(ip):
         "instability": instability,
         "avg_delta": avg_delta,
         "psi": psi,
-        "ts": datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     }
 
+    # --- SAVE ---
     risk_data = _load_json(RISK_PATH)
     if ip not in risk_data:
         risk_data[ip] = []
+
     risk_data[ip].append(entry)
     _save_json(RISK_PATH, risk_data)
 
     return entry
+
 
 def get_latest_risk(ip):
     data = _load_json(RISK_PATH)

@@ -6410,7 +6410,11 @@ def handle_command(text_input, m_obj=None):
             risk_score=risk_score,
             previous_psi=previous_psi
         )
-        
+
+        # Salva il risultato su file
+        with open("/opt/nanobot/data/persona_stability.json", "w") as f:
+            json.dump(result, f)
+
         # Formatta output dettagliato
         lines = [f"🛡️ *PSI v2 Details — {ip}*", "━" * 30]
         lines.append(f"📊 *PSI Finale:* {result['psi']}")
