@@ -296,6 +296,7 @@ def answer_callback_query(callback_query_id, text=None):
 # IMPORT DEI MODULI
 # ---------------------------------------------------------
 from modules import osint as osint_module
+from modules import telegram_uba
 from modules import analysis as analysis_module
 import modules.threat_hunting as hunting
 from modules.soc_manager import get_enhanced_soc_report
@@ -1495,7 +1496,12 @@ def cmd_help():
         " `/next` ➡️ — Pagina successiva menu\n"
         " `/Indietro` ⬅️ — Pagina precedente\n"
         " `/annulla` ❌ — Interrompe operazione\n\n"
-        "📦 *Totale comandi disponibili:* 268\n"
+        "🔐 *UBA — User Behavior Analytics*\n"
+        " `/uba_last` 📋 — Ultimi 5 alert UBA\n"
+        " `/uba_high` 🚨 — Solo alert HIGH/CRITICAL\n"
+        " `/host <ip>` 🖥️ — Analisi completa host (Persona + UBA)\n"
+        " `/user <username>` 👤 — Baseline e anomalie utente\n\n"
+        "📦 *Totale comandi disponibili:* 272\n"
     )
 
 def build_campaigns_message(result):
@@ -1710,6 +1716,35 @@ def handle_command(text_input, m_obj=None):
             return f"❌ Errore analisi per `{target_ip}`."
 
     # --- [INSERIMENTO CHECK] ---
+    # --- [COMANDI UBA TELEGRAM] ---
+    if cmd == "/uba_last":
+        try:
+            return telegram_uba.get_uba_last(5)
+        except Exception as e:
+            return f"❌ Errore UBA last: {str(e)}"
+
+    if cmd == "/uba_high":
+        try:
+            return telegram_uba.get_uba_high()
+        except Exception as e:
+            return f"❌ Errore UBA high: {str(e)}"
+
+    if cmd == "/host":
+        if len(parts) < 2:
+            return "❌ Uso: `/host <ip>`"
+        try:
+            return telegram_uba.get_host_info(parts[1])
+        except Exception as e:
+            return f"❌ Errore host info: {str(e)}"
+
+    if cmd == "/user":
+        if len(parts) < 2:
+            return "❌ Uso: `/user <username>`"
+        try:
+            return telegram_uba.get_user_info(parts[1])
+        except Exception as e:
+            return f"❌ Errore user info: {str(e)}"
+
     if cmd == "/check":
         if len(parts) < 2:
             return "❌ Uso: `/check <ip>`"
@@ -7644,6 +7679,24 @@ def main():
 # ---------------------------------------------------------
 # AVVIO DEL PROGRAMMA
 # ---------------------------------------------------------
+
+# --- [THREAD BACKGROUND PER ALERT UBA PUSH] ---
+import threading
+import time
+
+def uba_alert_watcher():
+    while True:
+        try:
+            from modules import telegram_uba
+            telegram_uba.check_and_send_uba_alerts()
+        except Exception as e:
+            pass # Silenzioso per non intasare i log
+        time.sleep(60) # Controlla ogni 60 secondi
+
+# Avvia il thread in background
+watcher_thread = threading.Thread(target=uba_alert_watcher, daemon=True)
+watcher_thread.start()
+
 if __name__ == "__main__":
     import datetime
     import sys
@@ -7667,3 +7720,5 @@ if __name__ == "__main__":
         traceback.print_exc()
         sys.exit(1)
 # Release sync fix
+
+
