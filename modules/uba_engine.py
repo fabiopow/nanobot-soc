@@ -142,9 +142,15 @@ def analyze_auth_log():
                 
                 if (t2 - t1).total_seconds() <= 60:
                     is_brute_force = True
-                    for j in range(i, i+5):
+                    # Estende la cattura a TUTTI i tentativi che rientrano
+                    # ancora nella finestra di 60s dal primo tentativo del
+                    # gruppo trovato, non solo i primi 5 (prima venivano
+                    # persi utenti/tentativi aggiuntivi oltre il quinto)
+                    j = i
+                    while j < len(attempts) and (parse_ts(attempts[j]["ts"]) - t1).total_seconds() <= 60:
                         targeted_users.add(attempts[j]["user"])
-                    last_ts = attempts[i+4]["ts"]
+                        last_ts = attempts[j]["ts"]
+                        j += 1
                     break
             
             if is_brute_force:
