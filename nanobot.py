@@ -1507,7 +1507,9 @@ def cmd_help():
         " `/threat_ip <IP>` 🎯 — Analisi correlata completa (Persona + UBA + Geo)\n"
         " `/uba_stats` 📊 — Statistiche aggregate motore UBA\n"
         " `/threat_map` 🛰️ — Riepilogo Threat Actor Map e link live\n"
-        "📦 *Totale comandi disponibili:* 277\n"
+        " `/correlated` 🔗 — Alert correlati multi-vettore (24h)\n"
+        " `/correlation_stats` 📊 — Statistiche pattern multi-vettore\n"
+        "📦 *Totale comandi disponibili:* 279\n"
     )
 
 def build_campaigns_message(result):
@@ -1766,6 +1768,29 @@ def handle_command(text_input, m_obj=None):
             return telegram_uba.get_threat_map_summary()
         except Exception as e:
             return f"❌ Errore threat map: {str(e)}"
+    if cmd == "/correlated":
+        try:
+            from modules import correlation_engine
+            alerts = correlation_engine.get_correlated_alerts(hours=24, min_severity="HIGH")
+            if not alerts:
+                return "✅ Nessun pattern multi-vettore rilevato nelle ultime 24h."
+            msg = f"🔗 *Alert Correlati Multi-Vettore* ({len(alerts)} trovati)\n"
+            msg += "━━━━━━━━━━━━━━━━━━━━\n"
+            for a in alerts[:5]:
+                icon = "🔴" if a['severity'] == "CRITICAL" else "🟠"
+                msg += f"{icon} `{a['ip']}` — {a['severity']} ({a['combined_risk']})\n"
+                msg += f"   🎯 {', '.join(a['attack_types'])}\n"
+                msg += f"   🌍 {', '.join(a['countries'])} | 🏢 {', '.join(a['asns'])}\n\n"
+            return msg.strip()
+        except Exception as e:
+            return f"❌ Errore correlated: {str(e)}"
+
+    if cmd == "/correlation_stats":
+        try:
+            return telegram_uba.get_correlation_stats()
+        except Exception as e:
+            return f"❌ Errore correlation stats: {str(e)}"
+
     if cmd == "/host":
         if len(parts) < 2:
             return "❌ Uso: `/host <ip>`"
@@ -7726,6 +7751,9 @@ def uba_alert_watcher():
         try:
             from modules import telegram_uba
             telegram_uba.check_and_send_uba_alerts()
+            telegram_uba.check_and_send_geo_alerts()
+            from modules import correlation_engine
+            correlation_engine.check_and_send_correlated_alerts()
         except Exception as e:
             pass # Silenzioso per non intasare i log
         time.sleep(60) # Controlla ogni 60 secondi
