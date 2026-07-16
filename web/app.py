@@ -3107,6 +3107,22 @@ async def threat_map(request: Request):
     return templates.TemplateResponse("threat_map.html", {"request": request})
 
 
+
+@app.get("/correlation")
+async def correlation_dashboard(request: Request):
+    return templates.TemplateResponse("correlation_dashboard.html", {"request": request})
+
+
+@app.get("/api/correlation/events")
+async def api_correlation_events():
+    """API endpoint per servire gli eventi correlati multi-vettore."""
+    try:
+        from modules import correlation_engine
+        correlations = correlation_engine.get_correlated_alerts(hours=24, min_severity="MEDIUM")
+        return {"correlations": correlations, "count": len(correlations)}
+    except Exception as e:
+        return {"error": str(e), "correlations": [], "count": 0}
+
 @app.get("/api/threat_map/events")
 async def api_threat_map_events(limit: int = 500):
     """API endpoint per servire gli eventi della Threat Actor Map."""

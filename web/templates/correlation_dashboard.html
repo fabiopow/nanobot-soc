@@ -1,0 +1,190 @@
+{% extends "base.html" %}
+
+{% block content %}
+<style>
+    .corr-container { max-width: 1400px; margin: 0 auto; padding: 20px; }
+    .corr-title { color: #f85149; margin-bottom: 10px; font-size: 2em; }
+    .corr-subtitle { color: #8b949e; margin-bottom: 30px; font-size: 0.95em; }
+    
+    .corr-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px; margin-bottom: 30px; }
+    .corr-stat-card { background: #161b22; padding: 20px; border-radius: 8px; border-left: 4px solid #f85149; }
+    .corr-stat-label { color: #8b949e; font-size: 0.85em; margin-bottom: 5px; }
+    .corr-stat-value { font-size: 2em; font-weight: bold; color: #f0f6fc; }
+
+    .corr-filters { background: #161b22; border-radius: 8px; padding: 15px; margin-bottom: 20px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    .corr-filter-select { background: #0d1117; border: 1px solid #30363d; color: #c9d1d9; padding: 8px 12px; border-radius: 6px; font-size: 0.9em; flex: 1; min-width: 150px; }
+    .corr-filter-btn { background: #da3633; color: white; border: none; padding: 8px 16px; border-radius: 6px; cursor: pointer; font-weight: bold; }
+    .corr-filter-btn:hover { background: #f85149; }
+
+    .corr-card { background: #161b22; border-radius: 8px; padding: 20px; margin-bottom: 15px; border-left: 4px solid #58a6ff; transition: all 0.2s; }
+    .corr-card.critical { border-left-color: #f85149; }
+    .corr-card.high { border-left-color: #d29922; }
+    .corr-card:hover { background: #1c2128; transform: translateX(5px); }
+    
+    .corr-card-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+    .corr-ip { font-size: 1.2em; font-weight: bold; color: #f0f6fc; font-family: 'Courier New', monospace; }
+    .corr-risk { font-size: 1.1em; font-weight: bold; }
+    .corr-risk.critical { color: #f85149; }
+    .corr-risk.high { color: #d29922; }
+    
+    .corr-tags { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+    .corr-tag { background: #0d1117; border: 1px solid #30363d; color: #c9d1d9; padding: 4px 8px; border-radius: 4px; font-size: 0.8em; }
+    .corr-tag.uba { border-color: #58a6ff; color: #58a6ff; }
+    .corr-tag.ja3 { border-color: #d29922; color: #d29922; }
+    .corr-tag.risk { border-color: #f85149; color: #f85149; }
+    
+    .corr-meta { display: flex; flex-wrap: wrap; gap: 20px; font-size: 0.85em; color: #8b949e; margin-top: 10px; padding-top: 10px; border-top: 1px solid #30363d; }
+    .corr-meta-item { display: flex; align-items: center; gap: 5px; }
+    
+    .corr-link { display: inline-block; margin-top: 10px; color: #58a6ff; text-decoration: none; font-size: 0.9em; }
+    .corr-link:hover { text-decoration: underline; }
+
+    .corr-empty { text-align: center; padding: 40px; color: #8b949e; background: #161b22; border-radius: 8px; }
+</style>
+
+<div class="corr-container">
+    <h1 class="corr-title">🔗 Correlation Dashboard</h1>
+    <p class="corr-subtitle">Visualizzazione avanzata di pattern multi-vettore e campagne coordinate (JA3 ↔ UBA ↔ Geo ↔ Persona)</p>
+
+    <div class="corr-stats" id="stats">
+        <div class="corr-stat-card">
+            <div class="corr-stat-label">IP Multi-Vettore</div>
+            <div class="corr-stat-value" id="total-ips">-</div>
+        </div>
+        <div class="corr-stat-card" style="border-left-color: #f85149;">
+            <div class="corr-stat-label">Alert CRITICAL</div>
+            <div class="corr-stat-value" id="critical-count">-</div>
+        </div>
+        <div class="corr-stat-card" style="border-left-color: #d29922;">
+            <div class="corr-stat-label">Alert HIGH</div>
+            <div class="corr-stat-value" id="high-count">-</div>
+        </div>
+        <div class="corr-stat-card" style="border-left-color: #58a6ff;">
+            <div class="corr-stat-label">Eventi Totali Correlati</div>
+            <div class="corr-stat-value" id="total-events">-</div>
+        </div>
+    </div>
+
+    <div class="corr-filters">
+        <select id="filter-severity" class="corr-filter-select">
+            <option value="">🚦 Tutte le severità</option>
+            <option value="CRITICAL">🔴 CRITICAL</option>
+            <option value="HIGH">🟠 HIGH</option>
+            <option value="MEDIUM">🟡 MEDIUM</option>
+        </select>
+        <select id="filter-attack" class="corr-filter-select">
+            <option value="">🎯 Tutti i tipi di attacco</option>
+        </select>
+        <button class="corr-filter-btn" onclick="resetFilters()">Reset Filtri</button>
+    </div>
+
+    <div id="correlation-content">
+        <div class="corr-empty">Caricamento correlazioni in corso...</div>
+    </div>
+</div>
+
+<script>
+    let allCorrelations = [];
+    let filteredCorrelations = [];
+
+    async function loadData() {
+        try {
+            const response = await fetch('/api/correlation/events');
+            const data = await response.json();
+            allCorrelations = data.correlations || [];
+            
+            populateFilters();
+            applyFilters();
+            updateStats();
+        } catch (error) {
+            document.getElementById('correlation-content').innerHTML = `<div class="corr-empty">Errore: ${error.message}</div>`;
+        }
+    }
+
+    function populateFilters() {
+        const attackSelect = document.getElementById('filter-attack');
+        const attacks = new Set();
+        allCorrelations.forEach(c => c.attack_types.forEach(t => attacks.add(t)));
+        
+        attackSelect.innerHTML = '<option value="">🎯 Tutti i tipi di attacco</option>';
+        [...attacks].sort().forEach(a => {
+            const opt = document.createElement('option');
+            opt.value = a; opt.textContent = a;
+            attackSelect.appendChild(opt);
+        });
+    }
+
+    function applyFilters() {
+        const severity = document.getElementById('filter-severity').value;
+        const attack = document.getElementById('filter-attack').value;
+
+        filteredCorrelations = allCorrelations.filter(c => {
+            const matchSev = !severity || c.severity === severity;
+            const matchAtt = !attack || c.attack_types.includes(attack);
+            return matchSev && matchAtt;
+        });
+
+        renderContent();
+    }
+
+    function renderContent() {
+        const contentDiv = document.getElementById('correlation-content');
+        if (filteredCorrelations.length === 0) {
+            contentDiv.innerHTML = '<div class="corr-empty">Nessuna correlazione corrisponde ai filtri applicati.</div>';
+            return;
+        }
+
+        let html = '';
+        filteredCorrelations.forEach(c => {
+            const sevClass = c.severity.toLowerCase();
+            const riskClass = c.severity === 'CRITICAL' ? 'critical' : (c.severity === 'HIGH' ? 'high' : '');
+            
+            let tagsHtml = '';
+            if (c.attack_types.includes('SSH_BRUTE_FORCE') || c.attack_types.includes('SSH_LOGIN_ANOMALY')) tagsHtml += '<span class="corr-tag uba">UBA</span>';
+            if (c.attack_types.includes('JA3_SUSPICIOUS')) tagsHtml += '<span class="corr-tag ja3">JA3</span>';
+            if (c.attack_types.includes('TOR_EXIT_NODE') || c.attack_types.includes('PERSONA_ANOMALY') || c.attack_types.includes('RISK_ENGINE')) tagsHtml += '<span class="corr-tag risk">RISK/PERSONA</span>';
+
+            html += `
+                <div class="corr-card ${sevClass}">
+                    <div class="corr-card-header">
+                        <div class="corr-ip">🌐 ${c.ip}</div>
+                        <div class="corr-risk ${riskClass}">Risk: ${c.combined_risk} (${c.severity})</div>
+                    </div>
+                    <div class="corr-tags">${tagsHtml}</div>
+                    <div style="color: #c9d1d9; font-size: 0.9em; margin-bottom: 5px;">
+                        <strong>Tipi di attacco:</strong> ${c.attack_types.join(', ')}
+                    </div>
+                    <div class="corr-meta">
+                        <div class="corr-meta-item">📊 Eventi: ${c.total_events}</div>
+                        <div class="corr-meta-item">🌍 Paesi: ${c.countries.join(', ')}</div>
+                        <div class="corr-meta-item">🏢 ASN: ${c.asns.join(', ')}</div>
+                        <div class="corr-meta-item">🕒 Durata: ${(c.duration_seconds / 60).toFixed(1)} min</div>
+                    </div>
+                    <a href="/threat_map?filter_ip=${c.ip}" class="corr-link">🗺️ Vedi dettagli su Threat Actor Map →</a>
+                </div>
+            `;
+        });
+        contentDiv.innerHTML = html;
+    }
+
+    function updateStats() {
+        document.getElementById('total-ips').textContent = allCorrelations.length;
+        document.getElementById('critical-count').textContent = allCorrelations.filter(c => c.severity === 'CRITICAL').length;
+        document.getElementById('high-count').textContent = allCorrelations.filter(c => c.severity === 'HIGH').length;
+        document.getElementById('total-events').textContent = allCorrelations.reduce((sum, c) => sum + c.total_events, 0);
+    }
+
+    function resetFilters() {
+        document.getElementById('filter-severity').value = '';
+        document.getElementById('filter-attack').value = '';
+        applyFilters();
+    }
+
+    ['filter-severity', 'filter-attack'].forEach(id => {
+        document.getElementById(id).addEventListener('change', applyFilters);
+    });
+
+    loadData();
+    setInterval(loadData, 30000);
+</script>
+{% endblock %}
