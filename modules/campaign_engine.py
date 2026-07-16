@@ -1,3 +1,4 @@
+from modules import telegram_playbooks
 """
 Campaign Clustering Engine - FASE 7.2
 Raggruppa eventi in campagne coordinate e genera alert di alto livello.
@@ -107,6 +108,10 @@ def get_active_campaigns(hours=24):
                 'events': events
             })
             
+    # 🛰️ FASE 9.4: SOAR AUTOMATIC TRIGGERS
+    for camp in active_campaigns:
+        telegram_playbooks.check_automatic_triggers(campaign=camp)
+
     # Ordina per max_risk decrescente
     active_campaigns.sort(key=lambda x: x['max_risk'], reverse=True)
     return active_campaigns

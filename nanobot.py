@@ -1509,7 +1509,12 @@ def cmd_help():
         " `/threat_map` 🛰️ — Riepilogo Threat Actor Map e link live\n"
         " `/correlated` 🔗 — Alert correlati multi-vettore (24h)\n"
         " `/correlation_stats` 📊 — Statistiche pattern multi-vettore\n"
-        "📦 *Totale comandi disponibili:* 279\n"
+        "\n"
+        "🛡️ *SOAR & Automation*\n"
+        " `/soar_audit` 📜 — Registro azioni SOAR (automatiche e manuali)\n"
+        " `/escalate <ip>` 🚨 — Escalation manuale: ban 48h + alert priorità\n"
+        "\n"
+        "📦 *Totale comandi disponibili:* 281\n"
     )
 
 def build_campaigns_message(result):
@@ -3708,10 +3713,27 @@ def handle_command(text_input, m_obj=None):
                 f"{preview}\n\nDigita `/yesban` per confermare o `/noban` per annullare.")
 
     elif cmd == "/yesban":
-        from modules.campaign_defense import execute_total_ban
+        from modules.campaign_defense import execute_total_ban, get_pending_list
+        import json, os
+        
+        # Leggiamo gli IP in pending per loggarli nell'audit SOAR
+        pending_ips = []
+        try:
+            with open("/opt/nanobot/data/pending_ban.json", "r") as f:
+                pending_ips = json.load(f)
+        except:
+            pass
+            
         count, err = execute_total_ban()
         if err: return f"❌ Errore: {err}"
-        return f"💣 **Operazione Completata**: `{count}` IP inviati a CrowdSec."
+        
+        # SOAR Audit silenzioso per ban di massa
+        if count > 0:
+            from modules.telegram_playbooks import log_soar_action
+            for ip in pending_ips:
+                log_soar_action("MANUAL_MASS_BAN", "approve_ban", ip, "Approved via /yesban", manual=True)
+                
+        return f"💣 **Operazione Completata**: `{count}` IP inviati a CrowdSec.\n📜 Azioni registrate nel SOAR Audit."
 
     elif cmd == "/noban":
         from modules.campaign_defense import clear_pending_ban
@@ -4591,6 +4613,19 @@ def handle_command(text_input, m_obj=None):
     # ---------------------------------------------------------
     # HELP COMMAND (Fixed Split Logic)
     # ---------------------------------------------------------
+    
+    if cmd.startswith("/unban "):
+        try:
+            ip = parts[1]
+            from modules.telegram_playbooks import action_unban_ip, log_soar_action
+            res = action_unban_ip(ip)
+            log_soar_action("MANUAL", "unban_ip", ip, res['msg'], manual=True)
+            return f"🔓 *SOAR Manual*\n{res['msg']}"
+        except Exception as e:
+            return f"❌ Errore: {str(e)}"
+
+
+
     if cmd == "/help":
         full_text = cmd_help()
 
@@ -6761,6 +6796,47 @@ def handle_command(text_input, m_obj=None):
     Path(PCAP_STORAGE).mkdir(parents=True, exist_ok=True)
 
     # Fallback universale: comando non riconosciuto
+    # --- SOAR COMMANDS (FASE 9.1) ---
+    if cmd == "/soar_audit":
+        try:
+            import os
+            audit_file = "/opt/nanobot/logs/soar_audit.jsonl"
+            if not os.path.exists(audit_file):
+                return "📭 *Nessun audit SOAR trovato.* Il registro è vuoto."
+            
+            with open(audit_file, 'r') as f:
+                lines = f.readlines()[-10:]
+            
+            msg = "📜 *Ultimi 10 Eventi SOAR Audit*\n"
+            msg += "━━━━━━━━━━━━━━━━━━━━\n"
+            for line in reversed(lines):
+                import json
+                entry = json.loads(line)
+                ts = entry['timestamp'][11:16]
+                icon = "🤖" if entry['triggered_by'] == 'AUTO' else "👤"
+                msg += f"{icon} `{ts}` | **{entry['action']}**\n"
+                msg += f"   🎯 Target: `{entry['target']}`\n"
+                msg += f"   📝 Esito: {entry['result']}\n\n"
+            return msg.strip()
+        except Exception as e:
+            return f"❌ Errore lettura audit: {str(e)}"
+
+    if cmd == "/escalate":
+        try:
+            if len(parts) < 2:
+                return "❌ Uso: `/escalate <ip>`\nEsempio: `/escalate 198.51.100.99`"
+            ip = parts[1]
+            from modules.telegram_playbooks import action_extend_ban, action_send_telegram_alert, log_soar_action
+            
+            res_ban = action_extend_ban(ip, hours=48)
+            alert_msg = f"🚨 *MANUAL ESCALATION*\nIP `{ip}` è stato escalato manualmente.\nBan esteso a 48h e priorità alzata."
+            action_send_telegram_alert(alert_msg)
+            
+            log_soar_action("MANUAL", "escalate", ip, res_ban.get('msg', 'Eseguito'), manual=True)
+            return f"🚨 *SOAR Escalation*\n{res_ban.get('msg')}\nAlert di escalation inviato."
+        except Exception as e:
+            return f"❌ Errore escalation: {str(e)}"
+
     return f"❌ Comando non riconosciuto: {cmd_text}\nUsa /help per la lista completa dei comandi."
 
 def run_pcap_handler(mod_name, func_name, pcap_input):
