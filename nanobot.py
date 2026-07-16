@@ -7754,6 +7754,8 @@ def uba_alert_watcher():
             telegram_uba.check_and_send_geo_alerts()
             from modules import correlation_engine
             correlation_engine.check_and_send_correlated_alerts()
+            from modules import campaign_engine
+            campaign_engine.check_and_send_campaign_alerts()
         except Exception as e:
             pass # Silenzioso per non intasare i log
         time.sleep(60) # Controlla ogni 60 secondi
