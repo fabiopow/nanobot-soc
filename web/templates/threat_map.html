@@ -1,0 +1,336 @@
+{% extends "base.html" %}
+
+{% block content %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
+<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
+<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" />
+
+<style>
+    .threat-map-container {
+        max-width: 1600px;
+        margin: 0 auto;
+        padding: 20px;
+    }
+    .threat-map-title {
+        color: #f85149;
+        margin-bottom: 10px;
+        font-size: 2em;
+    }
+    .threat-map-subtitle {
+        color: #8b949e;
+        margin-bottom: 30px;
+        font-size: 0.95em;
+    }
+    .threat-map-stats {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+        gap: 15px;
+        margin-bottom: 30px;
+    }
+    .threat-stat-card {
+        background: #161b22;
+        padding: 20px;
+        border-radius: 8px;
+        border-left: 4px solid #f85149;
+    }
+    .threat-stat-card.critical { border-left-color: #f85149; }
+    .threat-stat-card.high { border-left-color: #d29922; }
+    .threat-stat-card.medium { border-left-color: #58a6ff; }
+    .threat-stat-label { color: #8b949e; font-size: 0.85em; margin-bottom: 5px; }
+    .threat-stat-value { font-size: 2em; font-weight: bold; color: #f0f6fc; }
+
+    .threat-map-filters {
+        background: #161b22;
+        border-radius: 8px;
+        padding: 15px;
+        margin-bottom: 20px;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        align-items: center;
+    }
+    .threat-filter-select {
+        background: #0d1117;
+        border: 1px solid #30363d;
+        color: #c9d1d9;
+        padding: 8px 12px;
+        border-radius: 6px;
+        font-size: 0.9em;
+        flex: 1;
+        min-width: 150px;
+    }
+    .threat-filter-btn {
+        background: #da3633;
+        color: white;
+        border: none;
+        padding: 8px 16px;
+        border-radius: 6px;
+        cursor: pointer;
+        font-weight: bold;
+    }
+    .threat-filter-btn:hover { background: #f85149; }
+
+    #threat-map {
+        height: 600px;
+        border-radius: 8px;
+        border: 1px solid #30363d;
+    }
+
+    .threat-timeline {
+        background: #161b22;
+        border-radius: 8px;
+        padding: 20px;
+        margin-top: 20px;
+        max-height: 400px;
+        overflow-y: auto;
+    }
+    .threat-event {
+        padding: 12px;
+        margin-bottom: 8px;
+        background: #0d1117;
+        border-radius: 6px;
+        border-left: 3px solid #f85149;
+    }
+    .threat-event.critical { border-left-color: #f85149; }
+    .threat-event.high { border-left-color: #d29922; }
+    .threat-event.medium { border-left-color: #58a6ff; }
+    .threat-event.low { border-left-color: #8b949e; }
+
+    .threat-event-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 5px;
+    }
+    .threat-event-type { font-weight: bold; font-size: 0.9em; }
+    .threat-event-time { color: #8b949e; font-size: 0.8em; }
+    .threat-event-details { color: #c9d1d9; font-size: 0.85em; }
+    .threat-event-meta {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 15px;
+        margin-top: 5px;
+        font-size: 0.8em;
+        color: #8b949e;
+    }
+</style>
+
+<div class="threat-map-container">
+    <h1 class="threat-map-title">🛰️ Threat Actor Map</h1>
+    <p class="threat-map-subtitle">Mappa globale degli attori delle minacce rilevati dal SOC</p>
+
+    <div class="threat-map-stats" id="stats">
+        <div class="threat-stat-card critical">
+            <div class="threat-stat-label">Eventi CRITICAL</div>
+            <div class="threat-stat-value" id="critical-count">-</div>
+        </div>
+        <div class="threat-stat-card high">
+            <div class="threat-stat-label">Eventi HIGH</div>
+            <div class="threat-stat-value" id="high-count">-</div>
+        </div>
+        <div class="threat-stat-card medium">
+            <div class="threat-stat-label">Eventi MEDIUM/LOW</div>
+            <div class="threat-stat-value" id="medium-count">-</div>
+        </div>
+        <div class="threat-stat-card">
+            <div class="threat-stat-label">Paesi Coinvolti</div>
+            <div class="threat-stat-value" id="countries-count">-</div>
+        </div>
+    </div>
+
+    <div class="threat-map-filters">
+        <select id="filter-type" class="threat-filter-select">
+            <option value="">📋 Tutti i tipi</option>
+        </select>
+        <select id="filter-severity" class="threat-filter-select">
+            <option value="">🚦 Tutte le severità</option>
+            <option value="CRITICAL">🔴 CRITICAL</option>
+            <option value="HIGH">🟠 HIGH</option>
+            <option value="MEDIUM">🟡 MEDIUM</option>
+            <option value="LOW">🔵 LOW</option>
+        </select>
+        <select id="filter-country" class="threat-filter-select">
+            <option value="">🌍 Tutti i paesi</option>
+        </select>
+        <button class="threat-filter-btn" onclick="resetFilters()">Reset Filtri</button>
+    </div>
+
+    <div id="threat-map"></div>
+
+    <div class="threat-timeline">
+        <h3 style="color: #f0f6fc; margin-bottom: 15px;">📊 Timeline Eventi</h3>
+        <div id="timeline-content"></div>
+    </div>
+</div>
+
+<script>
+    let map;
+    let markers;
+    let allEvents = [];
+    let filteredEvents = [];
+
+    // Inizializza la mappa
+    function initMap() {
+        map = L.map('threat-map').setView([20, 0], 2);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            attribution: '© OpenStreetMap contributors'
+        }).addTo(map);
+
+        markers = L.markerClusterGroup({
+            maxClusterRadius: 50,
+            spiderfyOnMaxZoom: true,
+            showCoverageOnHover: false,
+            zoomToBoundsOnClick: true
+        });
+        map.addLayer(markers);
+    }
+
+    // Carica gli eventi dalla API
+    async function loadEvents() {
+        try {
+            const response = await fetch('/api/threat_map/events');
+            const data = await response.json();
+            allEvents = data.events || [];
+            
+            populateFilters();
+            applyFilters();
+            updateStats();
+        } catch (error) {
+            console.error('Errore caricamento eventi:', error);
+        }
+    }
+
+    // Popola i filtri
+    function populateFilters() {
+        const typeSelect = document.getElementById('filter-type');
+        const countrySelect = document.getElementById('filter-country');
+
+        const types = [...new Set(allEvents.map(e => e.type).filter(Boolean))].sort();
+        const countries = [...new Set(allEvents.map(e => e.geo).filter(g => g && g !== 'LOCAL' && g !== 'N/A'))].sort();
+
+        typeSelect.innerHTML = '<option value="">📋 Tutti i tipi</option>';
+        types.forEach(t => {
+            const opt = document.createElement('option');
+            opt.value = t;
+            opt.textContent = t;
+            typeSelect.appendChild(opt);
+        });
+
+        countrySelect.innerHTML = '<option value="">🌍 Tutti i paesi</option>';
+        countries.forEach(c => {
+            const opt = document.createElement('option');
+            opt.value = c;
+            opt.textContent = c;
+            countrySelect.appendChild(opt);
+        });
+    }
+
+    // Applica i filtri
+    function applyFilters() {
+        const type = document.getElementById('filter-type').value;
+        const severity = document.getElementById('filter-severity').value;
+        const country = document.getElementById('filter-country').value;
+
+        filteredEvents = allEvents.filter(e => {
+            return (!type || e.type === type) &&
+                   (!severity || e.severity === severity) &&
+                   (!country || e.geo === country);
+        });
+
+        renderMap();
+        renderTimeline();
+    }
+
+    // Renderizza la mappa
+    function renderMap() {
+        markers.clearLayers();
+
+        filteredEvents.forEach(event => {
+            if (event.lat && event.lon && event.lat !== 0 && event.lon !== 0) {
+                const color = event.severity === 'CRITICAL' ? '#f85149' :
+                             event.severity === 'HIGH' ? '#d29922' :
+                             event.severity === 'MEDIUM' ? '#58a6ff' : '#8b949e';
+
+                const marker = L.circleMarker([event.lat, event.lon], {
+                    radius: 8,
+                    fillColor: color,
+                    color: '#fff',
+                    weight: 1,
+                    opacity: 1,
+                    fillOpacity: 0.8
+                });
+
+                marker.bindPopup(`
+                    <strong>${event.type}</strong><br>
+                    IP: ${event.ip}<br>
+                    Paese: ${event.geo || 'N/A'}<br>
+                    Risk: ${event.risk} (${event.severity})<br>
+                    ${event.details || ''}<br>
+                    <small>${new Date(event.timestamp).toLocaleString('it-IT')}</small>
+                `);
+
+                markers.addLayer(marker);
+            }
+        });
+    }
+
+    // Renderizza la timeline
+    function renderTimeline() {
+        const contentDiv = document.getElementById('timeline-content');
+        
+        if (filteredEvents.length === 0) {
+            contentDiv.innerHTML = '<p style="color: #8b949e;">Nessun evento corrisponde ai filtri applicati.</p>';
+            return;
+        }
+
+        let html = '';
+        filteredEvents.slice(0, 50).forEach(event => {
+            const sev = (event.severity || 'low').toLowerCase();
+            html += `
+                <div class="threat-event ${sev}">
+                    <div class="threat-event-header">
+                        <div class="threat-event-type">${event.type}</div>
+                        <div class="threat-event-time">${new Date(event.timestamp).toLocaleString('it-IT')}</div>
+                    </div>
+                    <div class="threat-event-details">${event.details || ''}</div>
+                    <div class="threat-event-meta">
+                        <span>🌐 IP: ${event.ip}</span>
+                        <span>🌍 ${event.geo || 'N/A'}</span>
+                        <span>📊 Risk: ${event.risk} (${event.severity})</span>
+                    </div>
+                </div>
+            `;
+        });
+
+        contentDiv.innerHTML = html;
+    }
+
+    // Aggiorna le statistiche
+    function updateStats() {
+        document.getElementById('critical-count').textContent = allEvents.filter(e => e.severity === 'CRITICAL').length;
+        document.getElementById('high-count').textContent = allEvents.filter(e => e.severity === 'HIGH').length;
+        document.getElementById('medium-count').textContent = allEvents.filter(e => ['MEDIUM', 'LOW'].includes(e.severity)).length;
+        document.getElementById('countries-count').textContent = new Set(allEvents.map(e => e.geo).filter(g => g && g !== 'LOCAL' && g !== 'N/A')).size;
+    }
+
+    // Reset filtri
+    function resetFilters() {
+        document.getElementById('filter-type').value = '';
+        document.getElementById('filter-severity').value = '';
+        document.getElementById('filter-country').value = '';
+        applyFilters();
+    }
+
+    // Event listeners
+    ['filter-type', 'filter-severity', 'filter-country'].forEach(id => {
+        document.getElementById(id).addEventListener('change', applyFilters);
+    });
+
+    // Inizializza
+    initMap();
+    loadEvents();
+    setInterval(loadEvents, 30000); // Aggiorna ogni 30 secondi
+</script>
+{% endblock %}

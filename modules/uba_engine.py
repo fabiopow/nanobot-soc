@@ -16,6 +16,7 @@ from modules.uba_profiles import get_profile, update_profile
 from modules.uba_anomaly import detect_sudo_anomalies, detect_login_anomalies
 from modules.uba_risk import calculate_risk_level
 from modules.uba_correlation import enrich_alert_context
+from modules import threat_logger
 
 LOG_FILE = "/var/log/auth.log"
 OUTPUT_FILE = "/opt/nanobot/data/uba_alerts.json"
@@ -170,6 +171,16 @@ def analyze_auth_log():
                     "details": f"ATTACCO BRUTE FORCE: {len(targeted_users)} utente/i mirati in <60s. Totale tentativi: {len(attempts)}. Utenti: {', '.join(users_targeted)}",
                     "user": ", ".join(users_targeted),
                     "correlation": context
+                })
+                
+                # Log dell'evento Threat Actor
+                threat_logger.log_threat_event({
+                    "ip": ip,
+                    "type": "SSH_BRUTE_FORCE",
+                    "risk": risk_info["score"],
+                    "severity": risk_info["level"],
+                    "details": f"{len(targeted_users)} utenti mirati in <60s",
+                    "user": ", ".join(users_targeted)
                 })
 
         # 5. Ordina e tronca

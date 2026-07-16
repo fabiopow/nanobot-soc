@@ -3101,6 +3101,22 @@ async def ja3_alerts_page(request: Request):
 async def uba_dashboard(request: Request):
     return templates.TemplateResponse("uba_dashboard.html", {"request": request})
 
+
+@app.get("/threat_map")
+async def threat_map(request: Request):
+    return templates.TemplateResponse("threat_map.html", {"request": request})
+
+
+@app.get("/api/threat_map/events")
+async def api_threat_map_events(limit: int = 500):
+    """API endpoint per servire gli eventi della Threat Actor Map."""
+    try:
+        from modules import threat_logger
+        events = threat_logger.get_recent_threats(limit=limit)
+        return {"events": events, "count": len(events)}
+    except Exception as e:
+        return {"error": str(e), "events": [], "count": 0}
+
 @app.get("/api/uba/alerts")
 async def api_uba_alerts():
     import json
