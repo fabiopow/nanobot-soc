@@ -6,6 +6,8 @@ from modules.profile import calculate_dns_anomaly
 # IP di Telegram da non conteggiare nel Risk Score
 IGNORE_DESTINATIONS = ["149.154.166.110", "149.154.167.91", "149.154.167.92"]
 
+from modules import threat_logger
+
 def is_local_tor_exit(ip):
     # Se l'IP non è una stringa valida (es. è un int, None o vuoto), non è un Tor Node
     if not isinstance(ip, str) or not ip:
@@ -117,6 +119,26 @@ def _finalize_risk(target, score, reasons):
     elif score >= 40: level = "MEDIO"
     elif score >= 10: level = "BASSO"
     else: level = "NESSUNO"
+
+    # 🛰️ INTEGRAZIONE THREAT ACTOR MAP (FASE 6.2)
+    # Loggiamo solo eventi con risk >= 60 (MEDIUM o superiore)
+    if score >= 60 and target and target not in ["LOCAL_PROC", ""]:
+        try:
+            # Determina il tipo di evento basato sui motivi
+            event_type = "RISK_ENGINE"
+            if any("Tor" in r or "TOR" in r for r in reasons):
+                event_type = "TOR_EXIT_NODE"
+            elif any("Persona" in r for r in reasons):
+                event_type = "PERSONA_ANOMALY"
+            
+            threat_logger.log_threat_event({
+                "ip": target,
+                "type": event_type,
+                "risk": score,
+                "details": " | ".join(reasons[:3])  # Prime 3 ragioni
+            })
+        except Exception as e:
+            log_error(f"[RiskScore] Errore logging su Threat Logger: {e}")
 
     return {
         "target": target,

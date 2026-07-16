@@ -7,6 +7,7 @@ import os
 import time
 from datetime import datetime
 from modules.telegram_alert import send_alert as send_telegram
+from modules import threat_logger
 
 LOG_PATH = "/opt/nanobot/logs/ja3_alerts.log"
 COOLDOWN_PATH = "/opt/nanobot/data/ja3_alert_cooldown.json"
@@ -72,6 +73,27 @@ def trigger_ja3_alert(ev):
         f"<b>SNI:</b> {ev.get('tls', {}).get('sni', 'N/A')}\n"
         f"<b>Tags:</b> {', '.join(ev.get('ja3_tags', []))}{mitre_str}\n"
     )
+
+    # 🛰️ INTEGRAZIONE THREAT ACTOR MAP (FASE 6.1)
+    try:
+        # Calcolo risk score coerente
+        risk_score = 60
+        if ev.get("ja3_threat_level") == "CRIT":
+            risk_score = 95
+        elif ev.get("ja3_family") in ["malware", "c2", "tor"]:
+            risk_score = 85
+        elif any(tag in ev.get("ja3_tags", []) for tag in ["malware", "c2", "tor"]):
+            risk_score = 80
+            
+        threat_logger.log_threat_event({
+            "ip": ev.get('source', {}).get('ip', 'unknown'),
+            "type": "JA3_SUSPICIOUS",
+            "risk": risk_score,
+            "details": f"JA3: {ev.get('ja3', 'N/A')[:32]}... | Family: {ev.get('ja3_family', 'Unknown')} | SNI: {ev.get('tls', {}).get('sni', 'N/A')}",
+            "ja3_hash": ev.get('ja3') or ev.get('ja3s') or 'unknown'
+        })
+    except Exception as e:
+        print(f"[JA3 ALERT] Errore logging su Threat Logger: {e}")
 
     try:
         send_telegram(msg)
