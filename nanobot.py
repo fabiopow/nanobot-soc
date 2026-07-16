@@ -7756,6 +7756,8 @@ def uba_alert_watcher():
             correlation_engine.check_and_send_correlated_alerts()
             from modules import campaign_engine
             campaign_engine.check_and_send_campaign_alerts()
+            from modules import threat_intel_defense
+            threat_intel_defense.check_and_enforce_threat_intel_bans()
         except Exception as e:
             pass # Silenzioso per non intasare i log
         time.sleep(60) # Controlla ogni 60 secondi

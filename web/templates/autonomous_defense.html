@@ -1,0 +1,255 @@
+{% extends "base.html" %}
+
+{% block content %}
+<style>
+    .defense-container { max-width: 1400px; margin: 0 auto; padding: 20px; }
+    .defense-title { color: #f85149; margin-bottom: 10px; font-size: 2em; }
+    .defense-subtitle { color: #8b949e; margin-bottom: 30px; font-size: 0.95em; }
+    
+    .defense-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px; margin-bottom: 30px; }
+    .defense-stat-card { background: #161b22; padding: 20px; border-radius: 8px; border-left: 4px solid #f85149; }
+    .defense-stat-label { color: #8b949e; font-size: 0.85em; margin-bottom: 5px; }
+    .defense-stat-value { font-size: 2em; font-weight: bold; color: #f0f6fc; }
+
+    .ban-card { background: #161b22; border-radius: 8px; padding: 20px; margin-bottom: 15px; border-left: 4px solid #f85149; transition: all 0.2s; }
+    .ban-card:hover { background: #1c2128; transform: translateX(5px); }
+    
+    .ban-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; flex-wrap: wrap; gap: 10px; }
+    .ban-ip { font-size: 1.3em; font-weight: bold; color: #f0f6fc; font-family: 'Courier New', monospace; }
+    .ban-status { padding: 4px 12px; border-radius: 12px; font-weight: bold; font-size: 0.85em; background: rgba(248, 81, 73, 0.2); color: #f85149; border: 1px solid #f85149; }
+    
+    .ban-details { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px; margin-bottom: 15px; font-size: 0.9em; color: #c9d1d9; }
+    .ban-detail-item { display: flex; flex-direction: column; gap: 4px; }
+    .ban-detail-label { color: #8b949e; font-size: 0.8em; text-transform: uppercase; letter-spacing: 0.5px; }
+    .ban-detail-value { font-weight: 500; }
+    
+    .ban-timeline { background: #0d1117; padding: 10px 15px; border-radius: 6px; margin-bottom: 15px; display: flex; align-items: center; gap: 15px; font-size: 0.85em; color: #8b949e; }
+    .ban-timeline-bar { flex: 1; height: 4px; background: #30363d; border-radius: 2px; position: relative; overflow: hidden; }
+    .ban-timeline-progress { height: 100%; background: linear-gradient(90deg, #f85149, #d29922); border-radius: 2px; transition: width 0.3s; }
+    
+    .ban-actions { display: flex; gap: 10px; margin-top: 15px; padding-top: 15px; border-top: 1px solid #30363d; }
+    .ban-btn { padding: 6px 12px; border-radius: 6px; font-size: 0.85em; text-decoration: none; font-weight: 500; transition: all 0.2s; cursor: pointer; border: none; }
+    .ban-btn-unblock { background: #da3633; color: white; }
+    .ban-btn-unblock:hover { background: #f85149; }
+    .ban-btn-map { background: #1f6feb; color: white; }
+    .ban-btn-map:hover { background: #388bfd; }
+
+    .defense-empty { text-align: center; padding: 60px 20px; color: #8b949e; background: #161b22; border-radius: 8px; border: 1px dashed #30363d; }
+    .defense-empty-icon { font-size: 3em; margin-bottom: 15px; opacity: 0.5; }
+</style>
+
+<div class="defense-container">
+    <h1 class="defense-title">🛡️ Autonomous Defense Dashboard</h1>
+    <p class="defense-subtitle">Visualizzazione dei ban automatici basati su Threat Intelligence (campagne, attori, MITRE ATT&CK)</p>
+
+    <div class="defense-stats" id="stats">
+        <div class="defense-stat-card">
+            <div class="defense-stat-label">IP Attualmente Bloccati</div>
+            <div class="defense-stat-value" id="total-bans">-</div>
+        </div>
+        <div class="defense-stat-card" style="border-left-color: #d29922;">
+            <div class="defense-stat-label">Campagne Bloccate (24h)</div>
+            <div class="defense-stat-value" id="campaigns-blocked">-</div>
+        </div>
+        <div class="defense-stat-card" style="border-left-color: #58a6ff;">
+            <div class="defense-stat-label">Attori Neutralizzati</div>
+            <div class="defense-stat-value" id="actors-neutralized">-</div>
+        </div>
+        <div class="defense-stat-card" style="border-left-color: #238636;">
+            <div class="defense-stat-label">Sistema</div>
+            <div class="defense-stat-value" id="system-status" style="font-size: 1.2em;">-</div>
+        </div>
+    </div>
+
+    <div id="ban-content">
+        <div class="defense-empty">
+            <div class="defense-empty-icon">🔍</div>
+            Caricamento ban attivi in corso...
+        </div>
+    </div>
+    <div id="pagination-controls"></div>
+</div>
+
+<script>
+    let allBans = [];
+    let currentPage = 1;
+    const itemsPerPage = 10;
+
+    async function loadData() {
+        try {
+            const response = await fetch('/api/defense/active_bans');
+            const data = await response.json();
+            allBans = data.bans || [];
+            currentPage = 1; // Reset alla prima pagina al refresh
+            renderContent();
+            updateStats();
+        } catch (error) {
+            document.getElementById('ban-content').innerHTML = `<div class="defense-empty"><div class="defense-empty-icon">⚠️</div>Errore di caricamento: ${error.message}</div>`;
+        }
+    }
+
+
+    function formatDuration(minutes) {
+        if (minutes < 0 || isNaN(minutes)) return "0 min";
+        const days = Math.floor(minutes / 1440);
+        const hours = Math.floor((minutes % 1440) / 60);
+        const mins = Math.round(minutes % 60);
+        
+        if (days > 0) {
+            return `${days}g ${hours}h ${mins}m`;
+        } else if (hours > 0) {
+            return `${hours}h ${mins}m`;
+        } else {
+            return `${mins} min`;
+        }
+    }
+
+    function formatDate(dateObj) {
+        if (!dateObj || isNaN(dateObj.getTime())) return 'N/A';
+        return dateObj.toLocaleString('it-IT', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+    }
+
+    function renderContent() {
+        const contentDiv = document.getElementById('ban-content');
+        if (allBans.length === 0) {
+            contentDiv.innerHTML = `<div class="defense-empty"><div class="defense-empty-icon">✅</div>Nessun IP attualmente bloccato.<br>Il sistema è in attesa di minacce CRITICAL.</div>`;
+            document.getElementById('pagination-controls').innerHTML = '';
+            return;
+        }
+
+        const totalPages = Math.ceil(allBans.length / itemsPerPage);
+        const start = (currentPage - 1) * itemsPerPage;
+        const end = start + itemsPerPage;
+        const pageBans = allBans.slice(start, end);
+
+        let html = '';
+        pageBans.forEach(ban => {
+            // Parsing date robusto con fallback
+            let blockedAtStr = ban.blocked_at || ban.created_at || ban.timestamp;
+            let expiresAtStr = ban.expires_at || ban.expiration;
+            
+            let blockedAt = blockedAtStr ? new Date(blockedAtStr) : new Date();
+            let expiresAt = expiresAtStr ? new Date(expiresAtStr) : new Date(Date.now() + 24*60*60*1000);
+            
+            if (isNaN(blockedAt.getTime())) blockedAt = new Date();
+            if (isNaN(expiresAt.getTime())) expiresAt = new Date(Date.now() + 24*60*60*1000);
+
+            const now = new Date();
+            const totalDuration = expiresAt - blockedAt;
+            const elapsed = now - blockedAt;
+            const progressPct = Math.min(100, Math.max(0, (elapsed / totalDuration) * 100));
+            const remainingMinutes = Math.max(0, Math.round((expiresAt - now) / 60000));
+            
+            html += `
+                <div class="ban-card">
+                    <div class="ban-header">
+                        <div class="ban-ip">🌐 ${ban.ip}</div>
+                        <div class="ban-status">BLOCCATO</div>
+                    </div>
+                    
+                    <div class="ban-details">
+                        <div class="ban-detail-item">
+                            <span class="ban-detail-label">Motivo</span>
+                            <span class="ban-detail-value">${ban.reason || 'N/A'}</span>
+                        </div>
+                        <div class="ban-detail-item">
+                            <span class="ban-detail-label">Campagna</span>
+                            <span class="ban-detail-value">${ban.campaign_id || 'N/A'}</span>
+                        </div>
+                        <div class="ban-detail-item">
+                            <span class="ban-detail-label">Bloccato il</span>
+                            <span class="ban-detail-value">${formatDate(blockedAt)}</span>
+                        </div>
+                        <div class="ban-detail-item">
+                            <span class="ban-detail-label">Scade il</span>
+                            <span class="ban-detail-value">${formatDate(expiresAt)}</span>
+                        </div>
+                    </div>
+
+                    <div class="ban-timeline">
+                        <span>${formatDuration(Math.round(elapsed / 60000))}</span>
+                        <div class="ban-timeline-bar">
+                            <div class="ban-timeline-progress" style="width: ${progressPct}%"></div>
+                        </div>
+                        <span>${formatDuration(remainingMinutes)} rimanenti</span>
+                    </div>
+
+                    <div class="ban-actions">
+                        <button class="ban-btn ban-btn-unblock" onclick="unblockIP('${ban.ip}')">🔓 Sblocca Manualmente</button>
+                        <a href="/threat_map" class="ban-btn ban-btn-map">🗺️ Threat Map</a>
+                    </div>
+                </div>
+            `;
+        });
+        contentDiv.innerHTML = html;
+        renderPagination(totalPages);
+    }
+
+    function renderPagination(totalPages) {
+        const paginationDiv = document.getElementById('pagination-controls');
+        if (totalPages <= 1) {
+            paginationDiv.innerHTML = '';
+            return;
+        }
+
+        let html = '<div style="display: flex; justify-content: center; gap: 10px; margin-top: 20px; flex-wrap: wrap;">';
+        
+        html += `<button class="ban-btn ban-btn-map" onclick="changePage(${currentPage - 1})" ${currentPage === 1 ? 'disabled style="opacity:0.5;cursor:not-allowed;"' : ''}>← Precedente</button>`;
+        
+        for (let i = 1; i <= totalPages; i++) {
+            if (i === 1 || i === totalPages || (i >= currentPage - 1 && i <= currentPage + 1)) {
+                html += `<button class="ban-btn ${i === currentPage ? 'ban-btn-unblock' : 'ban-btn-map'}" onclick="changePage(${i})" style="min-width: 40px;">${i}</button>`;
+            } else if (i === currentPage - 2 || i === currentPage + 2) {
+                html += `<span style="color: #8b949e; align-self: center; padding: 6px;">...</span>`;
+            }
+        }
+        
+        html += `<button class="ban-btn ban-btn-map" onclick="changePage(${currentPage + 1})" ${currentPage === totalPages ? 'disabled style="opacity:0.5;cursor:not-allowed;"' : ''}>Successiva →</button>`;
+        html += '</div>';
+        paginationDiv.innerHTML = html;
+    }
+
+    function changePage(page) {
+        const totalPages = Math.ceil(allBans.length / itemsPerPage);
+        if (page < 1 || page > totalPages) return;
+        currentPage = page;
+        renderContent();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function updateStats() {
+        document.getElementById('total-bans').textContent = allBans.length;
+        const campaigns = new Set(allBans.map(b => b.campaign_id).filter(c => c && c !== 'N/A'));
+        document.getElementById('campaigns-blocked').textContent = campaigns.size;
+        const actors = new Set(allBans.map(b => {
+            const match = b.reason?.match(/TA-[A-Z]{2}-\d+-[A-Z0-9]+/);
+            return match ? match[0] : null;
+        }).filter(a => a));
+        document.getElementById('actors-neutralized').textContent = actors.size;
+        document.getElementById('system-status').innerHTML = '✅ ATTIVO';
+    }
+
+    async function unblockIP(ip) {
+        if (!confirm(`Sei sicuro di voler sbloccare l'IP ${ip}?`)) return;
+        try {
+            const response = await fetch('/api/defense/unblock', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({ip: ip})
+            });
+            const result = await response.json();
+            if (result.status === 'success') {
+                alert(`✅ IP ${ip} sbloccato con successo`);
+                loadData();
+            } else {
+                alert(`❌ Errore: ${result.message}`);
+            }
+        } catch (error) {
+            alert(`❌ Errore di connessione: ${error.message}`);
+        }
+    }
+
+    loadData();
+    setInterval(loadData, 30000);
+</script>
+{% endblock %}

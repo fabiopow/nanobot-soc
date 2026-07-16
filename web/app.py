@@ -3119,6 +3119,78 @@ async def campaigns_dashboard(request: Request):
     return templates.TemplateResponse("campaign_dashboard.html", {"request": request})
 
 
+
+@app.get("/autonomous-defense")
+async def autonomous_defense_dashboard(request: Request):
+    return templates.TemplateResponse("autonomous_defense.html", {"request": request})
+
+
+@app.get("/api/defense/active_bans")
+async def api_defense_active_bans():
+    """API endpoint per servire i ban attivi con normalizzazione e filtro dinamico."""
+    try:
+        from modules.persistence_mgr import db_get_active_bans_structured
+        from datetime import datetime, timedelta
+        
+        raw_bans = db_get_active_bans_structured()
+        normalized_bans = []
+        DEFAULT_BAN_MINUTES = 1440  # 24h di default
+        
+        for ban in raw_bans:
+            # 1. Normalizza duration_minutes
+            duration_mins = ban.get("duration_minutes")
+            if not duration_mins:
+                duration_mins = DEFAULT_BAN_MINUTES
+            
+            # 2. Normalizza timestamp
+            ts_str = ban.get("timestamp") or ban.get("blocked_at") or ban.get("created_at")
+            if not ts_str:
+                ts_str = datetime.now().isoformat()
+            
+            try:
+                ts_str = ts_str.replace('Z', '+00:00')
+                ts_dt = datetime.fromisoformat(ts_str)
+            except Exception:
+                ts_dt = datetime.now()
+            
+            # 3. Normalizza expires_at
+            expires_dt = ts_dt + timedelta(minutes=duration_mins)
+            ban["expires_at"] = expires_dt.isoformat()
+            ban["duration_minutes"] = duration_mins
+            
+            # 4. Calcola remaining_minutes
+            now_dt = datetime.now()
+            if ts_dt.tzinfo is not None and now_dt.tzinfo is None:
+                now_dt = now_dt.replace(tzinfo=ts_dt.tzinfo)
+                
+            remaining = (expires_dt - now_dt).total_seconds() / 60
+            ban["remaining_minutes"] = max(0, int(remaining))
+            
+            # 5. FILTRO DINAMICO CRUCIALE: Aggiungi solo se non è scaduto
+            if ban["remaining_minutes"] > 0:
+                normalized_bans.append(ban)
+            
+        return {"bans": normalized_bans, "count": len(normalized_bans)}
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        return {"error": str(e), "bans": [], "count": 0}
+
+@app.post("/api/defense/unblock")
+async def api_defense_unblock(request: Request):
+    """API endpoint per sbloccare manualmente un IP."""
+    try:
+        data = await request.json()
+        ip = data.get('ip')
+        if not ip:
+            return {"status": "error", "message": "IP non fornito"}
+        
+        from modules.ban_manager import unban_ip
+        result = unban_ip(ip)
+        return {"status": "success" if result else "error", "message": "IP sbloccato" if result else "IP non trovato"}
+    except Exception as e:
+        return {"status": "error", "message": str(e)}
+
 @app.get("/api/campaigns/active")
 async def api_campaigns_active():
     """API endpoint per servire le campagne attive."""
