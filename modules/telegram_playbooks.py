@@ -46,40 +46,67 @@ def log_soar_action(playbook_id: str, action: str, target: str, result: str, man
         logging.error(f"[SOAR AUDIT] Errore scrittura log: {e}")
 
 # --- AZIONI SOAR (Wrappers sui moduli esistenti) ---
-
 def action_block_ip(ip: str, reason: str = "SOAR Playbook", duration: str = "24h") -> dict:
     """Azione: Blocca IP tramite ban_manager (CrowdSec)."""
+
+    # 🔒 Filtro IP invalido
+    if not ip or ip in ("0.0.0.0", "0", "", None):
+        return {"status": "skipped", "msg": f"SOAR ignorato: IP invalido {ip!r}"}
+
     try:
         from modules.ban_manager import ban_ip, is_whitelisted
         if is_whitelisted(ip):
             return {"status": "skipped", "msg": f"IP {ip} in whitelist"}
-        
+
         result = ban_ip(ip, reason=reason, source="SOAR_Playbook", duration=duration)
         return {"status": "success", "msg": f"IP {ip} bloccato per {duration}"}
+
     except Exception as e:
         return {"status": "error", "msg": str(e)}
+
 
 def action_unban_ip(ip: str) -> dict:
     """Azione: Sblocca IP manualmente o automaticamente."""
+
+    # 🔒 Filtro IP invalido
+    if not ip or ip in ("0.0.0.0", "0", "", None):
+        return {"status": "skipped", "msg": f"SOAR ignorato: IP invalido {ip!r}"}
+
     try:
         from modules.ban_manager import unban_ip
         result = unban_ip(ip)
-        return {"status": "success", "msg": f"IP {ip} sbloccato"} if result else {"status": "error", "msg": "IP non trovato"}
+        return {"status": "success", "msg": f"IP {ip} sbloccato"} if result else {
+            "status": "error", "msg": "IP non trovato"
+        }
+
     except Exception as e:
         return {"status": "error", "msg": str(e)}
 
+
 def action_extend_ban(ip: str, hours: int = 48) -> dict:
     """Azione: Estende la durata di un ban esistente."""
-    # Per semplicità, sblocca e riblocca con nuova durata, o aggiorna il DB
+
+    # 🔒 Filtro IP invalido
+    if not ip or ip in ("0.0.0.0", "0", "", None):
+        return {"status": "skipped", "msg": f"SOAR ignorato: IP invalido {ip!r}"}
+
     try:
         from modules.ban_manager import unban_ip, ban_ip, is_whitelisted
         if is_whitelisted(ip):
             return {"status": "skipped", "msg": "IP in whitelist"}
+
         unban_ip(ip)
-        result = ban_ip(ip, reason="SOAR Extended Ban (Recurring Actor)", source="SOAR_Playbook", duration=f"{hours}h")
+        result = ban_ip(
+            ip,
+            reason="SOAR Extended Ban (Recurring Actor)",
+            source="SOAR_Playbook",
+            duration=f"{hours}h"
+        )
         return {"status": "success", "msg": f"Ban esteso a {hours}h per {ip}"}
+
     except Exception as e:
         return {"status": "error", "msg": str(e)}
+
 
 def action_send_telegram_alert(message: str) -> dict:
     """Azione: Invia messaggio Telegram."""
@@ -91,7 +118,6 @@ def action_send_telegram_alert(message: str) -> dict:
         return {"status": "error", "msg": str(e)}
 
 # --- MOTORE DI ESECUZIONE ---
-
 def execute_playbook(playbook_id: str, context: dict, manual: bool = False) -> list:
     """
     Esegue un playbook specifico basandosi sul contesto fornito.
@@ -99,11 +125,11 @@ def execute_playbook(playbook_id: str, context: dict, manual: bool = False) -> l
     """
     if playbook_id not in PLAYBOOKS:
         return [{"action": "unknown", "result": "error", "msg": "Playbook non trovato"}]
-    
+
     playbook = PLAYBOOKS[playbook_id]
     results = []
     target = context.get('ip') or context.get('actor_name') or context.get('campaign_id') or 'UNKNOWN'
-    
+
     for action_name in playbook['actions']:
         func_name = f"action_{action_name}"
         if func_name in globals():
@@ -112,19 +138,24 @@ def execute_playbook(playbook_id: str, context: dict, manual: bool = False) -> l
                 result = globals()[func_name](**context)
                 results.append({"action": action_name, "result": result.get('status'), "msg": result.get('msg')})
                 log_soar_action(playbook_id, action_name, target, result.get('msg'), manual)
-            except TypeError as e:
-                # Fallback se la funzione non accetta tutti i kwargs del contesto
-                try:
-                    result = globals()[func_name](context.get('ip', '0.0.0.0')) # Fallback minimo
-                    results.append({"action": action_name, "result": result.get('status'), "msg": result.get('msg')})
-                    log_soar_action(playbook_id, action_name, target, result.get('msg'), manual)
-                except Exception as e2:
-                    results.append({"action": action_name, "result": "error", "msg": str(e2)})
-                    log_soar_action(playbook_id, action_name, target, str(e2), manual)
+
+            except TypeError:
+                # Fallback sicuro: NON usare più 0.0.0.0
+                ip = context.get('ip')
+
+                # 🔒 Filtro IP invalido (evita blocchi 0.0.0.0)
+                if not ip or ip in ("0.0.0.0", "0", "", None):
+                    result = {"status": "skipped", "msg": f"SOAR ignorato: IP invalido {ip!r}"}
+                else:
+                    result = globals()[func_name](ip)
+
+                results.append({"action": action_name, "result": result.get('status'), "msg": result.get('msg')})
+                log_soar_action(playbook_id, action_name, target, result.get('msg'), manual)
+
         else:
             results.append({"action": action_name, "result": "error", "msg": "Azione non implementata"})
             log_soar_action(playbook_id, action_name, target, "Azione non implementata", manual)
-            
+
     return results
 
 def check_automatic_triggers(campaign: dict = None, actor: dict = None):

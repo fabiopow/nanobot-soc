@@ -108,6 +108,12 @@ def load_persona_cache(ip):
     Carica il profilo Persona completo per un IP.
     Combina dati dalla cache locale con analisi live.
     """
+
+    # 🔒 Filtro IP invalido (evita alert 0.0.0.0)
+    if not ip or ip in ("0.0.0.0", "0", "", None):
+        logger.debug(f"[PERSONA_ENGINE] Ignorato IP invalido: {ip!r}")
+        return None
+
     try:
         import random
         if random.random() < 0.01:
