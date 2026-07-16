@@ -1501,7 +1501,18 @@ def cmd_help():
         " `/uba_high` 🚨 — Solo alert HIGH/CRITICAL\n"
         " `/host <ip>` 🖥️ — Analisi completa host (Persona + UBA)\n"
         " `/user <username>` 👤 — Baseline e anomalie utente\n\n"
-        "📦 *Totale comandi disponibili:* 272\n"
+
+        "🔐 *UBA — User Behavior Analytics (Advanced)*
+"
+        " `/persona_high` 🔥 — Host interni con stabilità critica (PSI < 70)
+"
+        " `/ja3_suspicious` 🧬 — Ultimi fingerprint JA3 sospetti
+"
+        " `/threat_ip <IP>` 🎯 — Analisi correlata completa (Persona + UBA + Geo)
+"
+        " `/uba_stats` 📊 — Statistiche aggregate motore UBA
+"
+        "📦 *Totale comandi disponibili:* 276\n"
     )
 
 def build_campaigns_message(result):
@@ -1728,6 +1739,32 @@ def handle_command(text_input, m_obj=None):
             return telegram_uba.get_uba_high()
         except Exception as e:
             return f"❌ Errore UBA high: {str(e)}"
+    if cmd == "/persona_high":
+        try:
+            return telegram_uba.get_persona_high()
+        except Exception as e:
+            return f"❌ Errore persona high: {str(e)}"
+
+    if cmd == "/ja3_suspicious":
+        try:
+            return telegram_uba.get_ja3_suspicious()
+        except Exception as e:
+            return f"❌ Errore ja3 suspicious: {str(e)}"
+
+    if cmd == "/threat_ip":
+        if len(parts) < 2:
+            return "❌ Uso: `/threat_ip <ip>`"
+        try:
+            return telegram_uba.get_threat_ip(parts[1])
+        except Exception as e:
+            return f"❌ Errore threat ip: {str(e)}"
+
+    if cmd == "/uba_stats":
+        try:
+            return telegram_uba.get_uba_stats()
+        except Exception as e:
+            return f"❌ Errore uba stats: {str(e)}"
+
 
     if cmd == "/host":
         if len(parts) < 2:
@@ -1741,7 +1778,7 @@ def handle_command(text_input, m_obj=None):
         if len(parts) < 2:
             return "❌ Uso: `/user <username>`"
         try:
-            return telegram_uba.get_user_info(parts[1])
+            return telegram_uba.get_user_info_enhanced(parts[1])
         except Exception as e:
             return f"❌ Errore user info: {str(e)}"
 

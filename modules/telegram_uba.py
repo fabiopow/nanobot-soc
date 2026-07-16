@@ -177,3 +177,76 @@ def check_and_send_uba_alerts():
                 
     except Exception as e:
         print(f"[TELEGRAM UBA] Errore check alert: {e}")
+
+def get_persona_high():
+    """Mostra gli host con PSI basso, drift alto o instabilità critica."""
+    if not os.path.exists(PERSONA_STABILITY_FILE):
+        return "⚠️ Dati Persona non disponibili."
+    
+    try:
+        with open(PERSONA_STABILITY_FILE, 'r') as f:
+            file_content = f.read()
+        
+        # Tentativo di parsing JSON
+        try:
+            data = json.loads(file_content)
+        except json.JSONDecodeError as e:
+            error_msg = str(e)[:50]
+            return "⚠️ *Dati Persona temporaneamente non leggibili*\n\nIl file di stabilità risulta corrotto o in fase di scrittura.\n\n💡 *Azione:* Il sistema rigenererà automaticamente i dati al prossimo ciclo. Riprova tra pochi minuti."
+        
+        # Normalizzazione: convertiamo qualsiasi formato in una lista di entry
+        entries = []
+        
+        if isinstance(data, list):
+            entries = data
+        elif isinstance(data, dict):
+            # Formato mappa: {ip: [lista_dati]} o {ip: {dati}}
+            for key, value in data.items():
+                if isinstance(value, dict) and "psi" in value:
+                    value["ip"] = key
+                    entries.append(value)
+                elif isinstance(value, list):
+                    for item in value:
+                        if isinstance(item, dict):
+                            item["ip"] = key
+                            entries.append(item)
+        
+        if not entries:
+            return "⚠️ Nessun dato di stabilità disponibile nel file."
+        
+        # Raggruppa per IP prendendo l'entry più recente
+        ip_latest = {}
+        for entry in entries:
+            if not isinstance(entry, dict):
+                continue
+            ip = entry.get("ip")
+            if not ip:
+                continue
+            ts = entry.get("ts", "")
+            if ip not in ip_latest or ts > ip_latest[ip].get("ts", ""):
+                ip_latest[ip] = entry
+        
+        # Filtra host instabili (PSI < 70 o label UNSTABLE/CRITICAL)
+        risky_hosts = []
+        for ip, entry in ip_latest.items():
+            psi = entry.get("psi", 100)
+            stability = entry.get("stability", "").upper()
+            if psi < 70 or "UNSTABLE" in stability or "CRITICAL" in stability:
+                risky_hosts.append(entry)
+        
+        # Ordina per PSI crescente (i più rischiosi prima)
+        risky_hosts.sort(key=lambda x: x.get("psi", 100))
+        
+        if not risky_hosts:
+            return "✅ Nessun host interno con stabilità critica rilevata. Ottimo lavoro!"
+            
+        msg = "🔥 *Host Interni a Rischio* (" + str(len(risky_hosts)) + " trovati)\n"
+        msg += "━━━━━━━━━━━━━━━━━━━━\n"
+        for h in risky_hosts[:5]:
+            msg += "🚨 *" + str(h.get('ip', 'N/A')) + "*\n"
+            msg += "   📊 PSI: `" + str(h.get('psi', 'N/A')) + "` | Stato: `" + str(h.get('stability', 'N/A')) + "`\n"
+            msg += "   🕒 Ultimo check: " + str(h.get('ts', 'N/A'))[:16] + "\n\n"
+        return msg.strip()
+        
+    except Exception as e:
+        return "❌ Errore lettura Persona: " + str(e)
