@@ -1,3 +1,4 @@
+from modules import actor_intelligence
 """
 Threat Logger - Centralizzato per Threat Actor Map
 Scrive eventi di minaccia in formato JSONL (JSON Lines) per evitare corruzioni.
@@ -79,6 +80,9 @@ def log_threat_event(event_data: dict) -> bool:
             event_data.setdefault("lon", 0)
             event_data.setdefault("asn", "N/A")
         
+        # 🛰️ FASE 7.1: Arricchimento Intelligence (MITRE + Actor Naming)
+        event_data = actor_intelligence.enrich_event_with_intelligence(event_data)
+
         # Scrittura JSONL con file locking
         with open(THREAT_LOG_FILE, 'a') as f:
             fcntl.flock(f.fileno(), fcntl.LOCK_EX)
