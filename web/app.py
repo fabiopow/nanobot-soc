@@ -3113,6 +3113,22 @@ async def correlation_dashboard(request: Request):
     return templates.TemplateResponse("correlation_dashboard.html", {"request": request})
 
 
+
+@app.get("/campaigns")
+async def campaigns_dashboard(request: Request):
+    return templates.TemplateResponse("campaign_dashboard.html", {"request": request})
+
+
+@app.get("/api/campaigns/active")
+async def api_campaigns_active():
+    """API endpoint per servire le campagne attive."""
+    try:
+        from modules import campaign_engine
+        campaigns = campaign_engine.get_active_campaigns(hours=24)
+        return {"campaigns": campaigns, "count": len(campaigns)}
+    except Exception as e:
+        return {"error": str(e), "campaigns": [], "count": 0}
+
 @app.get("/api/correlation/events")
 async def api_correlation_events():
     """API endpoint per servire gli eventi correlati multi-vettore."""

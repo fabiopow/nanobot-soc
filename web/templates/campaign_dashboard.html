@@ -1,0 +1,180 @@
+{% extends "base.html" %}
+
+{% block content %}
+<style>
+    .camp-container { max-width: 1400px; margin: 0 auto; padding: 20px; }
+    .camp-title { color: #f85149; margin-bottom: 10px; font-size: 2em; display: flex; align-items: center; gap: 10px; }
+    .camp-subtitle { color: #8b949e; margin-bottom: 30px; font-size: 0.95em; }
+    
+    .camp-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px; margin-bottom: 30px; }
+    .camp-stat-card { background: #161b22; padding: 20px; border-radius: 8px; border-left: 4px solid #d29922; }
+    .camp-stat-label { color: #8b949e; font-size: 0.85em; margin-bottom: 5px; }
+    .camp-stat-value { font-size: 2em; font-weight: bold; color: #f0f6fc; }
+
+    .camp-card { background: #161b22; border-radius: 8px; padding: 20px; margin-bottom: 20px; border: 1px solid #30363d; transition: all 0.2s; position: relative; overflow: hidden; }
+    .camp-card.critical { border-left: 4px solid #f85149; }
+    .camp-card.high { border-left: 4px solid #d29922; }
+    .camp-card:hover { background: #1c2128; transform: translateY(-2px); box-shadow: 0 4px 12px rgba(0,0,0,0.3); }
+    
+    .camp-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 15px; flex-wrap: wrap; gap: 10px; }
+    .camp-actor { font-size: 1.3em; font-weight: bold; color: #f0f6fc; font-family: 'Courier New', monospace; }
+    .camp-id { font-size: 0.85em; color: #8b949e; margin-top: 4px; }
+    .camp-severity { padding: 4px 12px; border-radius: 12px; font-weight: bold; font-size: 0.85em; }
+    .camp-severity.critical { background: rgba(248, 81, 73, 0.2); color: #f85149; border: 1px solid #f85149; }
+    .camp-severity.high { background: rgba(210, 153, 34, 0.2); color: #d29922; border: 1px solid #d29922; }
+    
+    .camp-mitre { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 15px; }
+    .mitre-badge { background: #0d1117; border: 1px solid #58a6ff; color: #58a6ff; padding: 3px 8px; border-radius: 4px; font-size: 0.75em; font-family: monospace; }
+    
+    .camp-details { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px; margin-bottom: 15px; font-size: 0.9em; color: #c9d1d9; }
+    .camp-detail-item { display: flex; flex-direction: column; gap: 4px; }
+    .camp-detail-label { color: #8b949e; font-size: 0.8em; text-transform: uppercase; letter-spacing: 0.5px; }
+    .camp-detail-value { font-weight: 500; }
+    
+    .camp-timeline { background: #0d1117; padding: 10px 15px; border-radius: 6px; margin-bottom: 15px; display: flex; align-items: center; gap: 15px; font-size: 0.85em; color: #8b949e; }
+    .camp-timeline-bar { flex: 1; height: 4px; background: #30363d; border-radius: 2px; position: relative; }
+    .camp-timeline-bar::after { content: ''; position: absolute; left: 0; top: 0; height: 100%; background: #f85149; border-radius: 2px; width: var(--duration-pct, 100%); }
+    
+    .camp-actions { display: flex; gap: 10px; margin-top: 15px; padding-top: 15px; border-top: 1px solid #30363d; }
+    .camp-btn { padding: 6px 12px; border-radius: 6px; font-size: 0.85em; text-decoration: none; font-weight: 500; transition: all 0.2s; }
+    .camp-btn-map { background: #1f6feb; color: white; }
+    .camp-btn-map:hover { background: #388bfd; }
+    .camp-btn-corr { background: #238636; color: white; }
+    .camp-btn-corr:hover { background: #2ea043; }
+
+    .camp-empty { text-align: center; padding: 60px 20px; color: #8b949e; background: #161b22; border-radius: 8px; border: 1px dashed #30363d; }
+    .camp-empty-icon { font-size: 3em; margin-bottom: 15px; opacity: 0.5; }
+</style>
+
+<div class="camp-container">
+    <h1 class="camp-title">🎯 Campaign Intelligence Dashboard</h1>
+    <p class="camp-subtitle">Visualizzazione avanzata delle campagne attive, profiling degli attori e mappatura MITRE ATT&CK</p>
+
+    <div class="camp-stats" id="stats">
+        <div class="camp-stat-card">
+            <div class="camp-stat-label">Campagne Attive (24h)</div>
+            <div class="camp-stat-value" id="total-campaigns">-</div>
+        </div>
+        <div class="camp-stat-card" style="border-left-color: #f85149;">
+            <div class="camp-stat-label">Severità CRITICAL</div>
+            <div class="camp-stat-value" id="critical-count">-</div>
+        </div>
+        <div class="camp-stat-card" style="border-left-color: #d29922;">
+            <div class="camp-stat-label">Attori Unici Rilevati</div>
+            <div class="camp-stat-value" id="unique-actors">-</div>
+        </div>
+        <div class="camp-stat-card" style="border-left-color: #58a6ff;">
+            <div class="camp-stat-label">Tecniche MITRE Coinvolte</div>
+            <div class="camp-stat-value" id="mitre-count">-</div>
+        </div>
+    </div>
+
+    <div id="campaign-content">
+        <div class="camp-empty">
+            <div class="camp-empty-icon">🔍</div>
+            Caricamento intelligence campagne in corso...
+        </div>
+    </div>
+</div>
+
+<script>
+    let allCampaigns = [];
+
+    async function loadData() {
+        try {
+            const response = await fetch('/api/campaigns/active');
+            const data = await response.json();
+            allCampaigns = data.campaigns || [];
+            renderContent();
+            updateStats();
+        } catch (error) {
+            document.getElementById('campaign-content').innerHTML = `<div class="camp-empty"><div class="camp-empty-icon">⚠️</div>Errore di caricamento: ${error.message}</div>`;
+        }
+    }
+
+    function renderContent() {
+        const contentDiv = document.getElementById('campaign-content');
+        if (allCampaigns.length === 0) {
+            contentDiv.innerHTML = `<div class="camp-empty"><div class="camp-empty-icon">✅</div>Nessuna campagna attiva rilevata nelle ultime 24 ore.<br>Il sistema è sicuro.</div>`;
+            return;
+        }
+
+        let html = '';
+        allCampaigns.forEach(c => {
+            const sevClass = c.severity.toLowerCase();
+            const durationPct = Math.min(100, (c.duration_minutes / 1440) * 100); // Max 24h = 100%
+            
+            let mitreHtml = '';
+            if (c.mitre_techniques && c.mitre_techniques.length > 0) {
+                mitreHtml = '<div class="camp-mitre">' + 
+                    c.mitre_techniques.slice(0, 4).map(t => {
+                        const code = t.match(/T\d{4}(\.\d{3})?/)?.[0] || 'T0000';
+                        return `<span class="mitre-badge" title="${t}">${code}</span>`;
+                    }).join('') + 
+                    (c.mitre_techniques.length > 4 ? `<span class="mitre-badge">+${c.mitre_techniques.length - 4}</span>` : '') + 
+                '</div>';
+            }
+
+            html += `
+                <div class="camp-card ${sevClass}">
+                    <div class="camp-header">
+                        <div>
+                            <div class="camp-actor">${c.actor_name || 'Unknown Actor'}</div>
+                            <div class="camp-id">ID: ${c.campaign_id}</div>
+                        </div>
+                        <div class="camp-severity ${sevClass}">${c.severity} (Risk: ${c.max_risk})</div>
+                    </div>
+                    
+                    ${mitreHtml}
+                    
+                    <div class="camp-details">
+                        <div class="camp-detail-item">
+                            <span class="camp-detail-label">Vettori</span>
+                            <span class="camp-detail-value">${c.unique_vectors.join(', ')}</span>
+                        </div>
+                        <div class="camp-detail-item">
+                            <span class="camp-detail-label">IP Coinvolti</span>
+                            <span class="camp-detail-value">${c.unique_ips.length} target</span>
+                        </div>
+                        <div class="camp-detail-item">
+                            <span class="camp-detail-label">Infrastruttura</span>
+                            <span class="camp-detail-value">${c.unique_countries.join(', ')} | ${c.unique_asns.join(', ')}</span>
+                        </div>
+                        <div class="camp-detail-item">
+                            <span class="camp-detail-label">Eventi Totali</span>
+                            <span class="camp-detail-value">${c.total_events}</span>
+                        </div>
+                    </div>
+
+                    <div class="camp-timeline">
+                        <span>${c.first_seen ? c.first_seen.replace('T', ' ').substring(0, 16) : 'N/A'}</span>
+                        <div class="camp-timeline-bar" style="--duration-pct: ${durationPct}%"></div>
+                        <span>${c.duration_minutes} min</span>
+                    </div>
+
+                    <div class="camp-actions">
+                        <a href="/threat_map" class="camp-btn camp-btn-map">🗺️ Threat Map</a>
+                        <a href="/correlation" class="camp-btn camp-btn-corr">🔗 Correlation</a>
+                    </div>
+                </div>
+            `;
+        });
+        contentDiv.innerHTML = html;
+    }
+
+    function updateStats() {
+        document.getElementById('total-campaigns').textContent = allCampaigns.length;
+        document.getElementById('critical-count').textContent = allCampaigns.filter(c => c.severity === 'CRITICAL').length;
+        document.getElementById('unique-actors').textContent = new Set(allCampaigns.map(c => c.actor_name)).size;
+        
+        const allMitre = new Set();
+        allCampaigns.forEach(c => {
+            if (c.mitre_techniques) c.mitre_techniques.forEach(t => allMitre.add(t));
+        });
+        document.getElementById('mitre-count').textContent = allMitre.size;
+    }
+
+    loadData();
+    setInterval(loadData, 30000); // Aggiorna ogni 30 secondi
+</script>
+{% endblock %}
