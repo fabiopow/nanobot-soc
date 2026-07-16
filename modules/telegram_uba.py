@@ -250,3 +250,129 @@ def get_persona_high():
         
     except Exception as e:
         return "❌ Errore lettura Persona: " + str(e)
+
+# ==============================================================================
+# GEO-ALERTS & THREAT MAP TELEGRAM
+# ==============================================================================
+
+def get_threat_map_summary():
+    """Restituisce un riepilogo testuale degli ultimi eventi Threat Actor."""
+    try:
+        from modules import threat_logger
+        events = threat_logger.get_recent_threats(limit=10)
+        
+        if not events:
+            return "🛰️ *Threat Actor Map*\n━━━━━━━━━━━━━━━━━━━━\n✅ Nessun evento di minaccia recente rilevato."
+            
+        msg = "🛰️ *Threat Actor Map (Ultimi 10 eventi)*\n"
+        msg += "━━━━━━━━━━━━━━━━━━━━\n"
+        
+        for e in events:
+            risk = e.get("risk", 0)
+            severity = e.get("severity", "LOW")
+            icon = "🔴" if severity == "CRITICAL" else "🟠" if severity == "HIGH" else "🟡"
+            
+            country = e.get("geo", "N/A")
+            if country == "LOCAL" or country == "N/A":
+                country = "🏠 Local"
+            else:
+                country = f"🌍 {country}"
+                
+            msg += f"{icon} `{e.get('ip')}` — {severity} — {country} — {e.get('type')}\n"
+            
+        msg += "\n🔗 *Vedi mappa live:* https://tuodominio.com/threat_map"
+        # Nota: Sostituisci 'https://tuodominio.com/threat_map' con l'URL reale della tua dashboard
+        
+        return msg.strip()
+    except Exception as e:
+        return f"❌ Errore lettura Threat Map: {str(e)}"
+
+
+def check_and_send_geo_alerts():
+    """
+    Controlla nuovi eventi nel threat logger e invia alert Telegram 
+    se provengono da paesi/ASN critici configurati.
+    """
+    try:
+        from modules import threat_logger
+        from modules.telegram_alert import send_alert
+        import yaml
+    except ImportError:
+        return # Moduli non disponibili, esci silenziosamente
+    
+    config_file = "/opt/nanobot/nanobot_config.yaml"
+    if not os.path.exists(config_file):
+        return
+        
+    try:
+        with open(config_file, 'r') as f:
+            config = yaml.safe_load(f)
+        
+        geo_config = config.get("geo_alerts", {})
+        if not geo_config.get("enabled", True):
+            return
+            
+        critical_countries = [c.upper() for c in geo_config.get("critical_countries", [])]
+        critical_asns = [a.upper() for a in geo_config.get("critical_asns", [])]
+        notify_on_risk = [r.upper() for r in geo_config.get("notify_on_risk", ["HIGH", "CRITICAL"])]
+        
+        # Leggi ultimi 20 eventi
+        events = threat_logger.get_recent_threats(limit=20)
+        if not events:
+            return
+            
+        # Leggi l'ultimo timestamp controllato per i geo-alerts
+        last_check_file = "/opt/nanobot/data/last_geo_alert_check.txt"
+        last_ts = ""
+        if os.path.exists(last_check_file):
+            with open(last_check_file, 'r') as f:
+                last_ts = f.read().strip()
+        
+        # Filtra eventi più recenti dell'ultimo check
+        new_events = []
+        for e in events:
+            ts = e.get("timestamp", "")
+            if ts > last_ts:
+                new_events.append(e)
+        
+        # Ordina dal più vecchio al più recente per inviare in ordine cronologico
+        new_events.sort(key=lambda x: x.get("timestamp", ""))
+        
+        alerts_sent = 0
+        for e in new_events:
+            country = str(e.get("geo", "")).upper()
+            asn = str(e.get("asn", "")).upper()
+            severity = str(e.get("severity", "")).upper()
+            
+            # Controlla se corrisponde ai criteri
+            is_critical_country = country in critical_countries
+            is_critical_asn = any(c_asn in asn for c_asn in critical_asns) if critical_asns else False
+            is_critical_risk = severity in notify_on_risk
+            
+            if (is_critical_country or is_critical_asn) and is_critical_risk:
+                # Invia alert
+                msg = f"🚨 *GEO-ALERT: Attore malevolo da {country}*\n"
+                msg += "━━━━━━━━━━━━━━━━━━━━\n"
+                msg += f"🌐 *IP:* `{e.get('ip')}`\n"
+                msg += f"🏢 *ASN:* `{e.get('asn', 'N/A')}`\n"
+                msg += f"🎯 *Tipo:* `{e.get('type')}`\n"
+                msg += f"⚠️ *Risk:* `{e.get('risk')}` ({severity})\n"
+                msg += f"📝 *Dettagli:* {e.get('details', 'N/A')}\n"
+                msg += f"🕒 {e.get('timestamp', '').replace('T', ' ')[:19]}"
+                
+                send_alert(msg, silent=False)
+                alerts_sent += 1
+                
+                # Aggiorna last check con il timestamp di questo evento
+                last_ts = e.get("timestamp", "")
+        
+        # Salva l'ultimo timestamp controllato
+        if last_ts:
+            with open(last_check_file, 'w') as f:
+                f.write(last_ts)
+                
+        if alerts_sent > 0:
+            print(f"[GEO-ALERT] Inviati {alerts_sent} alert geografici.")
+            
+    except Exception as e:
+        print(f"[GEO-ALERT] Errore durante il controllo: {e}")

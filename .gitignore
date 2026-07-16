@@ -69,3 +69,8 @@ audit_system/releases/*.json
 *.backup*
 *.backup_*
 backups/
+
+# Threat Actor Map runtime data
+threat_actor_events.jsonl
+last_geo_alert_check.txt
+last_uba_push_check.txt
