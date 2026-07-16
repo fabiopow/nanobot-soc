@@ -1506,7 +1506,8 @@ def cmd_help():
         " `/ja3_suspicious` 🧬 — Ultimi fingerprint JA3 sospetti\n"
         " `/threat_ip <IP>` 🎯 — Analisi correlata completa (Persona + UBA + Geo)\n"
         " `/uba_stats` 📊 — Statistiche aggregate motore UBA\n"
-        "📦 *Totale comandi disponibili:* 276\n"
+        " `/threat_map` 🛰️ — Riepilogo Threat Actor Map e link live\n"
+        "📦 *Totale comandi disponibili:* 277\n"
     )
 
 def build_campaigns_message(result):
@@ -1734,6 +1735,37 @@ def handle_command(text_input, m_obj=None):
         except Exception as e:
             return f"❌ Errore UBA high: {str(e)}"
 
+    if cmd == "/persona_high":
+        try:
+            return telegram_uba.get_persona_high()
+        except Exception as e:
+            return f"❌ Errore persona high: {str(e)}"
+
+    if cmd == "/ja3_suspicious":
+        try:
+            return telegram_uba.get_ja3_suspicious()
+        except Exception as e:
+            return f"❌ Errore ja3 suspicious: {str(e)}"
+
+    if cmd == "/threat_ip":
+        if len(parts) < 2:
+            return "❌ Uso: `/threat_ip <ip>`"
+        try:
+            return telegram_uba.get_threat_ip(parts[1])
+        except Exception as e:
+            return f"❌ Errore threat ip: {str(e)}"
+
+    if cmd == "/uba_stats":
+        try:
+            return telegram_uba.get_uba_stats()
+        except Exception as e:
+            return f"❌ Errore uba stats: {str(e)}"
+
+    if cmd == "/threat_map":
+        try:
+            return telegram_uba.get_threat_map_summary()
+        except Exception as e:
+            return f"❌ Errore threat map: {str(e)}"
     if cmd == "/host":
         if len(parts) < 2:
             return "❌ Uso: `/host <ip>`"
