@@ -2,7 +2,7 @@ import requests
 import sqlite3
 import os
 import json
-from datetime import datetime
+from datetime import datetime, timedelta
 
 DB_PATH = "/opt/nanobot/data/nanobot_soc.db"
 OLD_JSON_PATH = "/opt/nanobot/data/bans.json"
@@ -89,11 +89,17 @@ def db_add_ban(ip, score, reason, status='ACTIVE', actor_name=None, campaign_id=
             except:
                 pass
 
-        # 3. Inserisci o aggiorna il record con lat/lon
+        # 3. Inserisci o aggiorna il record con lat/lon + metadati SOAR
+        duration_h = duration_hours if duration_hours else 24
+        now_dt = datetime.now()
+        expires_dt = now_dt + timedelta(hours=duration_h)
         cursor.execute('''
-            INSERT OR REPLACE INTO bans (timestamp, ip, score, reason, status, lat, lon)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
-        ''', (datetime.now().isoformat(), ip, score, reason, status, actor_name, campaign_id, mitre_techniques, geo, asn, str(duration_hours) if duration_hours else '24'))
+            INSERT OR REPLACE INTO bans
+            (timestamp, ip, score, reason, status, lat, lon,
+             actor_name, campaign_id, mitre_techniques, geo, asn, expires_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ''', (now_dt.isoformat(), ip, score, reason, status, lat, lon,
+              actor_name, campaign_id, mitre_techniques, geo, asn, expires_dt.isoformat()))
 
         conn.commit()
         conn.close()
@@ -101,6 +107,20 @@ def db_add_ban(ip, score, reason, status='ACTIVE', actor_name=None, campaign_id=
 
     except Exception as e:
         print(f"❌ Errore db_add_ban: {e}")
+        return False
+
+def db_update_ban_status(ip, new_status):
+    """Aggiorna lo stato di un ban esistente (es. ACTIVE -> INACTIVE)."""
+    try:
+        conn = sqlite3.connect(DB_PATH)
+        cursor = conn.cursor()
+        cursor.execute("UPDATE bans SET status = ? WHERE ip = ?", (new_status, ip))
+        conn.commit()
+        updated = cursor.rowcount > 0
+        conn.close()
+        return updated
+    except Exception as e:
+        print(f"❌ Errore db_update_ban_status: {e}")
         return False
 
 def db_get_all_bans():
