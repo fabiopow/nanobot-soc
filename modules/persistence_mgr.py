@@ -41,8 +41,8 @@ def init_db():
                     sc = entry.get('violations', entry.get('score', 0))
                     rs = entry.get('reason', 'Migrated from JSON')
                     cursor.execute('''
-                        INSERT OR IGNORE INTO bans (timestamp, ip, score, reason, status)
-                        VALUES (?, ?, ?, ?, 'ACTIVE')
+                        INSERT OR IGNORE INTO bans (timestamp, ip, score, reason, status, actor_name, campaign_id, mitre_techniques, geo, asn, expires_at)
+                        VALUES (?, ?, ?, ?, 'ACTIVE', ?, ?, ?, ?, ?, datetime('now', '+' || ? || ' hours'))
                     ''', (ts, ip, sc, rs))
             
             # Caso B: Il file è un DIZIONARIO (Sicurezza extra)
@@ -52,8 +52,8 @@ def init_db():
                     sc = data.get('score', 0)
                     rs = data.get('reason', 'Migrated from JSON')
                     cursor.execute('''
-                        INSERT OR IGNORE INTO bans (timestamp, ip, score, reason, status)
-                        VALUES (?, ?, ?, ?, 'ACTIVE')
+                        INSERT OR IGNORE INTO bans (timestamp, ip, score, reason, status, actor_name, campaign_id, mitre_techniques, geo, asn, expires_at)
+                        VALUES (?, ?, ?, ?, 'ACTIVE', ?, ?, ?, ?, ?, datetime('now', '+' || ? || ' hours'))
                     ''', (ts, ip, sc, rs))
 
             conn.commit()
@@ -66,7 +66,7 @@ def init_db():
 
     conn.close()
 
-def db_add_ban(ip, score, reason, status='ACTIVE'):
+def db_add_ban(ip, score, reason, status='ACTIVE', actor_name=None, campaign_id=None, mitre_techniques=None, geo=None, asn=None, duration_hours=None):
     """Aggiunge o aggiorna un ban nel database con caching GeoIP SOC-grade."""
     try:
         conn = sqlite3.connect(DB_PATH)
@@ -93,7 +93,7 @@ def db_add_ban(ip, score, reason, status='ACTIVE'):
         cursor.execute('''
             INSERT OR REPLACE INTO bans (timestamp, ip, score, reason, status, lat, lon)
             VALUES (?, ?, ?, ?, ?, ?, ?)
-        ''', (datetime.now().isoformat(), ip, score, reason, status, lat, lon))
+        ''', (datetime.now().isoformat(), ip, score, reason, status, actor_name, campaign_id, mitre_techniques, geo, asn, str(duration_hours) if duration_hours else '24'))
 
         conn.commit()
         conn.close()

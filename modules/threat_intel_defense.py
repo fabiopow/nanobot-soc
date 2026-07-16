@@ -127,12 +127,18 @@ def check_and_enforce_threat_intel_bans():
                 vectors = ', '.join(campaign.get('unique_vectors', []))
                 reason = f"Campaign {campaign_id} ({actor_name}): {vectors}"
                 
-                # Esegui il ban via CrowdSec (tramite ban_manager)
+                # Esegui il ban via CrowdSec passando i metadati Threat Intel
                 ban_result = ban_ip(
                     ip=ip,
                     reason=reason,
                     source="ThreatIntelDefense",
-                    duration=f"{duration_hours}h"
+                    duration=f"{duration_hours}h",
+                    # Nuovi metadati per Logging Avanzato (FASE 8.5)
+                    actor_name=campaign.get('actor_name', 'Unknown'),
+                    campaign_id=campaign.get('campaign_id', 'N/A'),
+                    mitre_techniques=", ".join(campaign.get('mitre_techniques', [])[:3]),
+                    geo=", ".join(campaign.get('unique_countries', ['N/A'])),
+                    asn=", ".join(campaign.get('unique_asns', ['N/A']))
                 )
                 
                 # Aggiungi metadati alla campagna per l'alert

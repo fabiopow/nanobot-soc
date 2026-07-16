@@ -7758,6 +7758,8 @@ def uba_alert_watcher():
             campaign_engine.check_and_send_campaign_alerts()
             from modules import threat_intel_defense
             threat_intel_defense.check_and_enforce_threat_intel_bans()
+            from modules.ban_manager import check_and_process_expired_bans
+            check_and_process_expired_bans()
         except Exception as e:
             pass # Silenzioso per non intasare i log
         time.sleep(60) # Controlla ogni 60 secondi

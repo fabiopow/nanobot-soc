@@ -98,7 +98,7 @@ def _save_bans(entry_or_list):
     pass # Possiamo renderla una funzione vuota perché il DB scrive in tempo reale
 
 # --- COMANDI PUBBLICI ---
-def ban_ip(ip, reason="manual", source="telegram", duration=None):
+def ban_ip(ip, reason="manual", source="telegram", duration=None, actor_name=None, campaign_id=None, mitre_techniques=None, geo=None, asn=None):
     """
     Versione V4 (SQL-Powered): Gestione Recidivi e Persistenza.
     Sostituisce la gestione JSON con query SQLite atomiche.
@@ -338,3 +338,73 @@ def reset_recidivi_db():
         return True
     except:
         return False
+
+
+def check_and_process_expired_bans():
+    """
+    AUTO-UNBAN ENGINE (FASE 8.5)
+    Controlla i ban scaduti, li rimuove da CrowdSec, aggiorna il DB e invia alert.
+    """
+    try:
+        from modules.persistence_mgr import db_get_all_bans_structured
+        from datetime import datetime
+        import logging
+        
+        bans = db_get_all_bans_structured()
+        now_dt = datetime.now()
+        unbanned_count = 0
+        
+        for ban in bans:
+            # Controlla solo i ban attivi che hanno una scadenza
+            if ban.get('status') == 'ACTIVE' and ban.get('expires_at'):
+                try:
+                    expires_str = ban['expires_at'].replace('Z', '+00:00')
+                    expires_dt = datetime.fromisoformat(expires_str)
+                    
+                    # Se la scadenza è passata
+                    if now_dt >= expires_dt:
+                        ip = ban['ip']
+                        
+                        # 1. Rimuovi da CrowdSec
+                        _crowdsec_unban(ip)
+                        
+                        # 2. Aggiorna stato nel DB a INACTIVE
+                        from modules.persistence_mgr import db_update_ban_status
+                        db_update_ban_status(ip, 'INACTIVE')
+                        
+                        # 3. Invia Alert Telegram di chiusura ciclo (se configurato)
+                        try:
+                            import yaml
+                            with open('/opt/nanobot/nanobot_config.yaml', 'r') as cfg:
+                                config = yaml.safe_load(cfg)
+                            
+                            if config.get('autonomous_defense', {}).get('notify_telegram', True):
+                                from modules.telegram_alert import send_alert
+                                
+                                duration = ban.get('duration_minutes', 1440) // 60
+                                msg = f"🟢 *Autonomous Defense: Ban Scaduto*\n"
+                                msg += "━━━━━━━━━━━━━━━━━━━━\n"
+                                msg += f"🌐 *IP:* `{ip}`\n"
+                                msg += f"⏱️ *Durata:* {duration}h\n"
+                                msg += f"📝 *Motivo:* {ban.get('reason', 'N/A')}\n"
+                                if ban.get('actor_name'):
+                                    msg += f"👤 *Attore:* `{ban['actor_name']}`\n"
+                                msg += "\n✅ *Azione:* Unban automatico completato."
+                                
+                                send_alert(msg, silent=True) # Silent=True per non spammare
+                        except Exception as e:
+                            logging.error(f"[AUTO-UNBAN] Errore invio alert Telegram: {e}")
+                            
+                        unbanned_count += 1
+                        print(f"[AUTO-UNBAN] ✅ IP {ip} sbloccato automaticamente (scaduto).")
+                        
+                except Exception as e:
+                    logging.error(f"[AUTO-UNBAN] Errore processing ban {ban.get('ip')}: {e}")
+                    continue
+                    
+        if unbanned_count > 0:
+            print(f"[AUTO-UNBAN] Ciclo completato: {unbanned_count} IP sbloccati.")
+            
+    except Exception as e:
+        import logging
+        logging.error(f"[AUTO-UNBAN] Errore critico nel motore di unban: {e}")
