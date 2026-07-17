@@ -8,6 +8,46 @@ from modules.ja3_fingerprinting import extract_ja3_events
 from modules.service_manager import service_status, service_restart, ServiceManager
 service_manager = ServiceManager()
 from modules.secret_loader import get_secret
+
+# ============================================================
+# CORE API PROTECTION: Throttle, Cache & Validation
+# ============================================================
+import time
+from typing import Any, Optional, Dict
+
+_api_cache: Dict[str, Dict[str, Any]] = {}
+CACHE_TTL_SECONDS = 15  # Cache valida per 15 secondi di default
+
+def validate_ip(ip: str) -> bool:
+    """Valida se la stringa è un indirizzo IP IPv4 o IPv6 valido."""
+    if not ip or not isinstance(ip, str):
+        return False
+    try:
+        import ipaddress
+        ipaddress.ip_address(ip)
+        return True
+    except ValueError:
+        return False
+
+def api_throttle(cache_key: str, ttl: int = CACHE_TTL_SECONDS) -> Optional[Any]:
+    """Controlla se esiste una risposta in cache non scaduta."""
+    if cache_key in _api_cache:
+        entry = _api_cache[cache_key]
+        if time.time() - entry['timestamp'] < ttl:
+            return entry['data']
+        else:
+            del _api_cache[cache_key]
+    return None
+
+def api_store(cache_key: str, data: Any, ttl: int = CACHE_TTL_SECONDS) -> Any:
+    """Salva il dato in cache e lo restituisce."""
+    _api_cache[cache_key] = {
+        'data': data,
+        'timestamp': time.time(),
+        'ttl': ttl
+    }
+    return data
+
 import json
 import httpx
 import requests
@@ -490,6 +530,12 @@ USA GLI STRUMENTI DISPONIBILI invece di rispondere solo teoricamente.
     }
 
     try:
+        # Throttle: controlla se abbiamo una risposta in cache
+        cache_key = f"copilot_{req.query}_{req.context}"
+        cached = api_throttle(cache_key, ttl=60)  # Cache per 60 secondi (chiamate AI pesanti)
+        if cached is not None:
+            return cached
+
         async with httpx.AsyncClient() as client:
             # === PRIMA CHIAMATA: Gemini decide se usare tools ===
             payload = {
@@ -545,18 +591,18 @@ USA GLI STRUMENTI DISPONIBILI invece di rispondere solo teoricamente.
                 # Nessun tool chiamato, risposta diretta
                 text = assistant_message.get("content", "Nessuna risposta generata.")
 
-            return {
+            return api_store(cache_key, {
                 "status": "ok",
                 "markdown": text,
                 "actions": []
-            }
+            })
 
     except Exception as e:
-        return {
+        return api_store(cache_key, {
             "status": "error",
             "markdown": f"Errore: {e}",
             "actions": []
-        }
+        })
 
 # === IMPLEMENTAZIONE TOOL REALI ===
 
@@ -995,6 +1041,12 @@ async def api_persona_evolution_v2(ip: str):
 
 @app.get("/api/persona/heatmap")
 async def api_persona_heatmap():
+    # Throttle: controlla se abbiamo una risposta in cache
+    cache_key = "persona_heatmap"
+    cached = api_throttle(cache_key, ttl=30)  # Cache per 30 secondi (heatmap pesante)
+    if cached is not None:
+        return cached
+
     import glob, json
 
     entries = []
@@ -1013,7 +1065,7 @@ async def api_persona_heatmap():
                 except:
                     pass
 
-    return {"entries": entries}
+    return api_store(cache_key, {"entries": entries})
 
 # --- VARIABILI E ALTRI SETUP ---
 TELEGRAM_TOKEN = os.getenv("TELEGRAM_TOKEN")
@@ -1447,6 +1499,12 @@ async def query_elasticsearch_for_ip(ip: str):
 
 @app.get("/api/health")
 async def api_health():
+    # Throttle: controlla se abbiamo una risposta in cache
+    cache_key = "api_health"
+    cached = api_throttle(cache_key, ttl=10)  # Cache per 10s (health check)
+    if cached is not None:
+        return cached
+
     """
     Ritorna lo stato di salute dei log locali per la dashboard.
     Il controllo critico su Elasticsearch è ora delegato 
@@ -1459,7 +1517,7 @@ async def api_health():
     # Non vogliamo che l'utente riceva alert semplicemente aprendo la dashboard
     # o refrescando la pagina mentre il sistema è in fase di boot.
     
-    return JSONResponse(content=logs[:10])
+    return api_store(cache_key, JSONResponse(content=logs[:10]))
 
 @app.get("/api/bans")
 async def api_bans():
@@ -1885,15 +1943,20 @@ async def api_unban(ip: str):
 
 @app.get("/api/dashboard_stats")
 async def dashboard_stats():
+    # Throttle: controlla se abbiamo una risposta in cache
+    cache_key = "dashboard_stats"
+    cached = api_throttle(cache_key, ttl=15)  # Cache per 15 secondi (dashboard refresh)
+    if cached is not None:
+        return cached
 
     # ⏳ 1) Evita di interrogare Elastic nei primi 35 secondi
     if time.time() - START_TIME < 35:
-        return {
+        return api_store(cache_key, {
             "elastic": "BOOTING",
             "processing_rate": 0,
             "recent_errors": 0,
             "yellow_reason": None
-        }
+        })
 
     # ============================
     # 2) STATO ELASTICSEARCH
@@ -1998,12 +2061,12 @@ async def dashboard_stats():
     # ============================
     # 5) RETURN COMPLETO
     # ============================
-    return {
+    return api_store(cache_key, {
         "elastic": elastic_status,
         "yellow_reason": yellow_reason,
         "processing_rate": processing_rate,
         "recent_errors": recent_errors
-    }
+    })
 
 # ---------------------------------------------------------
 # 🛡️ WHITELIST MANAGER API (SOC v3.1)
@@ -2147,6 +2210,16 @@ class QueryRequest(BaseModel):
 async def execute_query(req: QueryRequest):
     """Esegue query su Elasticsearch con filtri dinamici"""
     print(f"🔍 execute_query chiamato con: index={req.index}, time_range={req.time_range}, limit={req.limit}, filters={req.filters}")
+    
+    # Genera cache key basata sui parametri della richiesta
+    import hashlib
+    params_str = f"{req.index}_{req.time_range}_{req.limit}_{str(req.filters)}"
+    cache_key = f"execute_query_{hashlib.md5(params_str.encode()).hexdigest()[:16]}"
+    
+    # Throttle: controlla se abbiamo una risposta in cache
+    cached = api_throttle(cache_key, ttl=30)  # Cache per 30 secondi (query pesanti)
+    if cached is not None:
+        return cached
     try:
         start_time = time.time()
         
@@ -2206,7 +2279,7 @@ async def execute_query(req: QueryRequest):
             
             if r.status_code != 200:
                 print(f"❌ Errore Elastic: {data}")
-                return {"status": "error", "error": data.get("error", {}).get("reason", "Errore Elastic")}
+                return api_store(cache_key, {"status": "error", "error": data.get("error", {}).get("reason", "Errore Elastic")})
         
         # Processa risultati
         hits = data.get("hits", {}).get("hits", [])
@@ -2269,7 +2342,7 @@ async def execute_query(req: QueryRequest):
         
         elapsed = round((time.time() - start_time) * 1000, 2)
         
-        return {
+        return api_store(cache_key, {
             "status": "ok",
             "dsl": dsl_query,
             "total": total,
@@ -2282,13 +2355,13 @@ async def execute_query(req: QueryRequest):
                 "time_range": req.time_range
             },
             "timeline": timeline
-        }
+        })
         
     except Exception as e:
         print(f"❌ ERRORE in execute_query: {type(e).__name__}: {e}")
         import traceback
         traceback.print_exc()
-        return {"status": "error", "error": str(e)}
+        return api_store(cache_key, {"status": "error", "error": str(e)})
 
 
 
@@ -2299,25 +2372,37 @@ async def commands_page(request: Request):
 # Route per ottenere la lista dei comandi
 @app.get("/api/commands/list")
 async def get_commands_list():
+    # Throttle: controlla se abbiamo una risposta in cache
+    cache_key = "api_commands_list"
+    cached = api_throttle(cache_key, ttl=30)  # Cache per 30s (lista comandi)
+    if cached is not None:
+        return cached
+
     try:
         # Importa la funzione cmd_help da nanobot.py
         from nanobot import cmd_help
         help_text = cmd_help()
         commands = parse_help_commands(help_text)
-        return {"status": "ok", "commands": commands}
+        return api_store(cache_key, {"status": "ok", "commands": commands})
     except Exception as e:
-        return {"status": "error", "message": str(e)}
+        return api_store(cache_key, {"status": "error", "message": str(e)})
 
 # Route per eseguire un comando
 @app.post("/api/commands/execute")
 async def execute_command(req: CommandRequest):
     try:
+        # Throttle: controlla se abbiamo una risposta in cache
+        cache_key = f"commands_execute_{req.command}"
+        cached = api_throttle(cache_key, ttl=10)  # Cache per 10 secondi (comandi eseguibili)
+        if cached is not None:
+            return cached
+
         # Importa la funzione handle_command da nanobot.py
         from nanobot import handle_command
         result = handle_command(req.command)
-        return {"status": "ok", "result": result}
+        return api_store(cache_key, {"status": "ok", "result": result})
     except Exception as e:
-        return {"status": "error", "result": f"❌ Errore: {str(e)}"}
+        return api_store(cache_key, {"status": "error", "result": f"❌ Errore: {str(e)}"})
 
 # ============================================================
 # API: Esecuzione comandi parametrici dalla dashboard
@@ -2331,13 +2416,19 @@ async def api_run_command(request: Request):
         if not full_cmd:
             return {"result": "❌ Nessun comando ricevuto"}
 
+        # Throttle: controlla se abbiamo una risposta in cache
+        cache_key = f"command_run_{full_cmd}"
+        cached = api_throttle(cache_key, ttl=10)  # Cache per 10 secondi (comandi eseguibili)
+        if cached is not None:
+            return cached
+
         from nanobot import handle_command
         result = handle_command(full_cmd)
 
-        return {"result": result}
+        return api_store(cache_key, {"result": result})
 
     except Exception as e:
-        return {"result": f"❌ Errore interno API: {e}"}
+        return api_store(cache_key, {"result": f"❌ Errore interno API: {e}"})
 
 def parse_help_commands(help_text: str):
     categories = []
@@ -2423,33 +2514,45 @@ monitor_thread.start()
 # === HONEY STATUS & STATS ENDPOINTS ===
 @app.get('/api/honey/status')
 async def honey_status():
+    # Throttle: controlla se abbiamo una risposta in cache
+    cache_key = "honey_status"
+    cached = api_throttle(cache_key, ttl=15)  # Cache per 15s (stato honeypot)
+    if cached is not None:
+        return cached
+
     try:
         import json
         from modules.deception import DeceptionEngine
         config_path = '/opt/nanobot/config.json'
         if not os.path.exists(config_path):
-            return {'error': 'Config non trovato'}
+            return api_store(cache_key, {'error': 'Config non trovato'})
         with open(config_path, 'r') as f:
             config = json.load(f)
         engine = DeceptionEngine(config)
-        return {'result': engine.get_status()}
+        return api_store(cache_key, {'result': engine.get_status()})
     except Exception as e:
-        return {'error': str(e)}
+        return api_store(cache_key, {'error': str(e)})
 
 @app.get('/api/honey/stats')
 async def honey_stats():
+    # Throttle: controlla se abbiamo una risposta in cache
+    cache_key = "honey_stats"
+    cached = api_throttle(cache_key, ttl=30)  # Cache per 30s (statistiche honeypot)
+    if cached is not None:
+        return cached
+
     try:
         import json
         from modules.deception import DeceptionEngine
         config_path = '/opt/nanobot/config.json'
         if not os.path.exists(config_path):
-            return {'error': 'Config non trovato'}
+            return api_store(cache_key, {'error': 'Config non trovato'})
         with open(config_path, 'r') as f:
             config = json.load(f)
         engine = DeceptionEngine(config)
-        return {'result': engine.get_stats()}
+        return api_store(cache_key, {'result': engine.get_stats()})
     except Exception as e:
-        return {'error': str(e)}
+        return api_store(cache_key, {'error': str(e)})
 
 
 
@@ -2902,6 +3005,12 @@ async def api_compare_versions(version1: str, version2: str):
 # ============================================================
 @app.post("/api/docs/update")
 async def update_documentation():
+    # Throttle: controlla se abbiamo una risposta in cache
+    cache_key = "api_docs_update"
+    cached = api_throttle(cache_key, ttl=60)  # Cache per 60s (aggiornamento docs)
+    if cached is not None:
+        return cached
+
     """Triggera aggiornamento automatico documentazione"""
     import subprocess
     import json
@@ -2943,15 +3052,21 @@ async def update_documentation():
             "error": result.stderr if result.returncode != 0 else None
         }
         
-        return response
+        return api_store(cache_key, response)
         
     except subprocess.TimeoutExpired:
-        return {"success": False, "error": "Timeout durante aggiornamento"}
+        return api_store(cache_key, {"success": False, "error": "Timeout durante aggiornamento"})
     except Exception as e:
-        return {"success": False, "error": str(e)}
+        return api_store(cache_key, {"success": False, "error": str(e)})
 
 @app.get("/api/docs/status")
 async def get_documentation_status():
+    # Throttle: controlla se abbiamo una risposta in cache
+    cache_key = "api_docs_status"
+    cached = api_throttle(cache_key, ttl=30)  # Cache per 30s (stato docs)
+    if cached is not None:
+        return cached
+
     """Ritorna stato attuale documentazione"""
     import os
     from pathlib import Path
@@ -2978,7 +3093,7 @@ async def get_documentation_status():
         else:
             status[name] = {'exists': False}
     
-    return {"files": status}
+    return api_store(cache_key, {"files": status})
 
 
 

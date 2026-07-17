@@ -3,6 +3,20 @@
 import os
 from datetime import datetime, timedelta
 
+# === DASHBOARD SAFETY CONTROLS ===
+DASH_COOLDOWN = {}
+DASH_COOLDOWN_SECONDS = 2       # evita polling aggressivo
+DASH_LAST_DATA = {}
+
+def _cooldown(key):
+    """Cooldown per endpoint dashboard."""
+    now = datetime.now().timestamp()
+    last = DASH_COOLDOWN.get(key, 0)
+    if now - last < DASH_COOLDOWN_SECONDS:
+        return True
+    DASH_COOLDOWN[key] = now
+    return False
+
 
 # ---------------------------------------------------------
 # 1) ANALISI ERRORI CRITICI (COUNT)
@@ -12,8 +26,14 @@ def count_critical_errors(log_path="/var/log/nanobot/nanobot.log"):
     Conta gli errori critici nelle ultime 24 ore.
     Non solleva eccezioni: ritorna 0 in caso di problemi.
     """
+
+    # cooldown
+    if _cooldown("critical_errors"):
+        return DASH_LAST_DATA.get("critical_errors", 0)
+
     try:
         if not os.path.exists(log_path):
+            DASH_LAST_DATA["critical_errors"] = 0
             return 0
 
         now = datetime.now()
@@ -22,7 +42,6 @@ def count_critical_errors(log_path="/var/log/nanobot/nanobot.log"):
 
         with open(log_path, "r", errors="ignore") as f:
             for line in f:
-                # Parsing timestamp (formato atteso: YYYY-MM-DD HH:MM:SS ...)
                 try:
                     ts_str = " ".join(line.split(" ", 2)[:2])
                     ts = datetime.strptime(ts_str, "%Y-%m-%d %H:%M:%S")
@@ -31,14 +50,15 @@ def count_critical_errors(log_path="/var/log/nanobot/nanobot.log"):
                 except:
                     continue
 
-                # Filtra errori critici
                 if any(x in line for x in ["CRITICAL", "ERROR", "Traceback", "Unhandled"]):
                     count += 1
 
+        DASH_LAST_DATA["critical_errors"] = count
         return count
 
     except Exception:
         return 0
+
 
 # ---------------------------------------------------------
 # 2) ESTRATTO ULTIMI ERRORI CRITICI (CHECKERRORS)
@@ -51,11 +71,16 @@ def check_last_errors(args=None, log_path="/var/log/nanobot/nanobot.log"):
       /checkerrors since 2026-05-25
       /checkerrors between 2026-05-25 10:00 2026-05-25 11:00
     """
+
+    # cooldown
+    if _cooldown("check_last_errors"):
+        return DASH_LAST_DATA.get("check_last_errors", "🟢 Nessun errore critico trovato.")
+
     try:
         if not os.path.exists(log_path):
+            DASH_LAST_DATA["check_last_errors"] = "❌ Log non trovato."
             return "❌ Log non trovato."
 
-        # Carica tutte le righe critiche
         patterns = ["CRITICAL", "ERROR", "Traceback", "Unhandled"]
         critical_lines = []
 
@@ -65,28 +90,28 @@ def check_last_errors(args=None, log_path="/var/log/nanobot/nanobot.log"):
                     critical_lines.append(line.strip())
 
         if not critical_lines:
+            DASH_LAST_DATA["check_last_errors"] = "🟢 Nessun errore critico trovato nel log."
             return "🟢 Nessun errore critico trovato nel log."
 
-        # Se non ci sono parametri → default: ultime 5 righe
         if not args:
             last_five = critical_lines[-5:]
             formatted = "\n".join(f"• `{l}`" for l in last_five)
-            return f"🛑 *Ultimi 5 errori critici*\n{formatted}"
+            out = f"🛑 *Ultimi 5 errori critici*\n{formatted}"
+            DASH_LAST_DATA["check_last_errors"] = out
+            return out
 
         parts = args.split()
 
-        # ---------------------------------------------------------
         # /checkerrors last N
-        # ---------------------------------------------------------
         if parts[0] == "last" and len(parts) == 2 and parts[1].isdigit():
             n = int(parts[1])
             last_n = critical_lines[-n:]
             formatted = "\n".join(f"• `{l}`" for l in last_n)
-            return f"🛑 *Ultimi {n} errori critici*\n{formatted}"
+            out = f"🛑 *Ultimi {n} errori critici*\n{formatted}"
+            DASH_LAST_DATA["check_last_errors"] = out
+            return out
 
-        # ---------------------------------------------------------
         # /checkerrors since YYYY-MM-DD
-        # ---------------------------------------------------------
         if parts[0] == "since" and len(parts) == 2:
             try:
                 cutoff = datetime.strptime(parts[1], "%Y-%m-%d")
@@ -104,20 +129,22 @@ def check_last_errors(args=None, log_path="/var/log/nanobot/nanobot.log"):
                     continue
 
             if not results:
-                return "🟢 Nessun errore critico dopo quella data."
+                out = "🟢 Nessun errore critico dopo quella data."
+                DASH_LAST_DATA["check_last_errors"] = out
+                return out
 
             formatted = "\n".join(f"• `{l}`" for l in results[-50:])
-            return f"🛑 *Errori critici dal {parts[1]}*\n{formatted}"
+            out = f"🛑 *Errori critici dal {parts[1]}*\n{formatted}"
+            DASH_LAST_DATA["check_last_errors"] = out
+            return out
 
-        # ---------------------------------------------------------
         # /checkerrors between YYYY-MM-DD HH:MM YYYY-MM-DD HH:MM
-        # ---------------------------------------------------------
         if parts[0] == "between" and len(parts) == 5:
             try:
                 start = datetime.strptime(parts[1] + " " + parts[2], "%Y-%m-%d %H:%M")
                 end = datetime.strptime(parts[3] + " " + parts[4], "%Y-%m-%d %H:%M")
             except:
-                return "❌ Formato non valido. Usa:\n/checkerrors between YYYY-MM-DD HH:MM YYYY-MM-DD HH:MM"
+                return "❌ Formato non valido."
 
             results = []
             for line in critical_lines:
@@ -130,144 +157,113 @@ def check_last_errors(args=None, log_path="/var/log/nanobot/nanobot.log"):
                     continue
 
             if not results:
-                return "🟢 Nessun errore critico in quell'intervallo."
+                out = "🟢 Nessun errore critico in quell'intervallo."
+                DASH_LAST_DATA["check_last_errors"] = out
+                return out
 
             formatted = "\n".join(f"• `{l}`" for l in results[-100:])
-            return (
+            out = (
                 f"🛑 *Errori critici tra {parts[1]} {parts[2]} e {parts[3]} {parts[4]}*\n"
                 f"{formatted}"
             )
+            DASH_LAST_DATA["check_last_errors"] = out
+            return out
 
-        # ---------------------------------------------------------
-        # Parametri non riconosciuti → Messaggio guida completo
-        # ---------------------------------------------------------
-        return (
+        # Parametri non validi
+        out = (
             "❌ Parametri non validi per /checkerrors.\n\n"
-            "ℹ Formati supportati:\n\n"
+            "Formati supportati:\n"
             "• /checkerrors last N\n"
-            "  Mostra gli ultimi N errori critici.\n"
-            "  Esempio: /checkerrors last 10\n\n"
             "• /checkerrors since YYYY-MM-DD\n"
-            "  Mostra gli errori dal giorno indicato.\n"
-            "  Esempio: /checkerrors since 2026-05-25\n\n"
             "• /checkerrors between YYYY-MM-DD HH:MM YYYY-MM-DD HH:MM\n"
-            "  Mostra gli errori in un intervallo preciso.\n"
-            "  Esempio:\n"
-            "  /checkerrors between 2026-05-25 10:00 2026-05-25 11:00\n\n"
             "• /checkerrors\n"
-            "  Mostra gli ultimi 5 errori critici.\n\n"
-            "Usa /checkerrors help per la guida completa."
         )
+        DASH_LAST_DATA["check_last_errors"] = out
+        return out
 
     except Exception as e:
         return f"❌ Errore durante l'analisi del log: `{e}`"
+
 
 # ---------------------------------------------------------
 # 3) DASHBOARD PRINCIPALE
 # ---------------------------------------------------------
 def build_dashboard():
     import json
+
+    # cooldown
+    if _cooldown("build_dashboard"):
+        return DASH_LAST_DATA.get("build_dashboard", "📊 Dashboard in cooldown...")
+
     try:
-        with open("/opt/nanobot/data/persona_stability.json", "r") as f: psi_data = json.load(f)
-    except: psi_data = {"psi": "N/D", "class": "N/D"}
-    """
-    Costruisce una dashboard SOC compatta in formato testo (Telegram-ready).
-    Non solleva eccezioni: in caso di errore restituisce un messaggio pulito.
-    """
-    try:
-        # -------------------------------
-        # 1) STATO SORGENTI DATI / MOTORE
-        # -------------------------------
+        # PSI
+        try:
+            with open("/opt/nanobot/data/persona_stability.json", "r") as f:
+                psi_data = json.load(f)
+        except:
+            psi_data = {"psi": "N/D", "class": "N/D"}
+
         # Suricata cache
         try:
             from modules.cache import CACHE
             cache_loaded = bool(CACHE.get("loaded", False))
             ip_index = CACHE.get("ip_index", {}) or {}
-            if cache_loaded:
-                cache_status = "🟢 Loaded"
-            else:
-                cache_status = "🟡 Disattivata (RAM Safe)"
-        except Exception:
+            cache_status = "🟢 Loaded" if cache_loaded else "🟡 Disattivata"
+        except:
             ip_index = {}
             cache_status = "🔴 Non disponibile"
 
-        # Wazuh API
+        # Wazuh
         try:
             from modules.wazuh_client import wazuh_status
-            wazuh_ok = bool(wazuh_status())
-            wazuh_state = "🟢 Online" if wazuh_ok else "🔴 Offline"
-        except Exception:
+            wazuh_state = "🟢 Online" if wazuh_status() else "🔴 Offline"
+        except:
             wazuh_state = "🔴 Non disponibile"
 
-        # SQLite (ban / recidivi)
-        bans = "N/D"
-        recidivi = "N/D"
+        # SQLite
         try:
             from modules.sqlite_ban import get_ban_stats
-            b, r = get_ban_stats()
-            bans = str(b)
-            recidivi = str(r)
-        except Exception:
-            pass
+            bans, recidivi = get_ban_stats()
+        except:
+            bans, recidivi = "N/D", "N/D"
 
-        # Fusion Engine (anomalie recenti)
-        anomalies_block = "Nessuna informazione disponibile."
+        # Fusion Engine
         try:
             from modules.fusion_engine import get_recent_anomalies
             anomalies = get_recent_anomalies()
-            if isinstance(anomalies, list) and anomalies:
-                lines = []
-                for a in anomalies[:5]:
-                    if isinstance(a, str):
-                        lines.append(f"• {a}")
-                    elif isinstance(a, dict):
-                        desc = a.get("desc") or a.get("description") or str(a)
-                        lines.append(f"• {desc}")
-                    else:
-                        lines.append(f"• {str(a)}")
-                anomalies_block = "\n".join(lines)
+            if anomalies:
+                anomalies_block = "\n".join(
+                    f"• {a.get('desc', a.get('description', str(a)))}"
+                    if isinstance(a, dict) else f"• {a}"
+                    for a in anomalies[:5]
+                )
             else:
-                anomalies_block = "Nessuna anomalia recente rilevata."
-        except Exception:
-            pass
+                anomalies_block = "Nessuna anomalia recente."
+        except:
+            anomalies_block = "Nessuna informazione disponibile."
 
-        # -------------------------------
-        # 2) STATISTICHE SURICATA (CACHE)
-        # -------------------------------
-        total_events = 0
+        # Suricata stats
         try:
-            for v in ip_index.values():
-                total_events += int(v.get("total", 0))
-        except Exception:
+            total_events = sum(int(v.get("total", 0)) for v in ip_index.values())
+        except:
             total_events = 0
 
         total_ips = len(ip_index)
-
-        # -------------------------------
-        # 3) ERRORI CRITICI (LOG)
-        # -------------------------------
         critical_errors = count_critical_errors()
-
-        # -------------------------------
-        # 4) TIMESTAMP
-        # -------------------------------
         now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
-        # -------------------------------
-        # 5) COSTRUZIONE MESSAGGIO
-        # -------------------------------
-        msg = f"""📊 *Nanobot SOC Dashboard — v1.3*
+        msg = f"""📊 *Nanobot SOC Dashboard — v1.4 (patched)*
 Ultimo aggiornamento: `{now_str}`
 
 🟢 *Stato Sistema*
-• Alerting Engine / Cache Suricata: {cache_status}
+• Cache Suricata: {cache_status}
 • Wazuh API: {wazuh_state}
 • SQLite (ban/recidivi): 🟢 Attivo
 
-📡 *Telemetria Suricata (cache RAM)*
+📡 *Telemetria Suricata*
 • IP indicizzati: `{total_ips}`
-• Eventi totali (cache): `{total_events}`
-  • Stabilità: {psi_data.get("psi")} ({psi_data.get("class")})
+• Eventi totali: `{total_events}`
+• Stabilità: {psi_data.get("psi")} ({psi_data.get("class")})
 
 🚫 *Enforcement*
 • Ban attivi: `{bans}`
@@ -276,7 +272,7 @@ Ultimo aggiornamento: `{now_str}`
 🛑 *Errori critici (ultime 24h)*
 `{critical_errors}`
 
-🧠 *Anomalie Recenti (Fusion Engine)*
+🧠 *Anomalie Recenti*
 {anomalies_block}
 
 🔧 *Azioni rapide*
@@ -288,6 +284,7 @@ Ultimo aggiornamento: `{now_str}`
 /clear_cache
 """
 
+        DASH_LAST_DATA["build_dashboard"] = msg
         return msg
 
     except Exception as e:

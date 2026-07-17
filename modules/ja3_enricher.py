@@ -26,6 +26,19 @@ es_url = get_elastic_url()
 auth_string = f"{es_user}:{es_pass}"
 encoded_auth = base64.b64encode(auth_string.encode('utf-8')).decode('utf-8')
 
+# --- SAFETY CONTROLS ---
+JA3_THROTTLE = 10              # max eventi al secondo
+JA3_LAST_TS = 0
+JA3_COUNT = 0
+
+JA3_BATCH = []                 # batch di eventi per Elastic
+JA3_BATCH_MAX = 50
+JA3_BATCH_FLUSH_SECONDS = 2
+JA3_BATCH_LAST_FLUSH = 0
+
+JA3_EVENT_CACHE_TIME = {}
+JA3_EVENT_CACHE_SECONDS = 30   # evita ricalcolo per lo stesso flow per 30s
+
 
 def load_ja3_intel():
     try:
@@ -201,88 +214,133 @@ def tail_eve(lines=100):
         return []
 
 
+def _flush_batch(now_ts):
+    global JA3_BATCH, JA3_BATCH_LAST_FLUSH
+
+    if not JA3_BATCH:
+        return 0
+
+    try:
+        clean_es_url = es_url.rstrip('/')
+        if clean_es_url.endswith('/_search'):
+            clean_es_url = clean_es_url[:-8]
+
+        bulk_url = f"{clean_es_url}/{ES_INDEX}/_bulk"
+        headers = {
+            "Authorization": f"Basic {encoded_auth}",
+            "Content-Type": "application/x-ndjson"
+        }
+
+        bulk_payload = ""
+        for d in JA3_BATCH:
+            action = {"index": {"_index": ES_INDEX}}
+            bulk_payload += json.dumps(action) + "\n"
+            bulk_payload += json.dumps(d) + "\n"
+
+        r = requests.post(bulk_url, data=bulk_payload, headers=headers, verify=False, timeout=5)
+        if r.status_code not in [200, 201]:
+            print(f"[JA3 ENRICHER] Bulk Elastic HTTP {r.status_code}: {r.text[:150]}")
+
+        sent = len(JA3_BATCH)
+        JA3_BATCH.clear()
+        JA3_BATCH_LAST_FLUSH = now_ts
+        return sent
+    except Exception as e:
+        print(f"[JA3 ENRICHER] Errore Bulk Elastic: {e}")
+        return 0
+
+
 def process_and_enrich():
+    global JA3_LAST_TS, JA3_COUNT
+
     events = tail_eve(100)
     intel = load_ja3_intel()
     cache = load_cache()
     enriched_count = 0
 
+    now_ts = datetime.now().timestamp()
+
+    # reset contatore per secondo
+    if now_ts - JA3_LAST_TS >= 1:
+        JA3_LAST_TS = now_ts
+        JA3_COUNT = 0
+
     for ev in events:
+        # throttle per-event
+        JA3_COUNT += 1
+        if JA3_COUNT > JA3_THROTTLE:
+            print("[JA3 ENRICHER] Throttle attivo, stop ciclo.")
+            break
+
+        # cache per flow/timestamp
+        flow_id = ev.get("flow_id") or ev.get("timestamp")
+        if flow_id:
+            last_ev_ts = JA3_EVENT_CACHE_TIME.get(flow_id, 0)
+            if now_ts - last_ev_ts < JA3_EVENT_CACHE_SECONDS:
+                continue
+            JA3_EVENT_CACHE_TIME[flow_id] = now_ts
+
         # condizione corretta: processa solo eventi TLS / con JA3/JA3S
-        if ev.get("event_type") == "tls" or "ja3" in ev or "ja3s" in ev:
-            ja3 = ev.get("ja3")
-            ja3s = ev.get("ja3s")
-            if ja3 or ja3s:
-                threat = check_ja3(ja3, ja3s, intel, cache)
+        if not (ev.get("event_type") == "tls" or "ja3" in ev or "ja3s" in ev):
+            continue
 
-                src_ip = ev.get("src_ip")
-                src_port = ev.get("src_port")
-                dest_ip = ev.get("dest_ip")
-                dest_port = ev.get("dest_port")
+        ja3 = ev.get("ja3")
+        ja3s = ev.get("ja3s")
+        if not (ja3 or ja3s):
+            continue
 
-                doc = {
-                    "@timestamp": ev.get("timestamp", datetime.now().isoformat()),
-                    "source": {"ip": src_ip, "port": src_port},
-                    "destination": {"ip": dest_ip, "port": dest_port},
-                    "ja3": ja3,
-                    "ja3s": ja3s,
-                    "tls": {
-                        "sni": ev.get("tls", {}).get("sni") or ev.get("sni", "unknown"),
-                        "version": ev.get("tls", {}).get("version") or "TLS"
-                    },
-                    "ja3_status": threat["status"],
-                    "ja3_threat_level": threat["status"],
-                    "ja3_family": threat["type"],
-                    "ja3_tags": threat["tags"],
-                    "ja3_api_count": threat.get("api_count", 0),
-                    "ja3_description": threat["name"],
-                    "mitre_techniques": get_mitre_techniques(threat["name"]),
-                    "data_source": "micro_sniffer" if "event_type" not in ev else "suricata",
-                    "nanobot_enriched": True
-                }
+        threat = check_ja3(ja3, ja3s, intel, cache)
 
-                # persona enrichment
-                persona_fields = enrich_with_persona(src_ip)
-                if persona_fields:
-                    doc.update(persona_fields)
+        src_ip = ev.get("src_ip")
+        src_port = ev.get("src_port")
+        dest_ip = ev.get("dest_ip")
+        dest_port = ev.get("dest_port")
 
-                # scrittura su Elastic
-                try:
-                    flow_id = ev.get("flow_id") or ev.get("timestamp", "").replace(":", "").replace(".", "").replace("-", "")
-                    if not flow_id:
-                        flow_id = datetime.now().strftime("%Y%m%d%H%M%S%f")
-                    doc_id = f"ja3-{flow_id}-{src_ip or 'unknown'}"
+        doc = {
+            "@timestamp": ev.get("timestamp", datetime.now().isoformat()),
+            "source": {"ip": src_ip, "port": src_port},
+            "destination": {"ip": dest_ip, "port": dest_port},
+            "ja3": ja3,
+            "ja3s": ja3s,
+            "tls": {
+                "sni": ev.get("tls", {}).get("sni") or ev.get("sni", "unknown"),
+                "version": ev.get("tls", {}).get("version") or "TLS"
+            },
+            "ja3_status": threat["status"],
+            "ja3_threat_level": threat["status"],
+            "ja3_family": threat["type"],
+            "ja3_tags": threat["tags"],
+            "ja3_api_count": threat.get("api_count", 0),
+            "ja3_description": threat["name"],
+            "mitre_techniques": get_mitre_techniques(threat["name"]),
+            "data_source": "micro_sniffer" if "event_type" not in ev else "suricata",
+            "nanobot_enriched": True
+        }
 
-                    clean_es_url = es_url.rstrip('/')
-                    if clean_es_url.endswith('/_search'):
-                        clean_es_url = clean_es_url[:-8]
+        # persona enrichment
+        persona_fields = enrich_with_persona(src_ip)
+        if persona_fields:
+            doc.update(persona_fields)
 
-                    url = f"{clean_es_url}/{ES_INDEX}/_doc/{doc_id}"
-                    headers = {
-                        "Authorization": f"Basic {encoded_auth}",
-                        "Content-Type": "application/json"
-                    }
+        # aggiungi al batch
+        JA3_BATCH.append(doc)
 
-                    r = requests.post(url, json=doc, headers=headers, verify=False, timeout=5)
-                    if r.status_code in [200, 201, 202]:
-                        enriched_count += 1
-                    else:
-                        print(f"[JA3 ENRICHER] Elastic HTTP {r.status_code}: {r.text[:150]}")
-                except Exception as e:
-                    print(f"[JA3 ENRICHER] Errore Elastic: {e}")
+        # flush se batch pieno o timeout
+        if len(JA3_BATCH) >= JA3_BATCH_MAX or now_ts - JA3_BATCH_LAST_FLUSH >= JA3_BATCH_FLUSH_SECONDS:
+            enriched_count += _flush_batch(now_ts)
 
-                # scrittura su ja3_alerts.log SOLO se è un alert reale
-                # (prima veniva scritto per ogni evento, mescolando traffico
-                # benigno con vere minacce nel pannello dashboard)
-                if should_alert(doc):
-                    try:
-                        with open(ALERT_LOG_PATH, "a") as f:
-                            f.write(json.dumps(doc) + "\n")
-                    except Exception as e:
-                        print(f"[JA3 ENRICHER] Errore scrittura alert log: {e}")
+        # scrittura su ja3_alerts.log SOLO se è un alert reale
+        if threat["status"] in ("CRIT", "WARN") and should_alert(doc):
+            try:
+                with open(ALERT_LOG_PATH, "a") as f:
+                    f.write(json.dumps(doc) + "\n")
+            except Exception as e:
+                print(f"[JA3 ENRICHER] Errore scrittura alert log: {e}")
 
-                    trigger_ja3_alert(doc)
+            trigger_ja3_alert(doc)
 
+    # flush finale se rimane qualcosa nel batch
+    enriched_count += _flush_batch(datetime.now().timestamp())
     return enriched_count
 
 
