@@ -285,7 +285,7 @@ def enforce_autonomous_defense(hours=1):
                 campaign_id=f"AUTO-CORR-{ip.replace('.', '-')}"
             )
             
-            if ban_result.get('status') in ['success', 'skipped']:
+            if ban_result.get('active') == True:
                 print(f"[AUTONOMOUS_DEFENSE] 🚨 AUTO-BAN EXECUTED: {ip} (Risk: {risk}, Severity: {severity})")
                 
                 # Invia alert Telegram
