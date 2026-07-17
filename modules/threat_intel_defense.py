@@ -8,6 +8,7 @@ from datetime import datetime
 from modules import campaign_engine
 from modules import actor_intelligence
 from modules.ban_manager import ban_ip, is_whitelisted, get_ban_by_ip
+from modules.soar_cooldown import check_and_set_cooldown
 
 CONFIG_PATH = "/opt/nanobot/nanobot_config.yaml"
 
@@ -119,6 +120,12 @@ def check_and_enforce_threat_intel_bans():
                 
                 # Controlla whitelist (ridondante ma sicuro)
                 if is_whitelisted(ip):
+                    continue
+
+                # === COOLDOWN INTELLIGENTE (Step 05) ===
+                # Evita loop di auto-ban sullo stesso IP
+                if check_and_set_cooldown(ip, "auto_ban_campaign", cooldown_minutes=10):
+                    print(f"[THREAT_INTEL_DEFENSE] 🛑 Cooldown attivo per {ip}, skip auto-ban")
                     continue
                 
                 # Costruisci motivo dettagliato

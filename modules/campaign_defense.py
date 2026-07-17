@@ -5,6 +5,7 @@ import ipaddress
 
 # --- IMPORT ALLINEATI AI TUOI MODULI REALI ---
 from modules.ban_manager import is_whitelisted, get_ban_by_ip, ban_ip
+from modules.soar_cooldown import check_and_set_cooldown
 from modules.net_utils import is_internal_traffic, get_asn_info
 from modules.geoip import get_params
 
@@ -156,6 +157,11 @@ def execute_total_ban():
         
         count = 0
         for ip in ips:
+            # === COOLDOWN INTELLIGENTE (Step 05) ===
+            if check_and_set_cooldown(ip, "campaign_defense", cooldown_minutes=15):
+                log_info(f"[CAMPAIGN_DEFENSE][COOLDOWN] 🛑 Ban bloccato per {ip} (cooldown attivo)")
+                continue
+            
             # ban_ip è importato all'inizio del file
             result = ban_ip(ip, reason="Massive Campaign Defense", source="SOC_Global")
             if result.get('active'):

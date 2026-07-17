@@ -4,6 +4,7 @@ import os
 from modules.risk_score import calculate_risk
 from modules.campaigns_advanced import detect_advanced_campaigns
 from modules.ban_manager import ban_ip
+from modules.soar_cooldown import check_and_set_cooldown
 from logger import log_info
 from modules.intelligence import load_events
 
@@ -118,6 +119,11 @@ def auto_response_for_ip(ip, events_for_ip):
     action = action.lower()
 
     if action == "ban":
+        # === COOLDOWN INTELLIGENTE (Step 05) ===
+        if check_and_set_cooldown(ip, "auto_ban", cooldown_minutes=10):
+            log_info(f"[IPS][COOLDOWN] 🛑 Auto-ban bloccato per {ip} (cooldown attivo)")
+            return f"Auto-ban bloccato per {ip}: cooldown attivo (10 min)"
+        
         ban_ip(ip, reason=reason)
         log_info(f"[IPS] BAN {ip}: {reason}")
         return f"BAN eseguito per {ip}: {reason}"
