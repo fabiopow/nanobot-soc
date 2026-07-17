@@ -7,9 +7,12 @@ import os
 from datetime import datetime, timedelta
 from collections import defaultdict
 from modules import threat_logger
+from modules.ban_manager import ban_ip, get_ban_by_ip
+from modules.soar_cooldown import check_and_set_cooldown
+from modules.telegram_alert import send_alert
 
 # Soglie di correlazione
-MULTI_VECTOR_THRESHOLD = 2  # Minimo 2 tipi di attacco diversi per considerare multi-vettore
+MULTI_VECTOR_THRESHOLD = 3  # STEP 04: Minimo 3 tipi di attacco diversi per attivare Difesa Autonoma
 TIME_WINDOW_MINUTES = 60  # Finestra temporale per correlazione
 CORRELATION_SCORE_BOOST = 15  # Boost per ogni tipo di attacco aggiuntivo
 
@@ -237,3 +240,68 @@ def check_and_send_correlated_alerts():
             
     except Exception as e:
         print(f"[CORRELATION ENGINE] Errore: {e}")
+
+# ============================================================
+# STEP 04: DIFESA AUTONOMA (3 Segnali Correlati → Auto-Ban)
+# ============================================================
+def enforce_autonomous_defense(hours=1):
+    """
+    Controlla IP con >= 3 vettori di attacco correlati e applica auto-ban
+    se il rischio è HIGH/CRITICAL e il cooldown è libero.
+    """
+    try:
+        multi_vectors = detect_multi_vector(hours=hours)
+        if not multi_vectors:
+            return
+
+        for mv in multi_vectors:
+            ip = mv['ip']
+            severity = mv['severity']
+            risk = mv['combined_risk']
+            vectors = mv['attack_types']
+            
+            # Triggera solo per HIGH o CRITICAL
+            if severity not in ['HIGH', 'CRITICAL']:
+                continue
+                
+            # Verifica se già bannato
+            if get_ban_by_ip(ip):
+                continue
+                
+            # === COOLDOWN INTELLIGENTE (Step 05) ===
+            # 30 minuti di cooldown per difesa autonoma
+            if check_and_set_cooldown(ip, "autonomous_defense", cooldown_minutes=30):
+                print(f"[AUTONOMOUS_DEFENSE] 🛑 Cooldown attivo per {ip}, skip auto-ban")
+                continue
+                
+            # Esegui auto-ban
+            reason = f"Autonomous Defense: {len(vectors)} correlated vectors ({', '.join(vectors)})"
+            ban_result = ban_ip(
+                ip=ip,
+                reason=reason,
+                source="AutonomousDefense",
+                duration="24h",
+                actor_name="MULTI_VECTOR_AUTO",
+                campaign_id=f"AUTO-CORR-{ip.replace('.', '-')}"
+            )
+            
+            if ban_result.get('status') in ['success', 'skipped']:
+                print(f"[AUTONOMOUS_DEFENSE] 🚨 AUTO-BAN EXECUTED: {ip} (Risk: {risk}, Severity: {severity})")
+                
+                # Invia alert Telegram
+                try:
+                    alert_msg = (
+                        f"🚨 *DIFESA AUTONOMA ATTIVATA* 🚨\n\n"
+                        f"🎯 **Target:** `{ip}`\n"
+                        f"⚠️ **Risk Score:** {risk}/100 ({severity})\n"
+                        f"🔗 **Vettori Correlati:** {len(vectors)}\n"
+                        f"   • {', '.join(vectors)}\n\n"
+                        f"🛡️ **Azione:** Auto-Ban 24h applicato\n"
+                        f"⏱️ **Cooldown:** 30 min attivi"
+                    )
+                    send_alert(alert_msg)
+                except Exception as e:
+                    print(f"[AUTONOMOUS_DEFENSE] Errore invio alert: {e}")
+                    
+    except Exception as e:
+        print(f"[AUTONOMOUS_DEFENSE] Errore critico: {e}")
