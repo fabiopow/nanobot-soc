@@ -186,3 +186,88 @@ def check_automatic_triggers(campaign: dict = None, actor: dict = None):
             print(f"   └─ {res['action']}: {res['result']} ({res['msg']})")
             
     return triggered_playbooks
+
+
+# ============================================================
+# AZIONI SOAR AVANZATE (FASE 9.2)
+# ============================================================
+
+def action_hunt_actor(actor_name: str) -> dict:
+    """Cerca tutte le attività e i ban associati a un Threat Actor specifico."""
+    import sqlite3
+    db_path = "/opt/nanobot/data/nanobot_soc.db"
+    try:
+        conn = sqlite3.connect(db_path)
+        conn.row_factory = sqlite3.Row
+        # Cerca nei ban attivi e storici
+        cursor = conn.execute(
+            "SELECT ip, reason, status, timestamp, duration_minutes FROM bans WHERE actor_name LIKE ? ORDER BY timestamp DESC LIMIT 20",
+            (f"%{actor_name}%",)
+        )
+        results = [dict(row) for row in cursor.fetchall()]
+        conn.close()
+        
+        if not results:
+            return {"success": False, "msg": f"Nessuna attività trovata per l'attore: {actor_name}"}
+        
+        ip_list = ", ".join([r['ip'] for r in results])
+        return {
+            "success": True, 
+            "msg": f"🕵️ *Hunt Actor: {actor_name}*\nTrovati {len(results)} record.\nIP coinvolti: `{ip_list}`"
+        }
+    except Exception as e:
+        return {"success": False, "msg": f"Errore hunt actor: {str(e)}"}
+
+
+def action_hunt_campaign(campaign_id: str) -> dict:
+    """Cerca tutte le attività e i ban associati a una Campagna specifica."""
+    import sqlite3
+    db_path = "/opt/nanobot/data/nanobot_soc.db"
+    try:
+        conn = sqlite3.connect(db_path)
+        conn.row_factory = sqlite3.Row
+        cursor = conn.execute(
+            "SELECT ip, reason, status, timestamp FROM bans WHERE campaign_id LIKE ? ORDER BY timestamp DESC LIMIT 20",
+            (f"%{campaign_id}%",)
+        )
+        results = [dict(row) for row in cursor.fetchall()]
+        conn.close()
+        
+        if not results:
+            return {"success": False, "msg": f"Nessuna attività trovata per la campagna: {campaign_id}"}
+        
+        ip_list = ", ".join([r['ip'] for r in results])
+        return {
+            "success": True, 
+            "msg": f"🕵️ *Hunt Campaign: {campaign_id}*\nTrovati {len(results)} record.\nIP coinvolti: `{ip_list}`"
+        }
+    except Exception as e:
+        return {"success": False, "msg": f"Errore hunt campaign: {str(e)}"}
+
+
+def action_isolate_host(ip: str) -> dict:
+    """Isolamento totale di un host (Ban immediato, priorità massima)."""
+    try:
+        from modules.ban_manager import ban_ip
+        # Ban di 10080 minuti (168 ore = 7 giorni) con motivo di isolamento SOAR
+        res = ban_ip(ip, duration=10080, reason="SOAR_ISOLATION_MANUAL", actor_name="MANUAL_SOAR")
+        if res:
+            return {"success": True, "msg": f"🔒 *Host Isolato*: `{ip}`\nBan applicato per 7 giorni (SOAR_ISOLATION)."}
+        else:
+            return {"success": False, "msg": f"Impossibile isolare {ip}. Potrebbe essere già in whitelist."}
+    except Exception as e:
+        return {"success": False, "msg": f"Errore isolamento: {str(e)}"}
+
+
+def action_quarantine_ip(ip: str) -> dict:
+    """Mette in quarantena un IP (Ban a medio termine con logging specifico)."""
+    try:
+        from modules.ban_manager import ban_ip
+        # Ban di 4320 minuti (72 ore = 3 giorni) con motivo di quarantena
+        res = ban_ip(ip, duration=4320, reason="SOAR_QUARANTINE_MANUAL", actor_name="MANUAL_SOAR")
+        if res:
+            return {"success": True, "msg": f"⚠️ *IP in Quarantena*: `{ip}`\nBan applicato per 3 giorni (SOAR_QUARANTINE)."}
+        else:
+            return {"success": False, "msg": f"Impossibile mettere in quarantena {ip}."}
+    except Exception as e:
+        return {"success": False, "msg": f"Errore quarantena: {str(e)}"}

@@ -1513,8 +1513,11 @@ def cmd_help():
         "🛡️ *SOAR & Automation*\n"
         " `/soar_audit` 📜 — Registro azioni SOAR (automatiche e manuali)\n"
         " `/escalate <ip>` 🚨 — Escalation manuale: ban 48h + alert priorità\n"
+        " `/soar_hunt <actor|campaign> <valore>` 🕵️ — Threat Hunting nel DB locale\n"
+        " `/soar_isolate <ip>` 🔒 — Isolamento totale host (Ban 7 giorni)\n"
+        " `/soar_quarantine <ip>` ⚠️ — Quarantena IP (Ban 3 giorni)\n"
         "\n"
-        "📦 *Totale comandi disponibili:* 281\n"
+        "📦 *Totale comandi disponibili:* 284\n"
     )
 
 def build_campaigns_message(result):
@@ -6836,6 +6839,57 @@ def handle_command(text_input, m_obj=None):
             return f"🚨 *SOAR Escalation*\n{res_ban.get('msg')}\nAlert di escalation inviato."
         except Exception as e:
             return f"❌ Errore escalation: {str(e)}"
+
+
+    # --- COMANDI SOAR AVANZATI (FASE 9.2) ---
+    if cmd == "/soar_hunt":
+        try:
+            if len(parts) < 3:
+                return "❌ Uso: `/soar_hunt <actor|campaign> <valore>`\nEsempio: `/soar_hunt actor TA-NL-AS14576`"
+            
+            hunt_type = parts[1].lower()
+            hunt_value = parts[2]
+            
+            from modules.telegram_playbooks import action_hunt_actor, action_hunt_campaign, log_soar_action
+            
+            if hunt_type == "actor":
+                res = action_hunt_actor(hunt_value)
+                log_soar_action("MANUAL", "hunt_actor", hunt_value, res.get('msg', 'Eseguito'), manual=True)
+                return res.get('msg')
+            elif hunt_type == "campaign":
+                res = action_hunt_campaign(hunt_value)
+                log_soar_action("MANUAL", "hunt_campaign", hunt_value, res.get('msg', 'Eseguito'), manual=True)
+                return res.get('msg')
+            else:
+                return "❌ Tipo di hunt non valido. Usa `actor` o `campaign`."
+        except Exception as e:
+            return f"❌ Errore hunt: {str(e)}"
+
+    if cmd == "/soar_isolate":
+        try:
+            if len(parts) < 2:
+                return "❌ Uso: `/soar_isolate <ip>`\nEsempio: `/soar_isolate 198.51.100.99`"
+            ip = parts[1]
+            from modules.telegram_playbooks import action_isolate_host, log_soar_action
+            
+            res = action_isolate_host(ip)
+            log_soar_action("MANUAL", "isolate", ip, res.get('msg', 'Eseguito'), manual=True)
+            return res.get('msg')
+        except Exception as e:
+            return f"❌ Errore isolamento: {str(e)}"
+
+    if cmd == "/soar_quarantine":
+        try:
+            if len(parts) < 2:
+                return "❌ Uso: `/soar_quarantine <ip>`\nEsempio: `/soar_quarantine 198.51.100.99`"
+            ip = parts[1]
+            from modules.telegram_playbooks import action_quarantine_ip, log_soar_action
+            
+            res = action_quarantine_ip(ip)
+            log_soar_action("MANUAL", "quarantine", ip, res.get('msg', 'Eseguito'), manual=True)
+            return res.get('msg')
+        except Exception as e:
+            return f"❌ Errore quarantena: {str(e)}"
 
     return f"❌ Comando non riconosciuto: {cmd_text}\nUsa /help per la lista completa dei comandi."
 
