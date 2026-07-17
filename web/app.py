@@ -1519,6 +1519,76 @@ async def api_health():
     
     return api_store(cache_key, JSONResponse(content=logs[:10]))
 
+@app.get("/soar_dashboard")
+async def soar_dashboard(request: Request):
+    """Dashboard dedicata alla Difesa Autonoma SOAR."""
+    try:
+        import sqlite3
+        import json
+        import os
+        import time
+        from modules.correlation_engine import detect_multi_vector
+        
+        # 1. Multi-vettori e Correlazioni (ultime 24h)
+        multi_vectors = detect_multi_vector(hours=24)
+        
+        # 2. Query DB
+        conn = sqlite3.connect(DATABASE_PATH)
+        conn.row_factory = sqlite3.Row
+        
+        # Auto-ban recenti (filtriamo per motivo o prendiamo gli ultimi 20 in generale)
+        auto_bans = conn.execute(
+            "SELECT ip, reason, timestamp, duration_minutes FROM bans WHERE reason LIKE '%Autonomous Defense%' OR reason LIKE '%SOAR%' ORDER BY timestamp DESC LIMIT 20"
+        ).fetchall()
+        
+        # Top Attori
+        actors = conn.execute(
+            "SELECT actor_name, COUNT(*) as count FROM bans WHERE actor_name IS NOT NULL AND actor_name != '' GROUP BY actor_name ORDER BY count DESC LIMIT 10"
+        ).fetchall()
+        
+        # Top Campagne
+        campaigns = conn.execute(
+            "SELECT campaign_id, COUNT(*) as count FROM bans WHERE campaign_id IS NOT NULL AND campaign_id != '' GROUP BY campaign_id ORDER BY count DESC LIMIT 10"
+        ).fetchall()
+        
+        conn.close()
+        
+        # 3. Cooldown attivi
+        cooldown_file = "/opt/nanobot/data/soar_cooldown.json"
+        active_cooldowns = []
+        if os.path.exists(cooldown_file):
+            with open(cooldown_file, 'r') as f:
+                cooldowns = json.load(f)
+            now = time.time()
+            for key, ts in cooldowns.items():
+                elapsed_min = (now - ts) / 60
+                if elapsed_min < 30:
+                    parts = key.rsplit('_', 1)
+                    ip = parts[0] if len(parts) > 1 else key
+                    action = parts[1] if len(parts) > 1 else 'unknown'
+                    active_cooldowns.append({
+                        "ip": ip,
+                        "action": action,
+                        "remaining_min": int(30 - elapsed_min)
+                    })
+        
+        active_cooldowns.sort(key=lambda x: x['remaining_min'], reverse=True)
+
+        return templates.TemplateResponse("soar_dashboard.html", {
+            "request": request,
+            "multi_vectors": multi_vectors[:15],
+            "auto_bans": [dict(row) for row in auto_bans],
+            "actors": [dict(row) for row in actors],
+            "campaigns": [dict(row) for row in campaigns],
+            "active_cooldowns": active_cooldowns
+        })
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        return {"error": str(e)}
+
+
+
 @app.get("/api/bans")
 async def api_bans():
     bans = load_bans()
@@ -3349,4 +3419,6 @@ async def api_uba_alerts():
 
 if __name__ == "__main__":
     uvicorn.run(app, host="0.0.0.0", port=8000)
+
+
 
