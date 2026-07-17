@@ -3417,8 +3417,49 @@ async def api_uba_alerts():
         return {"error": str(e), "alerts": []}
 
 
+
+@app.get("/api/soar/timeline")
+async def get_soar_timeline():
+    """Fornisce i dati per la timeline grafica degli ultimi 60 minuti."""
+    try:
+        import json
+        import os
+        from datetime import datetime, timedelta
+
+        log_file = "/opt/nanobot/data/threat_actor_events.jsonl"
+        timeline_data = []
+        cutoff = datetime.now() - timedelta(hours=1)
+
+        if os.path.exists(log_file):
+            with open(log_file, 'r') as f:
+                for line in f:
+                    try:
+                        event = json.loads(line)
+                        ts_str = event.get('timestamp', '')
+                        if ts_str:
+                            ts_str_clean = ts_str.replace('Z', '+00:00')
+                            try:
+                                ts = datetime.fromisoformat(ts_str_clean)
+                            except ValueError:
+                                ts = datetime.fromisoformat(ts_str)
+                            
+                            if ts >= cutoff:
+                                timeline_data.append({
+                                    "timestamp": ts.strftime("%H:%M:%S"),
+                                    "ip": event.get("ip", "N/A"),
+                                    "event": event.get("type", "UNKNOWN"),
+                                    "risk": event.get("risk", 0),
+                                    "severity": event.get("severity", "LOW")
+                                })
+                    except Exception:
+                        continue
+
+        timeline_data.sort(key=lambda x: x["timestamp"])
+        return {"timeline": timeline_data}
+    except Exception as e:
+        return {"error": str(e)}
+
+
 if __name__ == "__main__":
+    import uvicorn
     uvicorn.run(app, host="0.0.0.0", port=8000)
-
-
-

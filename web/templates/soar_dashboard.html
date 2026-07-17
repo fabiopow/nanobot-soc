@@ -142,4 +142,124 @@
         </div>
     </div>
 </div>
+
+<!-- TIMELINE GRAFICA -->
+<div class="bg-gray-800 rounded-lg p-6 shadow-lg mb-8">
+    <h2 class="text-xl font-bold mb-4 text-blue-400 flex items-center gap-2">
+        📈 Timeline Eventi (Ultima Ora)
+        <span class="text-xs bg-blue-900 text-blue-300 px-2 py-1 rounded animate-pulse">Live</span>
+    </h2>
+    <div class="relative h-64 w-full">
+        <canvas id="soarTimelineChart"></canvas>
+    </div>
+</div>
+
+<!-- Chart.js CDN -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<script>
+let timelineChart = null;
+
+function renderTimeline(timelineData) {
+    const ctx = document.getElementById('soarTimelineChart').getContext('2d');
+
+    const labels = timelineData.map(e => e.timestamp);
+    const risks = timelineData.map(e => e.risk);
+    const colors = timelineData.map(e => {
+        if (e.severity === "CRITICAL") return "rgba(239, 68, 68, 1)";   // Rosso
+        if (e.severity === "HIGH") return "rgba(234, 179, 8, 1)";      // Giallo
+        return "rgba(59, 130, 246, 1)";                                // Blu
+    });
+
+    if (timelineChart) {
+        timelineChart.destroy();
+    }
+
+    timelineChart = new Chart(ctx, {
+        type: 'line',
+        data: {
+            labels: labels,
+            datasets: [{
+                label: "Risk Score",
+                data: risks,
+                borderColor: "rgba(147, 197, 253, 0.5)",
+                backgroundColor: "rgba(147, 197, 253, 0.1)",
+                pointBackgroundColor: colors,
+                pointBorderColor: "#1e293b",
+                pointBorderWidth: 2,
+                pointRadius: 5,
+                pointHoverRadius: 8,
+                tension: 0.3,
+                fill: true
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: { display: false },
+                tooltip: {
+                    backgroundColor: "rgba(15, 23, 42, 0.95)",
+                    titleColor: "#93c5fd",
+                    bodyColor: "#e2e8f0",
+                    borderColor: "#334155",
+                    borderWidth: 1,
+                    callbacks: {
+                        label: function(context) {
+                            const idx = context.dataIndex;
+                            const e = timelineData[idx];
+                            return [
+                                `IP: ${e.ip}`,
+                                `Evento: ${e.event}`,
+                                `Risk: ${e.risk}/100`,
+                                `Severity: ${e.severity}`
+                            ];
+                        }
+                    }
+                }
+            },
+            scales: {
+                x: {
+                    grid: { color: "rgba(51, 65, 85, 0.5)" },
+                    ticks: { color: "#94a3b8", maxRotation: 45 }
+                },
+                y: {
+                    grid: { color: "rgba(51, 65, 85, 0.5)" },
+                    ticks: { color: "#94a3b8" },
+                    beginAtZero: true,
+                    max: 100,
+                    title: { display: true, text: 'Risk Score', color: "#64748b" }
+                }
+            }
+        }
+    });
+}
+
+// Funzione per caricare i dati della timeline
+async function updateTimeline() {
+    try {
+        const res = await fetch("/api/soar/timeline");
+        const data = await res.json();
+        if (data.timeline && data.timeline.length > 0) {
+            renderTimeline(data.timeline);
+        } else {
+            // Se non ci sono dati, mostra un grafico vuoto o pulisci
+            if (timelineChart) {
+                timelineChart.data.labels = [];
+                timelineChart.data.datasets[0].data = [];
+                timelineChart.update();
+            }
+        }
+    } catch (error) {
+        console.error("Errore nel caricamento della timeline:", error);
+    }
+}
+
+// Caricamento iniziale e aggiornamento ogni 5 secondi
+document.addEventListener('DOMContentLoaded', () => {
+    updateTimeline();
+    setInterval(updateTimeline, 5000);
+});
+</script>
+
 {% endblock %}
