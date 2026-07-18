@@ -3590,3 +3590,74 @@ async def get_ip_details(ip: str):
 if __name__ == "__main__":
     import uvicorn
     uvicorn.run(app, host="0.0.0.0", port=8000)
+
+# ============================================
+# THREAT INTELLIGENCE APIs (FASE 3)
+# ============================================
+
+@app.get("/api/soar/threat_intelligence")
+async def get_threat_intelligence(hours: int = 72):
+    """Riepilogo completo Threat Intelligence per la dashboard"""
+    try:
+        from modules.threat_intelligence import get_threat_intelligence_summary
+        summary = get_threat_intelligence_summary(hours)
+        return summary
+    except Exception as e:
+        return {"error": str(e), "total_actors": 0, "total_campaigns": 0}
+
+@app.get("/api/soar/threat_actors")
+async def get_threat_actors(hours: int = 72):
+    """Lista dettagliata di tutti i Threat Actors"""
+    try:
+        from modules.threat_intelligence import cluster_threat_actors
+        actors = cluster_threat_actors(hours)
+        
+        # Converti per JSON serialization
+        result = []
+        for actor_id, actor in actors.items():
+            result.append({
+                'actor_id': actor_id,
+                'ips': actor['ips'],
+                'countries': actor['countries'],
+                'asns': actor['asns'],
+                'vectors': actor['vectors'],
+                'first_seen': actor['first_seen'],
+                'last_seen': actor['last_seen'],
+                'total_events': actor['total_events'],
+                'risk_avg': actor['risk_avg'],
+                'mitre_techniques': actor['mitre_techniques'],
+                'severity_counts': actor['severity_counts'],
+                'duration_hours': actor['duration_hours']
+            })
+        
+        # Ordina per risk_avg decrescente
+        result.sort(key=lambda x: x['risk_avg'], reverse=True)
+        return {"actors": result, "total": len(result)}
+    except Exception as e:
+        return {"error": str(e), "actors": []}
+
+@app.get("/api/soar/campaigns")
+async def get_campaigns(hours: int = 72):
+    """Lista campagne identificate"""
+    try:
+        from modules.threat_intelligence import cluster_threat_actors, identify_campaigns
+        actors = cluster_threat_actors(hours)
+        campaigns = identify_campaigns(actors)
+        return {"campaigns": campaigns, "total": len(campaigns)}
+    except Exception as e:
+        return {"error": str(e), "campaigns": []}
+
+@app.get("/api/soar/actor/{actor_id}")
+async def get_actor_details(actor_id: str, hours: int = 72):
+    """Dettagli completi di un Threat Actor specifico"""
+    try:
+        from modules.threat_intelligence import cluster_threat_actors
+        actors = cluster_threat_actors(hours)
+        
+        if actor_id in actors:
+            return {"actor": actors[actor_id], "found": True}
+        else:
+            return {"found": False, "error": f"Actor {actor_id} non trovato"}
+    except Exception as e:
+        return {"error": str(e), "found": False}
+
