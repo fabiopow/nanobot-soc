@@ -24,6 +24,41 @@
             <p class="text-3xl font-bold text-white">{{ actors | length }}</p>
         </div>
     </div>
+    <!-- NUOVI WIDGET: MAPPA E CORRELAZIONI -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
+        <!-- Heatmap Geografica -->
+        <div class="bg-gray-800 rounded-lg p-4 shadow-lg">
+            <h2 class="text-xl font-bold mb-4 text-green-400 flex items-center gap-2">
+                🌍 Heatmap Geografica Attacchi
+                <span class="text-xs bg-green-900 text-green-300 px-2 py-1 rounded animate-pulse">Live</span>
+            </h2>
+            <div id="soarMap" style="height: 400px !important; min-height: 256px;" class="h-64 w-full rounded-lg border border-gray-700 z-50"></div>
+        </div>
+
+        <!-- Grafico Correlazioni Vettori -->
+        <div class="bg-gray-800 rounded-lg p-4 shadow-lg">
+            <h2 class="text-xl font-bold mb-4 text-purple-400 flex items-center gap-2">
+                🔗 Correlazioni Vettori (Top 10)
+            </h2>
+            <div class="relative h-64 w-full">
+                <canvas id="vectorCorrelationChart" class="h-64 w-full"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL DETTAGLI IP (Nascosto di default) -->
+    <div id="ipDetailsModal" class="fixed inset-0 bg-black bg-opacity-70 hidden items-center justify-center z-50">
+        <div class="bg-gray-800 rounded-lg p-6 max-w-2xl w-full border border-blue-500 shadow-2xl relative">
+            <button onclick="closeModal()" class="absolute top-4 right-4 text-gray-400 hover:text-white text-2xl">&times;</button>
+            <h2 class="text-2xl font-bold text-blue-400 mb-4 flex items-center gap-2">
+                🔍 Dettagli IP: <span id="modalIp" class="font-mono text-white"></span>
+            </h2>
+            <div id="modalContent" class="space-y-4">
+                <p class="text-gray-400 text-center py-8">Caricamento dettagli...</p>
+            </div>
+        </div>
+    </div>
+
 
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
         <div class="bg-gray-800 rounded-lg p-4 shadow-lg lg:col-span-2">
@@ -36,6 +71,7 @@
                             <th class="px-4 py-2">Vettori</th>
                             <th class="px-4 py-2">Risk</th>
                             <th class="px-4 py-2">Severity</th>
+                            <th class="px-4 py-2">Azioni</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -52,6 +88,11 @@
                                 {% else %}
                                     <span class="bg-yellow-800 text-white px-2 py-1 rounded text-xs">{{ mv.severity }}</span>
                                 {% endif %}
+                            </td>
+                            <td class="px-4 py-2">
+                                <button onclick="openModal('{{ mv.ip }}')" class="bg-blue-600 hover:bg-blue-500 text-white text-xs px-3 py-1 rounded transition flex items-center gap-1">
+                                    🔍 Dettagli
+                                </button>
                             </td>
                         </tr>
                         {% else %}
@@ -155,6 +196,8 @@
 </div>
 
 <!-- Chart.js CDN -->
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 
 <script>
@@ -240,18 +283,58 @@ async function updateTimeline() {
     try {
         const res = await fetch("/api/soar/timeline");
         const data = await res.json();
-        if (data.timeline && data.timeline.length > 0) {
-            renderTimeline(data.timeline);
+        
+        const timelineData = Array.isArray(data) ? data : (data.timeline || []);
+        
+        const canvas = document.getElementById('soarTimelineChart');
+        if (!canvas) {
+            console.error("❌ Canvas 'soarTimelineChart' non trovato nel DOM!");
+            return;
+        }
+
+        if (timelineData.length > 0) {
+            const ctx = canvas.getContext('2d');
+            const labels = timelineData.map(e => e.timestamp);
+            const risks = timelineData.map(e => e.risk || 50);
+            const colors = timelineData.map(e => {
+                if (e.severity === "CRITICAL") return "rgba(239, 68, 68, 1)";
+                if (e.severity === "HIGH") return "rgba(234, 179, 8, 1)";
+                return "rgba(59, 130, 246, 1)";
+            });
+
+            if (typeof timelineChart !== 'undefined' && timelineChart) {
+                timelineChart.destroy();
+            }
+
+            timelineChart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: 'Risk Score',
+                        data: risks,
+                        borderColor: colors,
+                        backgroundColor: colors.map(c => c.replace('1)', '0.2)')),
+                        borderWidth: 2,
+                        fill: true,
+                        tension: 0.4
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: { y: { beginAtZero: true, max: 100 } }
+                }
+            });
         } else {
-            // Se non ci sono dati, mostra un grafico vuoto o pulisci
-            if (timelineChart) {
+            if (typeof timelineChart !== 'undefined' && timelineChart) {
                 timelineChart.data.labels = [];
                 timelineChart.data.datasets[0].data = [];
                 timelineChart.update();
             }
         }
     } catch (error) {
-        console.error("Errore nel caricamento della timeline:", error);
+        console.error("Errore timeline:", error);
     }
 }
 
@@ -259,6 +342,161 @@ async function updateTimeline() {
 document.addEventListener('DOMContentLoaded', () => {
     updateTimeline();
     setInterval(updateTimeline, 5000);
+});
+</script>
+
+
+<!-- LOGICA JS PER MAPPA, CORRELAZIONI E MODAL -->
+<script>
+let map = null;
+let markers = [];
+let correlationChart = null;
+
+// Inizializza Mappa Leaflet
+function initMap() {
+    if (map) return;
+    map = L.map('soarMap').setView([20, 0], 2); // Vista globale
+    L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+        attribution: '&copy; OpenStreetMap &copy; CARTO',
+        subdomains: 'abcd',
+        maxZoom: 19
+    }).addTo(map);
+}
+
+// Aggiorna Mappa
+async function updateMap() {
+    
+    // 1. Inizializza la mappa se non esiste o è nulla
+    if (typeof map === 'undefined' || map === null) {
+        if (typeof L === 'undefined') {
+            console.error("Leaflet non caricato");
+            return;
+        }
+        map = L.map('soarMap').setView([41.9028, 12.4964], 2);
+        L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+            attribution: '&copy; OpenStreetMap &copy; CARTO'
+        }).addTo(map);
+        markers = [];
+    }
+
+    // Forza il ricalcolo delle dimensioni del contenitore (fix per mappe vuote)
+    setTimeout(() => { if(map) map.invalidateSize(); }, 100);
+
+    try {
+        const res = await fetch('/api/soar/geo_heatmap');
+        const data = await res.json();
+        
+        // Pulisci marker vecchi in modo sicuro
+        if (typeof markers !== 'undefined' && markers.length > 0) {
+            markers.forEach(m => map.removeLayer(m));
+        }
+        markers = [];
+
+        // Gestione sicura dei dati
+        const heatmapData = Array.isArray(data) ? data : (data.heatmap || []);
+
+        heatmapData.forEach(h => {
+            const lat = (h.lat || 41.9028) + (Math.random() * 0.02); // Micro-offset per evitare sovrapposizione esatta // Micro-offset visivo
+            const lng = (h.lon || 12.4964) + (Math.random() * 0.02); // Micro-offset per evitare sovrapposizione esatta // Micro-offset visivo
+            const color = h.severity === 'CRITICAL' ? 'red' : (h.severity === 'HIGH' ? 'orange' : 'blue');
+            
+            const circle = L.circleMarker([lat, lng], {
+                radius: Math.max(5, h.risk / 10),
+                fillColor: color,
+                color: "#fff",
+                weight: 1,
+                opacity: 1,
+                fillOpacity: 0.8
+            }).addTo(map);
+
+            circle.bindPopup(`<b>IP:</b> ${h.ip}<br><b>Country:</b> ${h.country}<br><b>Risk:</b> ${h.risk}<br><b>Vectors:</b> ${h.vectors}`);
+            markers.push(circle);
+        });
+    } catch (e) { 
+        console.error("Errore mappa:", e); 
+    }
+}
+
+async function updateCorrelations() {
+    try {
+        const res = await fetch('/api/soar/vector_correlations');
+        const data = await res.json();
+        const ctx = document.getElementById('vectorCorrelationChart').getContext('2d');
+        
+        const labels = data.correlations.map(c => c.pair);
+        const counts = data.correlations.map(c => c.count);
+
+        if (correlationChart) correlationChart.destroy();
+
+        correlationChart = new Chart(ctx, {
+            type: 'bar',
+            data: {
+                labels: labels,
+                datasets: [{
+                    label: 'Frequenza Correlazione',
+                    data: counts,
+                    backgroundColor: 'rgba(168, 85, 247, 0.7)',
+                    borderColor: 'rgba(168, 85, 247, 1)',
+                    borderWidth: 1,
+                    borderRadius: 4
+                }]
+            },
+            options: {
+                indexAxis: 'y', // Grafico a barre orizzontali
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { display: false } },
+                scales: {
+                    x: { grid: { color: "rgba(51, 65, 85, 0.5)" }, ticks: { color: "#94a3b8" } },
+                    y: { grid: { display: false }, ticks: { color: "#e2e8f0", font: { size: 11 } } }
+                }
+            }
+        });
+    } catch (e) { console.error("Errore correlazioni:", e); }
+}
+
+// Funzioni Modal
+function openModal(ip) {
+    document.getElementById('ipDetailsModal').classList.remove('hidden');
+    document.getElementById('ipDetailsModal').classList.add('flex');
+    document.getElementById('modalIp').innerText = ip;
+    document.getElementById('modalContent').innerHTML = '<p class="text-gray-400 text-center py-8">Caricamento...</p>';
+    
+    fetch(`/api/soar/ip_details/${ip}`)
+        .then(res => res.json())
+        .then(data => {
+            let html = `<div class="bg-gray-900 p-4 rounded border border-gray-700">
+                <h3 class="text-lg font-bold text-yellow-400 mb-2">🚫 Storico Ban</h3>
+                <ul class="space-y-2 text-sm">`;
+            if (data.ban_history && data.ban_history.length > 0) {
+                data.ban_history.forEach(b => {
+                    html += `<li class="flex justify-between border-b border-gray-800 pb-1">
+                        <span class="text-gray-300 truncate max-w-xs" title="${b.reason}">${b.reason}</span>
+                        <span class="text-gray-500 text-xs">${b.timestamp}</span>
+                    </li>`;
+                });
+            } else {
+                html += `<li class="text-gray-500">Nessun ban precedente registrato.</li>`;
+            }
+            html += `</ul></div>`;
+            document.getElementById('modalContent').innerHTML = html;
+        })
+        .catch(err => {
+            document.getElementById('modalContent').innerHTML = `<p class="text-red-400">Errore: ${err}</p>`;
+        });
+}
+
+function closeModal() {
+    document.getElementById('ipDetailsModal').classList.add('hidden');
+    document.getElementById('ipDetailsModal').classList.remove('flex');
+}
+
+// Hook nel caricamento iniziale
+document.addEventListener('DOMContentLoaded', () => {
+    updateMap();
+    updateCorrelations();
+    setInterval(updateMap, 10000); // Mappa ogni 10s
+    setInterval(updateCorrelations, 10000); // Grafico ogni 10s
 });
 </script>
 

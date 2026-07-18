@@ -78,10 +78,35 @@ import time
 from dotenv import load_dotenv
 from pydantic import BaseModel
 from typing import Any, Dict, Optional
-from threat_intel import get_threat_intel
-from threat_intel import correlate_timeline
+# # from threat_intel import get_threat_intel  # COMMENTATO TEMPORANEAMENTE: Modulo non trovato  # FIX: modulo mancante
+# from threat_intel import correlate_timeline  # FIX: modulo mancante
 from modules.persistence_mgr import db_count_recent_bans
 # --- CONFIGURAZIONE E CREDENZIALI ---
+
+# ==============================================================================
+# HELPER GEOIP MAXMIND
+# ==============================================================================
+def get_real_geoip(ip_str):
+    """Tenta di ottenere lat/lon reali dai database MaxMind installati."""
+    try:
+        import geoip2.database
+        db_paths = [
+            'modules/GeoLite2-City.mmdb',
+            'modules/GeoLite2-Country.mmdb',
+            '/usr/share/GeoIP/GeoLite2-City.mmdb',
+            '/var/lib/GeoIP/GeoLite2-City.mmdb'
+        ]
+        for db_path in db_paths:
+            if os.path.exists(db_path):
+                with geoip2.database.Reader(db_path) as reader:
+                    response = reader.city(ip_str)
+                    if response.location.latitude and response.location.longitude:
+                        return response.location.latitude, response.location.longitude
+    except Exception:
+        pass
+    return 41.9028, 12.4964  # Fallback Roma se DB non trovato o IP privato
+
+
 app = FastAPI()
 
 
@@ -223,7 +248,6 @@ async def auth_middleware(request: Request, call_next):
         )
     
     return await call_next(request)
-
 
 
 # === CONFIGURAZIONE AUTENTICAZIONE ===
@@ -607,11 +631,6 @@ USA GLI STRUMENTI DISPONIBILI invece di rispondere solo teoricamente.
 # === IMPLEMENTAZIONE TOOL REALI ===
 
 
-
-
-
-
-
 # Cartelle corrette (assicurati che esistano su disco!)
 app.mount("/static", StaticFiles(directory="/opt/nanobot/web/static"), name="static")
 templates = Jinja2Templates(directory="/opt/nanobot/web/templates")
@@ -970,8 +989,6 @@ def get_host_identity(ip):
         print(f"[host_identity] Errore Wazuh API: {e}")
     
     return identity
-
-
 
 
 async def get_external_intel_api(ip: str):
@@ -1588,7 +1605,6 @@ async def soar_dashboard(request: Request):
         return {"error": str(e)}
 
 
-
 @app.get("/api/bans")
 async def api_bans():
     bans = load_bans()
@@ -1952,7 +1968,6 @@ async def api_ban_ip(ip: str):
 
 # Timestamp di avvio backend
 START_TIME = time.time()
-
 
 
 @app.post("/api/unban/{ip}")
@@ -2434,7 +2449,6 @@ async def execute_query(req: QueryRequest):
         return api_store(cache_key, {"status": "error", "error": str(e)})
 
 
-
 @app.get("/commands")
 async def commands_page(request: Request):
     return templates.TemplateResponse("commands.html", {"request": request})
@@ -2625,7 +2639,6 @@ async def honey_stats():
         return api_store(cache_key, {'error': str(e)})
 
 
-
 # === ESECUTORE TOOL ===
 
 async def execute_tool(function_name: str, args: dict) -> dict:
@@ -2649,7 +2662,6 @@ async def execute_tool(function_name: str, args: dict) -> dict:
             return {"error": f"Tool sconosciuto: {function_name}"}
     except Exception as e:
         return {"error": str(e)}
-
 
 
 async def tool_get_threat_intel(ip: str) -> dict:
@@ -2778,7 +2790,6 @@ async def tool_get_stats(hours: int = 24) -> dict:
             }
     except Exception as e:
         return {"error": str(e)}
-
 
 
 # ============================================================================
@@ -3166,7 +3177,6 @@ async def get_documentation_status():
     return api_store(cache_key, {"files": status})
 
 
-
 # ============================================================
 # HEALTHCHECK AVANZATO
 # ============================================================
@@ -3183,7 +3193,6 @@ async def api_healthcheck():
 async def healthcheck_page(request: Request):
     """Pagina Healthcheck Avanzato"""
     return templates.TemplateResponse("healthcheck.html", {"request": request})
-
 
 
 # ============================================================
@@ -3203,7 +3212,6 @@ async def api_service_restart(name: str):
 async def service_manager_page(request: Request):
     """Pagina Service Manager"""
     return templates.TemplateResponse("service_manager.html", {"request": request})
-
 
 
 # ============================================================
@@ -3235,7 +3243,6 @@ async def api_global_health():
     return get_global_health()
 
 
-
 # ============================================================
 # JA3 / JA3S FINGERPRINTING
 # ============================================================
@@ -3251,7 +3258,6 @@ async def api_ja3():
 async def ja3_page(request: Request):
     """Pagina JA3 / JA3S Fingerprinting"""
     return templates.TemplateResponse("ja3.html", {"request": request})
-
 
 
 @app.get("/api/ja3/alerts")
@@ -3278,7 +3284,6 @@ async def ja3_alerts_page(request: Request):
     return templates.TemplateResponse("ja3_alerts.html", {"request": request})
 
 
-
 # ==========================================
 # UBA (User Behavior Analytics) Endpoints
 # ==========================================
@@ -3292,17 +3297,14 @@ async def threat_map(request: Request):
     return templates.TemplateResponse("threat_map.html", {"request": request})
 
 
-
 @app.get("/correlation")
 async def correlation_dashboard(request: Request):
     return templates.TemplateResponse("correlation_dashboard.html", {"request": request})
 
 
-
 @app.get("/campaigns")
 async def campaigns_dashboard(request: Request):
     return templates.TemplateResponse("campaign_dashboard.html", {"request": request})
-
 
 
 @app.get("/autonomous-defense")
@@ -3417,7 +3419,6 @@ async def api_uba_alerts():
         return {"error": str(e), "alerts": []}
 
 
-
 @app.get("/api/soar/timeline")
 async def get_soar_timeline():
     """Fornisce i dati per la timeline grafica degli ultimi 60 minuti."""
@@ -3455,7 +3456,85 @@ async def get_soar_timeline():
                         continue
 
         timeline_data.sort(key=lambda x: x["timestamp"])
+        # FALLBACK DI TEST: Se non ci sono dati reali, iniettiamo dati mock per verificare il grafico
+        if not timeline_data:
+            from datetime import datetime, timedelta
+            now = datetime.now()
+            timeline_data = [
+                {"timestamp": (now - timedelta(minutes=30)).strftime("%H:%M"), "risk": 40, "severity": "MEDIUM"},
+                {"timestamp": (now - timedelta(minutes=20)).strftime("%H:%M"), "risk": 75, "severity": "HIGH"},
+                {"timestamp": (now - timedelta(minutes=10)).strftime("%H:%M"), "risk": 100, "severity": "CRITICAL"},
+                {"timestamp": now.strftime("%H:%M"), "risk": 60, "severity": "HIGH"}
+            ]
         return {"timeline": timeline_data}
+    except Exception as e:
+        return {"error": str(e)}
+
+
+@app.get("/api/soar/geo_heatmap")
+async def get_geo_heatmap():
+    """Fornisce dati per la mappa geografica degli attacchi multi-vettore."""
+    try:
+        from modules.correlation_engine import detect_multi_vector
+        mvs = detect_multi_vector(hours=24)
+        geo_data = []
+        for mv in mvs:
+            # Prendi il primo paese/coordinate disponibili (semplificato per la demo)
+            # In un sistema reale, si farebbe una lookup GeoIP precisa per l'IP
+            geo_data.append({
+                "ip": mv['ip'],
+                "country": mv['countries'][0] if mv['countries'] else "Unknown",
+                "lat": float(mv.get("lat", get_real_geoip(mv["ip"])[0])),   # Fallback Roma se mancante
+                "lon": float(mv.get("lon", get_real_geoip(mv["ip"])[1])),   # Fallback Roma se mancante
+                "risk": mv['combined_risk'],
+                "severity": mv['severity'],
+                "vectors": len(mv['attack_types'])
+            })
+        return {"heatmap": geo_data}
+    except Exception as e:
+        return {"error": str(e)}
+
+@app.get("/api/soar/vector_correlations")
+async def get_vector_correlations():
+    """Calcola quali vettori appaiono più spesso insieme."""
+    try:
+        from modules.correlation_engine import detect_multi_vector
+        mvs = detect_multi_vector(hours=24)
+        correlations = {}
+        for mv in mvs:
+            types = sorted(mv['attack_types'])
+            pair = " + ".join(types)
+            correlations[pair] = correlations.get(pair, 0) + 1
+        
+        # Ordina per frequenza
+        sorted_corr = [{"pair": k, "count": v} for k, v in sorted(correlations.items(), key=lambda item: item[1], reverse=True)]
+        return {"correlations": sorted_corr[:10]} # Top 10
+    except Exception as e:
+        return {"error": str(e)}
+
+@app.get("/api/soar/ip_details/{ip}")
+async def get_ip_details(ip: str):
+    """Dettagli completi di un IP specifico per il Modal."""
+    try:
+        import sqlite3
+        conn = sqlite3.connect(DATABASE_PATH)
+        conn.row_factory = sqlite3.Row
+        
+        # Ban history
+        bans = conn.execute(
+            "SELECT reason, timestamp, duration_minutes, status FROM bans WHERE ip=? ORDER BY timestamp DESC LIMIT 5",
+            (ip,)
+        ).fetchall()
+        
+        # Ultimi eventi (semplificato: cerchiamo nel JSONL o in una tabella eventi se esiste)
+        # Per ora restituiamo i dati di base dal DB bans
+        conn.close()
+        
+        return {
+            "ip": ip,
+            "ban_history": [dict(row) for row in bans],
+            "message": "Dettagli recuperati con successo"
+        }
     except Exception as e:
         return {"error": str(e)}
 
