@@ -87,23 +87,38 @@ from modules.persistence_mgr import db_count_recent_bans
 # HELPER GEOIP MAXMIND
 # ==============================================================================
 def get_real_geoip(ip_str):
-    """Tenta di ottenere lat/lon reali dai database MaxMind installati."""
+    """Tenta di ottenere lat/lon reali dai database MaxMind installati. Ultra-robusta."""
+    # Rifiuta immediatamente input invalidi
+    if not ip_str or not isinstance(ip_str, str):
+        return 41.9028, 12.4964
+    
+    ip_str = ip_str.strip()
+    if not ip_str or ip_str in ['N/A', 'Unknown', '0.0.0.0', '127.0.0.1', '']:
+        return 41.9028, 12.4964
+    
     try:
         import geoip2.database
+        import os
         db_paths = [
             'modules/GeoLite2-City.mmdb',
-            'modules/GeoLite2-Country.mmdb',
             '/usr/share/GeoIP/GeoLite2-City.mmdb',
             '/var/lib/GeoIP/GeoLite2-City.mmdb'
         ]
         for db_path in db_paths:
             if os.path.exists(db_path):
-                with geoip2.database.Reader(db_path) as reader:
-                    response = reader.city(ip_str)
-                    if response.location.latitude and response.location.longitude:
-                        return response.location.latitude, response.location.longitude
+                try:
+                    with geoip2.database.Reader(db_path) as reader:
+                        response = reader.city(ip_str)
+                        if response.location.latitude and response.location.longitude:
+                            return response.location.latitude, response.location.longitude
+                except Exception:
+                    # IP non trovato nel DB (es. IP di test o privato)
+                    pass
+                break # Abbiamo trovato il DB, ma l'IP non c'era, usiamo fallback
     except Exception:
         pass
+    
+    # Fallback Roma se DB non trovato o IP non valido
     return 41.9028, 12.4964  # Fallback Roma se DB non trovato o IP privato
 
 
@@ -1547,7 +1562,7 @@ async def soar_dashboard(request: Request):
         from modules.correlation_engine import detect_multi_vector
         
         # 1. Multi-vettori e Correlazioni (ultime 24h)
-        multi_vectors = detect_multi_vector(hours=24)
+        multi_vectors = detect_multi_vector(hours=72)
         
         # 2. Query DB
         conn = sqlite3.connect(DATABASE_PATH)
@@ -3476,7 +3491,7 @@ async def get_geo_heatmap():
     """Fornisce dati per la mappa geografica degli attacchi multi-vettore."""
     try:
         from modules.correlation_engine import detect_multi_vector
-        mvs = detect_multi_vector(hours=24)
+        mvs = detect_multi_vector(hours=72)
         geo_data = []
         for mv in mvs:
             # Prendi il primo paese/coordinate disponibili (semplificato per la demo)
@@ -3484,8 +3499,10 @@ async def get_geo_heatmap():
             geo_data.append({
                 "ip": mv['ip'],
                 "country": mv['countries'][0] if mv['countries'] else "Unknown",
-                "lat": float(mv.get("lat", get_real_geoip(mv["ip"])[0])),   # Fallback Roma se mancante
-                "lon": float(mv.get("lon", get_real_geoip(mv["ip"])[1])),   # Fallback Roma se mancante
+                "city": mv.get("city", "N/A"),
+                "lat": float(mv.get("lat") or get_real_geoip(mv["ip"])[0]),
+                "lon": float(mv.get("lon") or get_real_geoip(mv["ip"])[1]),
+                "isp": mv.get("isp", "N/A"),
                 "risk": mv['combined_risk'],
                 "severity": mv['severity'],
                 "vectors": len(mv['attack_types'])
@@ -3499,7 +3516,7 @@ async def get_vector_correlations():
     """Calcola quali vettori appaiono più spesso insieme."""
     try:
         from modules.correlation_engine import detect_multi_vector
-        mvs = detect_multi_vector(hours=24)
+        mvs = detect_multi_vector(hours=72)
         correlations = {}
         for mv in mvs:
             types = sorted(mv['attack_types'])
@@ -3514,26 +3531,57 @@ async def get_vector_correlations():
 
 @app.get("/api/soar/ip_details/{ip}")
 async def get_ip_details(ip: str):
-    """Dettagli completi di un IP specifico per il Modal."""
+    """Dettagli avanzati di un IP specifico per il Modal (GeoIP, Vettori, Timeline, Ban)."""
     try:
         import sqlite3
+        from modules.correlation_engine import detect_multi_vector
+        
+        # 1. Recupera dati di correlazione e GeoIP per questo IP (ultime 72h per sicurezza)
+        mvs = detect_multi_vector(hours=72)
+        ip_data = next((mv for mv in mvs if mv['ip'] == ip), None)
+        
+        if ip_data:
+            geo_info = {
+                "country": ip_data.get('countries', ['N/A'])[0] if ip_data.get('countries') else 'N/A',
+                "city": ip_data.get('city', 'N/A'),
+                "asn": ip_data.get('asns', ['N/A'])[0] if ip_data.get('asns') else 'N/A',
+                "isp": ip_data.get('isp', 'N/A'),
+                "lat": ip_data.get('lat'),
+                "lon": ip_data.get('lon')
+            }
+            threat_intel = {
+                "vectors": ip_data.get('attack_types', []),
+                "total_events": ip_data.get('total_events', 0),
+                "combined_risk": ip_data.get('combined_risk', 0),
+                "severity": ip_data.get('severity', 'UNKNOWN')
+            }
+            timeline_info = {
+                "first_seen": ip_data.get('first_seen'),
+                "last_seen": ip_data.get('last_seen'),
+                "recent_events": ip_data.get('events', [])[-10:] # Ultimi 10 eventi
+            }
+        else:
+            # Fallback minimale se l'IP non è nelle correlazioni recenti
+            geo_info = {"country": "N/A", "city": "N/A", "asn": "N/A", "isp": "N/A", "lat": None, "lon": None}
+            threat_intel = {"vectors": [], "total_events": 0, "combined_risk": 0, "severity": "UNKNOWN"}
+            timeline_info = {"first_seen": None, "last_seen": None, "recent_events": []}
+
+        # 2. Recupera storico Ban dal DB SQLite
         conn = sqlite3.connect(DATABASE_PATH)
         conn.row_factory = sqlite3.Row
-        
-        # Ban history
         bans = conn.execute(
-            "SELECT reason, timestamp, duration_minutes, status FROM bans WHERE ip=? ORDER BY timestamp DESC LIMIT 5",
+            "SELECT reason, timestamp, duration_minutes, status FROM bans WHERE ip=? ORDER BY timestamp DESC LIMIT 10",
             (ip,)
         ).fetchall()
-        
-        # Ultimi eventi (semplificato: cerchiamo nel JSONL o in una tabella eventi se esiste)
-        # Per ora restituiamo i dati di base dal DB bans
         conn.close()
-        
+
         return {
             "ip": ip,
+            "geo": geo_info,
+            "threat_intel": threat_intel,
+            "timeline": timeline_info,
             "ban_history": [dict(row) for row in bans],
-            "message": "Dettagli recuperati con successo"
+            "message": "Dettagli avanzati recuperati con successo"
         }
     except Exception as e:
         return {"error": str(e)}

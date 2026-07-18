@@ -3,6 +3,8 @@ Correlation Engine - Multi-Motore
 Correla eventi da diverse fonti (UBA, JA3, Risk Engine, Geo) per identificare pattern complessi.
 """
 import json
+import geoip2.database
+import os
 import os
 from datetime import datetime, timedelta
 from collections import defaultdict
@@ -15,6 +17,59 @@ from modules.telegram_alert import send_alert
 MULTI_VECTOR_THRESHOLD = 3  # STEP 04: Minimo 3 tipi di attacco diversi per attivare Difesa Autonoma
 TIME_WINDOW_MINUTES = 60  # Finestra temporale per correlazione
 CORRELATION_SCORE_BOOST = 15  # Boost per ogni tipo di attacco aggiuntivo
+
+
+def enrich_ip_with_geoip(ip):
+    """
+    Arricchisce un IP con dati GeoIP reali da MaxMind.
+    
+    Returns:
+        dict: {country, city, lat, lon, asn, isp}
+    """
+    result = {
+        'country': 'N/A',
+        'city': 'N/A',
+        'lat': None,
+        'lon': None,
+        'asn': 'N/A',
+        'isp': 'N/A'
+    }
+    
+    try:
+        # Cerca il database GeoLite2-City
+        db_paths = [
+            '/usr/share/GeoIP/GeoLite2-City.mmdb',
+            '/var/lib/GeoIP/GeoLite2-City.mmdb',
+            'modules/GeoLite2-City.mmdb'
+        ]
+        
+        db_path = None
+        for path in db_paths:
+            if os.path.exists(path):
+                db_path = path
+                break
+        
+        if not db_path:
+            return result
+        
+        with geoip2.database.Reader(db_path) as reader:
+            response = reader.city(ip)
+            
+            result['country'] = response.country.name or 'N/A'
+            result['city'] = response.city.name or 'N/A'
+            result['lat'] = response.location.latitude
+            result['lon'] = response.location.longitude
+            
+            # ASN e ISP (se disponibili nel database)
+            if hasattr(response, 'subdivisions') and response.subdivisions:
+                result['isp'] = response.subdivisions[0].names.get('en', 'N/A')
+    
+    except Exception as e:
+        # IP privato o errore - ritorna valori di default
+        pass
+    
+    return result
+
 
 def correlate_by_ip(hours=24):
     """
@@ -78,9 +133,21 @@ def detect_multi_vector(hours=24):
             else:
                 severity = "LOW"
             
-            # Raccogli dettagli
-            countries = set(e.get('geo', 'N/A') for e in events)
-            asns = set(e.get('asn', 'N/A') for e in events)
+            # Arricchisci con GeoIP reale
+            geo_data = enrich_ip_with_geoip(ip)
+            
+            # Raccogli dettagli (usa GeoIP se disponibile, altrimenti fallback sugli eventi)
+            countries = set()
+            if geo_data['country'] != 'N/A':
+                countries.add(geo_data['country'])
+            else:
+                countries.update(e.get('geo', 'N/A') for e in events)
+            
+            asns = set()
+            if geo_data['asn'] != 'N/A':
+                asns.add(geo_data['asn'])
+            else:
+                asns.update(e.get('asn', 'N/A') for e in events)
             
             # Timeline
             timestamps = []
@@ -109,6 +176,10 @@ def detect_multi_vector(hours=24):
                 'severity': severity,
                 'countries': list(countries),
                 'asns': list(asns),
+                'city': geo_data['city'],
+                'lat': geo_data['lat'],
+                'lon': geo_data['lon'],
+                'isp': geo_data['isp'],
                 'first_seen': first_seen.isoformat() if first_seen else None,
                 'last_seen': last_seen.isoformat() if last_seen else None,
                 'duration_seconds': duration,

@@ -460,29 +460,91 @@ function openModal(ip) {
     document.getElementById('ipDetailsModal').classList.remove('hidden');
     document.getElementById('ipDetailsModal').classList.add('flex');
     document.getElementById('modalIp').innerText = ip;
-    document.getElementById('modalContent').innerHTML = '<p class="text-gray-400 text-center py-8">Caricamento...</p>';
-    
+    document.getElementById('modalContent').innerHTML = '<p class="text-gray-400 text-center py-8 animate-pulse">Caricamento dettagli avanzati...</p>';
+
     fetch(`/api/soar/ip_details/${ip}`)
         .then(res => res.json())
         .then(data => {
-            let html = `<div class="bg-gray-900 p-4 rounded border border-gray-700">
-                <h3 class="text-lg font-bold text-yellow-400 mb-2">🚫 Storico Ban</h3>
-                <ul class="space-y-2 text-sm">`;
-            if (data.ban_history && data.ban_history.length > 0) {
-                data.ban_history.forEach(b => {
-                    html += `<li class="flex justify-between border-b border-gray-800 pb-1">
-                        <span class="text-gray-300 truncate max-w-xs" title="${b.reason}">${b.reason}</span>
-                        <span class="text-gray-500 text-xs">${b.timestamp}</span>
-                    </li>`;
-                });
-            } else {
-                html += `<li class="text-gray-500">Nessun ban precedente registrato.</li>`;
+            if (data.error) {
+                document.getElementById('modalContent').innerHTML = `<p class="text-red-400 text-center">Errore: ${data.error}</p>`;
+                return;
             }
-            html += `</ul></div>`;
+
+            let html = '<div class="space-y-6">';
+
+            // 1. GEO & THREAT INTEL (Grid)
+            html += `
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div class="bg-gray-900 p-4 rounded border border-gray-700">
+                    <h3 class="text-sm font-bold text-blue-400 mb-3 uppercase tracking-wider flex items-center gap-2">🌍 GeoIP & Rete</h3>
+                    <div class="space-y-2 text-sm">
+                        <div class="flex justify-between"><span class="text-gray-400">Paese:</span> <span class="text-white font-mono">${data.geo?.country || 'N/A'}</span></div>
+                        <div class="flex justify-between"><span class="text-gray-400">Città:</span> <span class="text-white font-mono">${data.geo?.city || 'N/A'}</span></div>
+                        <div class="flex justify-between"><span class="text-gray-400">ASN:</span> <span class="text-white font-mono">${data.geo?.asn || 'N/A'}</span></div>
+                        <div class="flex justify-between"><span class="text-gray-400">ISP:</span> <span class="text-white font-mono">${data.geo?.isp || 'N/A'}</span></div>
+                    </div>
+                </div>
+                <div class="bg-gray-900 p-4 rounded border border-gray-700">
+                    <h3 class="text-sm font-bold text-red-400 mb-3 uppercase tracking-wider flex items-center gap-2">⚠️ Threat Intel</h3>
+                    <div class="space-y-2 text-sm">
+                        <div class="flex justify-between"><span class="text-gray-400">Risk Score:</span> <span class="font-bold ${data.threat_intel?.combined_risk >= 90 ? 'text-red-500' : 'text-yellow-500'}">${data.threat_intel?.combined_risk || 0}/100</span></div>
+                        <div class="flex justify-between"><span class="text-gray-400">Severità:</span> <span class="font-bold ${data.threat_intel?.severity === 'CRITICAL' ? 'text-red-500' : 'text-orange-400'}">${data.threat_intel?.severity || 'UNKNOWN'}</span></div>
+                        <div class="flex justify-between"><span class="text-gray-400">Eventi Totali:</span> <span class="text-white font-mono">${data.threat_intel?.total_events || 0}</span></div>
+                        <div class="mt-2"><span class="text-gray-400 block mb-1">Vettori:</span> 
+                            <div class="flex flex-wrap gap-1">
+                                ${(data.threat_intel?.vectors || []).map(v => `<span class="px-2 py-0.5 bg-gray-800 text-blue-300 text-xs rounded border border-gray-700 m-0.5">${v}</span>`).join('')}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>`;
+
+            // 2. TIMELINE
+            html += `
+            <div class="bg-gray-900 p-4 rounded border border-gray-700">
+                <h3 class="text-sm font-bold text-purple-400 mb-3 uppercase tracking-wider flex items-center gap-2">⏱️ Timeline Attività</h3>
+                <div class="grid grid-cols-2 gap-4 mb-4 text-sm">
+                    <div><span class="text-gray-400">Primo avvistamento:</span> <span class="text-white font-mono">${data.timeline?.first_seen ? new Date(data.timeline.first_seen).toLocaleString('it-IT') : 'N/A'}</span></div>
+                    <div><span class="text-gray-400">Ultimo avvistamento:</span> <span class="text-white font-mono">${data.timeline?.last_seen ? new Date(data.timeline.last_seen).toLocaleString('it-IT') : 'N/A'}</span></div>
+                </div>
+                ${(data.timeline?.recent_events || []).length > 0 ? `
+                <div class="border-t border-gray-800 pt-3">
+                    <h4 class="text-xs text-gray-500 mb-2 uppercase">Ultimi eventi correlati:</h4>
+                    <div class="space-y-2 max-h-40 overflow-y-auto pr-2 custom-scrollbar">
+                        ${data.timeline.recent_events.map(e => `
+                            <div class="flex justify-between items-start text-xs bg-gray-800 p-2 rounded border-l-2 ${e.severity === 'CRITICAL' ? 'border-red-500' : 'border-yellow-500'}">
+                                <div>
+                                    <span class="font-mono text-blue-300">${e.type}</span>
+                                    <span class="text-gray-400 ml-2">${e.actor_name || 'Unknown Actor'}</span>
+                                </div>
+                                <span class="text-gray-500">${new Date(e.timestamp).toLocaleTimeString('it-IT')}</span>
+                            </div>
+                        `).join('')}
+                    </div>
+                </div>` : '<p class="text-gray-500 text-sm">Nessun evento recente dettagliato.</p>'}
+            </div>`;
+
+            // 3. BAN HISTORY
+            html += `
+            <div class="bg-gray-900 p-4 rounded border border-gray-700">
+                <h3 class="text-sm font-bold text-yellow-400 mb-3 uppercase tracking-wider flex items-center gap-2">🚫 Storico Ban</h3>
+                ${(data.ban_history || []).length > 0 ? `
+                <ul class="space-y-2 text-sm max-h-40 overflow-y-auto pr-2 custom-scrollbar">
+                    ${data.ban_history.map(b => `
+                        <li class="flex justify-between items-start border-b border-gray-800 pb-2 last:border-0">
+                            <span class="text-gray-300 break-all pr-2" title="${b.reason}">${b.reason}</span>
+                            <span class="text-gray-500 text-xs whitespace-nowrap">${new Date(b.timestamp).toLocaleString('it-IT')}</span>
+                        </li>
+                    `).join('')}
+                </ul>` : '<p class="text-gray-500 text-sm">Nessun ban precedente registrato per questo IP.</p>'}
+            </div>`;
+
+            html += '</div>';
             document.getElementById('modalContent').innerHTML = html;
         })
         .catch(err => {
-            document.getElementById('modalContent').innerHTML = `<p class="text-red-400">Errore: ${err}</p>`;
+            console.error("Errore dettagli IP:", err);
+            document.getElementById('modalContent').innerHTML = `<p class="text-red-400 text-center">Errore nel caricamento: ${err.message}</p>`;
         });
 }
 
