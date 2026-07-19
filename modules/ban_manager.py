@@ -67,6 +67,20 @@ def queue_autoban(ip, reason, severity, source="AutonomousDefense", **ban_kwargs
 
     _save_pending_autobans(pending)
     logging.info(f"[PENDING_AUTOBAN] {ip} accodato, esecuzione tra {timeout_minutes}min ({severity})")
+    # Notifica Telegram
+    try:
+        from modules.telegram_alert import send_alert
+        message = f"""⏳ BAN PENDING ACCODATO
+IP: {ip}
+Motivo: {reason}
+Severità: {severity}
+Esecuzione automatica tra: {timeout_minutes} minuti
+Per annullare: /cancel_autoban {ip}"""
+        send_alert(message)
+        print(f"[PENDING_AUTOBAN] 📱 Notifica Telegram inviata per {ip}")
+    except Exception as e:
+        print(f"[PENDING_AUTOBAN] ⚠️ Errore invio notifica Telegram: {e}")
+    
     return execute_at
 
 def cancel_pending_autoban(ip):

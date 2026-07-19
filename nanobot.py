@@ -1488,6 +1488,7 @@ def cmd_help():
         " `/audith` 📄 — Genera report di audit del sistema\n"
         " `/help` ❓ — Questo menu\n"
         " `/help_fast` ⚡ — Menu rapido compresso\n"
+        " `/cancel_autoban <IP>` 🛑 — Annulla ban pending\n"
         " `/mute` 🔕 — Silenzia notifiche alerting\n"
         " `/unmute` 🔔 — Riattiva notifiche alerting\n"
         " `/mute_alert` 🔇 — Silenzia alert specifico\n"
@@ -1517,7 +1518,7 @@ def cmd_help():
         " `/soar_isolate <ip>` 🔒 — Isolamento totale host (Ban 7 giorni)\n"
         " `/soar_quarantine <ip>` ⚠️ — Quarantena IP (Ban 3 giorni)\n"
         "\n"
-        "📦 *Totale comandi disponibili:* 284\n"
+        "📦 *Totale comandi disponibili:* 285\n"
     )
 
 def build_campaigns_message(result):
@@ -7981,3 +7982,9 @@ if __name__ == "__main__":
     except Exception:
         logger.exception("DEBUG: Eccezione fatale nel main")
         sys.exit(1)
+
+# ============================================================
+# COMANDO /cancel_autoban (aggiunto per Fase 4)
+# ============================================================
+# Nota: Questo viene gestito dal dispatcher Telegram principale
+# Vedere funzione handle_telegram_message() o simile
