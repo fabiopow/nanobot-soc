@@ -3661,3 +3661,38 @@ async def get_actor_details(actor_id: str, hours: int = 72):
     except Exception as e:
         return {"error": str(e), "found": False}
 
+
+# ============================================
+# AUTONOMOUS DEFENSE APIs (FASE 4)
+# ============================================
+
+@app.get("/api/soar/autonomous_defense")
+async def get_autonomous_defense(hours: int = 72):
+    """Riepilogo completo Autonomous Defense per la dashboard"""
+    try:
+        from modules.autonomous_defense import get_autonomous_defense_summary
+        summary = get_autonomous_defense_summary(hours)
+        return summary
+    except Exception as e:
+        return {"error": str(e), "total_actors_analyzed": 0, "actors": []}
+
+@app.get("/api/soar/risk_projection/{actor_id}")
+async def get_risk_projection(actor_id: str, hours: int = 72):
+    """Proiezione rischio per un attore specifico"""
+    try:
+        from modules.autonomous_defense import calculate_risk_projection
+        projection = calculate_risk_projection(actor_id, hours)
+        return {"actor_id": actor_id, "projection": projection}
+    except Exception as e:
+        return {"error": str(e)}
+
+@app.get("/api/soar/actor_evolution/{actor_id}")
+async def get_actor_evolution(actor_id: str, hours: int = 72):
+    """Evoluzione/mutazione di un attore"""
+    try:
+        from modules.autonomous_defense import detect_actor_evolution
+        evolution = detect_actor_evolution(actor_id, hours)
+        return {"actor_id": actor_id, "evolution": evolution}
+    except Exception as e:
+        return {"error": str(e)}
+

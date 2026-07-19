@@ -181,6 +181,29 @@
     </div>
 </div>
 
+        <div class="bg-gray-800 rounded-lg p-4 shadow-lg mb-8">
+            <h2 class="text-xl font-bold mb-4 text-red-400 flex items-center gap-2">
+                🛡️ Autonomous Defense & Playbooks
+                <span class="text-xs bg-red-900 text-red-300 px-2 py-1 rounded animate-pulse">Live</span>
+            </h2>
+            <div class="overflow-x-auto">
+                <table class="w-full text-sm text-left">
+                    <thead class="text-xs text-gray-400 uppercase bg-gray-900">
+                        <tr>
+                            <th class="px-4 py-2">Attore</th>
+                            <th class="px-4 py-2">Risk Projection</th>
+                            <th class="px-4 py-2">Trend</th>
+                            <th class="px-4 py-2">Evolution</th>
+                            <th class="px-4 py-2">Azioni Autonome</th>
+                        </tr>
+                    </thead>
+                    <tbody id="autonomous-defense-tbody">
+                        <tr><td colspan="5" class="px-4 py-4 text-center text-gray-500 animate-pulse">Caricamento analisi autonoma...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
 <!-- TIMELINE GRAFICA -->
 <div class="bg-gray-800 rounded-lg p-6 shadow-lg mb-8">
     <h2 class="text-xl font-bold mb-4 text-blue-400 flex items-center gap-2">
@@ -349,6 +372,68 @@ function showActorDetails(actorId) {
     // alert(`Dettagli per: ${actorId}\n(Funzionalità in sviluppo)`);
 }
 
+
+// ==========================================
+// AUTONOMOUS DEFENSE LOADER
+// ==========================================
+async function updateAutonomousDefense() {
+    try {
+        const res = await fetch('/api/soar/autonomous_defense');
+        const data = await res.json();
+        
+        const tbody = document.getElementById('autonomous-defense-tbody');
+        if (!tbody) return;
+
+        if (data.actors && data.actors.length > 0) {
+            tbody.innerHTML = data.actors.map(actor => {
+                const rp = actor.risk_projection;
+                const ev = actor.evolution;
+                const ar = actor.autonomous_response;
+                
+                // Colori per il trend
+                let trendColor = 'text-gray-400';
+                let trendIcon = '➡️';
+                if (rp.trend === 'ESCALATING') { trendColor = 'text-red-500'; trendIcon = '📈'; }
+                else if (rp.trend === 'DECLINING') { trendColor = 'text-green-500'; trendIcon = '📉'; }
+
+                // Badge azioni
+                const actionBadges = ar.actions.filter(a => a.action !== 'AUTO_NOTIFY').map(a => {
+                    let color = 'bg-gray-700 text-gray-300';
+                    if (a.priority === 'CRITICAL') color = 'bg-red-900 text-red-300 border border-red-700';
+                    else if (a.priority === 'HIGH') color = 'bg-orange-900 text-orange-300 border border-orange-700';
+                    else if (a.priority === 'MEDIUM') color = 'bg-yellow-900 text-yellow-300 border border-yellow-700';
+                    return `<span class="px-2 py-0.5 text-[10px] rounded font-bold ${color}">${a.action}</span>`;
+                }).join(' ') || '<span class="text-gray-500 text-xs">Nessuna azione</span>';
+
+                // Badge evoluzione
+                const evolBadge = ev.evolving ? 
+                    `<span class="px-2 py-0.5 text-[10px] rounded bg-purple-900 text-purple-300 border border-purple-700" title="Nuovi vettori: ${ev.new_vectors.join(', ') || 'Nessuno'}">Evolving (+${ev.evolution_score})</span>` : 
+                    '<span class="text-gray-500 text-xs">Stable</span>';
+
+                return `
+                    <tr class="border-b border-gray-700 hover:bg-gray-700 transition">
+                        <td class="px-4 py-3 font-mono text-blue-300 font-bold">${actor.actor_id}</td>
+                        <td class="px-4 py-3">
+                            <div class="flex items-center gap-2">
+                                <span class="font-bold ${rp.current_risk >= 80 ? 'text-red-400' : 'text-yellow-400'}">${rp.current_risk}</span>
+                                <span class="text-gray-500">→</span>
+                                <span class="font-bold ${rp.projected_risk >= 90 ? 'text-red-500' : 'text-orange-400'}">${rp.projected_risk}</span>
+                            </div>
+                        </td>
+                        <td class="px-4 py-3 ${trendColor}">${trendIcon} ${rp.trend}</td>
+                        <td class="px-4 py-3">${evolBadge}</td>
+                        <td class="px-4 py-3 flex flex-wrap gap-1">${actionBadges}</td>
+                    </tr>
+                `;
+            }).join('');
+        } else {
+            tbody.innerHTML = '<tr><td colspan="5" class="px-4 py-4 text-center text-gray-500">Nessuna analisi autonoma disponibile.</td></tr>';
+        }
+    } catch (err) {
+        console.error("Errore caricamento Autonomous Defense:", err);
+    }
+}
+
 async function updateTimeline() {
     try {
         const res = await fetch("/api/soar/timeline");
@@ -412,8 +497,10 @@ async function updateTimeline() {
 document.addEventListener('DOMContentLoaded', () => {
     updateTimeline();
     updateThreatIntel();
+    updateAutonomousDefense();
     setInterval(updateTimeline, 5000);
-    setInterval(updateThreatIntel, 30000); // Aggiorna ogni 30s
+    setInterval(updateThreatIntel, 30000);
+    setInterval(updateAutonomousDefense, 30000); // Aggiorna ogni 30s
 });
 </script>
 

@@ -5,6 +5,126 @@ import logging
 from datetime import datetime
 from modules.persistence_mgr import db_get_violation_count
 
+# ============================================================
+# CODA PENDING AUTO-BAN (Risk-Adaptive Auto-Remediation)
+# ============================================================
+PENDING_AUTOBAN_FILE = "/opt/nanobot/data/pending_autoban.json"
+
+# Timing dinamico in base alla severità (in minuti)
+PENDING_TIMEOUT_MINUTES = {
+    "CRITICAL": 3,
+    "HIGH": 10,
+    "MEDIUM": 20,
+    "LOW": 30
+}
+
+def _load_pending_autobans():
+    try:
+        if os.path.exists(PENDING_AUTOBAN_FILE):
+            with open(PENDING_AUTOBAN_FILE, 'r') as f:
+                return json.load(f)
+        return {}
+    except Exception as e:
+        logging.error(f"[PENDING_AUTOBAN] Errore lettura coda: {e}")
+        return {}
+
+def _save_pending_autobans(pending):
+    try:
+        with open(PENDING_AUTOBAN_FILE, 'w') as f:
+            json.dump(pending, f, indent=2)
+        return True
+    except Exception as e:
+        logging.error(f"[PENDING_AUTOBAN] Errore scrittura coda: {e}")
+        return False
+
+def queue_autoban(ip, reason, severity, source="AutonomousDefense", **ban_kwargs):
+    """
+    Accoda un ban automatico invece di eseguirlo subito.
+    Il timeout prima dell'esecuzione dipende dalla severity (risk-adaptive).
+    Ritorna il timestamp di esecuzione previsto, o None se già in coda.
+    """
+    from datetime import timedelta
+
+    pending = _load_pending_autobans()
+
+    if ip in pending:
+        # Già in coda, non duplicare
+        return None
+
+    timeout_minutes = PENDING_TIMEOUT_MINUTES.get(severity, 15)
+    execute_at = (datetime.now() + timedelta(minutes=timeout_minutes)).isoformat()
+
+    pending[ip] = {
+        "ip": ip,
+        "reason": reason,
+        "severity": severity,
+        "source": source,
+        "queued_at": datetime.now().isoformat(),
+        "execute_at": execute_at,
+        "timeout_minutes": timeout_minutes,
+        "ban_kwargs": ban_kwargs
+    }
+
+    _save_pending_autobans(pending)
+    logging.info(f"[PENDING_AUTOBAN] {ip} accodato, esecuzione tra {timeout_minutes}min ({severity})")
+    return execute_at
+
+def cancel_pending_autoban(ip):
+    """Annulla un auto-ban in coda. Ritorna True se trovato e rimosso."""
+    pending = _load_pending_autobans()
+    if ip not in pending:
+        return False
+    del pending[ip]
+    _save_pending_autobans(pending)
+    logging.info(f"[PENDING_AUTOBAN] {ip} annullato manualmente")
+    return True
+
+def get_pending_autobans():
+    """Ritorna la lista degli auto-ban attualmente in coda."""
+    return list(_load_pending_autobans().values())
+
+def process_pending_autobans():
+    """
+    Da chiamare periodicamente (stesso runner della difesa autonoma).
+    Esegue i ban la cui finestra di attesa è scaduta e nessuno ha annullato.
+    """
+    pending = _load_pending_autobans()
+    if not pending:
+        return []
+
+    now = datetime.now()
+    executed = []
+    still_pending = {}
+
+    for ip, entry in pending.items():
+        try:
+            execute_at = datetime.fromisoformat(entry["execute_at"])
+        except Exception:
+            # Timestamp corrotto: esegui subito per non restare bloccati per sempre
+            execute_at = now
+
+        if now >= execute_at:
+            # Filtra i parametri non accettati da ban_ip()
+            ban_kwargs = entry.get("ban_kwargs", {})
+            # Rimuovi parametri che ban_ip() non accetta
+            ban_kwargs.pop('score', None)
+            ban_kwargs.pop('campaign_id', None)
+            
+            result = ban_ip(
+                ip=ip,
+                reason=entry["reason"],
+                source=entry.get("source", "AutonomousDefense"),
+                **ban_kwargs
+            )
+            executed.append({"ip": ip, "result": result, "entry": entry})
+            logging.info(f"[PENDING_AUTOBAN] {ip} eseguito dopo {entry['timeout_minutes']}min di attesa")
+        else:
+            still_pending[ip] = entry
+
+    _save_pending_autobans(still_pending)
+    return executed
+
+
 # --- CONFIGURAZIONE PATH ---
 BAN_DB_PATH = "/opt/nanobot/data/bans.json"
 RECIDIVI_DB_PATH = "/opt/nanobot/data/recidivi.json"  # Nuovo file per lo storico
