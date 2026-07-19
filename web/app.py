@@ -3628,6 +3628,135 @@ async def page_playbooks(request: Request):
     return templates.TemplateResponse("playbooks.html", {"request": request})
 
 
+
+# ============================================================
+# PLAYBOOK EDITOR API - Fase 5.2b
+# ============================================================
+
+@app.post("/api/playbooks/create")
+async def create_playbook(request: Request):
+    """Crea un nuovo playbook da JSON"""
+    try:
+        from modules.playbook_engine import get_playbook_engine
+        import yaml
+        
+        data = await request.json()
+        
+        # Validazione campi obbligatori
+        required = ['id', 'name', 'trigger', 'actions']
+        for field in required:
+            if field not in data:
+                return {"success": False, "error": f"Campo obbligatorio mancante: {field}"}
+        
+        # Validazione struttura
+        if not isinstance(data['trigger'], dict):
+            return {"success": False, "error": "Trigger deve essere un oggetto"}
+        if not isinstance(data['actions'], list):
+            return {"success": False, "error": "Actions deve essere una lista"}
+        
+        # Prepara il playbook
+        playbook_data = {
+            'id': data['id'],
+            'name': data['name'],
+            'description': data.get('description', ''),
+            'enabled': data.get('enabled', True),
+            'trigger': data['trigger'],
+            'actions': data['actions']
+        }
+        
+        # Salva come file YAML
+        filename = f"/opt/nanobot/playbooks/{data['id']}.yml"
+        with open(filename, 'w', encoding='utf-8') as f:
+            yaml.dump(playbook_data, f, default_flow_style=False, allow_unicode=True, sort_keys=False)
+        
+        # Ricarica i playbook
+        engine = get_playbook_engine()
+        engine.load_all_playbooks()
+        
+        return {
+            "success": True,
+            "playbook_id": data['id'],
+            "message": f"Playbook '{data['name']}' creato con successo"
+        }
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+@app.put("/api/playbooks/{playbook_id}")
+async def update_playbook(playbook_id: str, request: Request):
+    """Aggiorna un playbook esistente"""
+    try:
+        from modules.playbook_engine import get_playbook_engine
+        import yaml
+        
+        engine = get_playbook_engine()
+        
+        if playbook_id not in engine.playbooks:
+            return {"success": False, "error": "Playbook non trovato"}
+        
+        data = await request.json()
+        playbook = engine.playbooks[playbook_id]
+        source_file = playbook.get('_source_file')
+        
+        if not source_file:
+            return {"success": False, "error": "File sorgente non trovato"}
+        
+        # Aggiorna i dati
+        playbook_data = {
+            'id': playbook_id,
+            'name': data.get('name', playbook.get('name')),
+            'description': data.get('description', playbook.get('description', '')),
+            'enabled': data.get('enabled', playbook.get('enabled', True)),
+            'trigger': data.get('trigger', playbook.get('trigger', {})),
+            'actions': data.get('actions', playbook.get('actions', []))
+        }
+        
+        # Salva il file YAML aggiornato
+        with open(source_file, 'w', encoding='utf-8') as f:
+            yaml.dump(playbook_data, f, default_flow_style=False, allow_unicode=True, sort_keys=False)
+        
+        # Ricarica i playbook
+        engine.load_all_playbooks()
+        
+        return {
+            "success": True,
+            "playbook_id": playbook_id,
+            "message": f"Playbook '{playbook_data['name']}' aggiornato con successo"
+        }
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+@app.get("/api/playbooks/{playbook_id}/yaml")
+async def get_playbook_yaml(playbook_id: str):
+    """Ottieni il contenuto YAML grezzo di un playbook"""
+    try:
+        from modules.playbook_engine import get_playbook_engine
+        import yaml
+        
+        engine = get_playbook_engine()
+        
+        if playbook_id not in engine.playbooks:
+            return {"success": False, "error": "Playbook non trovato"}
+        
+        playbook = engine.playbooks[playbook_id]
+        source_file = playbook.get('_source_file')
+        
+        if not source_file:
+            return {"success": False, "error": "File sorgente non trovato"}
+        
+        with open(source_file, 'r', encoding='utf-8') as f:
+            yaml_content = f.read()
+        
+        return {
+            "success": True,
+            "yaml": yaml_content
+        }
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+@app.get("/playbook-editor")
+async def page_playbook_editor(request: Request):
+    return templates.TemplateResponse("playbook_editor.html", {"request": request})
+
+
 if __name__ == "__main__":
     import uvicorn
     uvicorn.run(app, host="0.0.0.0", port=8000)

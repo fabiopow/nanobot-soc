@@ -1,0 +1,411 @@
+{% extends "base.html" %}
+{% block content %}
+
+<!-- Intestazione -->
+<div style="display: flex; align-items: center; gap: 20px; margin-bottom: 30px; padding: 15px; background: #0f1115; border-radius: 8px; border: 1px solid #1a2a3a;">
+    <svg width="50" height="50" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
+        <path d="M50 5 L93 25 L93 75 L50 95 L7 75 L7 25 Z" fill="none" stroke="#00d4ff" stroke-width="6" stroke-linejoin="round"/>
+        <path d="M35 30 L35 70 L65 30 L65 70" stroke="#ffffff" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle cx="50" cy="50" r="8" fill="#00d4ff"/>
+    </svg>
+    <h1 style="margin: 0; color: #fff; font-size: 2rem; letter-spacing: 4px; border: none; padding: 0; font-family: 'JetBrains Mono', monospace;">
+        NANOBOT <span style="color: #00d4ff;">PLAYBOOK EDITOR</span>
+    </h1>
+</div>
+
+<!-- Tabs -->
+<div style="display: flex; gap: 10px; margin-bottom: 20px;">
+    <button id="tab-visual" onclick="switchTab('visual')" style="padding: 10px 20px; background: #00d4ff; color: #0f1115; border: none; border-radius: 6px; font-weight: bold; font-family: 'JetBrains Mono', monospace; cursor: pointer;">
+        🎨 Editor Visuale
+    </button>
+    <button id="tab-yaml" onclick="switchTab('yaml')" style="padding: 10px 20px; background: #161b22; color: #cbd5e1; border: 1px solid #1a2a3a; border-radius: 6px; font-weight: bold; font-family: 'JetBrains Mono', monospace; cursor: pointer;">
+        📝 Editor YAML
+    </button>
+    <button id="tab-preview" onclick="switchTab('preview')" style="padding: 10px 20px; background: #161b22; color: #cbd5e1; border: 1px solid #1a2a3a; border-radius: 6px; font-weight: bold; font-family: 'JetBrains Mono', monospace; cursor: pointer;">
+        👁️ Anteprima Flusso
+    </button>
+</div>
+
+<!-- Visual Editor -->
+<div id="editor-visual" style="padding: 20px; background: #0f1115; border-radius: 8px; border: 1px solid #1a2a3a;">
+    <h2 style="color: #fff; font-size: 1.2rem; margin-bottom: 20px; font-family: 'JetBrains Mono', monospace;">
+        📋 Informazioni Base
+    </h2>
+    
+    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 30px;">
+        <div>
+            <label style="display: block; color: #8b949e; font-size: 0.9rem; margin-bottom: 8px; font-family: 'JetBrains Mono', monospace;">ID (univoco) *</label>
+            <input type="text" id="pb-id" placeholder="es: custom_ransomware" style="width: 100%; padding: 10px; background: #0a0c10; border: 1px solid #1a2a3a; border-radius: 6px; color: #fff; font-family: 'JetBrains Mono', monospace;">
+        </div>
+        <div>
+            <label style="display: block; color: #8b949e; font-size: 0.9rem; margin-bottom: 8px; font-family: 'JetBrains Mono', monospace;">Nome *</label>
+            <input type="text" id="pb-name" placeholder="es: Custom Ransomware Response" style="width: 100%; padding: 10px; background: #0a0c10; border: 1px solid #1a2a3a; border-radius: 6px; color: #fff; font-family: 'JetBrains Mono', monospace;">
+        </div>
+    </div>
+    
+    <div style="margin-bottom: 30px;">
+        <label style="display: block; color: #8b949e; font-size: 0.9rem; margin-bottom: 8px; font-family: 'JetBrains Mono', monospace;">Descrizione</label>
+        <textarea id="pb-description" placeholder="Descrizione del playbook..." style="width: 100%; padding: 10px; background: #0a0c10; border: 1px solid #1a2a3a; border-radius: 6px; color: #fff; font-family: 'JetBrains Mono', monospace; height: 80px; resize: vertical;"></textarea>
+    </div>
+
+    <h2 style="color: #fff; font-size: 1.2rem; margin-bottom: 20px; font-family: 'JetBrains Mono', monospace;">
+        🎯 Trigger Conditions
+    </h2>
+    
+    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 30px;">
+        <div>
+            <label style="display: block; color: #8b949e; font-size: 0.9rem; margin-bottom: 8px; font-family: 'JetBrains Mono', monospace;">Severity</label>
+            <select id="trigger-severity" multiple style="width: 100%; padding: 10px; background: #0a0c10; border: 1px solid #1a2a3a; border-radius: 6px; color: #fff; font-family: 'JetBrains Mono', monospace; height: 100px;">
+                <option value="CRITICAL">CRITICAL</option>
+                <option value="HIGH">HIGH</option>
+                <option value="MEDIUM">MEDIUM</option>
+                <option value="LOW">LOW</option>
+            </select>
+            <small style="color: #4b5563; font-size: 0.75rem;">Ctrl+Click per selezione multipla</small>
+        </div>
+        <div>
+            <label style="display: block; color: #8b949e; font-size: 0.9rem; margin-bottom: 8px; font-family: 'JetBrains Mono', monospace;">MITRE Techniques</label>
+            <input type="text" id="trigger-mitre" placeholder="es: T1486, T1490 (separati da virgola)" style="width: 100%; padding: 10px; background: #0a0c10; border: 1px solid #1a2a3a; border-radius: 6px; color: #fff; font-family: 'JetBrains Mono', monospace;">
+        </div>
+        <div>
+            <label style="display: block; color: #8b949e; font-size: 0.9rem; margin-bottom: 8px; font-family: 'JetBrains Mono', monospace;">Geografia</label>
+            <input type="text" id="trigger-geo" placeholder="es: RU, CN (separati da virgola)" style="width: 100%; padding: 10px; background: #0a0c10; border: 1px solid #1a2a3a; border-radius: 6px; color: #fff; font-family: 'JetBrains Mono', monospace;">
+        </div>
+        <div>
+            <label style="display: block; color: #8b949e; font-size: 0.9rem; margin-bottom: 8px; font-family: 'JetBrains Mono', monospace;">Reputation Minima</label>
+            <input type="number" id="trigger-reputation" placeholder="es: 80" min="0" max="100" style="width: 100%; padding: 10px; background: #0a0c10; border: 1px solid #1a2a3a; border-radius: 6px; color: #fff; font-family: 'JetBrains Mono', monospace;">
+        </div>
+        <div>
+            <label style="display: block; color: #8b949e; font-size: 0.9rem; margin-bottom: 8px; font-family: 'JetBrains Mono', monospace;">Actor Pattern</label>
+            <input type="text" id="trigger-actor" placeholder="es: TA-RU" style="width: 100%; padding: 10px; background: #0a0c10; border: 1px solid #1a2a3a; border-radius: 6px; color: #fff; font-family: 'JetBrains Mono', monospace;">
+        </div>
+    </div>
+
+    <h2 style="color: #fff; font-size: 1.2rem; margin-bottom: 20px; font-family: 'JetBrains Mono', monospace;">
+        ⚡ Azioni
+    </h2>
+    
+    <div id="actions-container" style="margin-bottom: 20px;"></div>
+    
+    <button onclick="addAction()" style="padding: 10px 20px; background: #22c55e; color: #0f1115; border: none; border-radius: 6px; font-weight: bold; font-family: 'JetBrains Mono', monospace; cursor: pointer;">
+        + Aggiungi Azione
+    </button>
+
+    <div style="margin-top: 30px; display: flex; gap: 15px;">
+        <button onclick="savePlaybook()" style="padding: 12px 30px; background: #00d4ff; color: #0f1115; border: none; border-radius: 6px; font-weight: bold; font-family: 'JetBrains Mono', monospace; cursor: pointer;">
+            💾 SALVA PLAYBOOK
+        </button>
+        <button onclick="testPlaybook()" style="padding: 12px 30px; background: #facc15; color: #0f1115; border: none; border-radius: 6px; font-weight: bold; font-family: 'JetBrains Mono', monospace; cursor: pointer;">
+            🧪 TEST PLAYBOOK
+        </button>
+        <button onclick="window.location.href='/playbooks'" style="padding: 12px 30px; background: #161b22; color: #cbd5e1; border: 1px solid #1a2a3a; border-radius: 6px; font-weight: bold; font-family: 'JetBrains Mono', monospace; cursor: pointer;">
+            ❌ ANNULLA
+        </button>
+    </div>
+</div>
+
+<!-- YAML Editor -->
+<div id="editor-yaml" style="display: none; padding: 20px; background: #0f1115; border-radius: 8px; border: 1px solid #1a2a3a;">
+    <h2 style="color: #fff; font-size: 1.2rem; margin-bottom: 20px; font-family: 'JetBrains Mono', monospace;">
+        📝 Editor YAML
+    </h2>
+    <textarea id="yaml-editor" style="width: 100%; height: 500px; background: #0a0c10; border: 1px solid #1a2a3a; border-radius: 6px; padding: 15px; font-family: 'JetBrains Mono', monospace; font-size: 0.9rem; color: #22c55e; resize: vertical; outline: none;" spellcheck="false"></textarea>
+    
+    <div style="margin-top: 20px; display: flex; gap: 15px;">
+        <button onclick="saveFromYaml()" style="padding: 12px 30px; background: #00d4ff; color: #0f1115; border: none; border-radius: 6px; font-weight: bold; font-family: 'JetBrains Mono', monospace; cursor: pointer;">
+            💾 SALVA DA YAML
+        </button>
+        <button onclick="validateYaml()" style="padding: 12px 30px; background: #22c55e; color: #0f1115; border: none; border-radius: 6px; font-weight: bold; font-family: 'JetBrains Mono', monospace; cursor: pointer;">
+            ✓ VALIDA YAML
+        </button>
+    </div>
+</div>
+
+<!-- Preview -->
+<div id="editor-preview" style="display: none; padding: 20px; background: #0f1115; border-radius: 8px; border: 1px solid #1a2a3a;">
+    <h2 style="color: #fff; font-size: 1.2rem; margin-bottom: 20px; font-family: 'JetBrains Mono', monospace;">
+        👁️ Anteprima Flusso
+    </h2>
+    <div id="flow-preview" style="padding: 20px; background: #0a0c10; border-radius: 6px; min-height: 300px;"></div>
+</div>
+
+<script>
+let actionCount = 0;
+
+function switchTab(tab) {
+    // Nascondi tutti i tab
+    document.getElementById('editor-visual').style.display = 'none';
+    document.getElementById('editor-yaml').style.display = 'none';
+    document.getElementById('editor-preview').style.display = 'none';
+    
+    // Resetta tutti i bottoni
+    document.getElementById('tab-visual').style.background = '#161b22';
+    document.getElementById('tab-visual').style.color = '#cbd5e1';
+    document.getElementById('tab-yaml').style.background = '#161b22';
+    document.getElementById('tab-yaml').style.color = '#cbd5e1';
+    document.getElementById('tab-preview').style.background = '#161b22';
+    document.getElementById('tab-preview').style.color = '#cbd5e1';
+    
+    // Mostra il tab selezionato
+    document.getElementById(`editor-${tab}`).style.display = 'block';
+    document.getElementById(`tab-${tab}`).style.background = '#00d4ff';
+    document.getElementById(`tab-${tab}`).style.color = '#0f1115';
+    
+    // Se è il tab YAML, genera lo YAML dal form
+    if (tab === 'yaml') {
+        generateYamlFromForm();
+    }
+    
+    // Se è il tab preview, genera l'anteprima
+    if (tab === 'preview') {
+        generateFlowPreview();
+    }
+}
+
+function addAction() {
+    actionCount++;
+    const container = document.getElementById('actions-container');
+    const actionDiv = document.createElement('div');
+    actionDiv.id = `action-${actionCount}`;
+    actionDiv.style.cssText = 'padding: 15px; background: #161b22; border: 1px solid #1a2a3a; border-radius: 6px; margin-bottom: 15px;';
+    
+    actionDiv.innerHTML = `
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
+            <h3 style="color: #fff; font-size: 1rem; margin: 0; font-family: 'JetBrains Mono', monospace;">Azione #${actionCount}</h3>
+            <button onclick="removeAction(${actionCount})" style="background: #dc2626; color: white; border: none; padding: 6px 12px; border-radius: 4px; cursor: pointer; font-family: 'JetBrains Mono', monospace;">
+                ✕ Rimuovi
+            </button>
+        </div>
+        <div style="display: grid; grid-template-columns: 1fr 2fr; gap: 15px;">
+            <div>
+                <label style="display: block; color: #8b949e; font-size: 0.9rem; margin-bottom: 8px; font-family: 'JetBrains Mono', monospace;">Tipo Azione</label>
+                <select id="action-type-${actionCount}" onchange="updateActionConfig(${actionCount})" style="width: 100%; padding: 10px; background: #0a0c10; border: 1px solid #1a2a3a; border-radius: 6px; color: #fff; font-family: 'JetBrains Mono', monospace;">
+                    <option value="telegram_alert">📱 Telegram Alert</option>
+                    <option value="auto_ban">🚫 Auto Ban</option>
+                    <option value="log_event">📝 Log Event</option>
+                    <option value="auto_quarantine">🔒 Auto Quarantine</option>
+                </select>
+            </div>
+            <div id="action-config-${actionCount}">
+                <!-- Config dinamica -->
+            </div>
+        </div>
+    `;
+    
+    container.appendChild(actionDiv);
+    updateActionConfig(actionCount);
+}
+
+function updateActionConfig(actionId) {
+    const type = document.getElementById(`action-type-${actionId}`).value;
+    const configDiv = document.getElementById(`action-config-${actionId}`);
+    
+    let configHtml = '';
+    
+    if (type === 'telegram_alert') {
+        configHtml = `
+            <label style="display: block; color: #8b949e; font-size: 0.9rem; margin-bottom: 8px; font-family: 'JetBrains Mono', monospace;">Messaggio</label>
+            <textarea id="action-msg-${actionId}" placeholder="Usa {ip}, {severity}, {actor} per variabili" style="width: 100%; padding: 10px; background: #0a0c10; border: 1px solid #1a2a3a; border-radius: 6px; color: #fff; font-family: 'JetBrains Mono', monospace; height: 80px;"></textarea>
+        `;
+    } else if (type === 'auto_ban') {
+        configHtml = `
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+                <div>
+                    <label style="display: block; color: #8b949e; font-size: 0.9rem; margin-bottom: 8px; font-family: 'JetBrains Mono', monospace;">Durata</label>
+                    <input type="text" id="action-duration-${actionId}" placeholder="es: 24h" value="24h" style="width: 100%; padding: 10px; background: #0a0c10; border: 1px solid #1a2a3a; border-radius: 6px; color: #fff; font-family: 'JetBrains Mono', monospace;">
+                </div>
+                <div>
+                    <label style="display: block; color: #8b949e; font-size: 0.9rem; margin-bottom: 8px; font-family: 'JetBrains Mono', monospace;">Motivo</label>
+                    <input type="text" id="action-reason-${actionId}" placeholder="Motivo del ban" style="width: 100%; padding: 10px; background: #0a0c10; border: 1px solid #1a2a3a; border-radius: 6px; color: #fff; font-family: 'JetBrains Mono', monospace;">
+                </div>
+            </div>
+        `;
+    } else if (type === 'log_event') {
+        configHtml = `
+            <label style="display: block; color: #8b949e; font-size: 0.9rem; margin-bottom: 8px; font-family: 'JetBrains Mono', monospace;">File Log</label>
+            <input type="text" id="action-file-${actionId}" placeholder="/opt/nanobot/logs/custom.log" value="/opt/nanobot/logs/playbook_actions.log" style="width: 100%; padding: 10px; background: #0a0c10; border: 1px solid #1a2a3a; border-radius: 6px; color: #fff; font-family: 'JetBrains Mono', monospace;">
+        `;
+    }
+    
+    configDiv.innerHTML = configHtml;
+}
+
+function removeAction(actionId) {
+    document.getElementById(`action-${actionId}`).remove();
+}
+
+function collectFormData() {
+    const data = {
+        id: document.getElementById('pb-id').value,
+        name: document.getElementById('pb-name').value,
+        description: document.getElementById('pb-description').value,
+        enabled: true,
+        trigger: {},
+        actions: []
+    };
+    
+    // Trigger
+    const severitySelect = document.getElementById('trigger-severity');
+    const severity = Array.from(severitySelect.selectedOptions).map(opt => opt.value);
+    if (severity.length > 0) data.trigger.severity = severity.length === 1 ? severity[0] : severity;
+    
+    const mitre = document.getElementById('trigger-mitre').value;
+    if (mitre) data.trigger.mitre_techniques = mitre.split(',').map(s => s.trim());
+    
+    const geo = document.getElementById('trigger-geo').value;
+    if (geo) data.trigger.geo = geo.split(',').map(s => s.trim());
+    
+    const reputation = document.getElementById('trigger-reputation').value;
+    if (reputation) data.trigger.min_reputation = parseInt(reputation);
+    
+    const actor = document.getElementById('trigger-actor').value;
+    if (actor) data.trigger.actor_pattern = actor;
+    
+    // Actions
+    const actionDivs = document.querySelectorAll('[id^="action-"]');
+    actionDivs.forEach(div => {
+        const actionId = div.id.split('-')[1];
+        const type = document.getElementById(`action-type-${actionId}`).value;
+        
+        const action = { type, config: {} };
+        
+        if (type === 'telegram_alert') {
+            action.config.message = document.getElementById(`action-msg-${actionId}`).value;
+        } else if (type === 'auto_ban') {
+            action.config.duration = document.getElementById(`action-duration-${actionId}`).value;
+            action.config.reason = document.getElementById(`action-reason-${actionId}`).value;
+        } else if (type === 'log_event') {
+            action.config.file = document.getElementById(`action-file-${actionId}`).value;
+        }
+        
+        data.actions.push(action);
+    });
+    
+    return data;
+}
+
+function generateYamlFromForm() {
+    const data = collectFormData();
+    const yaml = jsyaml.dump(data, { lineWidth: -1 });
+    document.getElementById('yaml-editor').value = yaml;
+}
+
+async function savePlaybook() {
+    const data = collectFormData();
+    
+    if (!data.id || !data.name) {
+        alert('ID e Nome sono obbligatori');
+        return;
+    }
+    
+    if (data.actions.length === 0) {
+        alert('Devi aggiungere almeno un\'azione');
+        return;
+    }
+    
+    try {
+        const response = await fetch('/api/playbooks/create', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(data)
+        });
+        
+        const result = await response.json();
+        
+        if (result.success) {
+            alert(result.message);
+            window.location.href = '/playbooks';
+        } else {
+            alert('Errore: ' + result.error);
+        }
+    } catch (error) {
+        alert('Errore di rete: ' + error.message);
+    }
+}
+
+async function saveFromYaml() {
+    const yamlText = document.getElementById('yaml-editor').value;
+    
+    try {
+        const data = jsyaml.load(yamlText);
+        
+        const response = await fetch('/api/playbooks/create', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(data)
+        });
+        
+        const result = await response.json();
+        
+        if (result.success) {
+            alert(result.message);
+            window.location.href = '/playbooks';
+        } else {
+            alert('Errore: ' + result.error);
+        }
+    } catch (error) {
+        alert('Errore YAML: ' + error.message);
+    }
+}
+
+function validateYaml() {
+    const yamlText = document.getElementById('yaml-editor').value;
+    
+    try {
+        const data = jsyaml.load(yamlText);
+        
+        // Validazione struttura
+        if (!data.id) throw new Error('Campo "id" mancante');
+        if (!data.name) throw new Error('Campo "name" mancante');
+        if (!data.trigger) throw new Error('Campo "trigger" mancante');
+        if (!data.actions || !Array.isArray(data.actions)) throw new Error('Campo "actions" deve essere una lista');
+        
+        alert('✅ YAML valido!');
+    } catch (error) {
+        alert('❌ Errore YAML: ' + error.message);
+    }
+}
+
+function generateFlowPreview() {
+    const data = collectFormData();
+    const previewDiv = document.getElementById('flow-preview');
+    
+    let html = '<div style="font-family: \'JetBrains Mono\', monospace;">';
+    
+    // Trigger
+    html += '<div style="padding: 15px; background: #1a2a3a; border-radius: 6px; margin-bottom: 20px;">';
+    html += '<h3 style="color: #00d4ff; margin: 0 0 10px 0;">🎯 TRIGGER</h3>';
+    html += '<div style="color: #cbd5e1;">';
+    Object.entries(data.trigger).forEach(([key, value]) => {
+        html += `<div style="margin-bottom: 5px;"><strong>${key}:</strong> ${Array.isArray(value) ? value.join(', ') : value}</div>`;
+    });
+    html += '</div></div>';
+    
+    // Arrow
+    html += '<div style="text-align: center; color: #00d4ff; font-size: 2rem; margin: 10px 0;">↓</div>';
+    
+    // Actions
+    html += '<div style="padding: 15px; background: #1a2a3a; border-radius: 6px;">';
+    html += '<h3 style="color: #22c55e; margin: 0 0 10px 0;">⚡ AZIONI</h3>';
+    data.actions.forEach((action, idx) => {
+        html += `<div style="padding: 10px; background: #0f1115; border-radius: 4px; margin-bottom: 10px;">`;
+        html += `<div style="color: #facc15; font-weight: bold;">${idx + 1}. ${action.type}</div>`;
+        html += `<div style="color: #8b949e; font-size: 0.85rem; margin-top: 5px;">`;
+        Object.entries(action.config).forEach(([key, value]) => {
+            html += `${key}: ${value} `;
+        });
+        html += '</div></div>';
+    });
+    html += '</div>';
+    
+    html += '</div>';
+    previewDiv.innerHTML = html;
+}
+
+// Carica jsyaml da CDN
+const script = document.createElement('script');
+script.src = 'https://cdn.jsdelivr.net/npm/js-yaml@4.1.0/dist/js-yaml.min.js';
+document.head.appendChild(script);
+</script>
+
+{% endblock %}
