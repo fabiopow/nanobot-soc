@@ -14,6 +14,24 @@ from pathlib import Path
 PLAYBOOKS_DIR = "/opt/nanobot/playbooks"
 logger = logging.getLogger("nanobot.playbook_engine")
 
+
+def log_execution(playbook_id, playbook_name, event_ip, actions_results, simulated=False):
+    """Registra l'esecuzione di un playbook in un file di audit"""
+    log_file = "/opt/nanobot/data/playbook_executions.jsonl"
+    os.makedirs(os.path.dirname(log_file), exist_ok=True)
+    
+    record = {
+        "timestamp": datetime.now().isoformat(),
+        "playbook_id": playbook_id,
+        "playbook_name": playbook_name,
+        "target_ip": event_ip,
+        "simulated": simulated,
+        "actions": [{"action": a.get("action"), "status": a.get("status")} for a in actions_results]
+    }
+    
+    with open(log_file, "a") as f:
+        f.write(json.dumps(record) + "\n")
+
 class PlaybookEngine:
     """
     Motore per caricare, validare ed eseguire playbook YAML
@@ -375,6 +393,9 @@ class PlaybookEngine:
                     'actions_executed': action_results,
                     'simulated': simulate
                 })
+                
+                # Registra l'esecuzione nell'audit log
+                log_execution(playbook_id, playbook.get('name', 'N/A'), event.get('ip', 'N/A'), action_results, simulate)
         
         return results
     

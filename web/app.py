@@ -3757,6 +3757,62 @@ async def page_playbook_editor(request: Request):
     return templates.TemplateResponse("playbook_editor.html", {"request": request})
 
 
+
+@app.get("/api/playbooks/stats")
+async def get_playbooks_stats():
+    """Ottiene statistiche aggregate sui playbook"""
+    try:
+        from modules.playbook_engine import get_playbook_engine
+        engine = get_playbook_engine()
+        playbooks = engine.list_playbooks()
+        
+        log_file = "/opt/nanobot/data/playbook_executions.jsonl"
+        executions = []
+        if os.path.exists(log_file):
+            with open(log_file, 'r') as f:
+                executions = [json.loads(line) for line in f if line.strip()]
+        
+        # Calcola statistiche
+        total_executions = len(executions)
+        simulated_executions = sum(1 for e in executions if e.get('simulated'))
+        real_executions = total_executions - simulated_executions
+        
+        # Playbook più attivi
+        pb_counts = Counter(e.get('playbook_name', 'Unknown') for e in executions)
+        top_playbooks = [{"name": name, "count": count} for name, count in pb_counts.most_common(3)]
+        
+        return {
+            "success": True,
+            "stats": {
+                "total_playbooks": len(playbooks),
+                "active_playbooks": sum(1 for p in playbooks if p.get('enabled')),
+                "total_executions": total_executions,
+                "real_executions": real_executions,
+                "simulated_executions": simulated_executions,
+                "top_playbooks": top_playbooks
+            }
+        }
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+@app.get("/api/playbooks/executions")
+async def get_playbooks_executions(limit: int = 50):
+    """Ottiene lo storico delle esecuzioni dei playbook"""
+    try:
+        log_file = "/opt/nanobot/data/playbook_executions.jsonl"
+        executions = []
+        if os.path.exists(log_file):
+            with open(log_file, 'r') as f:
+                # Leggi le ultime 'limit' righe (in ordine inverso per avere le più recenti prima)
+                lines = f.readlines()
+                for line in reversed(lines[-limit:]):
+                    if line.strip():
+                        executions.append(json.loads(line))
+        
+        return {"success": True, "executions": executions}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
 if __name__ == "__main__":
     import uvicorn
     uvicorn.run(app, host="0.0.0.0", port=8000)
