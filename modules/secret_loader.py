@@ -6,31 +6,49 @@ Cache in memoria per performance.
 """
 
 import os
+import json
 import threading
 
 SECRETS_PATH = "/opt/nanobot/config/secrets.env"
+API_KEYS_PATH = "/opt/nanobot/config/api_keys.json"
 _cache = {}
 _cache_lock = threading.Lock()
 _loaded = False
 
 
 def _load_secrets_file():
-    """Carica il file secrets.env in cache."""
+    """Carica il file secrets.env in cache, con fallback su api_keys.json."""
     global _loaded
     secrets = {}
-    if not os.path.exists(SECRETS_PATH):
-        return secrets
-    try:
-        with open(SECRETS_PATH, 'r') as f:
-            for line in f:
-                line = line.strip()
-                if not line or line.startswith('#'):
-                    continue
-                if '=' in line:
-                    key, value = line.split('=', 1)
-                    secrets[key.strip()] = value.strip().strip('"\'')
-    except Exception as e:
-        print(f"[SECRET_LOADER] Errore lettura secrets.env: {e}")
+    
+    # 1. Carica da secrets.env (formato KEY=VALUE)
+    if os.path.exists(SECRETS_PATH):
+        try:
+            with open(SECRETS_PATH, 'r') as f:
+                for line in f:
+                    line = line.strip()
+                    if not line or line.startswith('#'):
+                        continue
+                    if '=' in line:
+                        key, value = line.split('=', 1)
+                        secrets[key.strip()] = value.strip().strip('"\'')
+        except Exception as e:
+            print(f"[SECRET_LOADER] Errore lettura secrets.env: {e}")
+    
+    # 2. Fallback: carica da api_keys.json (formato JSON)
+    if os.path.exists(API_KEYS_PATH):
+        try:
+            with open(API_KEYS_PATH, 'r') as f:
+                api_keys = json.load(f)
+                # Converti chiavi lowercase in UPPERCASE per compatibilità
+                for key, value in api_keys.items():
+                    upper_key = key.upper()
+                    # Non sovrascrivere se già presente in secrets.env
+                    if upper_key not in secrets:
+                        secrets[upper_key] = value
+        except Exception as e:
+            print(f"[SECRET_LOADER] Errore lettura api_keys.json: {e}")
+    
     return secrets
 
 
