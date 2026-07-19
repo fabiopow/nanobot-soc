@@ -134,7 +134,44 @@ class PlaybookEngine:
             if isinstance(trigger_geo, list):
                 if event_geo not in trigger_geo:
                     return False
-            else:
+
+        
+        # 6. AbuseIPDB Score (Fase 5.3)
+        if 'min_abuseipdb_score' in trigger:
+            try:
+                from modules.intel_extended import ti_abuseipdb
+                abuse_data = ti_abuseipdb(event.get('ip', ''))
+                if abuse_data.get("ok"):
+                    actual_score = abuse_data.get("score", 0)
+                    required_score = trigger['min_abuseipdb_score']
+                    if actual_score < required_score:
+                        return False
+                else:
+                    return False  # Se il lookup fallisce, non matchare
+            except Exception:
+                return False
+        
+        # 7. GreyNoise Classification (Fase 5.3)
+        if 'greynoise_classification' in trigger:
+            try:
+                from modules.intel_extended import ti_greynoise
+                gn_data = ti_greynoise(event.get('ip', ''))
+                if gn_data.get("ok"):
+                    actual_classification = gn_data.get("classification", "unknown")
+                    required_classification = trigger['greynoise_classification']
+                    
+                    if isinstance(required_classification, list):
+                        if actual_classification not in required_classification:
+                            return False
+                    else:
+                        if actual_classification != required_classification:
+                            return False
+                else:
+                    return False
+            except Exception:
+                return False
+        
+        return True            else:
                 if event_geo != trigger_geo:
                     return False
         

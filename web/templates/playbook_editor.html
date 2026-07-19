@@ -80,6 +80,20 @@
             <input type="text" id="trigger-actor" placeholder="es: TA-RU" style="width: 100%; padding: 10px; background: #0a0c10; border: 1px solid #1a2a3a; border-radius: 6px; color: #fff; font-family: 'JetBrains Mono', monospace;">
         </div>
     </div>
+        <div>
+            <label style="display: block; color: #8b949e; font-size: 0.9rem; margin-bottom: 8px; font-family: 'JetBrains Mono', monospace;">AbuseIPDB Score Minimo</label>
+            <input type="number" id="trigger-abuseipdb" placeholder="es: 80 (0-100)" min="0" max="100" style="width: 100%; padding: 10px; background: #0a0c10; border: 1px solid #1a2a3a; border-radius: 6px; color: #fff; font-family: 'JetBrains Mono', monospace;">
+        </div>
+        <div>
+            <label style="display: block; color: #8b949e; font-size: 0.9rem; margin-bottom: 8px; font-family: 'JetBrains Mono', monospace;">GreyNoise Classification</label>
+            <select id="trigger-greynoise" style="width: 100%; padding: 10px; background: #0a0c10; border: 1px solid #1a2a3a; border-radius: 6px; color: #fff; font-family: 'JetBrains Mono', monospace;">
+                <option value="">-- Nessuno --</option>
+                <option value="malicious">☠️ Malicious</option>
+                <option value="benign">✅ Benign</option>
+                <option value="noise">📡 Noise (Scanner)</option>
+            </select>
+        </div>
+    </div>
 
     <h2 style="color: #fff; font-size: 1.2rem; margin-bottom: 20px; font-family: 'JetBrains Mono', monospace;">
         ⚡ Azioni
@@ -260,6 +274,12 @@ function collectFormData() {
     
     const actor = document.getElementById('trigger-actor').value;
     if (actor) data.trigger.actor_pattern = actor;
+    
+    const abuseipdb = document.getElementById('trigger-abuseipdb').value;
+    if (abuseipdb) data.trigger.min_abuseipdb_score = parseInt(abuseipdb);
+    
+    const greynoise = document.getElementById('trigger-greynoise').value;
+    if (greynoise) data.trigger.greynoise_classification = greynoise;
     
     // Actions
     const actionDivs = document.querySelectorAll('[id^="action-"]');
