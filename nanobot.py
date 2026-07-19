@@ -7882,44 +7882,102 @@ def uba_alert_watcher():
             from modules import telegram_uba
             telegram_uba.check_and_send_uba_alerts()
             telegram_uba.check_and_send_geo_alerts()
+
             from modules import correlation_engine
             correlation_engine.check_and_send_correlated_alerts()
+
             from modules import campaign_engine
             campaign_engine.check_and_send_campaign_alerts()
+
             from modules import threat_intel_defense
             threat_intel_defense.check_and_enforce_threat_intel_bans()
+
             from modules.ban_manager import check_and_process_expired_bans
             check_and_process_expired_bans()
-        except Exception as e:
-            pass # Silenzioso per non intasare i log
-        time.sleep(60) # Controlla ogni 60 secondi
 
-# Avvia il thread in background
+        except Exception:
+            pass  # Silenzioso per non intasare i log
+
+        time.sleep(60)  # Controlla ogni 60 secondi
+
+
+# Avvia il thread in background (UBA, Geo, Correlated, Campaign, Threat Intel, Expired Bans)
 watcher_thread = threading.Thread(target=uba_alert_watcher, daemon=True)
 watcher_thread.start()
 
+# ---------------------------------------------------------
+# MAIN LOOP
+# ---------------------------------------------------------
 if __name__ == "__main__":
     import datetime
     import sys
     import traceback
+    import threading
+    import time
+
+    logger.info("=" * 70)
+    logger.info("DEBUG: Entrato nel blocco __main__")
+    logger.info(f"DEBUG: __name__ = {__name__}")
+    logger.info("=" * 70)
 
     # Estetica di avvio
     start_ts = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    print("\n" + "="*55)
+    print("\n" + "=" * 55)
     print(f"🚀 NANOBOT SOC ENTERPRISE v3.1 - {start_ts}")
     print("    [Interfaccia API: Telegram Native]")
     print("    [Stato: Interactive Protection Enabled]")
-    print("="*55 + "\n", flush=True)
+    print("=" * 55 + "\n", flush=True)
 
+    # ============================================================
+    # CRON PENDING AUTO-BAN (ogni 60 secondi)
+    # ============================================================
+    def pending_cron_loop():
+
+        logger.info("DEBUG: pending_cron_loop() AVVIATO")
+
+        while True:
+            try:
+                logger.info("DEBUG: Heartbeat pending_cron_loop")
+
+                from modules.ban_manager import process_pending_autobans
+
+                executed = process_pending_autobans()
+
+                logger.info(f"DEBUG: process_pending_autobans() -> {executed}")
+
+                if executed:
+                    logger.info(f"CRON: Pending eseguiti -> {executed}")
+
+            except Exception:
+                logger.exception("CRON: Eccezione nel pending_cron_loop")
+
+            time.sleep(60)
+
+    logger.info("DEBUG: Creo pending_thread")
+
+    pending_thread = threading.Thread(
+        target=pending_cron_loop,
+        daemon=True,
+        name="PendingCronThread"
+    )
+
+    logger.info("DEBUG: pending_thread creato")
+
+    pending_thread.start()
+
+    logger.info("DEBUG: pending_thread AVVIATO")
+
+    # ============================================================
+    # AVVIO DEL MOTORE PRINCIPALE
+    # ============================================================
     try:
+        logger.info("DEBUG: Chiamo main()")
         main()
+        logger.info("DEBUG: main() è terminata")
     except KeyboardInterrupt:
+        logger.info("DEBUG: KeyboardInterrupt")
         print("\n👋 Spegnimento Nanobot richiesto (CTRL+C).")
         sys.exit(0)
-    except Exception as e:
-        print(f"\n❌ CRASH IRREVERSIBILE: {e}")
-        traceback.print_exc()
+    except Exception:
+        logger.exception("DEBUG: Eccezione fatale nel main")
         sys.exit(1)
-# Release sync fix
-
-

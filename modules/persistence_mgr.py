@@ -287,3 +287,66 @@ def get_active_bans_count():
     count = cursor.fetchone()[0]
     conn.close()
     return count
+
+# ============================================================
+# COOLDOWN MANAGER (SQLite-based)
+# ============================================================
+
+def cooldown_get(ip, action):
+    """
+    Ritorna il timestamp di scadenza del cooldown per un IP/azione.
+    """
+    try:
+        conn = sqlite3.connect(DB_PATH)
+        cursor = conn.cursor()
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS cooldowns (
+                ip TEXT,
+                action TEXT,
+                expires_at DATETIME,
+                PRIMARY KEY (ip, action)
+            )
+        """)
+        cursor.execute("SELECT expires_at FROM cooldowns WHERE ip = ? AND action = ?", (ip, action))
+        row = cursor.fetchone()
+        conn.close()
+        return row[0] if row else None
+    except Exception as e:
+        print(f"[COOLDOWN] Errore cooldown_get: {e}")
+        return None
+
+
+def cooldown_set(ip, action, minutes):
+    """
+    Imposta un cooldown per un IP/azione.
+    """
+    try:
+        expires_at = (datetime.now() + timedelta(minutes=minutes)).isoformat()
+        conn = sqlite3.connect(DB_PATH)
+        cursor = conn.cursor()
+        cursor.execute("""
+            INSERT OR REPLACE INTO cooldowns (ip, action, expires_at)
+            VALUES (?, ?, ?)
+        """, (ip, action, expires_at))
+        conn.commit()
+        conn.close()
+        return expires_at
+    except Exception as e:
+        print(f"[COOLDOWN] Errore cooldown_set: {e}")
+        return None
+
+
+def cooldown_clear(ip, action):
+    """
+    Rimuove il cooldown per un IP/azione.
+    """
+    try:
+        conn = sqlite3.connect(DB_PATH)
+        cursor = conn.cursor()
+        cursor.execute("DELETE FROM cooldowns WHERE ip = ? AND action = ?", (ip, action))
+        conn.commit()
+        conn.close()
+        return True
+    except Exception as e:
+        print(f"[COOLDOWN] Errore cooldown_clear: {e}")
+        return False

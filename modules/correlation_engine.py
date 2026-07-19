@@ -345,19 +345,28 @@ def enforce_autonomous_defense(hours=1):
                 print(f"[AUTONOMOUS_DEFENSE] 🛑 Cooldown attivo per {ip}, skip auto-ban")
                 continue
                 
-            # Esegui auto-ban
+            # Accoda auto-ban con timeout risk-adaptive (CRITICAL=3m, HIGH=10m, MEDIUM=20m, LOW=30m)
+            # invece di eseguirlo subito, per dare una finestra di revisione umana
+            from modules.ban_manager import queue_autoban, PENDING_TIMEOUT_MINUTES
+
             reason = f"Autonomous Defense: {len(vectors)} correlated vectors ({', '.join(vectors)})"
-            ban_result = ban_ip(
+
+            execute_at = queue_autoban(
                 ip=ip,
                 reason=reason,
+                severity=severity,
                 source="AutonomousDefense",
                 duration="24h",
                 actor_name="MULTI_VECTOR_AUTO",
                 campaign_id=f"AUTO-CORR-{ip.replace('.', '-')}"
             )
-            
-            if ban_result.get('active') == True:
-                print(f"[AUTONOMOUS_DEFENSE] 🚨 AUTO-BAN EXECUTED: {ip} (Risk: {risk}, Severity: {severity})")
+
+            if execute_at is not None:
+                timeout_min = PENDING_TIMEOUT_MINUTES.get(severity, 15)
+                print(
+                    f"[AUTONOMOUS_DEFENSE] ⏳ AUTO-BAN QUEUED: {ip} "
+                    f"(Risk: {risk}, Severity: {severity}, exec in {timeout_min}min)"
+                )
                 
                 # Invia alert Telegram
                 try:
