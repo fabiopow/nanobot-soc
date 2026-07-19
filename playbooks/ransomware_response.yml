@@ -1,0 +1,34 @@
+# Playbook di risposta a ransomware - Fase 5.2
+id: ransomware_response
+name: "🚨 Ransomware Response Protocol"
+description: "Protocollo di risposta automatica per rilevamento ransomware"
+enabled: true
+
+trigger:
+  severity: "CRITICAL"
+  mitre_techniques:
+    - "T1486"  # Data Encrypted for Impact
+    - "T1490"  # Inhibit System Recovery
+  min_reputation: 80
+
+actions:
+  - type: telegram_alert
+    config:
+      message: |
+        🚨 ALERT RANSOMWARE RILEVATO
+        IP: {ip}
+        Severity: {severity}
+        Attore: {actor}
+        
+        ⚡ Risposta automatica attivata
+        
+  - type: log_event
+    config:
+      file: "/opt/nanobot/logs/ransomware_alerts.log"
+    stop_on_failure: false
+    
+  - type: auto_ban
+    config:
+      duration: "72h"
+      reason: "Ransomware detected - automatic response"
+    stop_on_failure: true

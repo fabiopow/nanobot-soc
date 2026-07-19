@@ -3587,6 +3587,47 @@ async def get_ip_details(ip: str):
         return {"error": str(e)}
 
 
+
+# ============================================================
+# PLAYBOOK ENGINE API - Fase 5.2
+# ============================================================
+
+@app.get("/api/playbooks")
+async def list_playbooks():
+    """Lista tutti i playbook caricati"""
+    try:
+        from modules.playbook_engine import get_playbook_engine
+        engine = get_playbook_engine()
+        playbooks = engine.list_playbooks()
+        return {
+            "success": True,
+            "total": len(playbooks),
+            "playbooks": playbooks
+        }
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+@app.post("/api/playbooks/test")
+async def test_playbook(request: Request):
+    """Testa un playbook contro un evento simulato"""
+    try:
+        from modules.playbook_engine import get_playbook_engine
+        engine = get_playbook_engine()
+        data = await request.json()
+        event = data.get('event', {})
+        results = engine.process_event(event, simulate=True)
+        return {
+            "success": True,
+            "total_matched": len(results),
+            "results": results
+        }
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+@app.get("/playbooks")
+async def page_playbooks(request: Request):
+    return templates.TemplateResponse("playbooks.html", {"request": request})
+
+
 if __name__ == "__main__":
     import uvicorn
     uvicorn.run(app, host="0.0.0.0", port=8000)
@@ -3696,3 +3737,5 @@ async def get_actor_evolution(actor_id: str, hours: int = 72):
     except Exception as e:
         return {"error": str(e)}
 
+
+# ============================================================

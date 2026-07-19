@@ -358,7 +358,23 @@ def enforce_autonomous_defense(hours=1):
                 source="AutonomousDefense",
                 duration="24h",
                 actor_name="MULTI_VECTOR_AUTO",
-                campaign_id=f"AUTO-CORR-{ip.replace('.', '-')}"
+                campaign_id=f"AUTO-CORR-{ip.replace('.', '-')
+            
+            # Esegui playbook dinamici (Fase 5.2)
+            try:
+                playbook_event = {
+                    'ip': ip,
+                    'severity': severity,
+                    'actor_name': actor_name if 'actor_name' in locals() else 'UNKNOWN',
+                    'vectors': vectors if 'vectors' in locals() else [],
+                    'reason': reason if 'reason' in locals() else 'Correlated vectors detected',
+                    'campaign_id': campaign_id if 'campaign_id' in locals() else None
+                }
+                playbook_results = process_event_with_playbooks(playbook_event, simulate=False)
+                if playbook_results:
+                    print(f"[PLAYBOOK] {len(playbook_results)} playbook eseguiti per {ip}")
+            except Exception as e:
+                print(f"[PLAYBOOK] Errore esecuzione playbook: {e}")}"
             )
 
             if execute_at is not None:

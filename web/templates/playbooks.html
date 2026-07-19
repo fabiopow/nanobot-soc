@@ -1,0 +1,167 @@
+{% extends "base.html" %}
+{% block content %}
+
+<!-- Intestazione con Logo -->
+<div style="display: flex; align-items: center; gap: 20px; margin-bottom: 30px; padding: 15px; background: #0f1115; border-radius: 8px; border: 1px solid #1a2a3a;">
+    <svg width="50" height="50" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
+        <path d="M50 5 L93 25 L93 75 L50 95 L7 75 L7 25 Z" fill="none" stroke="#00d4ff" stroke-width="6" stroke-linejoin="round"/>
+        <path d="M35 30 L35 70 L65 30 L65 70" stroke="#ffffff" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle cx="50" cy="50" r="8" fill="#00d4ff"/>
+    </svg>
+    <h1 style="margin: 0; color: #fff; font-size: 2rem; letter-spacing: 4px; border: none; padding: 0; font-family: 'JetBrains Mono', monospace;">
+        NANOBOT <span style="color: #00d4ff;">SOAR PLAYBOOKS</span>
+    </h1>
+</div>
+
+<!-- Stats -->
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 20px; margin-bottom: 30px;">
+    <div style="padding: 20px; background: #0f1115; border-radius: 8px; border: 1px solid #1a2a3a;">
+        <div style="color: #8b949e; font-size: 0.9rem; margin-bottom: 8px; font-family: 'JetBrains Mono', monospace;">PLAYBOOK TOTALI</div>
+        <div style="font-size: 2rem; font-weight: bold; color: #fff; font-family: 'JetBrains Mono', monospace;" id="total-playbooks">-</div>
+    </div>
+    <div style="padding: 20px; background: #0f1115; border-radius: 8px; border: 1px solid #1a2a3a;">
+        <div style="color: #8b949e; font-size: 0.9rem; margin-bottom: 8px; font-family: 'JetBrains Mono', monospace;">PLAYBOOK ATTIVI</div>
+        <div style="font-size: 2rem; font-weight: bold; color: #22c55e; font-family: 'JetBrains Mono', monospace;" id="active-playbooks">-</div>
+    </div>
+    <div style="padding: 20px; background: #0f1115; border-radius: 8px; border: 1px solid #1a2a3a;">
+        <div style="color: #8b949e; font-size: 0.9rem; margin-bottom: 8px; font-family: 'JetBrains Mono', monospace;">STATO MOTORE</div>
+        <div style="font-size: 1.2rem; font-weight: bold; color: #00d4ff; font-family: 'JetBrains Mono', monospace;" id="engine-status">ONLINE</div>
+    </div>
+</div>
+
+<!-- Playbook List -->
+<div style="padding: 20px; background: #0f1115; border-radius: 8px; border: 1px solid #1a2a3a; margin-bottom: 30px;">
+    <h2 style="color: #fff; font-size: 1.2rem; margin-bottom: 20px; font-family: 'JetBrains Mono', monospace; border-bottom: 1px solid #1a2a3a; padding-bottom: 10px;">
+        📜 Playbook Registrati
+    </h2>
+    <div id="playbook-list" style="display: flex; flex-direction: column; gap: 15px;">
+        <div style="text-align: center; color: #8b949e; padding: 40px; font-family: 'JetBrains Mono', monospace;">Caricamento playbook in corso...</div>
+    </div>
+</div>
+
+<!-- Simulator -->
+<div style="padding: 20px; background: #0f1115; border-radius: 8px; border: 1px solid #1a2a3a;">
+    <h2 style="color: #fff; font-size: 1.2rem; margin-bottom: 20px; font-family: 'JetBrains Mono', monospace; border-bottom: 1px solid #1a2a3a; padding-bottom: 10px;">
+        🧪 Simulatore di Eventi
+    </h2>
+    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px;">
+        <div>
+            <label style="display: block; color: #8b949e; font-size: 0.9rem; margin-bottom: 8px; font-family: 'JetBrains Mono', monospace;">Payload Evento (JSON)</label>
+            <textarea id="event-payload" style="width: 100%; height: 300px; background: #0a0c10; border: 1px solid #1a2a3a; border-radius: 6px; padding: 15px; font-family: 'JetBrains Mono', monospace; font-size: 0.85rem; color: #22c55e; resize: vertical; outline: none;" spellcheck="false">{
+  "ip": "203.0.113.200",
+  "severity": "CRITICAL",
+  "actor_name": "TA-RU-APT29",
+  "geo": "RU",
+  "mitre_techniques": ["T1486", "T1490"],
+  "reputation": 95,
+  "reason": "Ransomware activity detected"
+}</textarea>
+            <button onclick="testPlaybook()" style="width: 100%; margin-top: 15px; padding: 12px; background: #dc2626; color: white; border: none; border-radius: 6px; font-weight: bold; font-family: 'JetBrains Mono', monospace; cursor: pointer; transition: background 0.3s;" onmouseover="this.style.background='#b91c1c'" onmouseout="this.style.background='#dc2626'">
+                ▶ ESEGUI SIMULAZIONE
+            </button>
+        </div>
+        <div>
+            <label style="display: block; color: #8b949e; font-size: 0.9rem; margin-bottom: 8px; font-family: 'JetBrains Mono', monospace;">Risultato Simulazione</label>
+            <pre id="simulation-result" style="width: 100%; height: 300px; background: #0a0c10; border: 1px solid #1a2a3a; border-radius: 6px; padding: 15px; font-family: 'JetBrains Mono', monospace; font-size: 0.85rem; color: #facc15; overflow: auto; margin: 0;">In attesa di simulazione...</pre>
+        </div>
+    </div>
+</div>
+
+<script>
+async function loadPlaybooks() {
+    try {
+        const response = await fetch('/api/playbooks');
+        const data = await response.json();
+        
+        document.getElementById('total-playbooks').textContent = data.total;
+        document.getElementById('active-playbooks').textContent = data.playbooks.filter(p => p.enabled).length;
+
+        const listContainer = document.getElementById('playbook-list');
+        listContainer.innerHTML = '';
+
+        if (data.total === 0) {
+            listContainer.innerHTML = '<div style="text-align: center; color: #8b949e; padding: 40px; font-family: \'JetBrains Mono\', monospace;">Nessun playbook trovato. Aggiungi file .yml in /opt/nanobot/playbooks/</div>';
+            return;
+        }
+
+        data.playbooks.forEach(pb => {
+            const statusBadge = pb.enabled 
+                ? '<span style="display: inline-block; padding: 4px 12px; background: rgba(34, 197, 94, 0.2); color: #22c55e; font-size: 0.75rem; border-radius: 4px; font-family: \'JetBrains Mono\', monospace; border: 1px solid rgba(34, 197, 94, 0.3);">ATTIVO</span>'
+                : '<span style="display: inline-block; padding: 4px 12px; background: rgba(239, 68, 68, 0.2); color: #ef4444; font-size: 0.75rem; border-radius: 4px; font-family: \'JetBrains Mono\', monospace; border: 1px solid rgba(239, 68, 68, 0.3);">DISABILITATO</span>';
+            
+            const triggers = Object.entries(pb.trigger || {}).map(([k, v]) => 
+                `<span style="display: inline-block; background: #1a2a3a; color: #94a3b8; font-size: 0.75rem; padding: 4px 8px; border-radius: 4px; margin-right: 6px; margin-bottom: 6px; font-family: \'JetBrains Mono\', monospace;">${k}: ${Array.isArray(v) ? v.join(', ') : v}</span>`
+            ).join('');
+
+            const html = `
+                <div style="padding: 20px; background: #161b22; border: 1px solid #1a2a3a; border-radius: 8px; transition: border-color 0.3s;" onmouseover="this.style.borderColor='#00d4ff'" onmouseout="this.style.borderColor='#1a2a3a'">
+                    <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 15px;">
+                        <div>
+                            <h3 style="color: #fff; font-size: 1.1rem; margin: 0 0 8px 0; font-family: 'JetBrains Mono', monospace;">${pb.name}</h3>
+                            <p style="color: #8b949e; font-size: 0.9rem; margin: 0 0 8px 0;">${pb.description}</p>
+                            <p style="color: #4b5563; font-size: 0.8rem; margin: 0; font-family: 'JetBrains Mono', monospace;">ID: ${pb.id} | File: ${pb.source_file ? pb.source_file.split('/').pop() : 'N/A'}</p>
+                        </div>
+                        <div style="display: flex; align-items: center; gap: 15px;">
+                            ${statusBadge}
+                            <button onclick="togglePlaybook('${pb.id}')" style="background: none; border: 1px solid #1a2a3a; color: #8b949e; padding: 8px 12px; border-radius: 6px; cursor: pointer; transition: all 0.3s;" onmouseover="this.style.color='#fff'; this.style.borderColor='#00d4ff'" onmouseout="this.style.color='#8b949e'; this.style.borderColor='#1a2a3a'" title="Abilita/Disabilita">
+                                ⚡ Toggle
+                            </button>
+                        </div>
+                    </div>
+                    <div style="margin-top: 15px;">
+                        <div style="color: #4b5563; font-size: 0.8rem; margin-bottom: 8px; font-family: 'JetBrains Mono', monospace;">TRIGGER CONDITIONS:</div>
+                        <div style="display: flex; flex-wrap: wrap;">${triggers}</div>
+                    </div>
+                    <div style="margin-top: 15px; display: flex; align-items: center; color: #8b949e; font-size: 0.85rem; font-family: 'JetBrains Mono', monospace;">
+                        📋 ${pb.actions_count} azioni configurate
+                    </div>
+                </div>
+            `;
+            listContainer.innerHTML += html;
+        });
+    } catch (error) {
+        console.error('Errore caricamento playbook:', error);
+    }
+}
+
+async function togglePlaybook(playbookId) {
+    try {
+        const response = await fetch(`/api/playbooks/${playbookId}/toggle`, { method: 'POST' });
+        const data = await response.json();
+        if (data.success) {
+            alert(data.message);
+            loadPlaybooks();
+        } else {
+            alert('Errore: ' + data.error);
+        }
+    } catch (error) {
+        alert('Errore di rete');
+    }
+}
+
+async function testPlaybook() {
+    const payloadStr = document.getElementById('event-payload').value;
+    const resultBox = document.getElementById('simulation-result');
+    
+    try {
+        const event = JSON.parse(payloadStr);
+        resultBox.textContent = '⏳ Esecuzione in corso...';
+        
+        const response = await fetch('/api/playbooks/test', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ event: event })
+        });
+        
+        const data = await response.json();
+        resultBox.textContent = JSON.stringify(data, null, 2);
+    } catch (error) {
+        resultBox.textContent = '❌ Errore JSON: ' + error.message;
+    }
+}
+
+// Carica all'avvio
+loadPlaybooks();
+</script>
+
+{% endblock %}

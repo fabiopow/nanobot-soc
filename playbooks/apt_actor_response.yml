@@ -1,0 +1,36 @@
+# Playbook per attori APT - Fase 5.2
+id: apt_actor_response
+name: "🎯 APT Actor Response Protocol"
+description: "Risposta automatica per attori threat intelligence noti"
+enabled: true
+
+trigger:
+  severity:
+    - "CRITICAL"
+    - "HIGH"
+  actor_pattern: "TA-RU"
+  geo:
+    - "RU"
+    - "CN"
+
+actions:
+  - type: telegram_alert
+    config:
+      message: |
+        🎯 APT ACTOR DETECTED
+        IP: {ip}
+        Attore: {actor}
+        Geo: {geo}
+        Severity: {severity}
+        
+        ⚡ Risposta automatica attivata
+        
+  - type: log_event
+    config:
+      file: "/opt/nanobot/logs/apt_alerts.log"
+      
+  - type: auto_ban
+    config:
+      duration: "48h"
+      reason: "APT actor detected - automatic response"
+    stop_on_failure: true
