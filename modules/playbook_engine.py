@@ -1,6 +1,7 @@
 """
-Dynamic Playbook Engine - Fase 5.2
+Dynamic Playbook Engine - Fase 5.2 + 5.3
 Motore di esecuzione playbook YAML-based per SOAR
+Con supporto trigger Threat Intelligence (AbuseIPDB, GreyNoise)
 """
 import os
 import yaml
@@ -73,11 +74,12 @@ class PlaybookEngine:
     def evaluate_trigger(self, playbook: Dict, event: Dict) -> bool:
         """
         Valuta se l'evento soddisfa le condizioni del trigger
-        Supporta: severity, mitre_techniques, vectors, reputation, actor_name, geo
+        Supporta: severity, mitre_techniques, vectors, reputation, actor_name, geo,
+                  min_abuseipdb_score, greynoise_classification (Fase 5.3)
         """
         trigger = playbook.get('trigger', {})
         
-        # Severity match
+        # 1. Severity match
         if 'severity' in trigger:
             event_severity = event.get('severity', '')
             trigger_severity = trigger['severity']
@@ -89,7 +91,7 @@ class PlaybookEngine:
                 if event_severity != trigger_severity:
                     return False
         
-        # MITRE techniques match
+        # 2. MITRE techniques match
         if 'mitre_techniques' in trigger:
             event_techniques = event.get('mitre_techniques', [])
             required_techniques = trigger['mitre_techniques']
@@ -101,7 +103,7 @@ class PlaybookEngine:
                 if required_techniques not in event_techniques:
                     return False
         
-        # Vectors match
+        # 3. Vectors match
         if 'vectors' in trigger:
             event_vectors = event.get('vectors', [])
             required_vectors = trigger['vectors']
@@ -113,20 +115,20 @@ class PlaybookEngine:
                 if required_vectors not in event_vectors:
                     return False
         
-        # Reputation score
+        # 4. Reputation score
         if 'min_reputation' in trigger:
             event_reputation = event.get('reputation', 0)
             if event_reputation < trigger['min_reputation']:
                 return False
         
-        # Actor name pattern
+        # 5. Actor name pattern
         if 'actor_pattern' in trigger:
             event_actor = event.get('actor_name', '')
             pattern = trigger['actor_pattern']
             if pattern not in event_actor:
                 return False
         
-        # Geographic match
+        # 6. Geographic match
         if 'geo' in trigger:
             event_geo = event.get('geo', '')
             trigger_geo = trigger['geo']
@@ -134,81 +136,44 @@ class PlaybookEngine:
             if isinstance(trigger_geo, list):
                 if event_geo not in trigger_geo:
                     return False
-
-        
-        # 6. AbuseIPDB Score (Fase 5.3)
-        if 'min_abuseipdb_score' in trigger:
-            try:
-                from modules.intel_extended import ti_abuseipdb
-                abuse_data = ti_abuseipdb(event.get('ip', ''))
-                if abuse_data.get("ok"):
-                    actual_score = abuse_data.get("score", 0)
-                    required_score = trigger['min_abuseipdb_score']
-                    if actual_score < required_score:
-                        return False
-                else:
-                    return False  # Se il lookup fallisce, non matchare
-            except Exception:
-                return False
-        
-        # 7. GreyNoise Classification (Fase 5.3)
-        if 'greynoise_classification' in trigger:
-            try:
-                from modules.intel_extended import ti_greynoise
-                gn_data = ti_greynoise(event.get('ip', ''))
-                if gn_data.get("ok"):
-                    actual_classification = gn_data.get("classification", "unknown")
-                    required_classification = trigger['greynoise_classification']
-                    
-                    if isinstance(required_classification, list):
-                        if actual_classification not in required_classification:
-                            return False
-                    else:
-                        if actual_classification != required_classification:
-                            return False
-                else:
-                    return False
-            except Exception:
-                return False
-        
-        
-        # 6. AbuseIPDB Score (Fase 5.3)
-        if 'min_abuseipdb_score' in trigger:
-            try:
-                from modules.intel_extended import ti_abuseipdb
-                abuse_data = ti_abuseipdb(event.get('ip', ''))
-                if abuse_data.get("ok"):
-                    actual_score = abuse_data.get("score", 0)
-                    required_score = trigger['min_abuseipdb_score']
-                    if actual_score < required_score:
-                        return False
-                else:
-                    return False  # Se il lookup fallisce, non matchare
-            except Exception:
-                return False
-        
-        # 7. GreyNoise Classification (Fase 5.3)
-        if 'greynoise_classification' in trigger:
-            try:
-                from modules.intel_extended import ti_greynoise
-                gn_data = ti_greynoise(event.get('ip', ''))
-                if gn_data.get("ok"):
-                    actual_classification = gn_data.get("classification", "unknown")
-                    required_classification = trigger['greynoise_classification']
-                    
-                    if isinstance(required_classification, list):
-                        if actual_classification not in required_classification:
-                            return False
-                    else:
-                        if actual_classification != required_classification:
-                            return False
-                else:
-                    return False
-            except Exception:
-                return False
-        return True            else:
+            else:
                 if event_geo != trigger_geo:
                     return False
+        
+        # 7. AbuseIPDB Score (Fase 5.3)
+        if 'min_abuseipdb_score' in trigger:
+            try:
+                from modules.intel_extended import ti_abuseipdb
+                abuse_data = ti_abuseipdb(event.get('ip', ''))
+                if abuse_data.get("ok"):
+                    actual_score = abuse_data.get("score", 0)
+                    required_score = trigger['min_abuseipdb_score']
+                    if actual_score < required_score:
+                        return False
+                else:
+                    return False  # Se il lookup fallisce, non matchare
+            except Exception:
+                return False
+        
+        # 8. GreyNoise Classification (Fase 5.3)
+        if 'greynoise_classification' in trigger:
+            try:
+                from modules.intel_extended import ti_greynoise
+                gn_data = ti_greynoise(event.get('ip', ''))
+                if gn_data.get("ok"):
+                    actual_classification = gn_data.get("classification", "unknown")
+                    required_classification = trigger['greynoise_classification']
+                    
+                    if isinstance(required_classification, list):
+                        if actual_classification not in required_classification:
+                            return False
+                    else:
+                        if actual_classification != required_classification:
+                            return False
+                else:
+                    return False
+            except Exception:
+                return False
         
         return True
     
