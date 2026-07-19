@@ -7,6 +7,7 @@ from modules.profile import calculate_dns_anomaly
 IGNORE_DESTINATIONS = ["149.154.166.110", "149.154.167.91", "149.154.167.92"]
 
 from modules import threat_logger
+from modules.adaptive_learning import get_feedback_for_vectors
 
 def is_local_tor_exit(ip):
     # Se l'IP non è una stringa valida (es. è un int, None o vuoto), non è un Tor Node
@@ -24,10 +25,16 @@ def is_local_tor_exit(ip):
 
 def calculate_risk(ip=None, external_score=0, pid=None):
     """
-    Risk Score v4.2 — Optimized XDR Engine
+    Risk Score v4.3 — Optimized XDR Engine con Adaptive Learning (Fase 5.1)
     """
     score = 0
     reasons = []
+    
+    # Recupera feedback per questo IP (Fase 5.1)
+    from modules.adaptive_learning import get_feedback_for_ip
+    ip_feedbacks = get_feedback_for_ip(ip) if ip else []
+    feedback_reduction = sum(fb['effective_weight'] for fb in ip_feedbacks)
+    feedback_reduction = min(feedback_reduction, 0.7)  # Max 70% di riduzione
 
     # 1. MEMORY FORENSICS (PID)
     if pid:
@@ -110,9 +117,17 @@ def calculate_risk(ip=None, external_score=0, pid=None):
     return _finalize_risk(ip, score, reasons)
 
 def _finalize_risk(target, score, reasons):
-    """
-    Helper per la normalizzazione finale del punteggio
-    """
+    # Applica riduzione feedback (Fase 5.1)
+    from modules.adaptive_learning import get_feedback_for_ip
+    ip_feedbacks = get_feedback_for_ip(target) if target else []
+    feedback_reduction = sum(fb['effective_weight'] for fb in ip_feedbacks)
+    feedback_reduction = min(feedback_reduction, 0.7)  # Max 70% di riduzione
+    
+    if feedback_reduction > 0:
+        original_score = score
+        score = int(score * (1 - feedback_reduction))
+        reasons.append(f"🧠 Adaptive Learning: -{int(feedback_reduction*100)}% (feedback operatori)")
+    
     score = min(100, score)
     if score >= 90: level = "CRITICO"
     elif score >= 70: level = "ALTO"
