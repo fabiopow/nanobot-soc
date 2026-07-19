@@ -128,6 +128,72 @@ def _finalize_risk(target, score, reasons):
         score = int(score * (1 - feedback_reduction))
         reasons.append(f"🧠 Adaptive Learning: -{int(feedback_reduction*100)}% (feedback operatori)")
     
+    # 3. Aggiungi Threat Intelligence Esterna (Fase 5.3 - Import locale per evitare circular import)
+    if target:
+        try:
+            from modules.intel_extended import ti_abuseipdb, ti_greynoise
+            
+            # AbuseIPDB Lookup
+            abuse_data = ti_abuseipdb(target)
+            if abuse_data.get("ok"):
+                score_val = abuse_data.get("score", 0)
+                if score_val >= 80:
+                    score += 30
+                    reasons.append(f"🔥 AbuseIPDB: Alto rischio ({score_val}%)")
+                elif score_val >= 50:
+                    score += 15
+                    reasons.append(f"⚠️ AbuseIPDB: Rischio medio ({score_val}%)")
+            
+            # GreyNoise Lookup
+            gn_data = ti_greynoise(target)
+            if gn_data.get("ok"):
+                classification = gn_data.get("classification", "unknown")
+                name = gn_data.get("name", "Unknown")
+                if classification == "malicious":
+                    score += 40
+                    reasons.append(f"☠️ GreyNoise: Attore malevolo noto ({name})")
+                elif classification == "benign":
+                    score = max(0, score - 10)  # Riduci il rischio se è un servizio legittimo
+                    reasons.append(f"✅ GreyNoise: Servizio legittimo ({name})")
+                elif classification == "noise":
+                    reasons.append(f"📡 GreyNoise: Scanner di massa noto ({name})")
+        except Exception as e:
+            pass  # Fallback silenzioso per non bloccare il flusso se le API falliscono
+    
+    score = max(0, min(100, score))  # Clamp finale tra 0 e 100
+    
+    # 3. Aggiungi Threat Intelligence Esterna (Fase 5.3 - Riutilizzo moduli esistenti)
+    if target:
+        try:
+            # AbuseIPDB Lookup
+            abuse_data = ti_abuseipdb(target)
+            if abuse_data.get("ok"):
+                score_val = abuse_data.get("score", 0)
+                if score_val >= 80:
+                    score += 30
+                    reasons.append(f"🔥 AbuseIPDB: Alto rischio ({score_val}%)")
+                elif score_val >= 50:
+                    score += 15
+                    reasons.append(f"⚠️ AbuseIPDB: Rischio medio ({score_val}%)")
+            
+            # GreyNoise Lookup
+            gn_data = ti_greynoise(target)
+            if gn_data.get("ok"):
+                classification = gn_data.get("classification", "unknown")
+                name = gn_data.get("name", "Unknown")
+                if classification == "malicious":
+                    score += 40
+                    reasons.append(f"☠️ GreyNoise: Attore malevolo noto ({name})")
+                elif classification == "benign":
+                    score = max(0, score - 10)  # Riduci il rischio se è un servizio legittimo
+                    reasons.append(f"✅ GreyNoise: Servizio legittimo ({name})")
+                elif classification == "noise":
+                    reasons.append(f"📡 GreyNoise: Scanner di massa noto ({name})")
+        except Exception as e:
+            pass  # Fallback silenzioso per non bloccare il flusso se le API falliscono
+    
+    score = max(0, min(100, score))  # Clamp finale tra 0 e 100
+    
     score = min(100, score)
     if score >= 90: level = "CRITICO"
     elif score >= 70: level = "ALTO"
