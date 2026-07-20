@@ -47,9 +47,16 @@ def queue_autoban(ip, reason, severity, source="AutonomousDefense", **ban_kwargs
 
     pending = _load_pending_autobans()
 
+    SEVERITY_RANK = {"LOW": 0, "MEDIUM": 1, "HIGH": 2, "CRITICAL": 3}
+
     if ip in pending:
-        # Già in coda, non duplicare
-        return None
+        existing_severity = pending[ip].get("severity", "LOW")
+        # Aggiorna solo se il nuovo tentativo ha severity pari o superiore
+        # (es. Playbook Engine con APT/ransomware che richiede 48h/72h
+        # invece delle 24h standard di AutonomousDefense)
+        if SEVERITY_RANK.get(severity, 0) < SEVERITY_RANK.get(existing_severity, 0):
+            return None
+        # altrimenti prosegue e sovrascrive la entry sotto
 
     timeout_minutes = PENDING_TIMEOUT_MINUTES.get(severity, 15)
     execute_at = (datetime.now() + timedelta(minutes=timeout_minutes)).isoformat()
