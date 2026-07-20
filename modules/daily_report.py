@@ -1,193 +1,267 @@
-#!/usr/bin/env python3
 """
-NANOBOT SOC: Daily Automated Report Generator
-Genera un report giornaliero e lo invia via Telegram + salva copia HTML.
+Daily Report Generator - Fase 5.5
+Genera report giornalieri automatici via Telegram con:
+- Minacce bloccate (24h)
+- Playbook eseguiti
+- Top IP pericolosi
+- Stato API
+- Persona UBA summary
 """
-import os
 import json
-import sqlite3
-import requests
+import os
 from datetime import datetime, timedelta
+from collections import Counter
 
-# === CONFIGURAZIONE ===
-CONFIG_PATH = "/opt/nanobot/config.json"
-SECRETS_PATH = "/opt/nanobot/config/secrets.env"
-DECEPTION_STATE_PATH = "/opt/nanobot/data/deception_state.json"
-BAN_DB_PATH = "/opt/nanobot/data/nanobot_soc.db"
-REPORTS_DIR = "/opt/nanobot/web/static/reports"
+DATA_DIR = "/opt/nanobot/data"
 
-def load_secrets():
-    secrets = {}
-    if os.path.exists(SECRETS_PATH):
-        with open(SECRETS_PATH, 'r') as f:
-            for line in f:
-                if '=' in line and not line.startswith('#'):
-                    key, val = line.strip().split('=', 1)
-                    secrets[key] = val.strip('"\'')
-    return secrets
-
-def get_telegram_config():
-    config = {}
-    if os.path.exists(CONFIG_PATH):
-        with open(CONFIG_PATH, 'r') as f:
-            config = json.load(f)
-    return config.get("telegram", {})
-
-def get_es_top_attackers(secrets):
-    user = secrets.get("ELASTIC_USER", "elastic")
-    pwd = secrets.get("ELASTIC_PASS", "changeme")
-    # Indice corretto per Suricata
-    es_url = "https://127.0.0.1:9200/.ds-logs-suricata.eve-*/_search"
-    
-    query = {
-        "size": 0,
-        "query": {
-            "range": {
-                "@timestamp": {"gte": "now-24h"}
-            }
-        },
-        "aggs": {
-            "top_ips": {
-                "terms": {"field": "src_ip.keyword", "size": 5}
-            }
-        }
-    }
-    
+def safe_load_json(filepath, default=None):
+    """Carica un file JSON in modo sicuro"""
     try:
-        resp = requests.post(es_url, json=query, auth=(user, pwd), verify=False, timeout=10)
-        if resp.status_code == 200:
-            data = resp.json()
-            buckets = data.get("aggregations", {}).get("top_ips", {}).get("buckets", [])
-            return [(b["key"], b["doc_count"]) for b in buckets]
-        else:
-            print(f"⚠️ Errore ES: {resp.status_code} - {resp.text[:100]}")
+        if os.path.exists(filepath):
+            with open(filepath, 'r', encoding='utf-8') as f:
+                return json.load(f)
     except Exception as e:
-        print(f"⚠️ Errore query ES: {e}")
-    return []
+        print(f"[DAILY_REPORT] Errore caricamento {filepath}: {e}")
+    return default if default is not None else {}
 
-def get_ban_summary():
-    total_bans = 0
-    recent_bans = 0
-    if os.path.exists(BAN_DB_PATH):
+def get_banned_ips_24h():
+    """Conta IP bannati nelle ultime 24h"""
+    ban_file = os.path.join(DATA_DIR, "banned_ips.json")
+    bans = safe_load_json(ban_file, [])
+    
+    if not isinstance(bans, list):
+        return 0
+    
+    cutoff = datetime.now() - timedelta(hours=24)
+    recent_bans = []
+    
+    for ban in bans:
         try:
-            conn = sqlite3.connect(BAN_DB_PATH)
-            cursor = conn.cursor()
-            
-            # Totale ban
-            cursor.execute("SELECT COUNT(*) FROM bans")
-            total_bans = cursor.fetchone()[0]
-            
-            # Ban ultime 24h (adatta la colonna timestamp se necessario)
-            yesterday = (datetime.now() - timedelta(days=1)).strftime('%Y-%m-%d')
-            cursor.execute("SELECT COUNT(*) FROM bans WHERE timestamp >= ?", (yesterday,))
-            recent_bans = cursor.fetchone()[0]
-            
-            conn.close()
-        except Exception as e:
-            print(f"⚠️ Errore lettura DB Ban: {e}")
-    return total_bans, recent_bans
-
-def get_deception_stats():
-    if os.path.exists(DECEPTION_STATE_PATH):
-        try:
-            with open(DECEPTION_STATE_PATH, 'r') as f:
-                data = json.load(f)
-                total_hits = sum(len(timestamps) for timestamps in data.values())
-                unique_ips = len(data)
-                return unique_ips, total_hits
+            ts = ban.get("timestamp") or ban.get("banned_at") or ban.get("ts")
+            if not ts:
+                continue
+            ban_time = datetime.fromisoformat(ts.replace('Z', '+00:00'))
+            if ban_time.replace(tzinfo=None) >= cutoff:
+                recent_bans.append(ban)
         except:
-            pass
-    return 0, 0
-
-def send_telegram_message(text, secrets, tg_config):
-    token = secrets.get("TELEGRAM_BOT_TOKEN")
-    chat_id = secrets.get("TELEGRAM_CHAT_ID")
+            continue
     
-    if not token or not chat_id:
-        print("❌ Credenziali Telegram mancanti")
-        return False
-        
-    url = f"https://api.telegram.org/bot{token}/sendMessage"
-    payload = {
-        "chat_id": chat_id,
-        "text": text,
-        "parse_mode": "Markdown"
+    # Contiamo anche i ban storici totali
+    total_bans = len(bans)
+    
+    return len(recent_bans), total_bans
+
+def get_playbook_stats_24h():
+    """Statistiche playbook ultime 24h"""
+    log_file = os.path.join(DATA_DIR, "playbook_executions.jsonl")
+    
+    if not os.path.exists(log_file):
+        return {"total": 0, "real": 0, "simulated": 0, "top_playbooks": []}
+    
+    cutoff = datetime.now() - timedelta(hours=24)
+    executions = []
+    
+    try:
+        with open(log_file, 'r', encoding='utf-8') as f:
+            for line in f:
+                if line.strip():
+                    try:
+                        record = json.loads(line)
+                        exec_time = datetime.fromisoformat(record.get("timestamp", ""))
+                        if exec_time >= cutoff:
+                            executions.append(record)
+                    except:
+                        continue
+    except Exception as e:
+        print(f"[DAILY_REPORT] Errore lettura playbook log: {e}")
+        return {"total": 0, "real": 0, "simulated": 0, "top_playbooks": []}
+    
+    total = len(executions)
+    real = sum(1 for e in executions if not e.get("simulated", False))
+    simulated = total - real
+    
+    # Top playbook
+    playbook_counts = Counter(e.get("playbook_name", "Unknown") for e in executions)
+    top_playbooks = playbook_counts.most_common(3)
+    
+    return {
+        "total": total,
+        "real": real,
+        "simulated": simulated,
+        "top_playbooks": top_playbooks
     }
-    
-    try:
-        resp = requests.post(url, json=payload, timeout=10)
-        return resp.status_code == 200
-    except Exception as e:
-        print(f"❌ Errore invio Telegram: {e}")
-        return False
 
-def save_html_report(text, secrets):
-    filename = f"report_{datetime.now().strftime('%Y%m%d')}.html"
-    filepath = os.path.join(REPORTS_DIR, filename)
+def get_top_risky_ips(limit=5):
+    """Top IP per risk score"""
+    risk_data = safe_load_json(os.path.join(DATA_DIR, "persona_risk.json"), {})
     
-    html_content = f"""
-    <html><head><title>Nanobot Daily Report</title>
-    <style>body{{font-family:monospace; background:#1e1e1e; color:#d4d4d4; padding:20px;}}
-    pre{{white-space:pre-wrap;}}</style></head>
-    <body><pre>{text.replace('**', '').replace('*', '')}</pre></body></html>
-    """
+    ip_scores = []
+    for ip, entries in risk_data.items():
+        if isinstance(entries, list) and len(entries) > 0:
+            latest = entries[-1]
+            score = latest.get("risk_score", 0)
+            level = latest.get("risk_level", "UNKNOWN")
+            ip_scores.append({"ip": ip, "score": score, "level": level})
     
-    try:
-        with open(filepath, 'w') as f:
-            f.write(html_content)
-        return filename
-    except Exception as e:
-        print(f"❌ Errore salvataggio HTML: {e}")
-        return None
+    ip_scores.sort(key=lambda x: x["score"], reverse=True)
+    return ip_scores[:limit]
 
-def main():
-    print("🚀 Generazione Daily Report in corso...")
-    secrets = load_secrets()
-    tg_config = get_telegram_config()
-    
-    now = datetime.now().strftime("%d/%m/%Y %H:%M")
-    
-    # Raccolta Dati
-    top_attackers = get_es_top_attackers(secrets)
-    total_bans, recent_bans = get_ban_summary()
-    dec_ips, dec_hits = get_deception_stats()
-    
-    # Costruzione Messaggio Markdown
-    report = "🛡️ **NANOBOT SOC: Daily Report**\n"
-    report += f"📅 Data: `{now}`\n"
-    report += "━━━━━━━━━━━━━━━━━━━━\n\n"
-    
-    report += "🔥 **Top Attackers (24h)**\n"
-    if top_attackers:
-        for ip, count in top_attackers:
-            report += f"• `{ip:<15}` : {count} alert\n"
-    else:
-        report += "• Nessun attacco significativo rilevato.\n"
-    report += "\n"
-    
-    report += "🚫 **Ban Summary**\n"
-    report += f"• Totale IP bannati (storico): **{total_bans}**\n"
-    report += f"• Ban attivi nelle ultime 24h: **{recent_bans}**\n\n"
-    
-    report += "🍯 **Deception Engine**\n"
-    report += f"• IP unici che hanno abboccato: **{dec_ips}**\n"
-    report += f"• Tentativi totali intercettati: **{dec_hits}**\n\n"
-    
-    report += "━━━━━━━━━━━━━━━━━━━━\n"
-    report += "✅ *Sistema operativo e stabile.*"
-    
-    # Invio Telegram
-    print("📤 Invio report a Telegram...")
-    if send_telegram_message(report, secrets, tg_config):
-        print("✅ Report inviato a Telegram con successo!")
-    else:
-        print("❌ Fallimento invio Telegram.")
+def get_api_status():
+    """Stato delle API configurate"""
+    try:
+        from modules.secret_loader import get_secret
         
-    # Salvataggio HTML
-    print("💾 Salvataggio copia HTML...")
-    filename = save_html_report(report, secrets)
-    if filename:
-        print(f"✅ Report salvato in: /static/reports/{filename}")
+        apis = {
+            "AbuseIPDB": get_secret("abuseipdb"),
+            "GreyNoise": get_secret("greynoise"),
+            "OTX": get_secret("otx")
+        }
+        
+        status = {}
+        for name, key in apis.items():
+            status[name] = "✅" if key else "❌"
+        
+        return status
+    except Exception as e:
+        print(f"[DAILY_REPORT] Errore API status: {e}")
+        return {}
+
+def get_persona_summary():
+    """Riepilogo Persona UBA"""
+    risk_data = safe_load_json(os.path.join(DATA_DIR, "persona_risk.json"), {})
+    drift_data = safe_load_json(os.path.join(DATA_DIR, "persona_drift.json"), {})
+    
+    total_hosts = len(risk_data)
+    high_risk_hosts = 0
+    
+    for ip, entries in risk_data.items():
+        if isinstance(entries, list) and len(entries) > 0:
+            latest = entries[-1]
+            if latest.get("risk_level") in ["HIGH", "CRITICAL"]:
+                high_risk_hosts += 1
+    
+    # Drift medio
+    drift_values = []
+    for ip, entries in drift_data.items():
+        if isinstance(entries, list) and len(entries) > 0:
+            latest = entries[-1]
+            d = latest.get("drift_score") or latest.get("drift") or 0
+            if isinstance(d, (int, float)):
+                drift_values.append(d)
+    
+    avg_drift = sum(drift_values) / len(drift_values) if drift_values else 0
+    
+    return {
+        "total_hosts": total_hosts,
+        "high_risk_hosts": high_risk_hosts,
+        "avg_drift": round(avg_drift, 1)
+    }
+
+def get_top_attackers_24h(limit=5):
+    """Top IP per numero di alert nelle ultime 24h"""
+    try:
+        from modules import threat_logger
+        events = threat_logger.get_recent_threats(limit=10000)
+        cutoff = datetime.now() - timedelta(hours=24)
+        
+        ip_counter = Counter()
+        for e in events:
+            try:
+                ts = datetime.fromisoformat(e.get('timestamp', ''))
+                if ts >= cutoff:
+                    ip = e.get('ip')
+                    if ip:
+                        ip_counter[ip] += 1
+            except:
+                continue
+        
+        return ip_counter.most_common(limit)
+    except Exception as e:
+        print(f"[DAILY_REPORT] Errore top attackers: {e}")
+        return []
+
+def generate_daily_report():
+    """Genera il report giornaliero completo"""
+    now = datetime.now()
+    date_str = now.strftime("%d/%m/%Y %H:%M")
+    
+    # Raccogli tutti i dati
+    recent_bans, total_bans = get_banned_ips_24h()
+    playbook_stats = get_playbook_stats_24h()
+    top_ips = get_top_risky_ips(5)
+    api_status = get_api_status()
+    persona_summary = get_persona_summary()
+    top_attackers = get_top_attackers_24h(5)
+    
+    # Costruisci il messaggio
+    msg = f"🛡️ *NANOBOT SOAR: Daily Report*\n"
+    msg += f"📅 *Data:* {date_str}\n"
+    msg += "━━━━━━━━━━━━━━━━━━━━\n\n"
+    
+    # Top Attackers
+    if top_attackers:
+        msg += "🔥 *Top Attackers (24h)*\n"
+        for ip, count in top_attackers:
+            msg += f"• `{ip}`: {count} alert\n"
+        msg += "\n"
+    
+    # Ban Summary
+    msg += "🚫 *Ban Summary*\n"
+    msg += f"• Totale IP bannati (storico): {total_bans}\n"
+    msg += f"• Ban nelle ultime 24h: {recent_bans}\n\n"
+    
+    # Playbook eseguiti
+    msg += "🎯 *Playbook Eseguiti (24h)*\n"
+    msg += f"• Totali: {playbook_stats['total']}\n"
+    msg += f"• Reali: {playbook_stats['real']} | Simulati: {playbook_stats['simulated']}\n"
+    if playbook_stats['top_playbooks']:
+        top_names = ", ".join([f"{name} ({count})" for name, count in playbook_stats['top_playbooks']])
+        msg += f"• Top: {top_names}\n"
+    msg += "\n"
+    
+    # Top IP per Risk Score
+    if top_ips:
+        msg += "⚠️ *Top IP per Risk Score*\n"
+        for i, ip_data in enumerate(top_ips[:3], 1):
+            level_icon = "🔴" if ip_data['level'] in ["HIGH", "CRITICAL"] else "🟡"
+            msg += f"{i}. `{ip_data['ip']}` - Score: {ip_data['score']} {level_icon}\n"
+        msg += "\n"
+    
+    # Stato API
+    if api_status:
+        msg += "🔑 *Stato Threat Intelligence API*\n"
+        for api_name, status in api_status.items():
+            msg += f"• {api_name}: {status}\n"
+        msg += "\n"
+    
+    # Persona UBA
+    msg += "🧠 *Persona UBA*\n"
+    msg += f"• Host tracciati: {persona_summary['total_hosts']}\n"
+    msg += f"• Host ad alto rischio: {persona_summary['high_risk_hosts']}\n"
+    msg += f"• Drift medio: {persona_summary['avg_drift']}\n\n"
+    
+    msg += "━━━━━━━━━━━━━━━━━━━━\n"
+    msg += "✅ _Sistema operativo e stabile._"
+    
+    return msg
+
+def send_daily_report():
+    """Invia il report giornaliero via Telegram"""
+    try:
+        from modules.telegram_alert import send_alert
+        
+        report = generate_daily_report()
+        send_alert(report, silent=False)
+        print(f"[DAILY_REPORT] ✅ Report giornaliero inviato con successo")
+        return True
+    except Exception as e:
+        print(f"[DAILY_REPORT] ❌ Errore invio report: {e}")
+        import traceback
+        traceback.print_exc()
+        return False
 
 if __name__ == "__main__":
-    main()
+    print("🚀 Generazione Daily Report di test...")
+    print(generate_daily_report())
+    print("\n--- INVIO A TELEGRAM ---")
+    send_daily_report()
