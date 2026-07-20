@@ -387,4 +387,87 @@ Caricamento...
 
 <script src="/static/js/dashboard.js?v=1783389107"></script>
 
+
+
+
+
+<!-- === MITRE ATT&CK DINAMICO E MODALE DETTAGLI === -->
+<div id="mitre-modal" style="display:none; position:fixed; top:0; left:0; width:100vw; height:100vh; background:rgba(0,0,0,0.8); z-index:9999; backdrop-filter:blur(4px); align-items:center; justify-content:center;">
+    <div style="background:#161b22; border:1px solid #30363d; border-radius:12px; width:90%; max-width:600px; max-height:80vh; overflow:hidden; box-shadow:0 20px 50px rgba(0,0,0,0.5);">
+        <div style="padding:20px; border-bottom:1px solid #30363d; display:flex; justify-content:space-between; align-items:center;">
+            <h3 id="mitre-modal-title" style="margin:0; color:#58a6ff; font-size:1.2em;">🔍 Dettaglio Tattica</h3>
+            <button onclick="document.getElementById('mitre-modal').style.display='none'" style="background:none; border:none; color:#8b949e; font-size:1.5em; cursor:pointer;">&times;</button>
+        </div>
+        <div id="mitre-modal-body" style="padding:20px; overflow-y:auto; max-height:60vh; color:#c9d1d9; font-family:'JetBrains Mono', monospace; font-size:0.9em;">
+            <!-- Contenuto dinamico -->
+        </div>
+        <div style="padding:15px 20px; border-top:1px solid #30363d; text-align:right;">
+            <button onclick="document.getElementById('mitre-modal').style.display='none'" style="background:#21262d; color:#c9d1d9; border:1px solid #30363d; padding:8px 16px; border-radius:6px; cursor:pointer;">Chiudi</button>
+        </div>
+    </div>
+</div>
+
+<script>
+document.addEventListener("DOMContentLoaded", function() {
+    fetch('/api/mitre_stats')
+        .then(res => res.json())
+        .then(data => {
+            const map = {
+                'Command and Control': 'mitre_c2', 'Reconnaissance': 'mitre_recon',
+                'Initial Access': 'mitre_initial', 'Credential Access': 'mitre_cred_access',
+                'Lateral Movement': 'mitre_lateral', 'Exfiltration': 'mitre_exfil',
+                'Impact': 'mitre_impact', 'Execution': 'mitre_execution',
+                'Persistence': 'mitre_persistence', 'Privilege Escalation': 'mitre_priv_esc',
+                'Defense Evasion': 'mitre_def_evasion', 'Discovery': 'mitre_discovery'
+            };
+            
+            for (const [tactic, info] of Object.entries(data.tactics)) {
+                const id = map[tactic];
+                if (id && info.count > 0) {
+                    const el = document.getElementById(id);
+                    if (el) {
+                        el.style.backgroundColor = '#dc2626';
+                        el.style.color = '#ffffff';
+                        el.style.cursor = 'pointer';
+                        el.style.border = '1px solid #ef4444';
+                        el.style.fontWeight = 'bold';
+                        el.innerHTML = `${el.innerText.split(' <')[0]} <span style="background:#000; color:#fff; padding:2px 6px; border-radius:4px; font-size:0.75em; margin-left:5px;">${info.count}</span>`;
+                        
+                        // Click apre il modale con i dati reali
+                        el.onclick = function() {
+                            const modal = document.getElementById('mitre-modal');
+                            const title = document.getElementById('mitre-modal-title');
+                            const body = document.getElementById('mitre-modal-body');
+                            
+                            title.innerText = `🔍 ${tactic} (${info.count} eventi)`;
+                            let html = `<p style="color:#8b949e; margin-bottom:15px;">Ultimi IP e motivi rilevati:</p><ul style="list-style:none; padding:0; margin:0;">`;
+                            
+                            info.details.forEach(d => {
+                                html += `<li style="background:#0d1117; border:1px solid #21262d; border-radius:6px; padding:12px; margin-bottom:8px; display:flex; justify-content:space-between; align-items:center;">
+                                    <div>
+                                        <div style="color:#58a6ff; font-weight:bold; font-size:1.1em;">${d.ip}</div>
+                                        <div style="color:#8b949e; font-size:0.85em; margin-top:4px;">${d.reason}</div>
+                                    </div>
+                                    <div style="color:#8b949e; font-size:0.8em; white-space:nowrap;">🕒 ${d.time}</div>
+                                </li>`;
+                            });
+                            html += `</ul>`;
+                            body.innerHTML = html;
+                            modal.style.display = 'flex';
+                        };
+                    }
+                }
+            }
+        })
+        .catch(err => console.error("Errore fetch MITRE:", err));
+});
+</script>
+
 {% endblock %}
+
+
+<script>
+</script>
+
+
+

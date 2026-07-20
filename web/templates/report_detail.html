@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+
+{% block title %}Report {{ report_date }}{% endblock %}
+
+{% block content %}
+<div style="padding: 20px;">
+    <div style="margin-bottom: 20px;">
+        <a href="/reports" style="color: #58a6ff; text-decoration: none;">← Torna all'archivio</a>
+    </div>
+    
+    <iframe src="/static/reports/{{ filename }}" 
+            style="width: 100%; height: 80vh; border: 1px solid #30363d; border-radius: 8px; background: #0d1117;">
+    </iframe>
+</div>
+{% endblock %}

@@ -194,6 +194,85 @@ def get_top_attackers_24h(limit=5):
         print(f"[DAILY_REPORT] Errore top attackers: {e}")
         return []
 
+
+def save_html_report(report_text):
+    """Salva il report come file HTML nell'archivio storico"""
+    import html
+    from datetime import datetime
+    
+    report_dir = "/opt/nanobot/data/reports"
+    os.makedirs(report_dir, exist_ok=True)
+    
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    filename = f"report_{timestamp}.html"
+    filepath = os.path.join(report_dir, filename)
+    
+    # Converti markdown semplice in HTML
+    html_content = f"""<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Nanobot Daily Report - {timestamp}</title>
+    <style>
+        body {{
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: #0d1117;
+            color: #c9d1d9;
+            padding: 40px;
+            max-width: 900px;
+            margin: 0 auto;
+        }}
+        .container {{
+            background: #161b22;
+            border: 1px solid #30363d;
+            border-radius: 8px;
+            padding: 30px;
+        }}
+        h1 {{
+            color: #58a6ff;
+            border-bottom: 2px solid #30363d;
+            padding-bottom: 10px;
+        }}
+        pre {{
+            background: #0d1117;
+            padding: 20px;
+            border-radius: 6px;
+            overflow-x: auto;
+            white-space: pre-wrap;
+            font-family: 'Consolas', 'Monaco', monospace;
+            line-height: 1.6;
+        }}
+        .footer {{
+            margin-top: 30px;
+            text-align: center;
+            color: #8b949e;
+            font-size: 0.9em;
+        }}
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🛡️ Nanobot SOAR - Daily Report</h1>
+        <pre>{html.escape(report_text)}</pre>
+        <div class="footer">
+            Generato automaticamente da Nanobot SOAR<br>
+            {datetime.now().strftime("%d/%m/%Y %H:%M:%S")}
+        </div>
+    </div>
+</body>
+</html>"""
+    
+    try:
+        with open(filepath, 'w', encoding='utf-8') as f:
+            f.write(html_content)
+        print(f"[DAILY_REPORT] 💾 Report HTML salvato: {filename}")
+        return filename
+    except Exception as e:
+        print(f"[DAILY_REPORT] ❌ Errore salvataggio HTML: {e}")
+        return None
+
+
 def generate_daily_report():
     """Genera il report giornaliero completo"""
     now = datetime.now()
@@ -263,6 +342,7 @@ def send_daily_report():
         
         report = generate_daily_report()
         send_alert(report, silent=False)
+        save_html_report(report)
         print(f"[DAILY_REPORT] ✅ Report giornaliero inviato con successo")
         return True
     except Exception as e:

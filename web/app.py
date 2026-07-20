@@ -2050,6 +2050,81 @@ async def api_unban(ip: str):
             content={"status": "error", "message": f"Impossibile completare lo sblocco: {str(e)}"}
         )
 
+
+@app.get("/api/mitre_stats")
+async def get_mitre_stats():
+    """Calcola le tattiche MITRE aggregate con dettagli IP dai ban recenti."""
+    from collections import defaultdict
+    from datetime import datetime, timedelta
+    import sqlite3
+    
+    try:
+        tactics_data = defaultdict(lambda: {"count": 0, "details": []})
+        total_alerts = 0
+        
+        conn = sqlite3.connect(f"file:{DATABASE_PATH}?mode=ro", uri=True)
+        conn.row_factory = sqlite3.Row
+        cur = conn.cursor()
+        
+        cur.execute("SELECT ip, reason, timestamp FROM bans ORDER BY timestamp DESC LIMIT 2000")
+        rows = cur.fetchall()
+        conn.close()
+        
+        cutoff = datetime.now() - timedelta(hours=24)
+        
+        for row in rows:
+            reason = (row["reason"] or "").lower()
+            ip = row["ip"] or "Unknown"
+            ts_str = row["timestamp"] or ""
+            
+            try:
+                if ts_str:
+                    ts = datetime.strptime(ts_str, "%Y-%m-%d %H:%M:%S")
+                    if ts < cutoff:
+                        continue
+            except:
+                pass
+            
+            total_alerts += 1
+            
+            # Mappatura reason -> Tattica MITRE
+            matched_tactics = []
+            if "scan" in reason or "recon" in reason or "nmap" in reason:
+                matched_tactics.append("Reconnaissance")
+            if "bruteforce" in reason or "login" in reason or "auth" in reason or "ssh" in reason:
+                matched_tactics.extend(["Initial Access", "Credential Access"])
+            if "dns" in reason or "c2" in reason or "beacon" in reason or "malware" in reason or "botnet" in reason:
+                matched_tactics.append("Command and Control")
+            if "lateral" in reason or "smb" in reason or "rdp" in reason:
+                matched_tactics.append("Lateral Movement")
+            if "exfil" in reason or "leak" in reason:
+                matched_tactics.append("Exfiltration")
+            if "ransom" in reason or "encrypt" in reason or "wipe" in reason:
+                matched_tactics.append("Impact")
+            if "exploit" in reason or "vuln" in reason:
+                matched_tactics.append("Execution")
+            
+            for tactic in matched_tactics:
+                tactics_data[tactic]["count"] += 1
+                # Salviamo max 5 dettagli per tattica per non appesantire
+                if len(tactics_data[tactic]["details"]) < 5:
+                    tactics_data[tactic]["details"].append({
+                        "ip": ip,
+                        "reason": row["reason"] or "Sconosciuto",
+                        "time": ts_str.split(" ")[1] if " " in ts_str else ts_str
+                    })
+        
+        return JSONResponse(content={
+            "tactics": dict(tactics_data),
+            "total_alerts": total_alerts,
+            "timestamp": datetime.now().isoformat()
+        })
+    
+    except Exception as e:
+        print(f"ERROR in /api/mitre_stats: {e}")
+        return JSONResponse(content={"tactics": {}, "total_alerts": 0, "error": str(e)})
+
+
 @app.get("/api/dashboard_stats")
 async def dashboard_stats():
     # Throttle: controlla se abbiamo una risposta in cache
@@ -3859,6 +3934,68 @@ async def get_persona_risk_table():
             return {"success": False, "error": "File persona_risk.json non trovato"}
     except Exception as e:
         return {"success": False, "error": str(e)}
+
+
+# === ARCHIVIO REPORT GIORNALIERI ===
+@app.get("/reports")
+async def reports_archive(request: Request):
+    """Pagina archivio report giornalieri"""
+    import os
+    from datetime import datetime
+    
+    reports_dir = "/opt/nanobot/data/reports"
+    reports = []
+    
+    if os.path.exists(reports_dir):
+        for filename in sorted(os.listdir(reports_dir), reverse=True):
+            if filename.startswith("report_") and filename.endswith(".html"):
+                filepath = os.path.join(reports_dir, filename)
+                stat = os.stat(filepath)
+                
+                # Estrai data e ora dal filename (report_YYYYMMDD_HHMMSS.html)
+                try:
+                    ts = filename.replace("report_", "").replace(".html", "")
+                    date_str = f"{ts[6:8]}/{ts[4:6]}/{ts[0:4]}"
+                    time_str = f"{ts[9:11]}:{ts[11:13]}:{ts[13:15]}"
+                    
+                    reports.append({
+                        "filename": filename,
+                        "date": date_str,
+                        "time": time_str,
+                        "size": f"{stat.st_size / 1024:.1f} KB"
+                    })
+                except:
+                    continue
+    
+    return templates.TemplateResponse("reports_archive.html", {
+        "request": request,
+        "reports": reports
+    })
+
+@app.get("/reports/{filename}")
+async def report_detail(request: Request, filename: str):
+    """Visualizza singolo report"""
+    import os
+    
+    reports_dir = "/opt/nanobot/data/reports"
+    filepath = os.path.join(reports_dir, filename)
+    
+    if not os.path.exists(filepath):
+        return templates.TemplateResponse("404.html", {"request": request}, status_code=404)
+    
+    # Estrai data dal filename
+    try:
+        ts = filename.replace("report_", "").replace(".html", "")
+        date_str = f"{ts[6:8]}/{ts[4:6]}/{ts[0:4]}"
+    except:
+        date_str = "Unknown"
+    
+    return templates.TemplateResponse("report_detail.html", {
+        "request": request,
+        "filename": filename,
+        "report_date": date_str
+    })
+
 
 if __name__ == "__main__":
     import uvicorn
