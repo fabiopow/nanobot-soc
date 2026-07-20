@@ -670,10 +670,8 @@ async def dashboard(request: Request):
 # === PERSONA DASHBOARD ===
 @app.get("/persona_dashboard")
 async def persona_dashboard(request: Request):
-    return templates.TemplateResponse(
-        "persona_dashboard.html",
-        {"request": request}
-    )
+    # Route leggera: restituisce solo il template. I dati verranno caricati via AJAX.
+    return templates.TemplateResponse("persona_dashboard.html", {"request": request})
 
 
 @app.get("/behavioral-intel")
@@ -746,20 +744,31 @@ async def persona_api():
     for ip, entries in risk.items():
         new_entries = []
         for entry in entries:
-            ts_raw = entry.get("ts")
+            ts_raw = entry.get("ts") or entry.get("timestamp")
             if not ts_raw:
                 continue
+
             try:
-                ts = datetime.strptime(ts_raw, "%Y-%m-%d %H:%M:%S").timestamp()
+                ts_clean = ts_raw.split(".")[0]
+                if "T" in ts_clean:
+                    ts = datetime.strptime(ts_clean, "%Y-%m-%dT%H:%M:%S").timestamp()
+                else:
+                    ts = datetime.strptime(ts_clean, "%Y-%m-%d %H:%M:%S").timestamp()
             except:
                 continue
+
             if ts >= cutoff:
                 new_entries.append(entry)
 
-        new_entries.sort(
-            key=lambda x: datetime.strptime(x["ts"], "%Y-%m-%d %H:%M:%S").timestamp(),
-            reverse=True
-        )
+        def risk_sort_key(e):
+            raw = e.get("ts") or e.get("timestamp")
+            if not raw: return 0
+            raw = raw.split(".")[0]
+            if "T" in raw:
+                return datetime.strptime(raw, "%Y-%m-%dT%H:%M:%S").timestamp()
+            return datetime.strptime(raw, "%Y-%m-%d %H:%M:%S").timestamp()
+
+        new_entries.sort(key=risk_sort_key, reverse=True)
         filtered_risk[ip] = new_entries[:100]
 
     # ---------------- STABILITY ----------------
@@ -3810,6 +3819,44 @@ async def get_playbooks_executions(limit: int = 50):
                         executions.append(json.loads(line))
         
         return {"success": True, "executions": executions}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+@app.get("/api/persona/risk_table")
+async def get_persona_risk_table():
+    """
+    API leggera che restituisce solo l'ultimo stato di rischio per ogni host.
+    Evita di caricare 25MB di dati storici nel frontend.
+    """
+    import os, json
+    DATA_DIR = "/opt/nanobot/data"
+    risk_file = os.path.join(DATA_DIR, "persona_risk.json")
+    
+    try:
+        if os.path.exists(risk_file):
+            with open(risk_file, "r", encoding="utf-8") as f:
+                risk_data = json.load(f)
+            
+            # Estraiamo solo l'evento più recente per ogni IP
+            summary = []
+            for ip, events in risk_data.items():
+                if isinstance(events, list) and len(events) > 0:
+                    latest = events[-1]  # L'ultimo elemento è il più recente
+                    summary.append({
+                        "ip": ip,
+                        "risk_score": latest.get("risk_score", 0),
+                        "risk_level": latest.get("risk_level", "UNKNOWN"),
+                        "psi": latest.get("psi", 0),
+                        "timestamp": latest.get("timestamp", "")
+                    })
+            
+            # Ordiniamo per risk_score decrescente (i più rischiosi in cima)
+            summary.sort(key=lambda x: x.get("risk_score", 0), reverse=True)
+            
+            return {"success": True, "data": summary}
+        else:
+            return {"success": False, "error": "File persona_risk.json non trovato"}
     except Exception as e:
         return {"success": False, "error": str(e)}
 
