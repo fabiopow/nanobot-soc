@@ -1,25 +1,25 @@
-# 🛰️ NANOBOT SOC — SNAPSHOT TECNICO v14.10.73
-Aggiornato al: 2026-07-14 06:52
+# 🛰️ NANOBOT SOC — SNAPSHOT TECNICO v14.10.95
+Aggiornato al: 2026-07-20 05:13
 
 ## 📊 Performance Reali (Misurate)
 | Componente | Valore |
 |------------|--------|
-| Import Time | 0.931s |
-| Comandi Totali | 268 |
-| Memory Totale | 2262MB |
-| CPU Idle | 97.3% |
+| Import Time | 1.014s |
+| Comandi Totali | 285 |
+| Memory Totale | 3308MB |
+| CPU Idle | 69.2% |
 | Anomalie Totali | 258 |
 | Unused Imports | 124 |
 | Redefinitions | 70 |
 
 ## 📝 Ultimi Commit
-- d8e0d32 🧹 Cleanup: rimosso alert di debug dalla dashboard JA3 alerts
-- 12635fd 🔧 Fix typo: corretto 'contaner' in 'container' (alerts-container) per far renderizzare gli allarmi
-- 98d85b0 🔬 Diagnosi infallibile: aggiunto alert() e log dettagliati per tracciare l'esecuzione JS
-- 3c56455 💥 Fix nucleare cache: rinominato ja3_alerts.js in ja3_alerts_v3.js + debug console
-- e9a69f1 🔧 Fix cache browser: aggiunto cache-buster (?v=2) a ja3_alerts.js
-- dc8ce3f 🔧 Fix dashboard JA3: riscrittura completa ja3_alerts.js con variabile mitre correttamente dichiarata
-- de267f8 🔧 Fix definitivo: riscrittura completa e pulita di ja3_enricher.py con MITRE mapping corretto
-- 8419f5f 🔧 Fix definitivo MITRE Mapping: funzione get_mitre_techniques applicata correttamente al dizionario doc
-- 20808bb ✨ MITRE ATT&CK Mapping: integrazione tattica negli alert JA3
-- 4d5b0a9 ✨ JA3 Sniffer v2: Parsing TLS completo, reassembly base e filtro GREASE (RFC 8701) per hash matematicamente accurati
+- dc09033 feat: MITRE ATT&CK Dashboard Dinamica e Interattiva + Fix Reporting Fase 5.5
+- f834920 feat: Fase 5.5 completata - Daily Report avanzato con API status e host details
+- 9865d26 feat: Fase 5.5 - Reporting e Notifiche Avanzate completate
+- 88f53c4 chore: pulizia working tree e finalizzazione fix Persona Dashboard
+- 07f5793 🚀 FASE 5.4: Dashboard Playbook Avanzata (Pagina Unificata)
+- 5c17a12 🔧 BUGFIX: Rimossa duplicazione blocco Threat Intel in risk_score.py
+- d72d8bc 🔧 ENHANCEMENT: secret_loader.py ora legge anche da api_keys.json
+- 1c57778 🧪 TEST E2E FASE 5.3 COMPLETATO: Threat Intelligence Integration
+- f133221 🔒 SICUREZZA: Implementazione politica backup automatica
+- 1786277 🔄 REBUILD: Ricostruzione completa playbook_engine.py (Fase 5.2 + 5.3)
