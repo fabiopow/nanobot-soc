@@ -4107,6 +4107,47 @@ async def threat_hunt_page(request: Request):
     """Pagina dashboard per il Threat Hunting proattivo."""
     return templates.TemplateResponse("threat_hunt.html", {"request": request})
 
+
+@app.get("/api/hunt/actors")
+async def get_hunt_actors():
+    """Restituisce la lista degli attori rilevati dall'Auto-Hunting."""
+    import json
+    import os
+    from datetime import datetime, timedelta
+    
+    memory_file = "/opt/nanobot/data/threat_actor_memory.json"
+    if not os.path.exists(memory_file):
+        return {"actors": [], "total": 0}
+    
+    try:
+        with open(memory_file, 'r') as f:
+            memory = json.load(f)
+        
+        # Filtra solo attori con attività nelle ultime 24h
+        cutoff = datetime.now() - timedelta(hours=24)
+        active_actors = []
+        
+        for actor_id, data in memory.items():
+            last_seen = datetime.fromisoformat(data.get("last_seen", "1970-01-01"))
+            if last_seen >= cutoff:
+                active_actors.append({
+                    "id": actor_id,
+                    "name": data.get("name", actor_id),
+                    "max_risk": data.get("max_risk", 0),
+                    "total_events": data.get("total_events", 0),
+                    "known_techniques": data.get("known_techniques", []),
+                    "known_ips": data.get("known_ips", []),
+                    "last_seen": data.get("last_seen", "")
+                })
+        
+        # Ordina per risk score decrescente
+        active_actors.sort(key=lambda x: x["max_risk"], reverse=True)
+        
+        return {"actors": active_actors, "total": len(active_actors)}
+    except Exception as e:
+        print(f"Errore lettura attori: {e}")
+        return {"actors": [], "total": 0, "error": str(e)}
+
 @app.get("/api/hunt/{hunt_type}")
 async def execute_hunt_api(hunt_type: str):
     """API per eseguire uno scenario di caccia usando l'orchestratore."""
