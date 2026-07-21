@@ -12,7 +12,7 @@ from collections import defaultdict, Counter
 
 # Importiamo le funzioni esistenti collaudate
 try:
-    from modules.profile import detect_beaconing, _analyze_lateral_movement_v68
+    from modules.profile import _analyze_lateral_movement_v68
     from modules.correlation_engine import correlate_by_ip, detect_multi_vector
     from modules.hunt.hunt_core import is_internal_ip, parse_ts
     from modules.intelligence import load_events
@@ -62,7 +62,8 @@ def hunt_c2_beaconing():
                     "source_ip": src,
                     "destination": dst,
                     "details": f"Pattern di comunicazione periodica rilevato ({len(timestamps)} connessioni). Jitter analysis positiva.",
-                    "hypothesis": "C2 Beaconing Confermato"
+                    "hypothesis": "C2 Beaconing Confermato",
+                    "timestamp": datetime.now().isoformat()
                 })
                 
     # Se non troviamo beaconing stretto, cerchiamo campagne sospette come fallback
@@ -114,7 +115,8 @@ def hunt_lateral_movement():
                     "source_ip": src_ip,
                     "destination": f"{len(targets)} host interni",
                     "details": f"Connessioni a {len(targets)} host. " + (f"Named pipes sospetti: {', '.join(pipes)}" if pipes else "Attività di rete interna anomala."),
-                    "hypothesis": "Movimento Laterale / Post-Exploitation"
+                    "hypothesis": "Movimento Laterale / Post-Exploitation",
+                    "timestamp": datetime.now().isoformat()
                 })
         except Exception as e:
             continue # Salta se l'analisi per questo IP fallisce
@@ -136,7 +138,8 @@ def hunt_data_exfiltration():
                     "source_ip": mv.get("ip", "Unknown"),
                     "destination": "Multi-destination",
                     "details": f"Correlazione multi-vettore: {mv.get('vectors', 0)} tipi di eventi anomali correlati.",
-                    "hypothesis": "Attacco coordinato o Esfiltrazione"
+                    "hypothesis": "Attacco coordinato o Esfiltrazione",
+                    "timestamp": datetime.now().isoformat()
                 })
     except Exception:
         pass
@@ -158,7 +161,8 @@ def hunt_data_exfiltration():
                     "source_ip": src,
                     "destination": "External",
                     "details": f"Elevato volume di connessioni in uscita ({count} eventi).",
-                    "hypothesis": "Possibile Esfiltrazione Dati o Scansione"
+                    "hypothesis": "Possibile Esfiltrazione Dati o Scansione",
+                    "timestamp": datetime.now().isoformat()
                 })
                 
     return sorted(findings, key=lambda x: 0 if x["severity"]=="HIGH" else 1)[:10]

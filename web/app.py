@@ -4075,29 +4075,50 @@ async def reports_archive(request: Request):
         "reports": reports
     })
 
-@app.get("/reports/{filename}")
+@app.api_route("/reports/{filename}", methods=["GET", "HEAD", "OPTIONS"])
 async def report_detail(request: Request, filename: str):
-    """Visualizza singolo report"""
+    """Serve fisicamente il file del report HTML con header anti-cache."""
     import os
-    
+    from fastapi.responses import FileResponse
+
     reports_dir = "/opt/nanobot/data/reports"
     filepath = os.path.join(reports_dir, filename)
-    
+
+    # Sicurezza: previene directory traversal (es. ../../../etc/passwd)
+    if not os.path.abspath(filepath).startswith(os.path.abspath(reports_dir)):
+        return {"detail": "Not Found"}, 404
+
     if not os.path.exists(filepath):
-        return templates.TemplateResponse("404.html", {"request": request}, status_code=404)
-    
-    # Estrai data dal filename
+        return {"detail": "Not Found"}, 404
+
+    return FileResponse(
+        filepath,
+        media_type="text/html",
+        headers={
+            "Cache-Control": "no-cache, no-store, must-revalidate",
+            "Pragma": "no-cache",
+            "Expires": "0"
+        }
+    )
+
+# === AUTOMATED THREAT HUNTING (Fase 6) ===
+@app.get("/threat-hunt")
+async def threat_hunt_page(request: Request):
+    """Pagina dashboard per il Threat Hunting proattivo."""
+    return templates.TemplateResponse("threat_hunt.html", {"request": request})
+
+@app.get("/api/hunt/{hunt_type}")
+async def execute_hunt_api(hunt_type: str):
+    """API per eseguire uno scenario di caccia usando l'orchestratore."""
     try:
-        ts = filename.replace("report_", "").replace(".html", "")
-        date_str = f"{ts[6:8]}/{ts[4:6]}/{ts[0:4]}"
-    except:
-        date_str = "Unknown"
-    
-    return templates.TemplateResponse("report_detail.html", {
-        "request": request,
-        "filename": filename,
-        "report_date": date_str
-    })
+        from modules.hunt_automation import execute_hunt
+        findings = execute_hunt(hunt_type)
+        return JSONResponse(content={"findings": findings})
+    except Exception as e:
+        print(f"Errore hunt API: {e}")
+        import traceback
+        traceback.print_exc()
+        return JSONResponse(content={"error": str(e), "findings": []}, status_code=500)
 
 
 if __name__ == "__main__":
