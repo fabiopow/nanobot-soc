@@ -1,3 +1,4 @@
+from modules.hunt_playbook_trigger import evaluate_and_respond
 from modules.hunt_campaign_integrator import integrate_hunt_finding
 """
 Auto-Hunting Periodico - STEP 4
@@ -82,6 +83,12 @@ def run_auto_hunt():
                             integrate_hunt_finding(r)
                         except Exception as e:
                             print(f"  ⚠️ Errore integrazione campaign per {r.get('source_ip')}: {e}")
+                        
+                        # STEP 6: Valuta e scatena risposta automatica (SOAR Playbook)
+                        try:
+                            evaluate_and_respond(r)
+                        except Exception as e:
+                            print(f"  ⚠️ Errore trigger playbook per {r.get('source_ip')}: {e}")
         except Exception as e:
             print(f"  ❌ Errore durante {h_name}: {e}")
             
