@@ -1,3 +1,4 @@
+from modules.hunt_campaign_integrator import integrate_hunt_finding
 """
 Auto-Hunting Periodico - STEP 4
 Esegue cacce proattive, filtra i duplicati e invia alert Telegram solo per nuove minacce.
@@ -75,6 +76,12 @@ def run_auto_hunt():
                         r['_hunt_type'] = h_name
                         new_findings.append(r)
                         seen.add(finding_id)
+                        
+                        # STEP 5: Integra con il Campaign Engine
+                        try:
+                            integrate_hunt_finding(r)
+                        except Exception as e:
+                            print(f"  ⚠️ Errore integrazione campaign per {r.get('source_ip')}: {e}")
         except Exception as e:
             print(f"  ❌ Errore durante {h_name}: {e}")
             
