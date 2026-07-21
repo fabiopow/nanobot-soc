@@ -1579,7 +1579,7 @@ async def soar_dashboard(request: Request):
         
         # Auto-ban recenti (filtriamo per motivo o prendiamo gli ultimi 20 in generale)
         auto_bans = conn.execute(
-            "SELECT ip, reason, timestamp, duration_minutes FROM bans WHERE reason LIKE '%Autonomous Defense%' OR reason LIKE '%SOAR%' ORDER BY timestamp DESC LIMIT 20"
+            "SELECT ip, reason, timestamp, duration_minutes FROM bans WHERE ip IS NOT NULL AND TRIM(ip) != '' AND ip GLOB '[0-9]*.[0-9]*.[0-9]*.[0-9]*' ORDER BY timestamp DESC LIMIT 20"
         ).fetchall()
         
         # Top Attori
@@ -3391,6 +3391,11 @@ async def uba_dashboard(request: Request):
     return templates.TemplateResponse("uba_dashboard.html", {"request": request})
 
 
+@app.get("/threat-map")
+async def threat_map_page_dash(request: Request):
+    """Pagina Threat Map (con trattino, come nel menu)"""
+    return templates.TemplateResponse("threat_map.html", {"request": request})
+
 @app.get("/threat_map")
 async def threat_map(request: Request):
     return templates.TemplateResponse("threat_map.html", {"request": request})
@@ -3498,14 +3503,73 @@ async def api_correlation_events():
         return {"error": str(e), "correlations": [], "count": 0}
 
 @app.get("/api/threat_map/events")
-async def api_threat_map_events(limit: int = 500):
-    """API endpoint per servire gli eventi della Threat Actor Map."""
+async def get_threat_map_events():
+    """Restituisce eventi reali per la Threat Map con coordinate valide."""
+    import sqlite3
+    import urllib.request
+    import json as json_lib
+    from datetime import datetime, timedelta
+    
     try:
-        from modules import threat_logger
-        events = threat_logger.get_recent_threats(limit=limit)
-        return {"events": events, "count": len(events)}
+        conn = sqlite3.connect(f"file:{DATABASE_PATH}?mode=ro", uri=True)
+        conn.row_factory = sqlite3.Row
+        cur = conn.cursor()
+        
+        # Prendiamo gli ultimi 30 ban/eventi con IP pubblico valido
+        cur.execute("""
+            SELECT ip, reason, timestamp 
+            FROM bans 
+            WHERE ip IS NOT NULL 
+              AND TRIM(ip) != '' 
+              AND ip GLOB '[0-9]*.[0-9]*.[0-9]*.[0-9]*'
+              AND ip NOT LIKE '192.168.%' 
+              AND ip NOT LIKE '10.%'
+              AND ip NOT LIKE '172.16.%' AND ip NOT LIKE '172.17.%' AND ip NOT LIKE '172.18.%' 
+              AND ip NOT LIKE '172.19.%' AND ip NOT LIKE '172.20.%' AND ip NOT LIKE '172.21.%'
+              AND ip NOT LIKE '172.22.%' AND ip NOT LIKE '172.23.%' AND ip NOT LIKE '172.24.%'
+              AND ip NOT LIKE '172.25.%' AND ip NOT LIKE '172.26.%' AND ip NOT LIKE '172.27.%'
+              AND ip NOT LIKE '172.28.%' AND ip NOT LIKE '172.29.%' AND ip NOT LIKE '172.30.%'
+              AND ip NOT LIKE '172.31.%'
+            ORDER BY timestamp DESC 
+            LIMIT 30
+        """)
+        
+        rows = cur.fetchall()
+        conn.close()
+        
+        events = []
+        for row in rows:
+            ip = row["ip"]
+            # Geo-lookup reale
+            try:
+                req = urllib.request.Request(f"http://ip-api.com/json/{ip}?fields=lat,lon,country,city,as", headers={'User-Agent': 'Nanobot'})
+                with urllib.request.urlopen(req, timeout=2) as response:
+                    data = json_lib.loads(response.read().decode())
+                    if data.get("lat") and data.get("lon") and data.get("lat") != 0:
+                        reason = (row["reason"] or "").upper()
+                        severity = "CRITICAL" if "CRITICAL" in reason or "RECIDIVO" in reason else "HIGH"
+                        
+                        events.append({
+                            "ip": ip,
+                            "type": "BAN_EVENT",
+                            "risk": 85 if severity == "CRITICAL" else 65,
+                            "severity": severity,
+                            "timestamp": row["timestamp"],
+                            "geo": f"{data.get('city', '')}, {data.get('country', '')}",
+                            "lat": float(data["lat"]),
+                            "lon": float(data["lon"]),
+                            "asn": data.get("as", "N/A"),
+                            "mitre": {"tactic": "Unknown", "technique": "T0000", "name": "Unknown"},
+                            "actor_name": "Auto-Detected"
+                        })
+            except Exception:
+                # Salta se il geo-lookup fallisce, così non aggiungiamo punti a lat/lon 0
+                pass
+                
+        return {"events": events}
     except Exception as e:
-        return {"error": str(e), "events": [], "count": 0}
+        print(f"Errore threat_map events: {e}")
+        return {"events": [], "error": str(e)}
 
 @app.get("/api/uba/alerts")
 async def api_uba_alerts():
@@ -3572,28 +3636,67 @@ async def get_soar_timeline():
 
 @app.get("/api/soar/geo_heatmap")
 async def get_geo_heatmap():
-    """Fornisce dati per la mappa geografica degli attacchi multi-vettore."""
+    """Restituisce dati per la heatmap con tutti i campi richiesti dal JS."""
+    import sqlite3
+    import urllib.request
+    import json as json_lib
+    
     try:
-        from modules.correlation_engine import detect_multi_vector
-        mvs = detect_multi_vector(hours=72)
+        conn = sqlite3.connect(f"file:{DATABASE_PATH}?mode=ro", uri=True)
+        conn.row_factory = sqlite3.Row
+        cur = conn.cursor()
+        
+        # Prendiamo gli ultimi 15 ban con IP valido, senza filtro temporale stringa problematico
+        cur.execute("""
+            SELECT ip, reason, timestamp 
+            FROM bans 
+            WHERE ip IS NOT NULL 
+              AND TRIM(ip) != '' 
+              AND ip GLOB '[0-9]*.[0-9]*.[0-9]*.[0-9]*'
+              AND ip NOT LIKE '192.168.%' 
+              AND ip NOT LIKE '10.%'
+            ORDER BY timestamp DESC 
+            LIMIT 15
+        """)
+        
+        rows = cur.fetchall()
+        conn.close()
+        
         geo_data = []
-        for mv in mvs:
-            # Prendi il primo paese/coordinate disponibili (semplificato per la demo)
-            # In un sistema reale, si farebbe una lookup GeoIP precisa per l'IP
-            geo_data.append({
-                "ip": mv['ip'],
-                "country": mv['countries'][0] if mv['countries'] else "Unknown",
-                "city": mv.get("city", "N/A"),
-                "lat": float(mv.get("lat") or get_real_geoip(mv["ip"])[0]),
-                "lon": float(mv.get("lon") or get_real_geoip(mv["ip"])[1]),
-                "isp": mv.get("isp", "N/A"),
-                "risk": mv['combined_risk'],
-                "severity": mv['severity'],
-                "vectors": len(mv['attack_types'])
-            })
+        for row in rows:
+            ip = row["ip"]
+            # Geo-lookup leggero
+            try:
+                req = urllib.request.Request(f"http://ip-api.com/json/{ip}?fields=lat,lon,country,city", headers={'User-Agent': 'Nanobot'})
+                with urllib.request.urlopen(req, timeout=2) as response:
+                    data = json_lib.loads(response.read().decode())
+                    if data.get("lat") and data.get("lon"):
+                        # Estraiamo informazioni dal reason per severity/vectors (mock intelligente)
+                        reason = (row["reason"] or "").upper()
+                        severity = "CRITICAL" if "CRITICAL" in reason or "RECIDIVO" in reason else "HIGH"
+                        vectors = 1
+                        if "SURICATA" in reason: vectors += 1
+                        if "JA3" in reason: vectors += 1
+                        if "DNS" in reason: vectors += 1
+                        
+                        geo_data.append({
+                            "ip": ip,
+                            "lat": float(data["lat"]),
+                            "lon": float(data["lon"]),
+                            "country": data.get("country", "Unknown"),
+                            "city": data.get("city", "Unknown"),
+                            "severity": severity,
+                            "risk": 85 if severity == "CRITICAL" else 65,
+                            "vectors": vectors
+                        })
+            except Exception:
+                # Fallback: se il lookup fallisce, saltiamo o mettiamo un default
+                pass
+                
         return {"heatmap": geo_data}
     except Exception as e:
-        return {"error": str(e)}
+        print(f"Errore geo_heatmap: {e}")
+        return {"heatmap": [], "error": str(e)}
 
 @app.get("/api/soar/vector_correlations")
 async def get_vector_correlations():

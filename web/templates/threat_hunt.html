@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+{% block title %}Automated Threat Hunting{% endblock %}
+{% block content %}
+<div style="padding: 20px; max-width: 1200px; margin: 0 auto;">
+    <h1 style="color: #58a6ff; margin-bottom: 10px;">🎯 Automated Threat Hunting</h1>
+    <p style="color: #8b949e; margin-bottom: 30px;">Esegui query di caccia proattiva basate su ipotesi di minaccia, utilizzando i motori di analisi avanzata del sistema.</p>
+
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px; margin-bottom: 30px;">
+        <div style="background: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 20px;">
+            <h3 style="color: #f85149; margin-top: 0;">📡 C2 Beaconing</h3>
+            <p style="color: #c9d1d9; font-size: 0.9em;">Analizza la regolarità temporale (Jitter Analysis) delle connessioni verso esterni per rilevare comunicazioni periodiche di malware.</p>
+            <button onclick="runHunt('c2_beaconing')" class="btn-hunt">Avvia Caccia</button>
+        </div>
+        
+        <div style="background: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 20px;">
+            <h3 style="color: #d29922; margin-top: 0;">🕸️ Movimento Laterale</h3>
+            <p style="color: #c9d1d9; font-size: 0.9em;">Ispeziona il traffico interno alla ricerca di fan-out anomalo e accesso a Named Pipes sensibili (RPC/SMB) tipici del post-exploitation.</p>
+            <button onclick="runHunt('lateral_movement')" class="btn-hunt">Avvia Caccia</button>
+        </div>
+        
+        <div style="background: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 20px;">
+            <h3 style="color: #a371f7; margin-top: 0;">📤 Esfiltrazione / Multi-Vettore</h3>
+            <p style="color: #c9d1d9; font-size: 0.9em;">Correla eventi multipli e volumi di traffico in uscita per identificare comportamenti coordinati o trasferimenti dati anomali.</p>
+            <button onclick="runHunt('data_exfiltration')" class="btn-hunt">Avvia Caccia</button>
+        </div>
+    </div>
+
+    <div id="hunt-results" style="display: none; background: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 20px;">
+        <h3 style="color: #58a6ff; margin-top: 0; display: flex; justify-content: space-between; align-items: center;">
+            <span>📊 Risultati della Caccia</span>
+            <span id="hunt-status" style="font-size: 0.8em; color: #8b949e;">In attesa...</span>
+        </h3>
+        <div id="results-table-container" style="overflow-x: auto;"></div>
+    </div>
+</div>
+
+<style>
+    .btn-hunt { width: 100%; padding: 10px; margin-top: 15px; background: #238636; color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; transition: background 0.2s; }
+    .btn-hunt:hover { background: #2ea043; }
+    .btn-hunt:disabled { background: #30363d; color: #8b949e; cursor: not-allowed; }
+    .hunt-table { width: 100%; border-collapse: collapse; font-size: 0.9em; }
+    .hunt-table th { text-align: left; padding: 12px; border-bottom: 1px solid #30363d; color: #8b949e; }
+    .hunt-table td { padding: 12px; border-bottom: 1px solid #21262d; color: #c9d1d9; }
+    .severity-HIGH { color: #f85149; font-weight: bold; }
+    .severity-MEDIUM { color: #d29922; font-weight: bold; }
+    .severity-CRITICAL { color: #ff0000; font-weight: bold; text-shadow: 0 0 5px #ff0000; }
+</style>
+
+<script>
+async function runHunt(huntType) {
+    const resultsDiv = document.getElementById('hunt-results');
+    const tableContainer = document.getElementById('results-table-container');
+    const statusSpan = document.getElementById('hunt-status');
+    const buttons = document.querySelectorAll('.btn-hunt');
+    
+    resultsDiv.style.display = 'block';
+    statusSpan.innerText = '🔄 Analisi in corso con motori avanzati...';
+    tableContainer.innerHTML = '<p style="text-align:center; padding: 20px; color: #8b949e;">Elaborazione dati e correlazione eventi...</p>';
+    buttons.forEach(b => b.disabled = true);
+    
+    try {
+        const response = await fetch(`/api/hunt/${huntType}`);
+        const data = await response.json();
+        
+        if (data.error) {
+            tableContainer.innerHTML = `<p style="color: #f85149; text-align: center;">Errore: ${data.error}</p>`;
+            statusSpan.innerText = '❌ Fallita';
+        } else if (!data.findings || data.findings.length === 0) {
+            tableContainer.innerHTML = '<p style="color: #3fb950; text-align: center; padding: 20px;">✅ Nessuna anomalia rilevata per questa ipotesi. La rete appare pulita.</p>';
+            statusSpan.innerText = '✅ Completata (0 risultati)';
+        } else {
+            let html = `<table class="hunt-table"><thead><tr><th>Severità</th><th>IP Sorgente</th><th>Destinazione</th><th>Dettagli</th><th>Ipotesi</th></tr></thead><tbody>`;
+            data.findings.forEach(f => {
+                html += `<tr>
+                    <td class="severity-${f.severity}">${f.severity}</td>
+                    <td style="font-family: monospace; color: #58a6ff;">${f.source_ip}</td>
+                    <td style="font-family: monospace;">${f.destination}</td>
+                    <td>${f.details}</td>
+                    <td>${f.hypothesis}</td>
+                </tr>`;
+            });
+            html += `</tbody></table>`;
+            tableContainer.innerHTML = html;
+            statusSpan.innerText = `✅ Completata (${data.findings.length} risultati)`;
+        }
+    } catch (error) {
+        tableContainer.innerHTML = `<p style="color: #f85149; text-align: center;">Errore di connessione: ${error}</p>`;
+        statusSpan.innerText = '❌ Errore';
+    } finally {
+        buttons.forEach(b => b.disabled = false);
+    }
+}
+</script>
+{% endblock %}
