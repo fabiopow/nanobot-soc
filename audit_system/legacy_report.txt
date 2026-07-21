@@ -1,12 +1,12 @@
 ===================================================
       NANOBOT COMPREHENSIVE AUDIT REPORT (v4.0)
-      Generated: 2026-07-21 05:21:27
+      Generated: 2026-07-21 05:33:14
 ===================================================
 
 === EXECUTIVE SUMMARY ===
 
 [CODE QUALITY]
-  [-] undefined_names (CRITICI - CRASH SICURO): 15
+  [-] undefined_names (CRITICI - CRASH SICURO): 0
   [-] shadowing (GRAVI - CONFLITTI DI SCOPE): 2
   [-] redefinitions (ANOMALIE - SOVRASCRITTURE): 74
   [-] unused_imports (RAM SPRECATA): 167
@@ -29,28 +29,11 @@
 [ENVIRONMENT]
   [-] Problemi variabili d'ambiente: 0
 
-[!] Anomalie Totali Rilevate: 335
+[!] Anomalie Totali Rilevate: 320
 ===================================================
 
 
 === CODE QUALITY DETAILS ===
-
---- UNDEFINED_NAMES (CRITICI - CRASH SICURO) ---
-  /opt/nanobot/modules/campaign_defense.py:162:17: undefined name 'log_info'
-  /opt/nanobot/modules/toplists.py:230:66: undefined name 'e'
-  /opt/nanobot/modules/toplists.py:477:59: undefined name 'e'
-  /opt/nanobot/modules/toplists.py:571:50: undefined name 'e'
-  /opt/nanobot/modules/toplists.py:877:68: undefined name 'e'
-  /opt/nanobot/modules/toplists.py:1069:68: undefined name 'e'
-  /opt/nanobot/modules/scanner.py:67:68: undefined name 'e'
-  /opt/nanobot/modules/scanner.py:68:34: undefined name 'e'
-  /opt/nanobot/modules/scanner.py:91:61: undefined name 'e'
-  /opt/nanobot/modules/scanner.py:121:56: undefined name 'e'
-  /opt/nanobot/modules/scanner.py:184:43: undefined name 'e'
-  /opt/nanobot/modules/scanner.py:272:72: undefined name 'e'
-  /opt/nanobot/modules/scanner.py:273:64: undefined name 'e'
-  /opt/nanobot/modules/asn.py:31:56: undefined name 'e'
-  /opt/nanobot/web/app.py:3982:21: undefined name 'Counter'
 
 --- SHADOWING (GRAVI - CONFLITTI DI SCOPE) ---
   /opt/nanobot/nanobot.py:6817:17: import 'json' from line 6225 shadowed by loop variable

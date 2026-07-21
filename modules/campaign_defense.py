@@ -159,7 +159,7 @@ def execute_total_ban():
         for ip in ips:
             # === COOLDOWN INTELLIGENTE (Step 05) ===
             if check_and_set_cooldown(ip, "campaign_defense", cooldown_minutes=15):
-                log_info(f"[CAMPAIGN_DEFENSE][COOLDOWN] 🛑 Ban bloccato per {ip} (cooldown attivo)")
+                print(f"[CAMPAIGN_DEFENSE][COOLDOWN] 🛑 Ban bloccato per {ip} (cooldown attivo)")
                 continue
             
             # ban_ip è importato all'inizio del file

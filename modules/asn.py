@@ -26,7 +26,7 @@ try:
     else:
         reader_persistent = None
         log_error(f"[ASN] Database non trovato in {ASN_DB_PATH}")
-except Exception:
+except Exception as e:
     reader_persistent = None
     log_error(f"[ASN] Errore inizializzazione Reader: {e}")
 

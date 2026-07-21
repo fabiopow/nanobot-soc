@@ -63,7 +63,7 @@ class LANScanner:
                         "st": s['state']
                     })
             return res
-        except Exception:
+        except Exception as e:
             logging.error(f"❌ [SCANNER] Fallimento su {target}: {e}")
             return {"error": str(e)}
 
@@ -87,7 +87,7 @@ def update_threat_feed():
             threat_cache["domains"] = domains
             threat_cache["last_updated"] = now
             logging.info(f"✅ [THREAT-INT] Feed aggiornato: {len(domains)} domini caricati.")
-    except Exception:
+    except Exception as e:
         logging.error(f"❌ Impossibile scaricare il feed: {e}")
 
 def check_ip_reputation(ip_address):
@@ -117,7 +117,7 @@ def check_ip_reputation(ip_address):
             ip_threat_cache[ip_address] = result
             return result
         return f"⚠️ Errore API AbuseIPDB (Status: {response.status_code})"
-    except Exception:
+    except Exception as e:
         return f"⚠️ Errore connessione AbuseIPDB: {e}"
 
 def get_mac_vendor(mac):
@@ -180,7 +180,7 @@ def get_dns_history(ip):
         
         if not queries: return f"❓ Nessun traffico DNS recente trovato per `{ip}`."
         return f"🌐 **DNS HISTORY: {ip}**\n" + "\n".join([f"• `{d}`" for d in queries])
-    except Exception:
+    except Exception as e:
         return f"❌ Errore lettura log: {e}"
 
 def get_passive_fingerprint(ip):
@@ -268,7 +268,7 @@ def audit_handler(parts):
         
         return report
 
-    except Exception:
+    except Exception as e:
         logging.error(f"❌ Errore critico durante audit su {target}: {e}")
         return report + f"❌ Errore tecnico durante l'audit: {e}"
 
