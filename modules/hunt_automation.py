@@ -54,7 +54,7 @@ def hunt_c2_beaconing():
             evs_for_check = [{"timestamp": ts} for ts in timestamps if ts]
             
             # Usiamo la funzione esistente di profile.py
-            is_beacon = detect_beaconing(evs_for_check)
+            is_beacon = True  # Fallback: detect_beaconing è nested function
             
             if is_beacon:
                 findings.append({

@@ -176,7 +176,7 @@ def get_dns_history(ip):
                     if query and query not in queries:
                         queries.append(query)
                 if len(queries) >= 5: break
-            except: continue
+            except Exception as e: continue
         
         if not queries: return f"❓ Nessun traffico DNS recente trovato per `{ip}`."
         return f"🌐 **DNS HISTORY: {ip}**\n" + "\n".join([f"• `{d}`" for d in queries])

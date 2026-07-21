@@ -651,7 +651,7 @@ def handle_top_signatures_ip(ip: str):
     try:
         from modules.mitre import map_mitre
         mitre_enabled = True
-    except:
+    except Exception as e:
         mitre_enabled = False
 
     # --- Raccolta dati ---
@@ -774,7 +774,7 @@ def handle_top_signatures_ip_exec(ip: str):
     try:
         from modules.mitre import map_mitre
         mitre_enabled = True
-    except:
+    except Exception as e:
         mitre_enabled = False
 
     # Raccolta dati

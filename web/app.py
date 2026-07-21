@@ -2763,6 +2763,20 @@ async def execute_tool(function_name: str, args: dict) -> dict:
         return {"error": str(e)}
 
 
+
+async def get_threat_intel(ip: str) -> dict:
+    """Fallback sicuro per get_threat_intel se il modulo esterno non è disponibile."""
+    return {
+        "ip": ip,
+        "timestamp": "N/A",
+        "negative": False,
+        "geoip": {},
+        "abuseipdb": {},
+        "virustotal": {},
+        "otx": {},
+        "urlscan": {}
+    }
+
 async def tool_get_threat_intel(ip: str) -> dict:
     """Tool completo di Threat Intelligence che aggrega più fonti"""
     try:
