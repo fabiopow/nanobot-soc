@@ -3068,6 +3068,9 @@ async def api_create_release(request: Request):
         if auto_version:
             cmd.append("-a")
         elif version:
+            # FIX: Assicura che la versione inizi sempre con 'v'
+            if not version.startswith("v"):
+                version = f"v{version}"
             cmd.append(version)
         else:
             return {"success": False, "error": "Versione non specificata"}
