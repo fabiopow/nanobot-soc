@@ -1,9 +1,10 @@
 #!/bin/bash
+[ -f /opt/nanobot/config/secrets.env ] && source /opt/nanobot/config/secrets.env
 # Configura webhook su Gitea per auto-deploy
 
 GITEA_URL="http://192.168.1.195:3000"
 REPO="fabiopow/nanobot"
-WEBHOOK_SECRET="nanobot-webhook-secret-2026"
+WEBHOOK_SECRET="${WEBHOOK_SECRET}"
 WEBHOOK_URL="http://192.168.1.155:9000/webhook/deploy"
 
 echo "🔧 Configurazione webhook su Gitea..."
@@ -15,7 +16,7 @@ echo ""
 
 # Crea webhook via API
 curl -X POST \
-  -u "fabiopow:Power_000" \
+  -u "${GITEA_USER}:${GITEA_PASS}" \
   -H "Content-Type: application/json" \
   -d "{
     \"type\": \"gitea\",

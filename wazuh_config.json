@@ -1,8 +1,7 @@
 {
   "url": "https://192.168.1.52:55000",
   "user": "admin",
-  "password": "admin",
-
+  "password": "${WAZUH_PASSWORD}",
   "paths": {
     "wazuh_alerts": "/var/ossec/logs/alerts/alerts.json",
     "suricata_eve": "/var/log/suricata/eve.json",

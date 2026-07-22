@@ -17,7 +17,8 @@ from fastapi.responses import JSONResponse
 import uvicorn
 
 # Configurazione
-WEBHOOK_SECRET = "nanobot-webhook-secret-2026"  # Da cambiare con token sicuro
+import os
+WEBHOOK_SECRET = os.getenv("WEBHOOK_SECRET", "insecure-fallback-change-me")
 NANOBOT_DIR = "/opt/nanobot"
 LOG_FILE = "/opt/nanobot/logs/webhook_deploy.log"
 SERVICES = [

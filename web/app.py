@@ -1,3 +1,4 @@
+import os
 # Nanobot SOC Dashboard v14.10
 # Release Manager Integration
 import sys
@@ -2928,7 +2929,7 @@ async def api_get_releases():
         import re
         GITEA_URL = "http://192.168.1.195:3000"
         GITEA_USER = "fabiopow"
-        GITEA_PASS = "Power_000"
+        GITEA_PASS = os.getenv("GITEA_PASS", "changeme")
         GITEA_REPO = "fabiopow/nanobot"
         
         # Ottieni release da Gitea

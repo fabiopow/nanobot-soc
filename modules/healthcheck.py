@@ -49,7 +49,7 @@ def check_elastic():
     try:
         r = requests.get(
             "https://192.168.1.155:9200/_cluster/health",
-            auth=("elastic", "Power_000"),
+            auth=(os.getenv("ELASTIC_USER", "elastic"), os.getenv("ELASTIC_PASS", "changeme")),
             verify=False,
             timeout=3
         )

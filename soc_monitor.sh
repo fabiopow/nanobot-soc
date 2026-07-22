@@ -1,8 +1,9 @@
 #!/bin/bash
+[ -f /opt/nanobot/config/secrets.env ] && source /opt/nanobot/config/secrets.env
 # /opt/nanobot/soc_monitor.sh (v6 - Local Network Aware)
 
 # --- CONFIGURAZIONE ---
-TOKEN="8569850125:AAFa_72_lKDi23ItmwY3FsoorA0BbSkyu5A"
+TOKEN="${TELEGRAM_BOT_TOKEN}"
 CHAT_ID="1672595624"
 LOG_FILE="/opt/nanobot/soc_health.log"
 DEBIAN_GW="192.168.1.195" # Sostituisci con l'IP locale corretto del server Debian

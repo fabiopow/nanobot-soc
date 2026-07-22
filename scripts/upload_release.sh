@@ -3,7 +3,7 @@
 
 GITEA="http://192.168.1.195:3000"
 REPO="fabiopow/nanobot"
-AUTH="fabiopow:Power_000"
+AUTH="${GITEA_USER}:${GITEA_PASS}"
 
 # Il pacchetto da uploadare (l'ultimo creato in /opt/nanobot/dist/)
 FILE=$(ls -t /opt/nanobot/dist/*.tar.gz 2>/dev/null | head -1)
