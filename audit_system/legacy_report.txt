@@ -1,6 +1,6 @@
 ===================================================
       NANOBOT COMPREHENSIVE AUDIT REPORT (v4.0)
-      Generated: 2026-07-21 05:33:14
+      Generated: 2026-07-22 02:57:21
 ===================================================
 
 === EXECUTIVE SUMMARY ===
@@ -8,7 +8,7 @@
 [CODE QUALITY]
   [-] undefined_names (CRITICI - CRASH SICURO): 0
   [-] shadowing (GRAVI - CONFLITTI DI SCOPE): 2
-  [-] redefinitions (ANOMALIE - SOVRASCRITTURE): 74
+  [-] redefinitions (ANOMALIE - SOVRASCRITTURE): 75
   [-] unused_imports (RAM SPRECATA): 167
   [-] unused_vars (MEMORIA LOCALE): 62
   [-] fstring_errors (ESTETICA / LOG): 14
@@ -29,7 +29,7 @@
 [ENVIRONMENT]
   [-] Problemi variabili d'ambiente: 0
 
-[!] Anomalie Totali Rilevate: 320
+[!] Anomalie Totali Rilevate: 321
 ===================================================
 
 
@@ -110,10 +110,11 @@
   /opt/nanobot/modules/persona_cmd.py:695:1: redefinition of unused 'os' from line 1
   /opt/nanobot/modules/hunt/hunt_radar.py:1255:1: redefinition of unused 'format_proto_report' from line 1203
   /opt/nanobot/modules/hunt/hunt_radar.py:1256:1: redefinition of unused 'format_alerts_report' from line 1214
-  /opt/nanobot/web/app.py:63:1: redefinition of unused 'httpx' from line 52
-  /opt/nanobot/web/app.py:76:1: redefinition of unused 'time' from line 15
-  /opt/nanobot/web/app.py:1961:1: redefinition of unused 'api_ban_ip' from line 1872
-  /opt/nanobot/web/app.py:4180:5: redefinition of unused 'uvicorn' from line 71
+  /opt/nanobot/web/app.py:64:1: redefinition of unused 'httpx' from line 53
+  /opt/nanobot/web/app.py:73:1: redefinition of unused 'os' from line 1
+  /opt/nanobot/web/app.py:77:1: redefinition of unused 'time' from line 16
+  /opt/nanobot/web/app.py:1962:1: redefinition of unused 'api_ban_ip' from line 1873
+  /opt/nanobot/web/app.py:4184:5: redefinition of unused 'uvicorn' from line 72
 
 --- UNUSED_IMPORTS (RAM SPRECATA) ---
   /opt/nanobot/nanobot.py:14:1: 'modules.sentinel_engine' imported but unused
@@ -261,14 +262,14 @@
   /opt/nanobot/modules/persona_engine.py:11:1: 'collections.defaultdict' imported but unused
   /opt/nanobot/modules/hunt/hunt_radar.py:339:5: 'modules.profile.calculate_dns_anomaly' imported but unused
   /opt/nanobot/modules/hunt/hunt_core.py:8:1: 'modules.profile.calculate_dns_anomaly' imported but unused
-  /opt/nanobot/web/app.py:2928:9: 're' imported but unused
-  /opt/nanobot/web/app.py:3210:5: 'json' imported but unused
-  /opt/nanobot/web/app.py:3265:5: 'os' imported but unused
-  /opt/nanobot/web/app.py:3525:5: 'datetime.datetime' imported but unused
-  /opt/nanobot/web/app.py:3525:5: 'datetime.timedelta' imported but unused
-  /opt/nanobot/web/app.py:3591:5: 'os' imported but unused
-  /opt/nanobot/web/app.py:3934:9: 'yaml' imported but unused
-  /opt/nanobot/web/app.py:4061:5: 'datetime.datetime' imported but unused
+  /opt/nanobot/web/app.py:2929:9: 're' imported but unused
+  /opt/nanobot/web/app.py:3214:5: 'json' imported but unused
+  /opt/nanobot/web/app.py:3269:5: 'os' imported but unused
+  /opt/nanobot/web/app.py:3529:5: 'datetime.datetime' imported but unused
+  /opt/nanobot/web/app.py:3529:5: 'datetime.timedelta' imported but unused
+  /opt/nanobot/web/app.py:3595:5: 'os' imported but unused
+  /opt/nanobot/web/app.py:3938:9: 'yaml' imported but unused
+  /opt/nanobot/web/app.py:4065:5: 'datetime.datetime' imported but unused
   /opt/nanobot/scripts/inject_test_attack.py:7:1: 'json' imported but unused
   /opt/nanobot/scripts/inject_test_attack.py:9:1: 'datetime.datetime' imported but unused
   /opt/nanobot/scripts/update_docs.py:7:1: 'os' imported but unused
@@ -341,11 +342,11 @@
   /opt/nanobot/modules/atop_handler.py:50:34: local variable 'user' is assigned to but never used
   /opt/nanobot/modules/persona_engine.py:68:5: local variable 'reasons' is assigned to but never used
   /opt/nanobot/modules/sensors/mem_hunter.py:84:17: local variable 'addr' is assigned to but never used
-  /opt/nanobot/web/app.py:661:5: local variable 'e' is assigned to but never used
-  /opt/nanobot/web/app.py:943:9: local variable 'hostname' is assigned to but never used
-  /opt/nanobot/web/app.py:1688:5: local variable 'hours_filter' is assigned to but never used
-  /opt/nanobot/web/app.py:2661:9: local variable 'USER' is assigned to but never used
-  /opt/nanobot/web/app.py:2662:9: local variable 'PASS' is assigned to but never used
+  /opt/nanobot/web/app.py:662:5: local variable 'e' is assigned to but never used
+  /opt/nanobot/web/app.py:944:9: local variable 'hostname' is assigned to but never used
+  /opt/nanobot/web/app.py:1689:5: local variable 'hours_filter' is assigned to but never used
+  /opt/nanobot/web/app.py:2662:9: local variable 'USER' is assigned to but never used
+  /opt/nanobot/web/app.py:2663:9: local variable 'PASS' is assigned to but never used
   /opt/nanobot/tests/test_persona.py:28:1: local variable 'e' is assigned to but never used
 
 --- FSTRING_ERRORS (ESTETICA / LOG) ---

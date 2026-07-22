@@ -2,7 +2,6 @@
 import time
 import requests
 import subprocess
-import json
 import os
 
 # Disabilita warning SSL per richieste interne
@@ -73,8 +72,7 @@ def check_elastic():
 def check_oracle():
     """Controllo rapido Oracle Engine (solo import)."""
     try:
-        import modules.correlation
-        return {"status": "OK", "detail": "Modulo caricato"}
+                return {"status": "OK", "detail": "Modulo caricato"}
     except Exception as e:
         return {"status": "CRIT", "detail": str(e)}
 

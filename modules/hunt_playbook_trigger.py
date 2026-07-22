@@ -2,7 +2,6 @@
 Hunt Playbook Trigger - STEP 6
 Valuta i finding dell'Auto-Hunting e scatena risposte automatiche (SOAR) per minacce HIGH/CRITICAL.
 """
-import os
 import json
 from datetime import datetime
 
