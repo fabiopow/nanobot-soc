@@ -493,10 +493,6 @@ send_telegram_notification() {
 
     log_info "Invio notifica Telegram..."
 
-python3 - << PYEOF
-from scripts.telegram_formatter import tg_release_start
-tg_release_start("$version")
-PYEOF
 
 export changelog version
 python3 - << 'PYEOF'
