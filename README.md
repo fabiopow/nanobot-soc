@@ -210,23 +210,6 @@ Tutte le API key sono centralizzate in `config/secrets.env`:
     # Test import singolo
     python3 -c "import sys; sys.path.insert(0, '/opt/nanobot'); import nanobot; print('OK')"
 
-## 🗺️ Roadmap
-
-### v14.11 (Q3 2026)
-- [ ] JA3/JA3S advanced fingerprinting
-- [ ] Memory forensics deep analysis
-- [ ] User Behavior Analytics (UBA)
-
-### v15.0 (Q4 2026)
-- [ ] ML integration (Isolation Forest)
-- [ ] Distributed deployment support
-- [ ] GitHub public release
-
-### v16.0 (2027)
-- [ ] Advanced MITRE Navigator integration
-- [ ] Multi-tenant architecture
-- [ ] REST API pubblica documentata
-
 ## 👤 Autore
 
 **Fabio Power**  
