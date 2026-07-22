@@ -1,4 +1,5 @@
 import logging
+from modules.ioc_engine import is_ip_blacklisted, get_blacklist_stats
 from modules.secret_loader import get_telegram_chat_id, get_openrouter_key
 import os
 import sys
@@ -1273,6 +1274,8 @@ def cmd_help():
         " `/analyze SIG` 🧪 — Analisi tecnica della signature\n"
         " `/update_intel` 🔄 — Aggiorna DB Firme Emerging Threats\n"
         " `/intel_update` 🔄 — Sincronizzazione feed intelligence\n"
+        " `/bl_status` 📊 — Stato blacklist locale (entry, ultimo update)\n"
+        " `/checkbl <IP>` 🔍 — Verifica se IP è nella blacklist locale\n"
         " `/trust IP` 🛡️ — Inserisce IP in Whitelist (Silenzia Alert)\n"
         " `/untrust IP` 🔓 — Rimuove IP dalla Whitelist\n"
         " `/whitelist` 📜 — Visualizza la lista completa degli IP fidati\n"
@@ -1518,7 +1521,7 @@ def cmd_help():
         " `/soar_isolate <ip>` 🔒 — Isolamento totale host (Ban 7 giorni)\n"
         " `/soar_quarantine <ip>` ⚠️ — Quarantena IP (Ban 3 giorni)\n"
         "\n"
-        "📦 *Totale comandi disponibili:* 285\n"
+        "📦 *Totale comandi disponibili:* 287\n"
     )
 
 def build_campaigns_message(result):
@@ -3827,6 +3830,41 @@ def handle_command(text_input, m_obj=None):
             send_message(MY_CHAT_ID, "❌ Motore Deception non inizializzato.")
 
     # --- [CONFERMATO] REPORT BAN & AUTO-CLEANUP ---
+    elif cmd == "/bl_status":
+        try:
+            stats = get_blacklist_stats()
+            if "error" in stats:
+                send_message(MY_CHAT_ID, f"❌ Errore: {stats['error']}")
+            else:
+                msg = f"📊 <b>Stato Blacklist Locale</b>\n\n"
+                msg += f"🔢 <b>Entry totali:</b> {stats['total_entries']}\n"
+                msg += f"🕐 <b>Ultimo aggiornamento:</b> {stats['last_update']}\n"
+                msg += f"📁 <b>File:</b> <code>{stats['file']}</code>\n\n"
+                msg += f"💡 Fonti: Abuse.ch Feodo, FireHOL L1, Emerging Threats, Binary Defense"
+                send_message(MY_CHAT_ID, msg)
+                return None
+        except Exception as e:
+            send_message(MY_CHAT_ID, f"❌ Errore: {e}")
+            return None
+
+    elif cmd == "/checkbl":
+        if len(parts) < 2:
+            send_message(MY_CHAT_ID, "⚠️ Uso: `/checkbl <IP>` (es. `/checkbl 198.51.100.1`)")
+            return None
+        else:
+            ip = parts[1].strip()
+            try:
+                is_bl = is_ip_blacklisted(ip)
+                if is_bl:
+                    send_message(MY_CHAT_ID, f"🚨 <b>IP BLACKLISTED</b>\n\n<code>{ip}</code> è presente nelle blacklist locali (Feodo/FireHOL/ET/BinaryDefense).\n\n💡 Considera un'analisi approfondita con `/intel {ip}`")
+                    return None
+                else:
+                    send_message(MY_CHAT_ID, f"✅ <b>IP PULITO</b>\n\n<code>{ip}</code> NON è presente nelle blacklist locali.")
+                    return None
+            except Exception as e:
+                send_message(MY_CHAT_ID, f"❌ Errore check: {e}")
+                return None
+
     elif cmd == "/report_ban":
         try:
             from modules.soc_manager import run_background_cleanup, get_report_ban, auto_ban_spamhaus_threats

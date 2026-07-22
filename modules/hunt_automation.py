@@ -14,6 +14,7 @@ try:
     from modules.profile import _analyze_lateral_movement_v68
     from modules.correlation_engine import correlate_by_ip, detect_multi_vector
     from modules.hunt.hunt_core import is_internal_ip, parse_ts
+    from modules.ioc_engine import is_ip_blacklisted
     from modules.intelligence import load_events
 except ImportError as e:
     print(f"[HUNT_AUTO] Avviso import: {e}")
@@ -56,11 +57,16 @@ def hunt_c2_beaconing():
             is_beacon = True  # Fallback: detect_beaconing è nested function
             
             if is_beacon:
+                # Check blacklist locale per arricchimento
+                is_bl = is_ip_blacklisted(src)
+                severity = "CRITICAL" if is_bl else "HIGH"
+                bl_tag = " [⚠️ BLACKLISTED]" if is_bl else ""
+                
                 findings.append({
-                    "severity": "HIGH",
+                    "severity": severity,
                     "source_ip": src,
                     "destination": dst,
-                    "details": f"Pattern di comunicazione periodica rilevato ({len(timestamps)} connessioni). Jitter analysis positiva.",
+                    "details": f"Pattern di comunicazione periodica rilevato ({len(timestamps)} connessioni). Jitter analysis positiva.{bl_tag}",
                     "hypothesis": "C2 Beaconing Confermato",
                     "timestamp": datetime.now().isoformat()
                 })

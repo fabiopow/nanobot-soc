@@ -1,3 +1,4 @@
+from datetime import datetime
 # modules/ioc_engine.py
 import os
 import re
@@ -175,3 +176,19 @@ def run_ioc(value: str) -> str:
         f"\n📄 <b>Raw Data</b>\n<pre>{str(enrichment).replace('<','&lt;')}</pre>"
     ]
     return "\n".join(res)
+
+def is_ip_blacklisted(ip: str) -> bool:
+    """Verifica rapida se un IP è nella blacklist locale (CIDR-aware)."""
+    return _check_reputation(ip)
+
+def get_blacklist_stats() -> dict:
+    """Restituisce statistiche sulla blacklist locale."""
+    if os.path.exists(BLACKLIST_PATH):
+        mtime = os.path.getmtime(BLACKLIST_PATH)
+        count = len(_local_blacklist_objects)
+        return {
+            "last_update": datetime.fromtimestamp(mtime).strftime('%Y-%m-%d %H:%M:%S'),
+            "total_entries": count,
+            "file": BLACKLIST_PATH
+        }
+    return {"error": "Blacklist non trovata"}
