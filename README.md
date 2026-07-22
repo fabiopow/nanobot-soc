@@ -1,4 +1,4 @@
-# 🤖 Nanobot SOC - XDR Engine v14.10.95
+# 🤖 Nanobot SOC - XDR Engine v14.10.98
 
 **Sistema di difesa attivo enterprise-grade con integrazione OSINT multipla**
 
@@ -104,7 +104,10 @@ Tutte le API key sono centralizzate in `config/secrets.env`:
 
 ## 📝 Changelog
 
-### v14.10.30 (2026-07-08)
+### v14.10.98 (2026-07-22) - Roadmap Completion & Security
+✅ Roadmap Steps 3-6: Hunting Dashboard, Auto-Hunting, Campaign Engine, SOAR
+✅ Security: ZERO hardcoded secrets, centralizzazione in config/secrets.env
+✅ Audit v4.0: 0 bug critici, codice pulito e stabile
 
 **Nuove Funzionalità:**
 - ✅ Integrazione **Pulsedive** (risk scoring)
