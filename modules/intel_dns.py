@@ -39,6 +39,18 @@ WHITELIST_KEYWORDS = {
     "adblockplus", "poperblocker", "trafficmanager.net"
 }
 
+
+def load_dns_whitelist():
+    """Carica i domini sicuri dalla whitelist JSON dinamica."""
+    try:
+        with open("/opt/nanobot/config/domains_whitelist.json", "r") as f:
+            data = json.load(f)
+            return set(data.get("safe_domains", []))
+    except Exception:
+        return set()
+
+DNS_WHITELIST = load_dns_whitelist()
+
 BASELINE_FILE = "/opt/nanobot/data/dns_baseline.json"
 VT_API_KEY = get_secret("VIRUSTOTAL") 
 
@@ -425,6 +437,9 @@ def check_dns_alerts_for_watchdog():
         src = h["_source"].get("src_ip")
 
         if any(k in domain for k in WHITELIST_KEYWORDS): continue
+        # Controllo whitelist DNS esplicita (ignora dominio esatto o suoi sottodomini)
+        if domain in DNS_WHITELIST or any(domain.endswith("." + wd) for wd in DNS_WHITELIST):
+            continue
         if domain.endswith(".arpa") or domain.startswith("_"): continue
 
         reasons = []
