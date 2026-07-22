@@ -116,7 +116,6 @@ def cleanup_old_logs(days_to_keep=7):
             if f_path.stat().st_mtime < now - (days_to_keep * 86400):
                 f_path.unlink()
     except Exception as e:
-        import sys
         sys.stderr.write(f"⚠️ Errore Rotation Log: {str(e)}\n")
 
 # ---------------------------------------------------------
@@ -398,6 +397,7 @@ from modules.autoban import autoban_if_needed
 # IP Stats & Correlation
 from modules.ipstats import get_ip_stats
 from modules.correlation import correlate_ip, get_ntlm_targets
+from modules.persistence_mgr import get_active_bans_count
 # --- AREA THREAT HUNTING & CAMPAIGN (PULITA) ---
 from modules.threat_hunting import (
     hunt, 
@@ -2432,7 +2432,6 @@ def handle_command(text_input, m_obj=None):
             # --- PATCH PER SQL ---
             if fname == "db_list_bans":
                 try:
-                    from modules.persistence_mgr import get_active_bans_count
                     count = get_active_bans_count()
                     mtime = time.strftime('%d/%m/%Y %H:%M', time.localtime()) # Orario corrente
                     msg += f"{label}: `{count}` voci (SQL)\n└ 📅 _Update: {mtime}_\n\n"
@@ -6851,8 +6850,8 @@ def handle_command(text_input, m_obj=None):
             
             msg = "📜 *Ultimi 10 Eventi SOAR Audit*\n"
             msg += "━━━━━━━━━━━━━━━━━━━━\n"
+            import json
             for line in reversed(lines):
-                import json
                 entry = json.loads(line)
                 ts = entry['timestamp'][11:16]
                 icon = "🤖" if entry['triggered_by'] == 'AUTO' else "👤"

@@ -10,6 +10,9 @@ from copy import copy
 from collections import Counter
 from datetime import datetime, timedelta
 from concurrent.futures import ThreadPoolExecutor
+from modules.persona_engine import calculate_persona_status
+from modules.persona_evolution import record_persona_state, load_persona_history
+from modules.persona_stability_v2 import calculate_persona_stability_v2
 
 sys.path.append('/opt/nanobot')
 
@@ -343,8 +346,6 @@ def calculate_threat_level(ctx):
         
         # Registra stato nel sistema Evolution (per TUTTI gli IP, inclusi locali)
         try:
-            from modules.persona_evolution import record_persona_state
-            from modules.persona_engine import calculate_persona_status
             events_for_persona = host_data.get("events", [])
             if events_for_persona:
                 ratio, persona_status, _ = calculate_persona_status(events_for_persona)
@@ -363,7 +364,6 @@ def calculate_threat_level(ctx):
 
         # Persona Engine v10.1
         # Persona Engine v2.0 - Centralized
-        from modules.persona_engine import calculate_persona_status
         ratio, persona_status, persona_reasons = calculate_persona_status(events_for_host)
 
         persona_status_u = persona_status.upper()
@@ -967,9 +967,6 @@ def get_live_top_talkers(limit=10, scope="all", lookback=10, *args, **kwargs):
     # Registra stato Evolution per TUTTI gli IP analizzati
     for ip in all_seen_ips:
         try:
-            from modules.persona_evolution import record_persona_state, load_persona_history
-            from modules.persona_engine import calculate_persona_status
-            from modules.persona_stability_v2 import calculate_persona_stability_v2
             
             host_data = ctx.hosts.get(str(ip).strip(), {})
             events_for_persona = host_data.get("events", [])
