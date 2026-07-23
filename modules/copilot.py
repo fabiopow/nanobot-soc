@@ -58,7 +58,7 @@ class BaseCopilot:
 class CopilotAssistant(BaseCopilot):
     def ask(self, question):
         context = self._get_system_context()
-        prompt = """
+        prompt = f"""
         {context}
 
         RUOLO: Senior SOC Analyst, DFIR Specialist e Threat Hunter.
@@ -85,7 +85,7 @@ class CopilotAssistant(BaseCopilot):
 class CopilotTutor(BaseCopilot):
     def teach(self, question):
         context = self._get_system_context()
-        prompt = """
+        prompt = f"""
         {context}
 
         RUOLO: Senior SOC Instructor, DFIR Specialist e Threat Hunter.
