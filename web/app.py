@@ -3098,10 +3098,10 @@ async def api_create_release(request: Request):
             if not auto_version and version:
                 release_version = version
             else:
-                # 2. Prova a estrarre dall'output (regex più flessibile)
-                version_match = re.search(r'(v\d+\.\d+\.\d+(?:-[a-zA-Z0-9]+)?)', result.stdout)
-                if version_match:
-                    release_version = version_match.group(1)
+                # 2. Prova a estrarre dall'output (prendi l'ULTIMA occorrenza per evitare di matchare "Ultima versione: v...")
+                version_matches = re.findall(r'v\d+\.\d+\.\d+(?:-[a-zA-Z0-9]+)?', result.stdout)
+                if version_matches:
+                    release_version = version_matches[-1]  # L'ultima è sempre quella appena creata
                 else:
                     # 3. FALLBACK INFALLIBILE: chiedi a Git l'ultimo tag creato
                     try:
