@@ -3092,12 +3092,26 @@ async def api_create_release(request: Request):
         
         if result.returncode == 0:
             import re
-            # Se l'utente ha specificato la versione manualmente, usala direttamente
+            import subprocess
+
+            # 1. Se manuale, usa la versione fornita
             if not auto_version and version:
                 release_version = version
             else:
-                # Altrimenti parsala dall'output (gestisce colori ANSI e prefissi)
-                version_match = re.search(r'(v\d+\.\d+\.\d+)', result.stdout)
+                # 2. Prova a estrarre dall'output (regex più flessibile)
+                version_match = re.search(r'(v\d+\.\d+\.\d+(?:-[a-zA-Z0-9]+)?)', result.stdout)
+                if version_match:
+                    release_version = version_match.group(1)
+                else:
+                    # 3. FALLBACK INFALLIBILE: chiedi a Git l'ultimo tag creato
+                    try:
+                        release_version = subprocess.check_output(
+                            ['git', 'describe', '--tags', '--abbrev=0'],
+                            cwd='/opt/nanobot', text=True
+                        ).strip()
+                    except Exception:
+                        release_version = version if version else "unknown"
+
                 release_version = version_match.group(1) if version_match else version if version else "unknown"
             
             return {
