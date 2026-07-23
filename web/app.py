@@ -3098,10 +3098,10 @@ async def api_create_release(request: Request):
             if not auto_version and version:
                 release_version = version
             else:
-                # 2. Prova a estrarre dall'output (prendi l'ULTIMA occorrenza per evitare di matchare "Ultima versione: v...")
-                version_matches = re.findall(r'v\d+\.\d+\.\d+(?:-[a-zA-Z0-9]+)?', result.stdout)
-                if version_matches:
-                    release_version = version_matches[-1]  # L'ultima è sempre quella appena creata
+                # 2. Prova a estrarre dall'output cercando SPECIFICAMENTE la riga di successo
+                version_match = re.search(r'Release completata:\s*(v\d+\.\d+\.\d+(?:-[a-zA-Z0-9]+)?)', result.stdout)
+                if version_match:
+                    release_version = version_match.group(1)
                 else:
                     # 3. FALLBACK INFALLIBILE: chiedi a Git l'ultimo tag creato
                     try:
@@ -3113,12 +3113,6 @@ async def api_create_release(request: Request):
                         release_version = version if version else "unknown"
 
             
-            # DEBUG: Scrivi su file cosa vede esattamente il backend
-            with open('/tmp/release_debug.log', 'a') as f:
-                f.write(f"\n=== NUOVO TENTATIVO RELEASE ===\n")
-                f.write(f"auto_version: {auto_version}, version_input: {version}\n")
-                f.write(f"release_version calcolata: {release_version}\n")
-                f.write(f"stdout prime 500 char: {result.stdout[:500]}\n")
 
             return {
                 "success": True,
