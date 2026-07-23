@@ -3112,7 +3112,6 @@ async def api_create_release(request: Request):
                     except Exception:
                         release_version = version if version else "unknown"
 
-                release_version = version_match.group(1) if version_match else version if version else "unknown"
             
             return {
                 "success": True,
