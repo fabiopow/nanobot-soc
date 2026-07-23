@@ -3113,6 +3113,13 @@ async def api_create_release(request: Request):
                         release_version = version if version else "unknown"
 
             
+            # DEBUG: Scrivi su file cosa vede esattamente il backend
+            with open('/tmp/release_debug.log', 'a') as f:
+                f.write(f"\n=== NUOVO TENTATIVO RELEASE ===\n")
+                f.write(f"auto_version: {auto_version}, version_input: {version}\n")
+                f.write(f"release_version calcolata: {release_version}\n")
+                f.write(f"stdout prime 500 char: {result.stdout[:500]}\n")
+
             return {
                 "success": True,
                 "version": release_version,
