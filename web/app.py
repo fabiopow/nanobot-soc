@@ -3092,8 +3092,13 @@ async def api_create_release(request: Request):
         
         if result.returncode == 0:
             import re
-            version_match = re.search(r'Release completata:\s*(v[\d.]+)', result.stdout)
-            release_version = version_match.group(1) if version_match else "unknown"
+            # Se l'utente ha specificato la versione manualmente, usala direttamente
+            if not auto_version and version:
+                release_version = version
+            else:
+                # Altrimenti parsala dall'output (gestisce colori ANSI e prefissi)
+                version_match = re.search(r'(v\d+\.\d+\.\d+)', result.stdout)
+                release_version = version_match.group(1) if version_match else version if version else "unknown"
             
             return {
                 "success": True,
