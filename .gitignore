@@ -81,3 +81,6 @@ config/secrets.env
 config/api_keys.json
 *.env
 .env.backup
+
+# Report HTML generati automaticamente in data/
+data/reports/
