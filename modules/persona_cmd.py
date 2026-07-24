@@ -595,7 +595,7 @@ def cmd_api_profile(parts):
 # ============================================================
 commands = {
     "ARE_KILL": lambda pid: are_kill_process(pid, force=True),
-    "ARE_ISOLATE": are_isolate_host,
+    "ARE_ISOLATE": lambda ip, force=False: are_isolate_host(ip, force=force),
     "ARE_BLOCK_IP": are_block_ip,
     "ARE_ROLLBACK": are_rollback,
 
