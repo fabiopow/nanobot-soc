@@ -2654,7 +2654,7 @@ def handle_command(text_input, m_obj=None):
         
         return msg[:4000] # Protezione finale per il limite caratteri di Telegram
 
-    elif cmd == "/xdr_per":
+    elif cmd == "/xdr_perf":
         import time, psutil
         from modules.shared_logic import get_risk_map
 
