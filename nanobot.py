@@ -1184,13 +1184,13 @@ def cmd_help():
         " `/netmap IP` 🌐 — Mappatura relazioni di rete (Visual-SOC)\n"
         " `/dns IP` 🏷️ — Reverse DNS & Storico domini correlati\n"
         " `/audit IP` 🛡️ — Audit di sicurezza & Vulnerabilità note\n"
-        " `/quickscan` ⚡ — Scansione rapida anomalie ultime 24h\n\n"
+        " `/quickscan` ⚡ — Discovery rete locale: mapping host, MAC, produttori e rilevamento bypass DNS\n"
 
         "🛡️ *Fusion XDR Engine — NextGen (v14.10)*\n"
         " `/xdr_summary` 📊 — Dashboard riassuntiva stato XDR e minacce\n"
         " `/xdr_process PID` 🧩 — Analisi profonda (CPU, Mem, Rete, Risk)\n"
         " `/xdr_mem PID` 🧠 — Deep Memory Forensics e anomalie RAM (High Entropy)\n"
-        " `/xdr_hunt_mem PATT` 🔎 — Scansione globale RAM per pattern sospetti\n"
+        " +`/xdr_hunt_mem PATT` 🔎 —  🔎 — Forensics RAM: cerca anomalie (deleted, rwx, hollow, preload)\n"
         " `/xdr_hunt PATT` 🎯 — Threat Hunting cross-layer (Processi/Rete/DB)\n"
         " `/xdr_risks` 🔥 — Top 10 Host con Risk Score più elevato\n"
         " `/xdr_engine` ⚙️ — Stato e controllo del motore di correlazione\n"
@@ -2342,7 +2342,7 @@ def handle_command(text_input, m_obj=None):
         res = "🔥 **XDR RISK MAP - CRITICAL PROCESSES**\n━━━━━━━━━━━━━━━━━━━━\n"
         for r in risks[:5]:
             score = r.get("risk_score") or 0
-            res += f"🔸 `{r.get('proc_name')}` (PID: `{r.get('pid')}`)\n"
+            res += f"🔸 `{r.get('name')}` (PID: `{r.get('pid')}`)\n"
             res += f"   **Risk Score**: `{score}`\n"
             res += f"   **Note**: `{r.get('reason', 'N/D')}`\n\n"
         return res
