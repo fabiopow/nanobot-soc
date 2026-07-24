@@ -213,40 +213,54 @@ def are_block_ip(ip, target=None, duration="4h", reason="Nanobot ARE"):
 
 def are_rollback(ip):
     """
-    Rimuove il blocco di un IP da CrowdSec o iptables.
-    
+    Rimuove il blocco di un IP da CrowdSec o iptables (incluso isolamento FORWARD).
+
     Args:
         ip: IP da sbloccare
     """
     if not validate_ip(ip):
         return f"❌ IP non valido: {ip}"
-    
+
     try:
         # Tentativo 1: CrowdSec
         cmd = ["cscli", "decisions", "delete", "--ip", ip]
         result = subprocess.run(cmd, capture_output=True, text=True, timeout=10)
-        
+
         if result.returncode == 0 and "decision" in result.stdout.lower():
             logger.info(f"[ARE] IP {ip} sbloccato via CrowdSec")
             return f"✅ IP `{ip}` sbloccato con successo da CrowdSec."
         else:
-            # Fallback: iptables
-            logger.info(f"[ARE] CrowdSec non ha decisioni per {ip}, tentativo iptables...")
-            cmd_iptables = ["iptables", "-D", "INPUT", "-s", ip, "-j", "DROP"]
-            result_ipt = subprocess.run(cmd_iptables, capture_output=True, text=True, timeout=5)
+            # Fallback: iptables (rimuove blocchi INPUT e regole di isolamento FORWARD)
+            logger.info(f"[ARE] CrowdSec non ha decisioni per {ip}, tentativo pulizia iptables...")
             
-            if result_ipt.returncode == 0:
-                logger.info(f"[ARE] IP {ip} sbloccato via iptables")
-                return f"✅ IP `{ip}` sbloccato con successo da iptables."
+            management_ip = "192.168.1.1"
+            rules_to_remove = [
+                ["iptables", "-D", "FORWARD", "-s", ip, "-d", management_ip, "-j", "ACCEPT"],
+                ["iptables", "-D", "FORWARD", "-s", management_ip, "-d", ip, "-j", "ACCEPT"],
+                ["iptables", "-D", "FORWARD", "-s", ip, "-j", "DROP"],
+                ["iptables", "-D", "FORWARD", "-d", ip, "-j", "DROP"],
+                ["iptables", "-D", "INPUT", "-s", ip, "-j", "DROP"]
+            ]
+            
+            removed_count = 0
+            for rule in rules_to_remove:
+                res = subprocess.run(rule, capture_output=True, text=True, timeout=5)
+                if res.returncode == 0:
+                    removed_count += 1
+            
+            if removed_count > 0:
+                logger.info(f"[ARE] Rimosse {removed_count} regole iptables per {ip}")
+                return f"✅ `{removed_count}` regole di blocco/isolamento rimosse per `{ip}`."
             else:
-                return f"⚠️ IP {ip} non trovato né in CrowdSec né in iptables (già sbloccato?)"
-    
+                return f"⚠️ Nessuna regola di blocco o isolamento trovata per `{ip}` (già sbloccato?)"
+
     except subprocess.TimeoutExpired:
         return f"❌ Timeout durante lo sblocco di {ip}"
     except Exception as e:
         return f"❌ Errore critico sblocco {ip}: {str(e)}"
 
-def are_isolate_host(ip, management_ip="192.168.1.1"):
+
+def are_isolate_host(ip, management_ip="192.168.1.1", force=False):
     """
     Isola un host bloccando tutto il traffico tranne verso l'IP di management.
     Utile per contenere minacce interne senza perdere controllo.
@@ -267,6 +281,24 @@ def are_isolate_host(ip, management_ip="192.168.1.1"):
         return (f"⚠️ ISOLAMENTO RIFIUTATO: {ip} è l'IP di management o localhost. "
                 f"Isolarlo taglierebbe fuori il SOC dal controllo dell'host.")
     
+
+    # Check di raggiungibilità (ping) prima di isolare
+    if not force:
+        try:
+            ping_result = subprocess.run(
+                ["ping", "-c", "1", "-W", "2", ip],
+                capture_output=True,
+                text=True,
+                timeout=5
+            )
+            if ping_result.returncode != 0:
+                return (f"❌ Host `{ip}` non raggiungibile (ping fallito).\n"
+                        f"L'host potrebbe non esistere o essere già offline.\n"
+                        f"Usa `/isolate {ip} --force` per forzare l'isolamento.")
+        except Exception as e:
+            logger.warning(f"[ARE] Ping check fallito per {ip}: {e}")
+            # Se il ping fallisce per errore, procediamo comunque
+
     try:
         # Regole iptables per isolamento
         # 1. Permetti traffico verso management (per controllo remoto)

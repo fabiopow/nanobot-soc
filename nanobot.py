@@ -3659,16 +3659,23 @@ def handle_command(text_input, m_obj=None):
     # =========================================================
     # 1. GESTIONE BAN SINGOLI
     if cmd == "/ban":
+        from modules.remediation import validate_ip
         if len(parts) < 2: return "❓ Uso: `/ban <IP>`"
         ip = parts[1].strip()
+        if not validate_ip(ip):
+            return f"❌ IP non valido: `{ip}`"
         result = ban_ip(ip, reason="manual_ban", source="admin")
         stato = "✅ BLOCCATO" if result.get('active') or result.get('iptables') else "❌ FALLITO"
         return f"🚫 *Ban eseguito*\n- IP: `{ip}`\n- Stato: `{stato}`"
 
     elif cmd == "/unban":
+        from modules.remediation import validate_ip
         if len(parts) < 2: return "❌ Uso: `/unban <IP>`"
-        success = unban_ip(parts[1].strip())
-        return f"✅ IP `{parts[1]}` rimosso dai ban." if success else "❌ IP non trovato."
+        ip = parts[1].strip()
+        if not validate_ip(ip):
+            return f"❌ IP non valido: `{ip}`"
+        success = unban_ip(ip)
+        return f"✅ IP `{ip}` rimosso dai ban." if success else f"⚠️ IP `{ip}` non trovato nei ban attivi."
 
     # 2. LISTE E STORICO
     elif cmd == "/listban":
@@ -6718,20 +6725,45 @@ def handle_command(text_input, m_obj=None):
 
     if cmd == "/isolate":
         from modules.persona_cmd import create_pending_action
+        from modules.remediation import validate_ip
+        import subprocess as _sp
         if len(parts) < 2:
-            return "❌ Uso: /isolate <IP>"
-        return create_pending_action("ARE_ISOLATE", parts[1])
+            return "❌ Uso: /isolate <IP> [--force]"
+        ip_arg = parts[1]
+        force_flag = "--force" in parts
+        if not validate_ip(ip_arg):
+            return f"❌ IP non valido: {ip_arg}"
+        # Check di raggiungibilità prima di generare il token
+        if not force_flag:
+            try:
+                _ping = _sp.run(["ping", "-c", "1", "-W", "2", ip_arg],
+                                capture_output=True, text=True, timeout=5)
+                if _ping.returncode != 0:
+                    return (f"❌ Host `{ip_arg}` non raggiungibile (ping fallito).\n"
+                            f"L'host potrebbe non esistere o essere già offline.\n"
+                            f"Usa `/isolate {ip_arg} --force` per forzare l'isolamento.")
+            except Exception:
+                pass  # Se il ping crasha, procediamo comunque
+        return create_pending_action("ARE_ISOLATE", ip_arg, force_flag)
 
     if cmd == "/block_ip":
         from modules.persona_cmd import create_pending_action
+        from modules.remediation import validate_ip
         if len(parts) < 3:
             return "❌ Uso: /block_ip <IP> <TARGET_IP>"
+        if not validate_ip(parts[1]):
+            return f"❌ IP sorgente non valido: {parts[1]}"
+        if not validate_ip(parts[2]):
+            return f"❌ IP destinazione non valido: {parts[2]}"
         return create_pending_action("ARE_BLOCK_IP", parts[1], parts[2])
 
     if cmd == "/rollback":
         from modules.persona_cmd import create_pending_action
+        from modules.remediation import validate_ip
         if len(parts) < 2:
             return "❌ Uso: /rollback <IP>"
+        if not validate_ip(parts[1]):
+            return f"❌ IP non valido: {parts[1]}"
         return create_pending_action("ARE_ROLLBACK", parts[1])
 
     if cmd == "/confirm":
