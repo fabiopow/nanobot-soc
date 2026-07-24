@@ -6,6 +6,7 @@ import subprocess
 import requests
 import time
 from modules.secret_loader import get_secret
+from modules.wazuh_audit_helper import get_wazuh_vulnerabilities, is_private_ip
 
 # Configurazione Percorsi e API
 EVE_PATH = "/var/log/suricata/eve.json"
@@ -234,7 +235,10 @@ def audit_handler(parts):
     report = f"🛡️ **SECURITY AUDIT: {target}**\n━━━━━━━━━━━━━━━━━━\n"
     if rep_msg: 
         report += f"{rep_msg}\n\n"
-
+    wazuh_report = ""
+    if is_private_ip(target):
+        wazuh_report = get_wazuh_vulnerabilities(target)
+        if wazuh_report: report += wazuh_report + "\n"
     try:
         # 2. Scansione Vulnerabilità CVE
         logging.info(f"🛡️ [AUDIT] Ricerca vulnerabilità su {target}...")
@@ -263,7 +267,7 @@ def audit_handler(parts):
             report += f"{malicious}\n"
 
         # 4. Verdetto Finale se pulito
-        if not found_vulns and not malicious:
+        if not wazuh_report and not found_vulns and not malicious:
             report += "✅ Nessuna vulnerabilità CVE nota o attività malevola rilevata nei log."
         
         return report
