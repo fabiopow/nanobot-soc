@@ -2423,7 +2423,10 @@ def handle_command(text_input, m_obj=None):
             "🌐 Threat Families": "threat_families.json",
             "📍 Threat Campaigns": "threat_campaigns.json",
             "🛡️ Whitelist": "whitelist.json",
-            "🚫 Bans Attivi": "db_list_bans"
+            "🚫 Bans Attivi": "db_list_bans",
+            "🌍 IP Blacklist": "blacklists/ip_blacklist.json",
+            "🔗 Domain Blacklist": "blacklists/domain_blacklist.json",
+            "📜 Master Blacklist": "blacklists/master_blacklist.txt"
         }
 
         msg = "🎯 **XDR LOCAL INTELLIGENCE**\n━━━━━━━━━━━━━━━━━━━━\n\n"
@@ -2443,13 +2446,20 @@ def handle_command(text_input, m_obj=None):
             p = f"{base}/{fname}"
             if os.path.exists(p):
                 try:
-                    with open(p, "r") as f:
-                        data = json.load(f)
-                        count = len(data) if isinstance(data, (list, dict)) else "Data Error"
+                    if fname.endswith('.txt'):
+                        # File di testo: conta righe non vuote
+                        with open(p, "r") as f:
+                            lines = [l.strip() for l in f.readlines() if l.strip() and not l.startswith('#')]
+                            count = len(lines)
+                    else:
+                        # File JSON
+                        with open(p, "r") as f:
+                            data = json.load(f)
+                            count = len(data) if isinstance(data, (list, dict)) else "Data Error"
                     mtime = time.strftime('%d/%m/%Y %H:%M', time.localtime(os.path.getmtime(p)))
                     msg += f"{label}: `{count}` voci\n└ 📅 _Update: {mtime}_\n\n"
                 except Exception as e:
-                    msg += f"{label}: ❌ `Errore parsing`\n\n"
+                    msg += f"{label}: ❌ `Errore parsing: {e}`\n\n"
             else:
                 msg += f"{label}: ⚠️ `Mancante`\n\n"
 
