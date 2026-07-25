@@ -34,7 +34,7 @@ def get_sysmon_events(limit=20):
     """
     Estrae gli eventi Sysmon da journalctl, estrae XML, li converte in dict.
     """
-    cmd = "journalctl -u sysmon.service -n 300 --no-pager"
+    cmd = "journalctl -u sysmon.service -n 500 --no-pager"
     result = subprocess.run(cmd, shell=True, capture_output=True, text=True)
 
     events = []
@@ -68,7 +68,10 @@ def get_sysmon_events(limit=20):
         except Exception:
             continue
 
-    return events[-limit:]
+    # Filtra solo gli eventi rilevanti per la formattazione (1 e 3)
+    # prima di applicare il limite, così il parametro N funziona come previsto.
+    relevant_events = [ev for ev in events if ev.get("EventID") in ("1", "3")]
+    return relevant_events[-limit:]
 
 
 # ---------------------------
@@ -130,7 +133,7 @@ def risk_score(ev):
 
 def format_sysmon_events(events):
     if not events:
-        return "🤷 Nessun evento Sysmon rilevante."
+        return "🤷 Nessun evento Sysmon recente (Process Creation o Network) trovato negli ultimi log." 
 
     out = []
 

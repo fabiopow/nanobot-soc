@@ -2181,7 +2181,7 @@ def handle_command(text_input, m_obj=None):
             return f"❌ Errore statistiche utenti: {e}"
 
     # --- [ AGGIUNTA SUITE SYSMON XDR ] ---
-    elif cmd == "/sysmon_last" or cmd == "/host_tree":
+    elif cmd == "/sysmon_last":
         from modules.sysmon_parser import get_sysmon_events, format_sysmon_events
         try:
             try:
@@ -2193,6 +2193,10 @@ def handle_command(text_input, m_obj=None):
             return "🌳 **SYSMON XDR TELEMETRY**\n\n" + format_sysmon_events(events)
         except Exception as e:
             return f"❌ Errore modulo Sysmon: {e}"
+
+    elif cmd == "/host_tree":
+        from modules.host_tree import host_tree_handler
+        return host_tree_handler(parts)
 
     elif cmd == "/sysmon_risk":
         from modules.sysmon_parser import get_sysmon_events, format_sysmon_events, risk_score
@@ -2219,15 +2223,98 @@ def handle_command(text_input, m_obj=None):
 
     elif cmd == "/os_check_shell":
         from modules.osquery_handler import run_osquery
-        # Cerca utenti con shell attive (potenziali punti di ingresso)
-        query = "SELECT username, shell, uid FROM users WHERE shell NOT LIKE '%nologin%' AND shell NOT LIKE '%false%'"
-        return run_osquery(query)
+        # 1. Shell attive (processi in esecuzione)
+        query_active = "SELECT p.pid, p.name, u.username, p.uid, p.cmdline FROM processes p JOIN users u ON p.uid = u.uid WHERE p.name IN ('bash', 'sh', 'zsh', 'csh', 'ksh', 'fish') ORDER BY p.start_time DESC"
+        active_shells = run_osquery(query_active)
+        
+        # 2. Utenti sospetti (UID 0 multipli)
+        query_suspicious = "SELECT username, uid, shell FROM users WHERE uid = 0"
+        suspicious_users = run_osquery(query_suspicious)
+        
+        # 3. Shell in directory sospette
+        query_tmp_shell = "SELECT username, uid, shell FROM users WHERE shell LIKE '%/tmp/%' OR shell LIKE '%/dev/shm/%'"
+        tmp_shells = run_osquery(query_tmp_shell)
+        
+        # Combina i risultati rimuovendo l'header di osquery
+        def clean_osquery_output(text):
+            if "OSQUERY RESULT" in text:
+                parts = text.split("OSQUERY RESULT")
+                if len(parts) > 1:
+                    return parts[1].strip()
+            return text if text else "Nessun risultato"
+
+        output = "🐚 **SHELL ATTIVE E SOSPETTE**\n\n"
+        output += "**🔴 Shell in esecuzione:**\n"
+        output += clean_osquery_output(active_shells) + "\n"
+
+        output += "\n**⚠️ Utenti con UID 0 (root-like):**\n"
+        output += clean_osquery_output(suspicious_users) + "\n"
+
+        output += "\n**🚨 Shell in directory sospette:**\n"
+        output += clean_osquery_output(tmp_shells) + "\n"
+
+        return output
 
     elif cmd == "/os_listening":
         from modules.osquery_handler import run_osquery
-        # Correlazione processi e porte aperte su tutte le interfacce
-        query = "SELECT p.name, l.port, l.address FROM listening_ports l JOIN processes p ON l.pid = p.pid WHERE l.address = '0.0.0.0'"
-        return run_osquery(query)
+        import re
+        query = "SELECT p.name, p.pid, p.uid, u.username, l.port, l.address, l.protocol, l.family FROM listening_ports l JOIN processes p ON l.pid = p.pid JOIN users u ON p.uid = u.uid WHERE l.port > 0 ORDER BY l.port"
+        result = run_osquery(query)
+
+        if "Nessun risultato" in result or not result.strip():
+            return "🔌 **PORTE APERTE**\n\n✅ Nessuna porta in ascolto rilevata."
+
+        if "OSQUERY RESULT" in result:
+            result = result.split("OSQUERY RESULT")[1].strip()
+
+        output = "🔌 **PORTE APERTE E SERVIZI IN ASCOLTO**\n\n"
+        output += "**📋 Servizi in ascolto:**\n"
+        output += result + "\n\n"
+
+        recommendations = []
+        exposed_services = []
+
+        for raw_line in result.split('\n'):
+            # Pulisci markdown e numeri di riga PRIMA di tutto
+            clean = re.sub(r'^\d+\.\s*', '', raw_line)
+            clean = clean.replace('*', '').replace('`', '')
+
+            if 'address: 0.0.0.0' in clean or 'address: ::' in clean:
+                nm = None
+                pm = None
+                for part in clean.split('|'):
+                    p = part.strip()
+                    if p.startswith('name:'):
+                        nm = p.split('name:', 1)[1].strip()
+                    elif p.startswith('port:'):
+                        pm = p.split('port:', 1)[1].strip()
+
+                if nm and pm:
+                    exposed_services.append(f"{nm}:{pm}")
+                    try:
+                        pi = int(pm)
+                        if nm == 'python3' and pi not in [80, 443, 8080, 8000]:
+                            recommendations.append(f"⚠️ python3:{pm} esposto - verifica se legittimo")
+                        elif nm == 'node' and pi in [5601, 5602, 9200]:
+                            recommendations.append(f"⚠️ {nm}:{pm} (Kibana) esposto - limita a localhost")
+                        elif nm == 'atop':
+                            recommendations.append(f"🔍 atop:{pm} in ascolto - configurazione insolita")
+                        elif nm == 'falco':
+                            recommendations.append(f"🔍 falco:{pm} esposto - verifica se necessario")
+                    except ValueError:
+                        pass
+
+        if recommendations:
+            output += "**🔒 Raccomandazioni di sicurezza:**\n"
+            for rec in recommendations:
+                output += f"• {rec}\n"
+        else:
+            output += "**✅ Nessun pattern sospetto rilevato**\n"
+
+        if exposed_services:
+            output += f"\n**📊 Riepilogo:** {len(exposed_services)} servizi esposti su 0.0.0.0/::\n"
+
+        return output
 
     elif cmd == "/os_help":
         return (
