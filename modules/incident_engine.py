@@ -356,18 +356,40 @@ def build_incident_mitre(ip):
     return "\n".join(out)
 
 def build_incident_correlate(ip):
+    peers = set()
+    
+    # Tentativo 1: Network Engine (Suricata flows)
     try:
-        from modules.l7_engine import load_l7_cache
-        flows = load_l7_cache()
-    except: return "❌ Modulo L7 OFF."
-    peers = {f.get("src_ip") if f.get("src_ip") != ip else f.get("dst_ip") for f in flows if ip in [f.get("src_ip"), f.get("dst_ip")]}
+        from modules.network_engine import get_recent_network_flows
+        flows = get_recent_network_flows(minutes=60)
+        if isinstance(flows, list):
+            for f in flows:
+                if ip in [f.get("src_ip"), f.get("dest_ip")]:
+                    peer = f.get("src_ip") if f.get("src_ip") != ip else f.get("dest_ip")
+                    if peer: peers.add(peer)
+    except Exception:
+        pass
+    
+    # Tentativo 2: Suricata Events diretti
+    try:
+        suri_events = parse_suricata_for_ip(ip)
+        for e in suri_events:
+            if e.get("src_ip") and e.get("src_ip") != ip: peers.add(e.get("src_ip"))
+            if e.get("dest_ip") and e.get("dest_ip") != ip: peers.add(e.get("dest_ip"))
+    except Exception:
+        pass
+
     peers.discard(ip)
-    if not peers: return "🔍 Nessun peer correlato."
+    peers.discard(None)
+    
+    if not peers: return "🔍 Nessun peer correlato rilevato nelle ultime ore."
+    
     out = [f"🔗 **XDR CORRELATION: {ip}**", "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"]
-    for p in list(peers)[:3]:
+    for p in list(peers)[:5]:
         out.append(f"📡 **Peer {p}:**")
-        events = (parse_audit_for_ip(p) + parse_policy_for_ip(p))[-2:]
-        for e in events: out.append(f"  • {e['icon']} {e['raw']}")
+        events = (parse_audit_for_ip(p) + parse_policy_for_ip(p) + parse_suricata_for_ip(p))[-3:]
+        for e in events: 
+            out.append(f"  • {e.get('icon', '•')} {e.get('raw', e.get('type', 'Evento'))}")
     return "\n".join(out)
 
 def build_incident_pivot(ip):
@@ -388,14 +410,30 @@ def build_incident_pivot(ip):
     return "\n".join(out)
 
 def build_incident_ascii(ip):
+    from collections import defaultdict
     events = parse_audit_for_ip(ip) + parse_l7_for_ip(ip) + parse_persona_for_ip(ip) + parse_policy_for_ip(ip) + parse_suricata_for_ip(ip)
-    if not events: return "📭 Vuoto."
-    events.sort(key=lambda x: x["ts"])
-    out = [f"📟 **ASCII TIMELINE: {ip}**", "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"]
+    if not events: return "📭 Nessun evento rilevato."
+    events.sort(key=lambda x: x.get("ts", ""))
+    
+    # Raggruppa eventi per minuto (es. "03:55")
+    timeline = defaultdict(lambda: defaultdict(int))
     for e in events:
-        ts = e['ts'][11:19]
-        bar = "─" * (int(ts[3:5]) // 2)
-        out.append(f"`{ts}` |{bar}{e['icon']} {e['type']}")
+        ts = e.get("ts", "")
+        if len(ts) >= 16:
+            minute = ts[11:16]  # "HH:MM"
+            evt_type = f"{e.get('icon', '❓')} {e.get('type', 'UNKNOWN')}"
+            timeline[minute][evt_type] += 1
+            
+    out = [f"📟 **ASCII TIMELINE: {ip}**", "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"]
+    for minute in sorted(timeline.keys()):
+        summary = []
+        for evt_type, count in timeline[minute].items():
+            if count > 1:
+                summary.append(f"{evt_type} x{count}")
+            else:
+                summary.append(evt_type)
+        out.append(f"`{minute}` | {' | '.join(summary)}")
+        
     return "\n".join(out)
 
 def build_incident_full(ip):

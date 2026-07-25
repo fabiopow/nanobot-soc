@@ -4532,7 +4532,17 @@ def handle_command(text_input, m_obj=None):
         return
 
     elif cmd == "/dns_resetbaseline":
-        lg.warning("🗑️ [DNS-INTEL] Richiesta reset baseline ricevuta.")
+        # Richiede conferma esplicita per evitare reset accidentali
+        if len(parts) < 2 or parts[1].lower() not in ["confirm", "--force", "si"]:
+            return (
+                "⚠️ **ATTENZIONE: AZIONE DISTRUTTIVA**\n\n"
+                "Questo comando cancellerà permanentemente la baseline DNS appresa (whitelist).\n"
+                "Tutti i domini verranno trattati come 'nuovi' o 'sospetti' fino al prossimo addestramento.\n\n"
+                "Per procedere, usa:\n"
+                "👉 `/dns_resetbaseline confirm`"
+            )
+        
+        lg.warning("🗑️ [DNS-INTEL] Reset baseline CONFIRMATO dall'utente.")
         from modules.intel_dns import reset_dns_baseline
         send_message(reset_dns_baseline())
         return

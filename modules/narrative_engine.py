@@ -194,8 +194,11 @@ def generate_narrative(events, has_wan=False, score=0, target_ip=None, tags=None
     # Mappa LAN
     lan_roles = defaultdict(set)
     for e in internal_traffic:
-        role = classify_lan_role(e.get('dest_ip', ''), int(e.get('dest_port') or 0))
-        lan_roles[role].add(e.get('dest_ip'))
+        ip = e.get('dest_ip')
+        if not ip:
+            continue  # Salta eventi senza IP di destinazione
+        role = classify_lan_role(ip, int(e.get('dest_port') or 0))
+        lan_roles[role].add(ip)
     if lan_roles:
         lines.append("\n🏠 **MAPPA RELAZIONI LAN:**")
         for role, ips in lan_roles.items():
