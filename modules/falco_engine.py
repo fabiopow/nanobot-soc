@@ -51,22 +51,30 @@ def map_falco_to_mitre(rule: str, output: str):
 # ============================================================
 
 def run_journalctl(limit=50):
-    """Legge i log di Falco dal journal di sistema."""
-    cmd = ["sudo", "journalctl", "-u", "falco-modern-bp", "-n", str(limit), "-o", "cat"]
+    """Legge i log di Falco da /var/log/syslog."""
     try:
-        result = subprocess.run(cmd, capture_output=True, text=True)
+        # Leggi da /var/log/syslog e filtra per falco:
+        cmd = ["grep", "-a", "-i", "falco:", "/var/log/syslog"]
+        result = subprocess.run(cmd, capture_output=True, text=True, timeout=10)
         lines = result.stdout.splitlines()
-    except Exception:
+        
+        # Leggi fino a 2000 righe dal log per catturare eventi rari
+        lines = lines[-2000:] if len(lines) > 2000 else lines
+    except Exception as e:
         return []
 
     alerts = []
     for line in lines:
-        line = line.strip()
-        if line.startswith("{") and "rule" in line:
-            try:
-                alerts.append(json.loads(line))
-            except:
-                continue
+        # Estrai il JSON dal log syslog
+        # Formato: "2026-07-25T00:04:10.162893+02:00 fabiopow falco: {...}"
+        if "falco: {" in line:
+            json_start = line.find("{")
+            if json_start != -1:
+                json_str = line[json_start:]
+                try:
+                    alerts.append(json.loads(json_str))
+                except:
+                    continue
     return alerts
 
 # ============================================================
@@ -75,10 +83,14 @@ def run_journalctl(limit=50):
 
 def get_falco_alerts(limit=20, critical_only=False, filter_keyword=None):
     """Ottiene gli alert filtrando quelli in whitelist."""
-    alerts = run_journalctl(limit=limit)
-    
+    # Leggi buffer grande (2000 righe) per catturare eventi rari
+    raw_alerts = run_journalctl(limit=2000)
+
     # Filtro Whitelist preventivo
-    alerts = [a for a in alerts if a.get("output_fields", {}).get("proc.name") not in WHITELIST_PROCESSES]
+    alerts = [a for a in raw_alerts if a.get("output_fields", {}).get("proc.name") not in WHITELIST_PROCESSES]
+
+    # Applica limit DOPO il filtro whitelist
+    alerts = alerts[-limit:] if len(alerts) > limit else alerts
 
     if critical_only:
         alerts = [a for a in alerts if a.get("priority", "").lower() in ["emergency", "alert", "critical", "error"]]
@@ -91,19 +103,26 @@ def get_falco_alerts(limit=20, critical_only=False, filter_keyword=None):
 
     out = "📡 **FALCO RUNTIME ALERTS**\n\n"
     for a in alerts[-10:]:
-        priority = a.get("priority", "NOTICE")
-        emoji = "🚨" if priority.lower() in ["critical", "alert", "emergency", "error"] else "⚠️"
         rule = a.get("rule", "Unknown")
-        msg = a.get("output", "")[:120] + "..."
+        priority = a.get("priority", "Unknown")
+        fields = a.get("output_fields", {})
+        
+        # Usa cmdline se disponibile, altrimenti fallback su proc.name
+        cmdline = fields.get("proc.cmdline") or fields.get("proc.name") or "N/A"
+        user = fields.get("user.name") or str(fields.get("user.uid", "N/A"))
+        file_accessed = fields.get("fd.name") or "N/A"
+        
+        tags = ", ".join(a.get("tags", [])[:3])
+        
+        out += f"🚨 **{rule}** [{priority}]\n"
+        out += f"• Comando: `{cmdline}`\n"
+        if file_accessed != "N/A":
+            out += f"• File: `{file_accessed}`\n"
+        out += f"• User: `{user}`\n"
+        if tags:
+            out += f"• MITRE: `{tags}`\n"
+        out += "\n"
 
-        mitre = map_falco_to_mitre(rule, msg)
-        mitre_str = ", ".join(mitre) if mitre else "N/A"
-
-        out += (
-            f"{emoji} **{rule}**\n"
-            f"`{msg}`\n"
-            f"📌 MITRE: `{mitre_str}`\n\n"
-        )
     return out
 
 def get_falco_stats():
