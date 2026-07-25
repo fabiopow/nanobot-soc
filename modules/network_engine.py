@@ -80,11 +80,14 @@ def get_recent_network_flows(minutes=60):
             if flow_time < threshold:
                 continue
 
-            # FIX: bytes può venire da flow o essere 0 per dns/tls/http
+            # FIX: bytes può venire da flow, http.length, o root bytes
             flow_data = data.get("flow", {}) or {}
+            http_data = data.get("http", {}) or {}
             byte_count = (
                 flow_data.get("bytes_toclient", 0) +
-                flow_data.get("bytes_toserver", 0)
+                flow_data.get("bytes_toserver", 0) +
+                http_data.get("length", 0) +
+                data.get("bytes", 0)
             )
             
             # Per eventi non-flow, usa app_proto o event_type

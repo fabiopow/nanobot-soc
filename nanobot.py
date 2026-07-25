@@ -3634,7 +3634,8 @@ def handle_command(text_input, m_obj=None):
         out = f"🌊 **LIVE NETWORK FLOWS (Last {limit})**\n\n"
         for f in flows[-limit:]:
             out += f"• `{f['timestamp']}` | `{f['dest_ip']}:{f['dest_port']}` ({f['app_proto']})\n"
-            out += f"  Vol: `{f['bytes']} bytes` | Proto: `{f['proto']}`\n\n"
+            vol = f['bytes'] if f['bytes'] > 0 else "N/A"
+            out += f"  Vol: `{vol} bytes` | Proto: `{f['proto']}`\n\n"
         return out[:4000]
 
     elif cmd == "/network_watch":
@@ -3656,7 +3657,8 @@ def handle_command(text_input, m_obj=None):
         out = f"🎯 **NETWORK WATCH RESULT: {keyword}**\n\n"
         for f in matched[-15:]:
             out += f"• `{f['timestamp']}` | `{f['dest_ip']}:{f['dest_port']}` ({f['app_proto']})\n"
-            out += f"  Vol: `{f['bytes']} bytes` | Proto: `{f['proto']}`\n\n"
+            vol = f['bytes'] if f['bytes'] > 0 else "N/A"
+            out += f"  Vol: `{vol} bytes` | Proto: `{f['proto']}`\n\n"
         return out[:4000]
 
     elif cmd == "/network_correlate":
