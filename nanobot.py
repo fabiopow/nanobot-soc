@@ -4330,7 +4330,7 @@ def handle_command(text_input, m_obj=None):
 
     if cmd == "/trust":
         try:
- #             import json, os
+            import json, os
             p = "/opt/nanobot/data/whitelist.json"
             if len(parts) < 2:
                 return "⚠️ **Uso**: `/trust 1.2.3.4`"
@@ -4361,6 +4361,38 @@ def handle_command(text_input, m_obj=None):
                 return f"✅ **HOST VERIFICATO**\nL'IP `{target_ip}` è stato aggiunto alla whitelist.\nL'Oracolo ora lo ignorerà."
             else:
                 return f"ℹ️ L'IP `{target_ip}` è già presente nella whitelist."
+        except Exception as e:
+            return f"❌ Errore critico nel dispatcher: {str(e)}"
+
+    if cmd == "/untrust":
+        try:
+            import json, os
+            p = "/opt/nanobot/data/whitelist.json"
+            if len(parts) < 2:
+                return "⚠️ **Uso**: `/untrust 1.2.3.4`"
+
+            target_ip = parts[1]
+
+            # Caricamento sicuro
+            w = []
+            if os.path.exists(p):
+                with open(p, 'r') as f:
+                    try:
+                        data = json.load(f)
+                        if isinstance(data, list):
+                            w = data
+                        elif isinstance(data, dict):
+                            w = data.get('trusted_ips', [])
+                    except json.JSONDecodeError:
+                        w = []
+
+            if target_ip in w:
+                w.remove(target_ip)
+                with open(p, 'w') as f:
+                    json.dump(w, f, indent=4)
+                return f"🔓 **HOST RIMOSSO**\nL'IP `{target_ip}` è stato rimosso dalla whitelist.\nL'Oracolo tornerà a monitorarlo."
+            else:
+                return f"ℹ️ L'IP `{target_ip}` non era presente nella whitelist."
         except Exception as e:
             return f"❌ Errore critico nel dispatcher: {str(e)}"
 
@@ -4856,6 +4888,22 @@ def handle_command(text_input, m_obj=None):
         return "Uso: /debug <on|off|status>"
 
     # ANALISI IP
+    if cmd == "/summary":
+        try:
+            from modules.summary_enterprise import summary_enterprise
+            return summary_enterprise(parts)
+        except Exception as e:
+            return f"❌ Errore durante la generazione del summary: {str(e)}"
+
+    if cmd == "/intel_extended":
+        if len(parts) < 2:
+            return "Uso: `/intel_extended <ip>`"
+        try:
+            from modules.intel_extended import build_extended_intel
+            return build_extended_intel(parts[1])
+        except Exception as e:
+            return f"❌ Errore durante l'analisi CTI estesa: {str(e)}"
+
     if cmd == "/analizza":
         if len(parts) < 2:
             return "Uso: /analizza <ip>"
@@ -4956,8 +5004,8 @@ def handle_command(text_input, m_obj=None):
             report = run_ioc(value)
 
             # 2. Lo inviamo tramite la nostra funzione send_message
-            # NON USARE RETURN QUI, o rompi il flusso del bot
             send_message(report)
+            return
 
     # INTELLIGENCE INTELLIGENTE (OSINT + AVANZATA + TI ESTESA)
     if cmd == "/intel":
@@ -5826,61 +5874,89 @@ def handle_command(text_input, m_obj=None):
 
     # IP STATS
     if cmd == "/ipstats":
-        if len(parts) < 2:
-            return "Uso: /ipstats <ip>"
-
-        # Import espliciti basati sui percorsi verificati
-        from modules.ipstats import get_ip_stats
-        from modules.narrative_engine import get_soc_story
-
-        ip = parts[1]
-        stats = get_ip_stats(ip)
-
-        if not stats or stats.get("total", 0) == 0:
-            # Recuperiamo comunque l'osint per mostrare almeno chi è l'IP
-            osint = stats.get("osint", {})
-            return f"_Nessun evento trovato per `{ip}`._\n\n*OSINT:* {osint.get('country', 'Unknown')} {osint.get('flag', '🏳️')}"
-
-        lines = []
-        osint = stats.get("osint", {})
-        lines.append(f"📊 *IP Stats — `{ip}`* — {osint.get('flag', '')} `{osint.get('country', 'Unknown')}`")
-        lines.append(f"- Totale eventi: `{stats.get('total', 0)}`")
-
-        lines.append("\n*Top Signature*")
-        for sig, count in stats.get("top_signatures", []):
-            lines.append(f"- `{sig}` → `{count}`")
-
-        lines.append("\n*Top Destinazioni*")
-        # Ciclo aggiornato con gestione bandiere
-        for item in stats.get("top_dest", []):
-            dst = item.get("ip")
-            count = item.get("count")
-            asn = item.get("asn", "N/A")
-            # Usa la flag dell'item o il fallback se None
-            flag = item.get("flag") or "🏳️"
-            lines.append(f"- {flag} `{dst}` (ASN: {asn}) → `{count}`")
-
-        lines.append("\n*Top Porte*")
-        for port, count in stats.get("top_ports", []):
-            lines.append(f"- `{port}` → `{count}`")
-
-        if stats.get("classes"):
-            lines.append("\n*Classificazione eventi (Suricata)*")
-            for cls, count in stats["classes"]:
-                lines.append(f"- `{cls}` → `{count}` eventi")
-        
-        # --- NARRATIVA SOC ---
         try:
-            narrative_text = get_soc_story(stats.get("raw_events", []), ip)
-            lines.append("\n" + narrative_text)
+            if len(parts) < 2:
+                return "Uso: `/ipstats <ip>`"
+            
+            from modules.ipstats import get_ip_stats
+            from modules.geoip import geoip_lookup
+            from modules.asn_engine import lookup_asn
+            
+            ip = parts[1]
+            stats = get_ip_stats(ip)
+            
+            if not stats or stats.get("total", 0) == 0:
+                return f"⚠️ _Nessun evento trovato per `{ip}`._"
+            
+            # Dati base da GeoIP (più affidabile)
+            geo = geoip_lookup(ip) or {}
+            asn_num = lookup_asn(ip) or "N/A"
+            
+            # Costruzione report enterprise
+            lines = []
+            lines.append(f"📊 **IP TRAFFIC ANALYSIS — `{ip}`**")
+            lines.append("━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
+            lines.append("")
+            
+            # Sezione Identità
+            lines.append("🆔 **IDENTITÀ**")
+            lines.append(f"- Paese: {geo.get('flag', '🏳️')} `{geo.get('country', 'Unknown')}`")
+            lines.append(f"- Città: `{geo.get('city', 'N/A')}`")
+            lines.append(f"- ISP: `{geo.get('isp', 'N/A')}`")
+            lines.append(f"- ASN: `{asn_num}`")
+            lines.append("")
+            
+            # Sezione Traffico
+            lines.append("📈 **TRAFFICO**")
+            lines.append(f"- Totale eventi: `{stats.get('total', 0)}`")
+            lines.append("")
+            
+            # Top Destinazioni (con GeoIP enrichment)
+            if stats.get("top_dest"):
+                lines.append("🎯 **TOP DESTINAZIONI**")
+                for dest in stats.get("top_dest", [])[:5]:
+                    dest_ip = dest.get('ip')
+                    dest_geo = geoip_lookup(dest_ip) or {}
+                    # Gestione IP locali
+                    if dest_ip.startswith(('192.168.', '10.', '172.', '127.')):
+                        dest_country = 'LAN'
+                        dest_flag = '🏠'
+                    else:
+                        dest_country = dest_geo.get('country', 'Unknown')
+                        dest_flag = dest_geo.get('flag', '🏳️')
+                    lines.append(f"- {dest_flag} `{dest_ip}` ({dest_country}) → `{dest.get('count')}` ev.")
+                lines.append("")
+            
+            # Top Porte
+            if stats.get("top_ports"):
+                lines.append("🚪 **TOP PORTE**")
+                for port, count in stats.get("top_ports", [])[:5]:
+                    lines.append(f"- Porta `{port}` → `{count}` ev.")
+                lines.append("")
+            
+            # OTX Threat Intel (riassunto pulito)
+            otx = stats.get("osint", {}).get("otx", "N/A")
+            if otx and otx != "N/A" and "N/A (Rete Locale)" not in str(otx):
+                lines.append("🛰️ **THREAT INTELLIGENCE (OTX)**")
+                if isinstance(otx, dict):
+                    pulses = otx.get("pulse_count", 0)
+                    lines.append(f"- Pulse rilevati: `{pulses}`")
+                elif "Pulse rilevati" in str(otx):
+                    # Estrai solo il numero di pulse dal testo
+                    import re
+                    match = re.search(r'Pulse rilevati:\s*\*\*(\d+)\*\*', str(otx))
+                    if match:
+                        lines.append(f"- Pulse rilevati: `{match.group(1)}`")
+                    else:
+                        lines.append(f"- Info disponibili")
+                lines.append("")
+            
+            lines.append("━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
+            
+            return "\n".join(lines)
         except Exception as e:
-            lines.append(f"\n⚠️ _Errore nel modulo narrativa: {str(e)}_")
+            return f"❌ Errore durante l'analisi IP stats: {str(e)}"
 
-        return "\n".join(lines)
-
-    # ---------------------------------------------------------
-    # ANALISI PIVOT (V9.5 - Asset & Behavior Aware)
-    # ---------------------------------------------------------
     if cmd == "/pivot":
         if len(parts) < 2:
             return "Uso: /pivot <ip>"
@@ -6302,69 +6378,54 @@ def handle_command(text_input, m_obj=None):
     # /suricata - Executive Summary (V5.2 - Clean IPs & Filtered)
     # ---------------------------------------------------------
     if cmd == "/suricata":
-        from modules import ban_manager
-
-        # Carichiamo gli eventi (il loader ora punta agli ultimi 300 per maggior profondità)
-        events = load_events_alert_es(limit=300)
-        all_alerts = extract_suricata_alerts(events)
-
-        # FILTRO SOC: Mostriamo solo Severity 0, 1 e 2.
-        # Il traffico verso i SAFE_DOMAINS (Sev 3) viene ignorato qui.
-        alerts = [a for a in all_alerts if a.get('severity', 3) < 3]
-
-        if not alerts:
-            return "✅ **PERIMETRO PULITO**\n_Nessuna minaccia rilevata. Il traffico di routine (Sev 3) è stato filtrato._"
-
-        # 1. Raggruppamento per Signature e Destinazione
-        summary = {}
-        for a in alerts[-60:]: # Analizziamo gli ultimi 60 alert filtrati
-            key = (a['signature'], a['dest_ip'])
-            if key not in summary:
-                summary[key] = {
-                    'count': 0, 
-                    'sev': a.get('severity', 3), 
-                    'src': a.get('src_ip', '?.?.?.?')
-                }
-            summary[key]['count'] += 1
-
-        text = "🛡️ **SURICATA EXECUTIVE SUMMARY**\n"
-        text += f"📊 _Analisi di {len(alerts)} eventi rilevanti (Sev < 3)_\n\n"
-
-        # 2. Iterazione sui gruppi (Top 10 per leggibilità)
-        for (sig, dest), data in list(summary.items())[:10]:
-            # Icona dinamica: Rosso per critici (0-1), Arancione per Warning (2)
-            icon = "🔴" if data['sev'] <= 1 else "🟠"
-
-            # Geolocalizzazione con Fallback (Ignora IP locali e Link-Local IPv6)
-            geo_info = ""
-            is_local = dest.startswith(('192.168.', '10.', '127.', 'fe80', '::1'))
+        try:
+            from modules.intelligence_alert_es import load_events_alert_es, extract_suricata_alerts
+            from modules.geoip import geoip_lookup
             
-            if not is_local:
-                try:
-                    geo_func = getattr(ban_manager, 'get_geo_info', 
-                               getattr(ban_manager, 'get_ip_info', None))
-                    if geo_func:
-                        geo = geo_func(dest)
-                        flag = geo.get('country_code', '🌐')
-                        geo_info = f" ({flag} {geo.get('country_name', 'WAN')})"
-                except:
-                    geo_info = " 🌐 [WAN]"
+            events = load_events_alert_es(limit=300)
+            all_alerts = extract_suricata_alerts(events)
+            
+            alerts = [a for a in all_alerts if a.get('severity', 3) < 3]
+            
+            if not alerts:
+                return "✅ **PERIMETRO PULITO**\n_Nessuna minaccia rilevata. Il traffico di routine (Sev 3) è stato filtrato._"
+            
+            summary = {}
+            for a in alerts[-60:]:
+                key = (a.get('signature', 'Unknown'), a.get('dest_ip', '?.?.?.?'))
+                if key not in summary:
+                    summary[key] = {'count': 0, 'sev': a.get('severity', 3), 'src': a.get('src_ip', '?.?.?.?')}
+                summary[key]['count'] += 1
+            
+            text = "🛡️ **SURICATA EXECUTIVE SUMMARY**\n"
+            text += f"📊 _Analisi di {len(alerts)} eventi rilevanti (Sev < 3)_\n\n"
+            
+            for (sig, dest), data in list(summary.items())[:10]:
+                icon = "🔴" if data['sev'] <= 1 else "🟠"
+                
+                # Geolocalizzazione LOCALE MaxMind (zero chiamate esterne, zero timeout)
+                geo_info = ""
+                is_local = dest.startswith(('192.168.', '10.', '127.', '172.', 'fe80', '::1'))
+                if not is_local:
+                    try:
+                        geo = geoip_lookup(dest)
+                        if geo and geo.get('flag'):
+                            geo_info = f" {geo['flag']} {geo.get('country', 'WAN')}"
+                    except Exception:
+                        pass # Fallback silenzioso per non bloccare il loop su un singolo IP
+                
+                text += f"{icon} **{sig}**\n"
+                text += f"└ 📈 `x{data['count']} eventi` — Sev: `{data['sev']}`\n"
+                text += f"└ 📍 `{data['src']}` → `{dest}`{geo_info}\n\n"
+            
+            if len(summary) > 10:
+                text += f"💬 _...e altri {len(summary)-10} pattern rilevati._\n"
+            
+            text += "💡 _Geolocalizzazione offline attiva (MaxMind). Traffico sicuro filtrato._"
+            return text
+        except Exception as e:
+            return f"❌ Errore durante l'analisi Suricata: {str(e)}"
 
-            # Formattazione Box-Drawing con IP puliti dal modulo intelligence
-            text += f"{icon} **{sig}**\n"
-            text += f"└ 📈 `x{data['count']} eventi` — Sev: `{data['sev']}`\n"
-            text += f"└ 📍 `{data['src']}` → `{dest}`{geo_info}\n\n"
-
-        # Footer informativo
-        if len(summary) > 10:
-            text += f"💬 _...e altri {len(summary)-10} pattern rilevati._\n"
-
-        text += "💡 _Il traffico verso Microsoft, Google e servizi sicuri è ora silenziato._"
-        return text
-
-    # ---------------------------------------------------------
-    # CLUSTER ANALYSIS (multi-IP)
-    # ---------------------------------------------------------
     if cmd == "/cluster":
         from modules.cluster import cluster_handler
         return cluster_handler(parts)
@@ -6434,27 +6495,23 @@ def handle_command(text_input, m_obj=None):
 
     # SURICATASTATS (V3.2 - Clean SOC Report)
     if cmd == "/suricatastats":
-        from modules.suricata_narrative import get_stats_narrative
+        try:
+            from modules.suricata_narrative import get_stats_narrative
+            from modules.intelligence_alert_es import load_events_alert_es
+            
+            # Limitiamo a 500 eventi per garantire velocità e stabilità 
+            # (evita timeout su GeoIP massivo in loop sincrono)
+            events = load_events_alert_es(limit=500)
+            if not events:
+                return "⚠️ _Nessun evento disponibile in Elasticsearch._"
+            
+            alerts = [e for e in events if e.get("event_type") == "alert"]
+            
+            report_finale = get_stats_narrative(events, alerts)
+            return report_finale
+        except Exception as e:
+            return f"❌ Errore durante la generazione delle statistiche Suricata: {str(e)}"
 
-        # Carica gli eventi grezzi
-        events = load_events_alert_es(limit=2000)
-        if not events:
-            return "⚠️ _Nessun evento disponibile in Elasticsearch._"
-
-        # Filtra gli alert per passarli alla funzione
-        alerts = [e for e in events if e.get("event_type") == "alert"]
-
-        # Genera il report COMPLETO.
-        # get_stats_narrative (V10.5) ora gestisce già Titolo, Filtri, 
-        # Protocolli, GeoIP e Top Talkers coerenti.
-        report_finale = get_stats_narrative(events, alerts)
-
-        # Ritorna SOLO il report del modulo, senza aggiungere altro in coda
-        return report_finale
-
-    # ---------------------------------------------------------
-    # WAZUH & NETWORK: UNIFIED SOC VIEW (DEBUGGED v4.1)
-    # ---------------------------------------------------------
     if cmd == "/wazuh":
         if len(parts) < 2:
             return "Uso: `/wazuh <ip>`"
