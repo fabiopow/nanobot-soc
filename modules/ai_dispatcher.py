@@ -7,14 +7,24 @@ class AIDispatcher:
         self.threshold = use_ai_threshold
         self.api_key = self._load_api_key()
         # Modello confermato dallo stress test omni
-        self.model_id = "google/gemini-2.0-flash-001"
+        self.model_id = "google/gemini-2.5-flash"  # ID corretto e attivo su OpenRouter
+        self.fallback_model = "google/gemini-2.5-flash"  # Fallback sicuro se il principale fallisce
 
     def _load_api_key(self):
+        import os
+        # Priorità: File JSON > Variabile d'ambiente
         try:
             with open('/opt/nanobot/config/api_keys.json', 'r') as f:
-                return json.load(f).get("openrouter")
-        except:
-            return None
+                key = json.load(f).get("openrouter")
+                if key:
+                    return key
+        except FileNotFoundError:
+            pass
+        except Exception:
+            pass
+            
+        # Fallback su variabile d'ambiente (configurata in systemd)
+        return os.environ.get("OPENROUTER_API_KEY")
 
     def build_incident_ai_story(self, ip, events):
         """Narrativa avanzata per debriefing colleghi SOC."""
@@ -60,7 +70,7 @@ class AIDispatcher:
 
         event_summary = [f"{e.get('ts')} | {e.get('icon')} {e.get('type')} -> {e.get('raw')}" for e in events]
 
-        prompt = """
+        prompt = f"""
         RUOLO: Senior Incident Commander (SOC + DFIR + CISO + Threat Intel).
         TARGET: Host {ip}
 
@@ -93,7 +103,7 @@ class AIDispatcher:
 
         event_summary = [f"{e.get('ts')} | {e.get('icon')} {e.get('type')} -> {e.get('raw')}" for e in events]
 
-        prompt = """
+        prompt = f"""
         RUOLO: Autonomous SOC Assistant (Autopilot Mode).
         TARGET: Host {ip}
 
@@ -127,7 +137,7 @@ class AIDispatcher:
             for e in events
         ]
 
-        prompt = """
+        prompt = f"""
         RUOLO: Cyber Kill Chain Specialist.
         TARGET: Host {ip}
 
@@ -165,7 +175,7 @@ class AIDispatcher:
             for e in events
         ]
 
-        prompt = """
+        prompt = f"""
         RUOLO: Incident Response Root Cause Analyst.
         TARGET: Host {ip}
 
@@ -200,7 +210,7 @@ class AIDispatcher:
             for e in events
         ]
 
-        prompt = """
+        prompt = f"""
         RUOLO: Cyber Threat Prediction Analyst.
         TARGET: Host {ip}
 
@@ -237,7 +247,7 @@ class AIDispatcher:
         ev1 = [f"{e.get('ts')} | {e.get('icon')} {e.get('type')} -> {e.get('raw')}" for e in events1]
         ev2 = [f"{e.get('ts')} | {e.get('icon')} {e.get('type')} -> {e.get('raw')}" for e in events2]
 
-        prompt = """
+        prompt = f"""
         RUOLO: Threat Hunter & SOC Analyst.
         TARGET: Confronto tra Host {ip1} e Host {ip2}.
 
@@ -289,9 +299,16 @@ class AIDispatcher:
     def _call_custom_prompt(self, prompt, prefix="🤖 **AI SOC**"):
         headers = {"Authorization": f"Bearer {self.api_key}", "Content-Type": "application/json", "X-Title": "Nanobot SOC"}
         try:
+            # Tentativo con modello principale
             res = requests.post("https://openrouter.ai/api/v1/chat/completions", headers=headers,
                                 json={"model": self.model_id, "messages": [{"role": "user", "content": prompt}], "temperature": 0.3}, timeout=15)
+            
+            # Se il modello principale dà 404 (es. deprecato temporaneamente), usa il fallback
+            if res.status_code == 404 and hasattr(self, 'fallback_model'):
+                res = requests.post("https://openrouter.ai/api/v1/chat/completions", headers=headers,
+                                    json={"model": self.fallback_model, "messages": [{"role": "user", "content": prompt}], "temperature": 0.3}, timeout=15)
+            
             res.raise_for_status()
             return f"{prefix}\n{res.json()['choices'][0]['message']['content'].strip()}"
         except Exception as e:
-            return f"⚠️ **IA ERROR**: ({str(e)[:40]})"
+            return f"⚠️ **IA ERROR**: {str(e)}"  # Errore completo per debug

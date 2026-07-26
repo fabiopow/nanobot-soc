@@ -1190,7 +1190,7 @@ def cmd_help():
         " `/xdr_summary` 📊 — Dashboard riassuntiva stato XDR e minacce\n"
         " `/xdr_process PID` 🧩 — Analisi profonda (CPU, Mem, Rete, Risk)\n"
         " `/xdr_mem PID` 🧠 — Deep Memory Forensics e anomalie RAM (High Entropy)\n"
-        " +`/xdr_hunt_mem PATT` 🔎 —  🔎 — Forensics RAM: cerca anomalie (deleted, rwx, hollow, preload)\n"
+        " `/xdr_hunt_mem PATT` 🔎 —  🔎 — Forensics RAM: cerca anomalie (deleted, rwx, hollow, preload)\n"
         " `/xdr_hunt PATT` 🎯 — Threat Hunting cross-layer (Processi/Rete/DB)\n"
         " `/xdr_risks` 🔥 — Top 10 Host con Risk Score più elevato\n"
         " `/xdr_engine` ⚙️ — Stato e controllo del motore di correlazione\n"
@@ -1273,7 +1273,6 @@ def cmd_help():
         " `/explain SIG` 📘 — Spiegazione Signature & Intelligence (ET)\n"
         " `/analyze SIG` 🧪 — Analisi tecnica della signature\n"
         " `/update_intel` 🔄 — Aggiorna DB Firme Emerging Threats\n"
-        " `/intel_update` 🔄 — Sincronizzazione feed intelligence\n"
         " `/bl_status` 📊 — Stato blacklist locale (entry, ultimo update)\n"
         " `/checkbl <IP>` 🔍 — Verifica se IP è nella blacklist locale\n"
         " `/trust IP` 🛡️ — Inserisce IP in Whitelist (Silenzia Alert)\n"
@@ -1521,7 +1520,7 @@ def cmd_help():
         " `/soar_isolate <ip>` 🔒 — Isolamento totale host (Ban 7 giorni)\n"
         " `/soar_quarantine <ip>` ⚠️ — Quarantena IP (Ban 3 giorni)\n"
         "\n"
-        "📦 *Totale comandi disponibili:* 287\n"
+        "📦 *Totale comandi disponibili:* 286\n"
     )
 
 def build_campaigns_message(result):
