@@ -3530,14 +3530,50 @@ async def api_campaigns_active():
         return {"error": str(e), "campaigns": [], "count": 0}
 
 @app.get("/api/correlation/events")
-async def api_correlation_events():
-    """API endpoint per servire gli eventi recenti di minaccia."""
+async def api_correlation_events(page: int = 1, size: int = 20):
+    """API endpoint con paginazione per gli eventi di minaccia."""
     try:
         from modules import threat_logger
-        events = threat_logger.get_recent_threats(limit=100)
-        return {"correlations": events, "count": len(events)}
+        # Prendiamo un blocco più grande dal logger per permettere la paginazione
+        raw_events = threat_logger.get_recent_threats(limit=200)
+        
+        safe_events = []
+        for e in raw_events:
+            desc = e.get("description", "Network Event")
+            first_word = desc.split()[0] if desc.split() else "Network_Event"
+            
+            safe_event = {
+                "ip": str(e.get("ip", "0.0.0.0")),
+                "severity": str(e.get("severity", "MEDIUM")).upper(),
+                "attack_types": e.get("attack_types") if isinstance(e.get("attack_types"), list) else [first_word],
+                "countries": e.get("countries") if isinstance(e.get("countries"), list) else ["N/A"],
+                "asns": e.get("asns") if isinstance(e.get("asns"), list) else ["N/A"],
+                "combined_risk": int(e.get("risk_score", e.get("combined_risk", 50))),
+                "total_events": int(e.get("total_events", 1)),
+                "duration_seconds": int(e.get("duration_seconds", 0)),
+                "timestamp": e.get("timestamp", ""),
+                "description": desc,
+                "type": e.get("type", "Unknown")
+            }
+            safe_events.append(safe_event)
+            
+        total_count = len(safe_events)
+        
+        # Logica di paginazione
+        start_idx = (page - 1) * size
+        end_idx = start_idx + size
+        paginated_events = safe_events[start_idx:end_idx]
+        
+        return {
+            "correlations": paginated_events,
+            "count": len(paginated_events),
+            "total": total_count,
+            "page": page,
+            "size": size,
+            "total_pages": (total_count + size - 1) // size if size > 0 else 1
+        }
     except Exception as e:
-        return {"error": str(e), "correlations": [], "count": 0}
+        return {"error": str(e), "correlations": [], "count": 0, "total": 0, "page": 1, "total_pages": 1}
 
 @app.get("/api/threat_map/events")
 async def get_threat_map_events():
