@@ -98,34 +98,53 @@ def log_threat_event(event_data: dict) -> bool:
 
 def get_recent_threats(limit=100) -> list:
     """
-    Legge gli ultimi N eventi dal file JSONL.
-    
-    Returns:
-        Lista di dizionari (eventi), ordinati dal più recente al più vecchio
+    Legge gli ultimi N eventi DIRETTAMENTE da Elasticsearch (Suricata/Wazuh).
+    Risolve il problema del file locale vuoto.
     """
+    import requests
+    import urllib3
+    urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
+    
     try:
-        if not os.path.exists(THREAT_LOG_FILE):
-            return []
+        query = {
+            "size": limit,
+            "query": {
+                "range": {
+                    "@timestamp": {"gte": "now-24h"}
+                }
+            },
+            "sort": [{"@timestamp": {"order": "desc"}}]
+        }
         
-        with open(THREAT_LOG_FILE, 'r') as f:
-            lines = f.readlines()
+        # Indici dove risiedono gli alert reali
+        indices = ".ds-logs-suricata.eve-*,wazuh-alerts-4.x-*,wazuh-manager-alerts-*"
+        url = f"https://127.0.0.1:9200/{indices}/_search"
         
-        # Prendi le ultime N righe
-        recent_lines = lines[-limit:] if len(lines) > limit else lines
+        response = requests.post(
+            url,
+            json=query,
+            auth=("elastic", "Power_000"),
+            verify=False,
+            timeout=10
+        )
         
-        events = []
-        for line in recent_lines:
-            try:
-                event = json.loads(line.strip())
+        if response.status_code == 200:
+            data = response.json()
+            events = []
+            for hit in data['hits']['hits']:
+                src = hit['_source']
+                # Normalizza il formato per il resto del motore di correlazione
+                event = {
+                    "timestamp": src.get('@timestamp', ''),
+                    "ip": src.get('src_ip') or src.get('source', {}).get('ip') or src.get('agent', {}).get('ip', 'N/A'),
+                    "severity": "HIGH" if src.get('rule', {}).get('level', 0) >= 10 or src.get('alert', {}).get('severity', '') in ['ERROR', 'CRITICAL'] else "MEDIUM",
+                    "description": src.get('alert', {}).get('signature') or src.get('rule', {}).get('description') or src.get('event_type', 'Unknown Activity'),
+                    "type": "Suricata" if 'alert' in src or 'event_type' in src else "Wazuh"
+                }
                 events.append(event)
-            except:
-                continue
-        
-        # Ordina per timestamp (dal più recente al più vecchio)
-        events.sort(key=lambda x: x.get("timestamp", ""), reverse=True)
-        
-        return events
-        
-    except Exception as e:
-        print(f"[THREAT_LOGGER] Errore lettura eventi: {e}")
+            return events
         return []
+    except Exception as e:
+        print(f"[threat_logger] Errore query ES: {e}")
+        return []
+

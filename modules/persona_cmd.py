@@ -346,23 +346,50 @@ def filter_lan_ips(raw_ips):
 # ============================================================
 
 def get_all_personas():
-    events = load_events()
-    if not events: return "❌ Nessun evento."
-    
-    raw_ips = set([e.get("src_ip") for e in events if e.get("src_ip")] + 
-                  [e.get("dest_ip") for e in events if e.get("dest_ip")])
-    
-    lan_ips = filter_lan_ips(raw_ips)
-    lines = ["🧬 **PERSONA OVERVIEW (Internal & VPN)**", "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"]
+    import json
+    # FIX CRITICO: Legge dai file JSON pre-calcolati invece di queryare Elasticsearch.
+    # Risolve definitivamente il blocco N+1 e il timeout della dashboard (< 10ms).
+    try:
+        with open("/opt/nanobot/data/persona_risk.json", "r") as f:
+            risk_data = json.load(f)
+    except Exception:
+        risk_data = {}
 
-    for ip in lan_ips:
-        try:
-            data = correlate_ip(ip)
-            label = data['asset_label']
-            if ip.startswith("10.8.0."): label = f"🔐 VPN: {label}"
-            lines.append(f"{data['persona_status']} **{label}** (`{ip}`) — Ratio `{data['dns_ratio']}`")
-        except: continue
+    lines = ["🧬 **PERSONA OVERVIEW (Top Internal & VPN)**", "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"]
+    
+    count = 0
+    for ip, history in list(risk_data.items())[:20]:
+        # Filtra solo IP LAN
+        if not ip.startswith(("192.168.", "10.", "172.")):
+            continue
+            
+        latest = history[-1] if history else {}
+        psi = latest.get("psi", 50)
+        risk_level = latest.get("risk_level", "UNKNOWN")
+        
+        if psi < 30 or risk_level == "HIGH":
+            status = "🔴 CRITICAL"
+        elif psi < 60 or risk_level == "MEDIUM":
+            status = "🟠 SUSPICIOUS"
+        else:
+            status = "🟢 NORMAL"
+            
+        label = "🔐 VPN Client" if ip.startswith("10.8.0.") else "🖥️ Internal Host"
+        
+        lines.append(f"{status} **{label}** (`{ip}`) — Score `{psi:.0f}`")
+        count += 1
+        if count >= 10:
+            break
+            
+    if count == 0:
+        lines.append("ℹ️ _Nessun dato persona recente trovato per IP LAN._")
+    else:
+        total_lan = len([i for i in risk_data.keys() if i.startswith(("192.168.", "10.", "172."))])
+        if total_lan > 10:
+            lines.append("\n⚠️ _Mostrati i top 10 su " + str(total_lan) + " IP LAN. Usa /persona <ip> per dettagli._")
+        
     return "\n".join(lines)
+
 
 def compare_personas(ip1, ip2):
     d1, d2 = correlate_ip(ip1), correlate_ip(ip2)

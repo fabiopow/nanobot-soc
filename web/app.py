@@ -3531,11 +3531,11 @@ async def api_campaigns_active():
 
 @app.get("/api/correlation/events")
 async def api_correlation_events():
-    """API endpoint per servire gli eventi correlati multi-vettore."""
+    """API endpoint per servire gli eventi recenti di minaccia."""
     try:
-        from modules import correlation_engine
-        correlations = correlation_engine.get_correlated_alerts(hours=24, min_severity="MEDIUM")
-        return {"correlations": correlations, "count": len(correlations)}
+        from modules import threat_logger
+        events = threat_logger.get_recent_threats(limit=100)
+        return {"correlations": events, "count": len(events)}
     except Exception as e:
         return {"error": str(e), "correlations": [], "count": 0}
 

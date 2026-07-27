@@ -3902,12 +3902,14 @@ def handle_command(text_input, m_obj=None):
     elif cmd == "/honey_status":
         if deception_mgr:
             send_message(MY_CHAT_ID, deception_mgr.get_status())
+            return
         else:
             send_message(MY_CHAT_ID, "❌ Motore Deception non inizializzato.")
 
     elif cmd == "/honey_stats":
         if deception_mgr:
             send_message(MY_CHAT_ID, deception_mgr.get_stats())
+            return
         else:
             send_message(MY_CHAT_ID, "❌ Motore Deception non inizializzato.")
 
@@ -3917,8 +3919,10 @@ def handle_command(text_input, m_obj=None):
                 port = parts[1].strip()
                 result = deception_mgr.add_port(port)
                 send_message(MY_CHAT_ID, result)
+                return
             else:
                 send_message(MY_CHAT_ID, "⚠️ Uso: `/honey_add <porta>` (es. `/honey_add 21`)")
+                return
         else:
             send_message(MY_CHAT_ID, "❌ Motore Deception non inizializzato.")
 
@@ -3928,8 +3932,10 @@ def handle_command(text_input, m_obj=None):
                 port = parts[1].strip()
                 result = deception_mgr.remove_port(port)
                 send_message(MY_CHAT_ID, result)
+                return
             else:
                 send_message(MY_CHAT_ID, "⚠️ Uso: `/honey_remove <porta>` (es. `/honey_remove 21`)")
+                return
         else:
             send_message(MY_CHAT_ID, "❌ Motore Deception non inizializzato.")
 

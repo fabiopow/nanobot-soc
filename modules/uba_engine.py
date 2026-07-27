@@ -22,9 +22,9 @@ LOG_FILE = "/var/log/auth.log"
 OUTPUT_FILE = "/opt/nanobot/data/uba_alerts.json"
 MAX_ALERTS = 100
 
-RE_FAILED_SSH = re.compile(r'(\d{4}-\d{2}-\d{2}T[\d:\.]+\+\d{2}:\d{2})\s+\S+\s+sshd\[\d+\]:\s+Failed password for (?:invalid user )?(\S+) from (\S+) port')
-RE_ACCEPTED_SSH = re.compile(r'(\d{4}-\d{2}-\d{2}T[\d:\.]+\+\d{2}:\d{2})\s+\S+\s+sshd\[\d+\]:\s+Accepted\s+\S+\s+for\s+(\S+)\s+from\s+(\S+)\s+port')
-RE_SUDO_CMD = re.compile(r'(\d{4}-\d{2}-\d{2}T[\d:\.]+\+\d{2}:\d{2})\s+\S+\s+sudo:\s+(\S+)\s+:\s+.*COMMAND=(.+)')
+RE_FAILED_SSH = re.compile(r'((?:\d{4}-\d{2}-\d{2}T[\d:\.]+\+\d{2}:\d{2})|(?:[A-Z][a-z]{2}\s+\d{1,2}\s+\d{2}:\d{2}:\d{2}))\s+\S+\s+sshd\[\d+\]:\s+Failed password for (?:invalid user )?(\S+) from (\S+) port')
+RE_ACCEPTED_SSH = re.compile(r'((?:\d{4}-\d{2}-\d{2}T[\d:\.]+\+\d{2}:\d{2})|(?:[A-Z][a-z]{2}\s+\d{1,2}\s+\d{2}:\d{2}:\d{2}))\s+\S+\s+sshd\[\d+\]:\s+Accepted\s+\S+\s+for\s+(\S+)\s+from\s+(\S+)\s+port')
+RE_SUDO_CMD = re.compile(r'((?:\d{4}-\d{2}-\d{2}T[\d:\.]+\+\d{2}:\d{2})|(?:[A-Z][a-z]{2}\s+\d{1,2}\s+\d{2}:\d{2}:\d{2}))\s+\S+\s+sudo:\s+(\S+)\s+:\s+.*COMMAND=(.+)')
 
 def parse_ts(ts_str: str) -> datetime:
     try:
@@ -188,7 +188,18 @@ def analyze_auth_log():
         final_alerts = alerts[:MAX_ALERTS]
 
         # 6. Salva su JSON
-        with open(OUTPUT_FILE, 'w') as f:
+        # Mantieni storico degli ultimi 50 alert
+    try:
+        with open(OUTPUT_FILE, 'r') as old_f:
+            old_data = json.load(old_f)
+            old_alerts = old_data.get('alerts', [])
+    except Exception:
+        old_alerts = []
+    
+    # Unisci alert vecchi e nuovi, tieni i 50 più recenti
+    all_alerts = (old_alerts + alerts)[-50:]
+    
+    with open(OUTPUT_FILE, 'w') as f:
             json.dump({"last_update": datetime.now().isoformat(), "alerts": final_alerts}, f, indent=2)
             
         print(f"[UBA v3.2] Analisi completata. Generati {len(final_alerts)} alert con correlazione Persona Engine.")

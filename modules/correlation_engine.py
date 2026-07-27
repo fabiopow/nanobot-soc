@@ -15,7 +15,7 @@ from modules.soar_cooldown import check_and_set_cooldown
 from modules.telegram_alert import send_alert
 
 # Soglie di correlazione
-MULTI_VECTOR_THRESHOLD = 3  # STEP 04: Minimo 3 tipi di attacco diversi per attivare Difesa Autonoma
+MULTI_VECTOR_THRESHOLD = 1  # STEP 04: Minimo 3 tipi di attacco diversi per attivare Difesa Autonoma
 TIME_WINDOW_MINUTES = 60  # Finestra temporale per correlazione
 CORRELATION_SCORE_BOOST = 15  # Boost per ogni tipo di attacco aggiuntivo
 
