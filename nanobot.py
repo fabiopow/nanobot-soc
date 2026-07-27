@@ -1,3 +1,4 @@
+from modules.honey_cmd import get_fakehttp_status, get_fakedns_status
 import logging
 from modules.ioc_engine import is_ip_blacklisted, get_blacklist_stats
 from modules.secret_loader import get_telegram_chat_id, get_openrouter_key
@@ -1308,7 +1309,9 @@ def cmd_help():
         " `/honey_status` 🟢 — Stato motore, porte trappola e whitelist\n"
         " `/honey_stats` 📊 — Statistiche hit e IP che hanno abboccato (24h)\n"
         " `/honey_add PORTA` ➕ — Aggiunge una porta alla trappola dinamica\n"
-        " `/honey_remove PORTA` ➖ — Rimuove una porta dalla trappola\n\n"
+        " `/honey_remove PORTA` ➖ — Rimuove una porta dalla trappola\n"
+        " `/fakehttp_status` 🌐 — Ultimi hit sul Fake HTTP Server\n"
+        " `/fakedns_status` 🎯 — Ultimi hit sui domini esca DNS (Suricata)\n\n" 
 
         "📊 *Statistiche & Trend Analysis*\n"
         " `/daily` 📅 — Report riassuntivo giornaliero (Handover)\n"
@@ -1520,7 +1523,7 @@ def cmd_help():
         " `/soar_isolate <ip>` 🔒 — Isolamento totale host (Ban 7 giorni)\n"
         " `/soar_quarantine <ip>` ⚠️ — Quarantena IP (Ban 3 giorni)\n"
         "\n"
-        "📦 *Totale comandi disponibili:* 286\n"
+        "📦 *Totale comandi disponibili:* 288\n"
     )
 
 def build_campaigns_message(result):
@@ -3938,6 +3941,17 @@ def handle_command(text_input, m_obj=None):
                 return
         else:
             send_message(MY_CHAT_ID, "❌ Motore Deception non inizializzato.")
+
+    # --- COMANDI HONEYPOT AVANZATI (Fake HTTP & DNS) ---
+    elif cmd == "/fakehttp_status":
+        from modules.honey_cmd import get_fakehttp_status
+        send_message(MY_CHAT_ID, get_fakehttp_status())
+        return
+
+    elif cmd == "/fakedns_status":
+        from modules.honey_cmd import get_fakedns_status
+        send_message(MY_CHAT_ID, get_fakedns_status())
+        return
 
     # --- [CONFERMATO] REPORT BAN & AUTO-CLEANUP ---
     elif cmd == "/bl_status":
