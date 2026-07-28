@@ -1060,45 +1060,62 @@ def handle_topports():
 # ---------------------------------------------------------
 
 def handle_topproto():
-    print("[DEBUG] handle_topproto() — INIZIO", flush=True)
-
+    import requests
+    import json
     try:
-        events = load_events()
-        print(f"[DEBUG] handle_topproto() — eventi caricati: {len(events)}", flush=True)
-    except Exception as e:
-        print(f"[ERROR] handle_topproto() — errore load_events: {e}", flush=True)
-        return "❌ Errore durante il caricamento degli eventi."
-
-    counter = Counter()
-
-    try:
-        for e in events:
-            proto = e.get("proto")
-            if not proto:
-                continue
-            counter[proto] += 1
-    except Exception as e:
-        print(f"[ERROR] handle_topproto() — errore parsing eventi: {e}", flush=True)
-        return "❌ Errore durante l'analisi dei protocolli."
-
-    items = counter.most_common(10)
-    msg = "📡 *Top Protocols — Enterprise Edition*\n\n"
-
-    if not items:
-        return msg + "Nessun dato disponibile."
-
-    max_count = items[0][1]
-    total = sum(counter.values())
-
-    for i, (proto, count) in enumerate(items, 1):
-        perc = (count / total) * 100 if total else 0
-        bars = "█" * max(1, int((count / max_count) * 20))
-
-        msg += (
-            f"{i}) 🔹 Protocollo `{proto}`\n"
-            f"   📈 Eventi: {count} ({perc:.1f}%)\n"
-            f"   {bars}\n\n"
+        # Query di aggregazione diretta a Elasticsearch (istantanea e accurata)
+        url = "https://localhost:9200/.ds-logs-suricata.eve-*/_search"
+        headers = {"Content-Type": "application/json"}
+        query = {
+            "size": 0,
+            "aggs": {
+                "protocols": {
+                    "terms": {
+                        "field": "proto",
+                        "size": 10
+                    }
+                }
+            }
+        }
+        
+        # Credenziali e configurazione (allineate alla tua curl di successo)
+        resp = requests.post(
+            url, 
+            headers=headers, 
+            auth=('elastic', 'Power_000'), 
+            json=query, 
+            verify=False, 
+            timeout=10
         )
+        
+        if resp.status_code != 200:
+            return f"❌ Errore Elasticsearch: {resp.status_code}"
+        
+        data = resp.json()
+        buckets = data.get("aggregations", {}).get("protocols", {}).get("buckets", [])
+        
+        if not buckets:
+            return "🚦 Nessun protocollo trovato negli eventi recenti."
+        
+        # Calcolo totale per le percentuali
+        total_events = sum(b["doc_count"] for b in buckets)
+        max_count = buckets[0]["doc_count"] if buckets else 1
+        
+        lines = ["📡 *Top Protocols — Enterprise Edition*\n"]
+        
+        for i, b in enumerate(buckets, 1):
+            proto = b["key"]
+            count = b["doc_count"]
+            pct = (count / total_events) * 100 if total_events > 0 else 0
+            bar_len = int((count / max_count) * 20)
+            bar = "█" * bar_len
+            
+            lines.append(f"{i}) 🔹 Protocollo `{proto}`")
+            lines.append(f"   📈 Eventi: {count} ({pct:.1f}%)")
+            lines.append(f"   {bar}\n")
+        
+        return "\n".join(lines)
+        
+    except Exception as e:
+        return f"❌ Errore durante l'analisi dei protocolli: {e}"
 
-    print("[DEBUG] handle_topproto() — FINE", flush=True)
-    return msg

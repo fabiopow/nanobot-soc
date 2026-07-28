@@ -93,10 +93,11 @@ def load_events_alert_es(since_ts=None, limit=100):
         "size": limit,
         "sort": [{"@timestamp": {"order": "desc"}}],
         "query": {
-            "range": {
-                "@timestamp": {
-                    "gt": since_ts if since_ts else "now-24h"
-                }
+            "bool": {
+                "must": [
+                    {"range": {"@timestamp": {"gt": since_ts if since_ts else "now-24h"}}},
+                    {"term": {"event_type": "alert"}}
+                ]
             }
         }
     }

@@ -6482,13 +6482,25 @@ def handle_command(text_input, m_obj=None):
     # /heatmapw
     # ---------------------------------------------------------
     if cmd == "/heatmapw":
-        from modules.campaign_heatmap import build_campaign_heatmap
+        try:
+            print("[DEBUG] /heatmapw: Comando ricevuto", flush=True)
+            from modules.campaign_heatmap import build_campaign_heatmap
+            from modules.intelligence_alert_es import load_events_alert_es as load_alerts
+            
+            events = load_alerts(limit=1000)
+            print(f"[DEBUG] /heatmapw: Eventi caricati = {len(events)}", flush=True)
+            
+            if not events:
+                print("[DEBUG] /heatmapw: Nessun evento trovato", flush=True)
+                return "⚠️ _Nessun evento alert disponibile negli ultimi 24h._"
 
-        events = load_events_alert_es(limit=2000)
-        if not events:
-            return "_Nessun evento disponibile._"
-
-        return build_campaign_heatmap(events)
+            res = build_campaign_heatmap(events)
+            print(f"[DEBUG] /heatmapw: Report generato, lunghezza = {len(res)}", flush=True)
+            return res
+            
+        except Exception as e:
+            print(f"[ERROR] /heatmapw fallito: {e}", flush=True)
+            return f"❌ Errore interno durante la generazione della heatmap: {e}"
 
     # SURICATAFLOW (V10.1 - Zero-Friction Timeline)
     if cmd == "/suricataflow":

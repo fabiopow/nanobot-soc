@@ -71,55 +71,67 @@ def build_narrative(total, alerts, proto_counter, long_flows, high_volume, risk)
 # ---------------------------------------------------------
 
 def build_analyst_report(events):
+    from collections import Counter
     lines = ["🔬 *Deep Analyst Investigation*"]
-    
-    # 1. DNS NXDOMAIN (Safe access)
+
+    # 1. DNS NXDOMAIN (Case-insensitive)
     nx_domains = Counter()
     for e in events:
-        if e.get("event_type") == "dns":
-            dns = e.get("dns", {})
-            if dns.get("rcode") == "NXDOMAIN":
+        if str(e.get("event_type", "")).lower() == "dns":
+            dns = e.get("dns") or {}
+            rcode = str(dns.get("rcode", "")).upper()
+            if rcode == "NXDOMAIN":
                 name = dns.get("rrname", "unknown")
                 nx_domains[str(name)] += 1
-    
+
     if nx_domains:
         lines.append("\n🔍 *DNS NXDOMAIN (Potenziale DGA)*")
-        for dom, count in nx_domains.most_common(5): 
+        for dom, count in nx_domains.most_common(5):
             lines.append(f"• `{dom}` × {count}")
-    
-    # 2. TLS JA3 (Fix per dizionario e safe access)
+
+    # 2. TLS JA3
     ja3_ids = Counter()
     for e in events:
-        if e.get("event_type") == "tls":
-            j = e.get("tls", {}).get("ja3")
+        if str(e.get("event_type", "")).lower() == "tls":
+            tls_data = e.get("tls") or {}
+            j = tls_data.get("ja3")
             if j:
-                val = j.get("hash") if isinstance(j, dict) else str(j)
-                ja3_ids[val] += 1
+                if isinstance(j, dict):
+                    val = j.get("hash") or j.get("string")
+                else:
+                    val = str(j)
+                if val: ja3_ids[str(val)] += 1
     if ja3_ids:
         lines.append("\n🔐 *TLS Fingerprinting (Top JA3)*")
-        for ja3, count in ja3_ids.most_common(5): 
-            lines.append(f"• `{ja3[:15]}` × {count}")
+        for ja3, count in ja3_ids.most_common(5):
+            lines.append(f"• `{ja3[:15]}...` × {count}")
 
-    # 3. Unusual Ports (FIX: Safe access per dest_port)
-    std = {80, 443, 53, 22, 123, 161, 853, 5353}
+    # 3. Unusual Ports (Fallback su primo livello)
+    std = {80, 443, 53, 22, 123, 161, 853, 5353, 8080, 8443}
     unusual = Counter()
     for e in events:
-        if e.get("event_type") == "flow":
-            flow_data = e.get("flow", {})
-            port = flow_data.get("dest_port") # <-- FIX QUI
-            if port and port not in std:
-                unusual[port] += 1
-                
+        port = e.get("dest_port")
+        if not port:
+            flow_data = e.get("flow") or {}
+            port = flow_data.get("dest_port")
+        if port:
+            try:
+                port_int = int(port)
+                if port_int not in std:
+                    unusual[port_int] += 1
+            except (ValueError, TypeError):
+                pass
+
     if unusual:
         lines.append("\n🔌 *Unusual Ports*")
-        for p, count in unusual.most_common(5): 
+        for p, count in unusual.most_common(5):
             lines.append(f"• Port `{p}` × {count}")
 
-    # 4. HTTP User-Agents (Safe access)
+    # 4. HTTP User-Agents
     uas = Counter()
     for e in events:
-        if e.get("event_type") == "http":
-            ua = e.get("http", {}).get("http_user_agent")
+        if str(e.get("event_type", "")).lower() == "http":
+            ua = (e.get("http") or {}).get("http_user_agent")
             if ua: uas[str(ua)] += 1
     if uas:
         lines.append("\n🌐 *Top User-Agents*")
@@ -127,6 +139,7 @@ def build_analyst_report(events):
             lines.append(f"• `{ua[:40]}...` × {count}")
 
     return "\n".join(lines)
+
 # ---------------------------------------------------------
 # MAIN DASHBOARD (Per /stats e /statsexec)
 # ---------------------------------------------------------
