@@ -651,6 +651,16 @@ USA GLI STRUMENTI DISPONIBILI invece di rispondere solo teoricamente.
 app.mount("/static", StaticFiles(directory="/opt/nanobot/web/static"), name="static")
 templates = Jinja2Templates(directory="/opt/nanobot/web/templates")
 
+
+def _is_valid_ip(key):
+    import ipaddress
+    try:
+        ipaddress.ip_address(key)
+        return True
+    except ValueError:
+        return False
+
+
 @app.get("/")
 async def dashboard(request: Request):
     try:
@@ -710,6 +720,7 @@ async def persona_api():
     filtered_drift = {}
 
     for ip, entries in drift.items():
+        if not _is_valid_ip(ip): continue
         new_entries = []
         for entry in entries:
             ts_raw = entry.get("timestamp") or entry.get("ts")
@@ -743,6 +754,7 @@ async def persona_api():
     # ---------------- RISK ----------------
     filtered_risk = {}
     for ip, entries in risk.items():
+        if not _is_valid_ip(ip): continue
         new_entries = []
         for entry in entries:
             ts_raw = entry.get("ts") or entry.get("timestamp")
@@ -776,6 +788,7 @@ async def persona_api():
     filtered_stability = {}
 
     for ip, entries in stability.items():
+        if not _is_valid_ip(ip): continue
         new_entries = []
         for entry in entries:
             ts_raw = entry.get("timestamp") or entry.get("ts")
@@ -809,6 +822,7 @@ async def persona_api():
     # ---------------- HOST HISTORY ----------------
     filtered_hosts = {}
     for ip, entries in hosts.items():
+        if not _is_valid_ip(ip): continue
         new_entries = []
         for entry in entries:
             ts_raw = entry.get("timestamp")
@@ -836,6 +850,7 @@ async def persona_api():
     # ---------------- DELTA ----------------
     filtered_delta = {}
     for ip, entries in delta.items():
+        if not _is_valid_ip(ip): continue
         new_entries = []
         for entry in entries:
             ts_raw = entry.get("ts")

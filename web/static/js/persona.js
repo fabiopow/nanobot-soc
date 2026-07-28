@@ -1,3 +1,4 @@
+console.log("🚀 NANOBOT PERSONA.JS - VERSIONE FIX 3.0 CARICATA");
 /* ============================
    OVERVIEW
    ============================ */
@@ -501,11 +502,25 @@ function renderStabilityPaginated(data) {
    DRIFT CHART
    ============================ */
 function renderDriftChart(driftData) {
+    console.log("📊 DATI DRIFT PER CHARTJS:", driftData);
     const ips = Object.keys(driftData);
     if (ips.length === 0) return;
 
-    const ip = ips[0];
-    const entries = driftData[ip];
+    // Trova il primo IP che ha effettivamente dei dati (array non vuoto)
+    let targetIp = null;
+    let entries = [];
+    for (const ip of ips) {
+        if (Array.isArray(driftData[ip]) && driftData[ip].length > 0) {
+            targetIp = ip;
+            entries = driftData[ip];
+            break;
+        }
+    }
+
+    if (!targetIp || entries.length === 0) {
+        console.warn("⚠️ Nessun dato di drift valido trovato per disegnare il grafico.");
+        return;
+    }
 
     const labels = entries.map(e => e.ts);
     const values = entries.map(e => e.avg_dns_ratio_delta);
@@ -522,7 +537,7 @@ function renderDriftChart(driftData) {
         data: {
             labels: labels,
             datasets: [{
-                label: `Drift Trend (${ip})`,
+                label: `Drift Trend (${targetIp})`,
                 data: values,
                 borderColor: up ? "#3fb950" : "#ff5555",
                 backgroundColor: "rgba(0,212,255,0.15)",
@@ -709,8 +724,8 @@ function renderTimeline(data) {
                 info.status = latest.risk_level ?? latest.persona_status ?? info.status;
             }
         }
-        if (data.drift && Array.isArray(data.drift)) {
-            const driftEntries = data.drift.filter(d => d.ip === ip);
+        if (data.drift && data.drift[ip] && Array.isArray(data.drift[ip])) {
+            const driftEntries = data.drift[ip];
             if (driftEntries.length > 0) {
                 const latestDrift = driftEntries[driftEntries.length - 1];
                 info.dns_ratio = latestDrift.avg_dns_ratio_delta ?? latestDrift.dns_ratio ?? "N/A";
@@ -718,8 +733,8 @@ function renderTimeline(data) {
                 if (latestDrift.instability_score) info.behavior_tags.push("Instability: " + latestDrift.instability_score);
             }
         }
-        if (data.stability && Array.isArray(data.stability)) {
-            const stabEntries = data.stability.filter(s => s.ip === ip);
+        if (data.stability && data.stability[ip] && Array.isArray(data.stability[ip])) {
+            const stabEntries = data.stability[ip];
             if (stabEntries.length > 0) {
                 info.status = stabEntries[stabEntries.length - 1].stability ?? info.status;
             }
@@ -738,7 +753,7 @@ function renderTimeline(data) {
         const tagsStr = info.behavior_tags.length > 0 ? info.behavior_tags.join(', ') : 'Nessun tag anomalo';
 
         let sectionHTML = `
-            <details style="margin-top:10px; background:#161b22; padding:10px; border-radius:6px; border-left: 3px solid ${isInternal ? '#3fb950' : '#f85149'};">
+            <details open style="margin-top:10px; background:#161b22; padding:10px; border-radius:6px; border-left: 3px solid ${isInternal ? '#3fb950' : '#f85149'};">
                 <summary style="color:${isInternal ? '#3fb950' : '#f85149'}; cursor:pointer; font-weight:bold; font-size:1.05em;">
                     ${ip} <span style="font-size:0.85em; opacity:0.8; font-weight:normal;">${isInternal ? "(Host Interno)" : "(Destinazione Esterna)"}</span>
                 </summary>
