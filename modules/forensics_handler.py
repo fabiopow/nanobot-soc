@@ -30,9 +30,17 @@ class ForensicsHandler:
         if not match:
             return None
         try:
-            # Ricostruzione: Mese Giorno Ora Anno
-            day_str = f"{match.group(2)} {match.group(3)} {match.group(4)} {datetime.datetime.now().year}"
-            return datetime.datetime.strptime(day_str, "%b %d %H:%M %Y")
+            current_year = datetime.datetime.now().year
+            current_month = datetime.datetime.now().month
+            month_str = match.group(2)
+            day_str_full = f"{month_str} {match.group(3)} {match.group(4)} {current_year}"
+            dt = datetime.datetime.strptime(day_str_full, "%b %d %H:%M %Y")
+            
+            # Rolling year fix: se il mese estratto è > 6 mesi nel futuro rispetto ad oggi, 
+            # assumiamo che sia dell'anno scorso.
+            if (dt.month - current_month) > 6:
+                dt = dt.replace(year=current_year - 1)
+            return dt
         except Exception as e:
             logger.error(f"Errore parsing data forensics: {e}")
             return None
@@ -244,3 +252,70 @@ class ForensicsHandler:
         except Exception as e:
             logger.error(f"Errore finestra temporale forense: {e}")
             return f"❌ Errore analisi temporale: {e}"
+
+
+    def search_system_logs(self, keyword: str) -> str:
+        """Cerca in auth.log/syslog se è un IP, con output SOC formattato e aggregato."""
+        import ipaddress
+        is_ip = False
+        try:
+            ipaddress.ip_address(keyword)
+            is_ip = True
+        except ValueError:
+            pass
+
+        if is_ip:
+            logs_to_check = ["/var/log/auth.log", "/var/log/syslog"]
+            matches = []
+            
+            for log_path in logs_to_check:
+                if os.path.exists(log_path):
+                    try:
+                        with open(log_path, 'r') as f:
+                            for line in f:
+                                if keyword in line:
+                                    matches.append(line.strip())
+                    except Exception:
+                        continue
+            
+            if not matches:
+                return f"🔍 Nessun log trovato per l'IP `{keyword}` nei log di sistema recenti."
+            
+            # --- ANALISI E AGGREGAZIONE SOC ---
+            ssh_success = [m for m in matches if "sshd" in m and "Accepted" in m]
+            ssh_failed = [m for m in matches if "sshd" in m and ("Failed" in m or "failure" in m)]
+            other = [m for m in matches if m not in ssh_success and m not in ssh_failed]
+            
+            out = [f"🔍 **RICERCA SOC: IP `{keyword}`**"]
+            out.append(f"📊 **Riepilogo:** {len(matches)} occorrenze totali nei log di sistema.")
+            out.append("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
+            
+            # Helper per pulire il messaggio dal timestamp e hostname iniziale
+            def clean_msg(line):
+                # Cerca il primo "]:" (es. sshd[123]:) e prende tutto ciò che segue
+                match = re.search(r'\]\s*:\s*(.*)', line)
+                return match.group(1).strip() if match else line
+            
+            if ssh_success:
+                out.append(f"✅ **Login Riusciti:** {len(ssh_success)}")
+                for line in ssh_success[-3:]: # Ultimi 3
+                    out.append(f"  └ _{clean_msg(line)}_")
+                    
+            if ssh_failed:
+                out.append(f"❌ **Login Falliti:** {len(ssh_failed)}")
+                for line in ssh_failed[-3:]:
+                    out.append(f"  └ _{clean_msg(line)}_")
+                    
+            if other:
+                out.append(f"ℹ️ **Altri Eventi (Rete/Sistema):** {len(other)}")
+                for line in other[-3:]:
+                    msg = clean_msg(line)
+                    out.append(f"  └ _{msg[:120]}{'...' if len(msg)>120 else ''}_")
+                    
+            out.append("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
+            out.append("💡 _Suggerimento: Usa `/host_incident 60` per correlare con attività recenti._")
+            
+            return "\n".join(out)
+        else:
+            # Cerca in pacct (comandi eseguiti)
+            return self.get_last_commands(limit=20, filter_cmd=keyword)

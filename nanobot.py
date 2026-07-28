@@ -2159,13 +2159,14 @@ def handle_command(text_input, m_obj=None):
             minutes = 5
         return ForensicsHandler().get_incident_window(minutes=minutes)
 
-    # 3. Ricerca Specifica nello storico
+    # 3. Ricerca Specifica nello storico (INTELLIGENTE: IP -> auth.log/syslog, CMD -> pacct)
     elif cmd == "/host_search":
         from modules.forensics_handler import ForensicsHandler
+        fh = ForensicsHandler()
         if len(parts) < 2:
-            return "❓ **Uso:** `/host_search [parola]`\nEs: `/host_search wget`"
+            return "❓ **Uso:** `/host_search [parola/IP]`\nEs: `/host_search wget` o `/host_search 192.168.1.1`"
         term = parts[1]
-        return ForensicsHandler().get_last_commands(limit=50, filter_cmd=term)
+        return fh.search_system_logs(term)
 
     # 4. Snapshot Real-Time (Presente)
     elif cmd == "/host_live":
@@ -3818,7 +3819,8 @@ def handle_command(text_input, m_obj=None):
     # 4. GESTIONE BAN DI MASSA (CAMPAIGN DEFENSE)
     elif cmd == "/totalban":
         from modules.campaign_defense import prepare_total_ban
-        events = load_events(limit=5000)
+        from modules.toplists import load_events
+        events = load_events()
         ips, err = prepare_total_ban(events)
         if err: return f"❌ {err}"
         if not ips: return "✅ Analisi completata: nessun target critico rilevato."

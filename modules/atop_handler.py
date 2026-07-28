@@ -44,16 +44,19 @@ class AtopHandler:
                 )
                 ps_output = result.stdout.splitlines()
                 if len(ps_output) > 1:
-                    for pl in ps_output[1:50]:
-                        p = pl.split()
-                        if len(p) >= 5:
-                            pid, user, cpu, rss = p[0], p[1], p[2], p[3]
-                            cmd = " ".join(p[4:])
-                            fake_prg = (
-                                f"PRG host 0 1970/01/01 00:00:00 {pid} {pid} "
-                                f"({cmd.split()[0]}) S 0 {cpu} 1 0 0 (/fake/path) 0 0 0 0 0 y 0 0 - N (/) {rss}"
-                            )
-                            lines.append(fake_prg)
+                    # Formattiamo direttamente per l'output SOC
+                    lines.append("    PID       USER    CPU%       MB  CMD")
+                    lines.append("-" * 45)
+                    for pl in ps_output[1:20]: # Top 20 processi
+                        parts = pl.split(None, 4) # Split in max 5 colonne
+                        if len(parts) == 5:
+                            pid, user, cpu, rss, cmd = parts
+                            try:
+                                mem_mb = round(int(rss) / 1024, 1)
+                            except:
+                                mem_mb = 0.0
+                            lines.append(f"{pid:>8} {user:<10} {cpu:>6} {mem_mb:>8}  {cmd}")
+                    return lines # Ritorniamo subito, saltando il parsing atop
             return lines
         except Exception as e:
             logger.error(f"Errore cattura atop: {e}")
