@@ -1502,11 +1502,13 @@ def cmd_help():
         " `/next` ➡️ — Pagina successiva menu\n"
         " `/Indietro` ⬅️ — Pagina precedente\n"
         " `/annulla` ❌ — Interrompe operazione\n\n"
+
         "🔐 *UBA — User Behavior Analytics*\n"
         " `/uba_last` 📋 — Ultimi 5 alert UBA\n"
         " `/uba_high` 🚨 — Solo alert HIGH/CRITICAL\n"
         " `/host <ip>` 🖥️ — Analisi completa host (Persona + UBA)\n"
         " `/user <username>` 👤 — Baseline e anomalie utente\n\n"
+
         "🔐 *UBA — User Behavior Analytics (Advanced)*\n"
         " `/persona_high` 🔥 — Host interni con stabilità critica (PSI < 70)\n"
         " `/ja3_suspicious` 🧬 — Ultimi fingerprint JA3 sospetti\n"
@@ -1514,15 +1516,14 @@ def cmd_help():
         " `/uba_stats` 📊 — Statistiche aggregate motore UBA\n"
         " `/threat_map` 🛰️ — Riepilogo Threat Actor Map e link live\n"
         " `/correlated` 🔗 — Alert correlati multi-vettore (24h)\n"
-        " `/correlation_stats` 📊 — Statistiche pattern multi-vettore\n"
-        "\n"
+        " `/correlation_stats` 📊 — Statistiche pattern multi-vettore\n\n"
+
         "🛡️ *SOAR & Automation*\n"
         " `/soar_audit` 📜 — Registro azioni SOAR (automatiche e manuali)\n"
         " `/escalate <ip>` 🚨 — Escalation manuale: ban 48h + alert priorità\n"
         " `/soar_hunt <actor|campaign> <valore>` 🕵️ — Threat Hunting nel DB locale\n"
         " `/soar_isolate <ip>` 🔒 — Isolamento totale host (Ban 7 giorni)\n"
-        " `/soar_quarantine <ip>` ⚠️ — Quarantena IP (Ban 3 giorni)\n"
-        "\n"
+        " `/soar_quarantine <ip>` ⚠️ — Quarantena IP (Ban 3 giorni)\n\n"
         "📦 *Totale comandi disponibili:* 288\n"
     )
 
@@ -5279,7 +5280,7 @@ def handle_command(text_input, m_obj=None):
         if cmd == "/huntcountry": return hunt_filters.handle_huntcountry(parts, offset=0)
 
     # --- SOTTO-MODULI HUNT GENERIC (Core Engine delle Timeline/Storie) ---
-    elif cmd in ["/huntall", "/hunttime", "/huntcombo", "/huntthreat", "/huntprofile", "/huntcorrelate", "/huntstory", "/daily", "/huntignore", "/huntignore_remove"]:
+    elif cmd in ["/huntall", "/hunttime", "/huntcombo", "/huntthreat", "/huntprofile", "/huntcorrelate", "/huntstory", "/huntignore", "/huntignore_remove"]:
         from modules.hunt import hunt_generic
         if cmd == "/huntall": return hunt_generic.handle_huntall(parts, send_message)
         if cmd == "/hunttime": return hunt_generic.handle_hunttime(parts, send_message)
@@ -5288,7 +5289,6 @@ def handle_command(text_input, m_obj=None):
         if cmd == "/huntprofile": return hunt_generic.handle_huntprofile(parts, send_message)
         if cmd == "/huntcorrelate": return hunt_generic.handle_huntcorrelate(parts, send_message)
         if cmd == "/huntstory": return hunt_generic.handle_huntstory(parts, send_message)
-        if cmd == "/daily": return hunt_generic.handle_dailyreport(parts, send_message)
         if cmd == "/huntignore": return hunt_generic.handle_ignore_add(parts, send_message)
         if cmd == "/huntignore_remove": return hunt_generic.handle_ignore_remove(parts, send_message)
 
@@ -5312,6 +5312,12 @@ def handle_command(text_input, m_obj=None):
     elif cmd == "/huntpcap":
         from modules.hunt import hunt_pcap
         return hunt_pcap.handle_huntpcap(parts, send_message)
+
+    # --- DAILY REPORT (modulo dedicato) ---
+    elif cmd == "/daily":
+        from modules.daily_report import generate_daily_report
+        report = generate_daily_report()
+        return send_message(report)
 
     # ---------------------------------------------------------
     # THREAT HUNTING — ASYNC EXECUTION & MAPPING (V3.1)
@@ -5572,25 +5578,23 @@ def handle_command(text_input, m_obj=None):
         return
 
     # ---------------------------------------------------------
-    # STATS & HUNT GENERIC
+    # STATS & REPORTING (FIXED)
     # ---------------------------------------------------------
-    if cmd in ["/stats", "/statsexec", "/statsanalyst", "/statscompact"]:
-        try:
-            from modules.hunt import hunt_generic
-            
-            if cmd == "/stats":
-                return hunt_generic.handle_stats(parts, send_message)
-            elif cmd == "/statsexec":
-                return hunt_generic.handle_statsexec(parts, send_message)
-            elif cmd == "/statsanalyst":
-                return hunt_generic.handle_stats(parts, send_message)
-            elif cmd == "/statscompact":
-                return hunt_generic.handle_statscompact(parts, send_message)
-                
-        except ImportError:
-            return "❌ Errore: Modulo 'hunt_generic' non trovato."
-        except Exception as e:
-            return f"❌ Errore esecuzione {cmd}: {e}"
+    if cmd == "/stats":
+        from modules.stats import handle_stats
+        return handle_stats()
+
+    elif cmd == "/statsexec":
+        from modules.stats import handle_stats_exec
+        return handle_stats_exec()
+
+    elif cmd == "/statsanalyst":
+        from modules.stats import handle_stats_analyst
+        return handle_stats_analyst()
+
+    elif cmd == "/statscompact":
+        from modules.stats import handle_stats
+        return handle_stats(compact=True)
 
         # ---------------------------------------------------------
         # PARSER TIMESTAMP ROBUSTO (NO FREEZE, NO BLOCCO)
