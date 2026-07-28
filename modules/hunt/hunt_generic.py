@@ -1352,3 +1352,60 @@ def handle_huntcorrelate(parts, send_message):
     
     send_message(report)
 
+
+
+# --- [HUNT IGNORE FUNCTIONS] ---
+import json
+from pathlib import Path
+
+IGNORE_FILE = Path("/opt/nanobot/data/hunt_ignore.json")
+
+def handle_ignore_add(parts, send_message):
+    """Aggiunge un pattern alla ignore-list per il hunting."""
+    if len(parts) < 2:
+        return "❌ Uso: `/huntignore <pattern>`\nEs: `/huntignore ET POLICY`"
+    
+    pattern = " ".join(parts[1:])
+    
+    # Carica ignore-list esistente o crea nuova
+    ignore_list = []
+    if IGNORE_FILE.exists():
+        try:
+            with open(IGNORE_FILE, 'r') as f:
+                ignore_list = json.load(f)
+        except:
+            ignore_list = []
+    
+    # Aggiungi pattern se non già presente
+    if pattern not in ignore_list:
+        ignore_list.append(pattern)
+        with open(IGNORE_FILE, 'w') as f:
+            json.dump(ignore_list, f, indent=2)
+        return f"✅ Pattern aggiunto alla ignore-list: `{pattern}`\n📋 Totale pattern ignorati: {len(ignore_list)}"
+    else:
+        return f"⚠️ Pattern già presente: `{pattern}`"
+
+
+def handle_ignore_remove(parts, send_message):
+    """Rimuove un pattern dalla ignore-list."""
+    if len(parts) < 2:
+        return "❌ Uso: `/huntignore_remove <pattern>`\nEs: `/huntignore_remove ET POLICY`"
+    
+    pattern = " ".join(parts[1:])
+    
+    if not IGNORE_FILE.exists():
+        return "⚠️ Ignore-list vuota."
+    
+    try:
+        with open(IGNORE_FILE, 'r') as f:
+            ignore_list = json.load(f)
+    except:
+        return "❌ Errore nel caricamento della ignore-list."
+    
+    if pattern in ignore_list:
+        ignore_list.remove(pattern)
+        with open(IGNORE_FILE, 'w') as f:
+            json.dump(ignore_list, f, indent=2)
+        return f"✅ Pattern rimosso: `{pattern}`\n📋 Pattern rimanenti: {len(ignore_list)}"
+    else:
+        return f"⚠️ Pattern non trovato: `{pattern}`"

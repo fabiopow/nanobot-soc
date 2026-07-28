@@ -303,10 +303,6 @@ def add_triage_links(ip: str, score: float = 0.0) -> str:
     Restituisce ESCLUSIVAMENTE i link di approfondimento.
     """
     links = [
-        f"• `/hunt {ip}` — Ispezione flussi",
-        f"• `/correlate_ip {ip}` — Analisi relazioni",
-        f"• `/osintip {ip}` — Reputation OSINT",
-        f"• `/whois {ip}` — Info proprietario"
     ]
 
     # Soglia dinamica per il link di BAN (Score normalizzato 0-10 o 0-100)
