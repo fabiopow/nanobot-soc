@@ -67,23 +67,38 @@ def load_events(ip_filter=None, include_flows=False, hours=24, minutes=None, lim
         try:
             # --- Lettura sicura e limitata, senza grep bloccante ---
             try:
-                if not path.endswith(".gz"):
-                    # Tail limitato per evitare blocchi su file enormi
+                # OTTIMIZZAZIONE CRITICA: se abbiamo un ip_filter, usiamo grep/zgrep per evitare
+                # di caricare in memoria centinaia di MB di log inutili, causando blocchi.
+                if ip_filter:
+                    if not path.endswith(".gz"):
+                        cmd = ["grep", "-E", f'"src_ip":"{ip_filter}"|"dest_ip":"{ip_filter}"', path]
+                    else:
+                        cmd = ["zgrep", "-E", f'"src_ip":"{ip_filter}"|"dest_ip":"{ip_filter}"', path]
+                    
                     output = subprocess.check_output(
-                        ["tail", "-n", "2000", path],
+                        cmd,
                         text=True,
-                        stderr=subprocess.STDOUT,
-                        timeout=10
+                        stderr=subprocess.DEVNULL,
+                        timeout=15
                     )
+                    # Prendiamo solo le ultime 2000 righe per non esplodere la memoria
+                    lines = output.splitlines()[-2000:]
                 else:
-                    # zcat per i gz, sempre con timeout
-                    output = subprocess.check_output(
-                        ["zcat", path],
-                        text=True,
-                        stderr=subprocess.STDOUT,
-                        timeout=10
-                    )
-                lines = output.splitlines()
+                    if not path.endswith(".gz"):
+                        output = subprocess.check_output(
+                            ["tail", "-n", "2000", path],
+                            text=True,
+                            stderr=subprocess.DEVNULL,
+                            timeout=10
+                        )
+                    else:
+                        output = subprocess.check_output(
+                            ["zcat", path],
+                            text=True,
+                            stderr=subprocess.DEVNULL,
+                            timeout=10
+                        )
+                    lines = output.splitlines()
             except subprocess.TimeoutExpired:
                 print(f"[DEBUG] CRITICO: Timeout su file {path}, saltato.")
                 continue

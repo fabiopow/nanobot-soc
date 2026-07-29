@@ -183,9 +183,8 @@ def correlate_ip(ip):
         # Calcola PSI v2
         psi_v2_score = None
         try:
-            # Recupera eventi per calcolare PSI v2
-            from modules.intelligence import load_events
-            events = load_events(ip_filter=ip, include_flows=True, hours=1)
+            # OTTIMIZZAZIONE: riutilizza raw_events già caricati invece di una seconda chiamata I/O pesante
+            events = [e for e in raw_events if e.get("src_ip") == ip or e.get("dest_ip") == ip]
             
             # Recupera PSI precedente per smoothing
             history = load_persona_history(ip, max_days=1)

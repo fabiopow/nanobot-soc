@@ -207,9 +207,20 @@ def generate_evolution_report(ip, max_days=30, limit_display=10):
 
     lines.append("")
     if shifts:
-        lines.append("⚠️ *Shift rilevati:*")
-        for s in shifts:
-            lines.append(f"• {s['from']} → {s['to']}")
+        # Mostra solo gli ultimi 5 shift unici per evitare muri di testo ripetitivi
+        unique_shifts = []
+        seen = set()
+        for s in reversed(shifts):
+            shift_str = f"{s['from']} → {s['to']}"
+            if shift_str not in seen:
+                seen.add(shift_str)
+                unique_shifts.insert(0, shift_str)
+                if len(unique_shifts) >= 5:
+                    break
+        
+        lines.append("⚠️ *Ultimi shift rilevati:*")
+        for s in unique_shifts:
+            lines.append(f"• {s}")
     else:
         lines.append("✅ Nessuno shift comportamentale rilevato.")
 

@@ -187,10 +187,10 @@ def send_message(*args, reply_markup=None):
             payload["reply_markup"] = reply_markup
 
         try:
-            r = requests.post(TELEGRAM_API_URL + "/sendMessage", json=payload, timeout=12)
+            r = requests.post(TELEGRAM_API_URL + "/sendMessage", json=payload, timeout=30)
             if r.status_code != 200 and current_mode == "Markdown":
                 payload["parse_mode"] = "" # Fallback se il Markdown è malformato
-                requests.post(TELEGRAM_API_URL + "/sendMessage", json=payload, timeout=12)
+                requests.post(TELEGRAM_API_URL + "/sendMessage", json=payload, timeout=30)
         except Exception as e:
             _sys.stderr.write(f"!!! Errore invio diretto: {e}\n")
         return
@@ -228,14 +228,14 @@ def send_message(*args, reply_markup=None):
         }
 
         try:
-            r = requests.post(TELEGRAM_API_URL + "/sendMessage", json=payload, timeout=15)
+            r = requests.post(TELEGRAM_API_URL + "/sendMessage", json=payload, timeout=30)
 
             # Se Telegram rifiuta (Errore != 200), riprovo in RAW senza formattazione
             if r.status_code != 200:
                 _sys.stderr.write(f"⚠️ Chunk {idx} rifiutato ({r.status_code}), riprovo in RAW...\n")
                 payload["parse_mode"] = ""
                 payload["text"] = f"[Parte {idx}/{len(parts)} - RAW]\n" + p
-                r2 = requests.post(TELEGRAM_API_URL + "/sendMessage", json=payload, timeout=15)
+                r2 = requests.post(TELEGRAM_API_URL + "/sendMessage", json=payload, timeout=30)
                 
                 if r2.status_code != 200:
                     _sys.stderr.write(f"❌ Fallimento totale chunk {idx}: {r2.text}\n")
@@ -1631,8 +1631,6 @@ def handle_command(text_input, m_obj=None):
     cmd_text = text_input.strip()
 
     # Debug e Logging (usando la variabile corretta)
-    print(f"[DEBUG] [HANDLE] Ricevuto comando: {cmd_text}")
-    print(f"\n📩 [INBOUND] Testo: {cmd_text}")
 
     # Dichiarazione variabili globali e locali
     MY_CHAT_ID = int(get_telegram_chat_id())
@@ -6697,7 +6695,6 @@ def handle_command(text_input, m_obj=None):
         except Exception as evo_err:
             logger.error(f"[DISPATCHER] Errore Evolution Engine in /persona_status per {ip}: {evo_err}")
 
-        from modules.persona_cmd import get_persona_report
         return get_persona_report(ip)
 
     if cmd == "/persona_history":
@@ -6904,7 +6901,6 @@ def handle_command(text_input, m_obj=None):
         ip = parts[1]
         
         try:
-            from modules.persona_cmd import persona_attribution
             result = persona_attribution(ip)
             return result
         except Exception as e:
