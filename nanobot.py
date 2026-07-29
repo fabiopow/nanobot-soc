@@ -6767,6 +6767,7 @@ def handle_command(text_input, m_obj=None):
         from modules.persona_stability_v2 import calculate_persona_stability_v2
         from modules.persona_evolution import load_persona_history
         from modules.persona_engine import calculate_persona_status
+        import json
         
         events = load_events(ip_filter=ip, include_flows=True, hours=1)
         if not events:
