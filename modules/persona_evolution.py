@@ -205,6 +205,41 @@ def generate_evolution_report(ip, max_days=30, limit_display=10):
         ratio = entry.get("dns_ratio", "N/A")
         lines.append(f"{ts} → {status} ({ratio})")
 
+    # Mini-timeline ASCII aggiuntiva (visualizzazione compatta)
+    if history:
+        lines.append("")
+        lines.append("📊 *Timeline Visiva:*")
+        lines.append("```")
+        
+        # Calcola range temporale
+        timestamps = [e.get('timestamp', '') for e in history if e.get('timestamp')]
+        if timestamps:
+            first_ts = min(timestamps)[:10]  # YYYY-MM-DD
+            last_ts = max(timestamps)[:10]
+            
+            # Crea barra di progresso basata sui ratio
+            ratios = []
+            for e in history:
+                r = e.get('dns_ratio', 0)
+                if isinstance(r, (int, float)):
+                    ratios.append(float(r))
+            
+            avg_ratio = sum(ratios) / len(ratios) if ratios else 0
+            
+            # Barra di 20 caratteri
+            bar_length = 20
+            filled = int(avg_ratio * bar_length)
+            bar = "█" * filled + "░" * (bar_length - filled)
+            
+            lines.append(f"{first_ts} {bar} {last_ts}")
+            lines.append(f"         DNS Ratio medio: {avg_ratio:.2f}")
+            
+            # Aggiungi marker per shift importanti
+            if shifts:
+                lines.append(f"         ⚠️ {len(shifts)} shift rilevati")
+        
+        lines.append("```")
+
     lines.append("")
     if shifts:
         # Mostra solo gli ultimi 5 shift unici per evitare muri di testo ripetitivi

@@ -90,6 +90,27 @@ def get_persona_report(ip):
     status = data["persona_status"]
     ratio = data["dns_ratio"]
 
+    # 1.5 Calcolo Tendenza (confronto con storico risk_score)
+    trend_line = ""
+    try:
+        with open("/opt/nanobot/data/persona_risk.json", "r") as f:
+            risk_data = json.load(f)
+        history = risk_data.get(ip, [])
+        if len(history) >= 2:
+            # Usa risk_score: più basso = migliore
+            current_risk = float(history[-1].get("risk_score", 50))
+            old_risk = float(history[-2].get("risk_score", 50))
+            delta = current_risk - old_risk
+            
+            if delta < -5:
+                trend_line = f"📈 **Trend:** ↗️ in miglioramento (risk {old_risk:.0f} → {current_risk:.0f})"
+            elif delta > 5:
+                trend_line = f"📉 **Trend:** ↘️ in peggioramento (risk {old_risk:.0f} → {current_risk:.0f})"
+            else:
+                trend_line = f"➡️ **Trend:** stabile (risk {current_risk:.0f})"
+    except Exception:
+        trend_line = ""
+
     # 1. Verdetto SOC
     if "STEALTH" in status:
         verdict, insight = "comportamento compatibile con Tunneling/C2", "Assenza totale di DNS → comunicazioni dirette verso IP esterni."
@@ -138,6 +159,12 @@ def get_persona_report(ip):
         f"🏷️ **Ruolo:** `{role}`",
         f"🧬 **Behavior Class:** {status}",
         f"📉 **DNS Ratio:** `{ratio}`",
+    ]
+    
+    if trend_line:
+        report.append(trend_line)
+    
+    report.extend([
         "",
         "🔍 **Verdetto Rapido:**",
         f"• L'host mostra **{verdict}**.",
@@ -147,7 +174,7 @@ def get_persona_report(ip):
         "",
         "📡 **Nota:** Questo comando analizza comportamento (L4) + processi (L7).",
         f"Per analisi profonda o attribuzione minaccia: `/persona_attribution {ip}`"
-    ]
+    ])
 
     return "\n".join(report)
 
@@ -179,14 +206,14 @@ def get_wazuh_sockets(agent_id):
 # ============================================================
 def persona_l7_map(ip):
     """
-    L7 Deep Map v2.1 - Raggruppamento intelligente con filtraggio avanzato
+    L7 Deep Map v2.2 - Raggruppamento intelligente per rischio
     Mostra connessioni raggruppate con label, ignora socket malformed/LISTEN
     """
     data = correlate_ip(ip)
     role = get_asset_role(ip) or "Standard Host"
     status = data.get("persona_status", "UNKNOWN")
     ratio = data.get("dns_ratio", 0.0)
-    
+
     # Label IP noti
     IP_LABELS = {
         "149.154.167.92": "Telegram",
@@ -210,122 +237,153 @@ def persona_l7_map(ip):
         "192.178.194.94": "Google Services",
         "23.216.150.138": "Akamai CDN"
     }
-    
+
     # Label processi Windows speciali
     WINDOWS_SPECIAL_PIDS = {
         "0": "System Idle Process",
         "4": "System (Kernel)"
     }
-    
+
     # Recupera agent e processi
     agent_id = get_wazuh_agent_id(ip)
     if not agent_id:
         return f"❌ Nessun agent Wazuh associato a {ip}."
-    
+
     processes = get_agent_processes(agent_id) or []
     sockets = get_wazuh_sockets(agent_id) or []
-    
+
     # Mappa PID -> processo
     proc_by_pid = {str(p.get("pid")): p for p in processes if p.get("pid")}
-    
+
     # Raggruppa connessioni per processo
     from collections import defaultdict
     process_connections = defaultdict(lambda: defaultdict(list))
-    
+
     for s in sockets:
         remote_data = s.get("remote", {})
         r_ip = remote_data.get("ip") or s.get("remote.ip")
         r_port = remote_data.get("port") or s.get("remote.port")
         pid = str(s.get("pid"))
         local_port = s.get("local", {}).get("port") or s.get("local.port")
-        
+
         if not pid:
             continue
-        
+
         # FILTRO: Skip connessioni malformed o LISTEN
         if not r_ip or r_ip in ["::", "0.0.0.0", "None", "", ":::None"]:
             continue
         if r_port is None or str(r_port) == "None":
             continue
-        
+
         # FILTRO: Skip PID kernel (0=Idle, 4=System) - socket mal mappati da Wazuh
         if pid in ["0", "4"]:
             continue
-        
+
         # Skip loopback
         if r_ip.startswith(("127.", "0.0.0.0", "::1")):
             continue
-        
+
         dest_key = f"{r_ip}:{r_port}"
         process_connections[pid][dest_key].append({
             "local_port": local_port,
             "protocol": s.get("protocol", "TCP")
         })
-    
-    # Costruisci output raggruppato
+
+    # Costruisci output raggruppato per rischio
     out = []
-    out.append(f"🧬 **L7 DEEP MAP v2.1: {role} ({ip})**")
+    out.append(f"🧬 **L7 DEEP MAP v2.2: {role} ({ip})**")
     out.append("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
     out.append(f"🧬 Persona: {status} — DNS Ratio: {ratio}")
     out.append("")
-    
+
     if not process_connections:
         out.append("⚠️ Nessuna connessione di rete attiva rilevata.")
         return "\n".join(out)
-    
+
     # Statistiche
     total_connections = sum(len(conns) for pid_conns in process_connections.values() for conns in pid_conns.values())
     unique_destinations = set()
     for pid_conns in process_connections.values():
         unique_destinations.update(pid_conns.keys())
-    
+
     out.append(f"📊 **Statistiche:** {len(process_connections)} processi | {total_connections} connessioni | {len(unique_destinations)} destinazioni")
     out.append("")
-    
-    # Ordina processi per numero di connessioni (descending)
-    sorted_processes = sorted(process_connections.items(), key=lambda x: sum(len(v) for v in x[1].values()), reverse=True)
-    
-    out.append("🔗 **Process ↔ Socket Mapping (Raggruppato)**")
-    out.append("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
-    
-    for pid, destinations in sorted_processes:
+
+    # Classifica connessioni per rischio
+    suspicious = []  # 🔴 IP esterni non labelizzati (potenzialmente sconosciuti)
+    attention = []   # 🟠 Servizi cloud/esterni generici
+    normal = []      # 🟢 IP labelizzati o locali
+
+    for pid, destinations in process_connections.items():
         proc_info = proc_by_pid.get(pid, {})
         proc_name = proc_info.get("name") or WINDOWS_SPECIAL_PIDS.get(pid, "Unknown")
         proc_user = proc_info.get("user", "n/a")
-        
-        # Conta connessioni totali per questo processo
-        proc_total_conns = sum(len(conns) for conns in destinations.values())
-        
-        conn_label = "connessione" if proc_total_conns == 1 else "connessioni"
-        out.append(f"\n**{proc_name}** (PID {pid}, {proc_user}) — {proc_total_conns} {conn_label}")
-        
-        # Ordina destinazioni per numero di connessioni
-        sorted_dests = sorted(destinations.items(), key=lambda x: len(x[1]), reverse=True)
-        
-        for dest_key, conns in sorted_dests:
-            count = len(conns)
-            
-            # Label destinazione
+
+        for dest_key, conns in destinations.items():
             dest_ip = dest_key.split(":")[0]
             label = IP_LABELS.get(dest_key) or IP_LABELS.get(dest_ip) or ""
             
-            # Determina se è locale o esterno
             is_local = dest_ip.startswith(("192.168.", "10.", "172.16.", "172.17.", "172.18.", "172.19.", "172.20.", "172.21.", "172.22.", "172.23.", "172.24.", "172.25.", "172.26.", "172.27.", "172.28.", "172.29.", "172.30.", "172.31."))
             
-            # Icona
-            icon = "🏠" if is_local else "🌐"
+            conn_info = {
+                'pid': pid,
+                'proc_name': proc_name,
+                'proc_user': proc_user,
+                'dest_key': dest_key,
+                'count': len(conns),
+                'label': label,
+                'is_local': is_local
+            }
             
-            # Formatta output
-            label_str = f" [{label}]" if label else ""
-            count_str = f" ×{count}" if count > 1 else ""
-            
-            out.append(f"  {icon} → **{dest_key}**{label_str}{count_str}")
-    
+            # Classificazione euristica
+            if is_local or label:
+                normal.append(conn_info)
+            elif not label and not is_local:
+                # IP esterno senza label = sospetto
+                suspicious.append(conn_info)
+            else:
+                attention.append(conn_info)
+
+    # Output raggruppato per rischio
+    if suspicious:
+        out.append("🔴 **SOSPETTI** (IP esterni non identificati)")
+        out.append("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
+        for conn in suspicious[:5]:  # Max 5 per non appesantire
+            count_str = f" ×{conn['count']}" if conn['count'] > 1 else ""
+            out.append(f"  • **{conn['proc_name']}** (PID {conn['pid']}) → {conn['dest_key']}{count_str}")
+        if len(suspicious) > 5:
+            out.append(f"  _...e altri {len(suspicious) - 5}_")
+        out.append("")
+
+    if attention:
+        out.append("🟠 **ATTENZIONE** (Servizi cloud/esterni)")
+        out.append("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
+        for conn in attention[:5]:
+            count_str = f" ×{conn['count']}" if conn['count'] > 1 else ""
+            label_str = f" [{conn['label']}]" if conn['label'] else ""
+            out.append(f"  • **{conn['proc_name']}** → {conn['dest_key']}{label_str}{count_str}")
+        if len(attention) > 5:
+            out.append(f"  _...e altri {len(attention) - 5}_")
+        out.append("")
+
+    if normal:
+        out.append("🟢 **NORMALI** (IP identificati o locali)")
+        out.append("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
+        for conn in normal[:10]:
+            icon = "🏠" if conn['is_local'] else "🌐"
+            count_str = f" ×{conn['count']}" if conn['count'] > 1 else ""
+            label_str = f" [{conn['label']}]" if conn['label'] else ""
+            out.append(f"  {icon} **{conn['proc_name']}** → {conn['dest_key']}{label_str}{count_str}")
+        if len(normal) > 10:
+            out.append(f"  _...e altri {len(normal) - 10}_")
+        out.append("")
+
+    # Riepilogo
+    out.append(f"📊 **Riepilogo:** {len(suspicious)} sospetti | {len(attention)} attenzione | {len(normal)} normali")
     out.append("")
     out.append(f"💡 Per analisi dettagliata: `/hunt {ip}` | `/persona_attribution {ip}`")
-    
-    return "\n".join(out)
 
+    return "\n".join(out)
 
 
 def filter_lan_ips(raw_ips):
@@ -356,57 +414,112 @@ def get_all_personas():
         risk_data = {}
 
     lines = ["🧬 **PERSONA OVERVIEW (Top Internal & VPN)**", "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"]
-    
-    count = 0
-    for ip, history in list(risk_data.items())[:20]:
+
+    # Raccogli tutti gli IP LAN con il loro status
+    lan_entries = []
+    for ip, history in risk_data.items():
         # Filtra solo IP LAN
         if not ip.startswith(("192.168.", "10.", "172.")):
             continue
-            
+
         latest = history[-1] if history else {}
         psi = latest.get("psi", 50)
         risk_level = latest.get("risk_level", "UNKNOWN")
-        
+
         if psi < 30 or risk_level == "HIGH":
             status = "🔴 CRITICAL"
+            priority = 1
         elif psi < 60 or risk_level == "MEDIUM":
             status = "🟠 SUSPICIOUS"
+            priority = 2
         else:
             status = "🟢 NORMAL"
-            
+            priority = 3
+
         label = "🔐 VPN Client" if ip.startswith("10.8.0.") else "🖥️ Internal Host"
         
-        lines.append(f"{status} **{label}** (`{ip}`) — Score `{psi:.0f}`")
+        lan_entries.append({
+            'ip': ip,
+            'status': status,
+            'priority': priority,
+            'psi': psi,
+            'label': label
+        })
+
+    # Ordina per priorità (CRITICAL → SUSPICIOUS → NORMAL), poi per PSI crescente
+    lan_entries.sort(key=lambda x: (x['priority'], x['psi']))
+
+    # Conta per categoria
+    critical_count = sum(1 for e in lan_entries if e['priority'] == 1)
+    suspicious_count = sum(1 for e in lan_entries if e['priority'] == 2)
+    normal_count = sum(1 for e in lan_entries if e['priority'] == 3)
+    total_lan = len(lan_entries)
+
+    # Mostra i top 10
+    count = 0
+    for entry in lan_entries[:10]:
+        lines.append(f"{entry['status']} **{entry['label']}** (`{entry['ip']}`) — Score `{entry['psi']:.0f}`")
         count += 1
-        if count >= 10:
-            break
-            
+
     if count == 0:
         lines.append("ℹ️ _Nessun dato persona recente trovato per IP LAN._")
     else:
-        total_lan = len([i for i in risk_data.keys() if i.startswith(("192.168.", "10.", "172."))])
+        # Riepilogo intelligente
+        lines.append("")
+        lines.append(f"📊 **Riepilogo:** {critical_count} CRITICAL, {suspicious_count} SUSPICIOUS, {normal_count} NORMAL")
         if total_lan > 10:
-            lines.append("\n⚠️ _Mostrati i top 10 su " + str(total_lan) + " IP LAN. Usa /persona <ip> per dettagli._")
-        
+            lines.append(f"⚠️ _Mostrati i top 10 su {total_lan} IP LAN. Usa /persona <ip> per dettagli._")
+
     return "\n".join(lines)
 
 
 def compare_personas(ip1, ip2):
     d1, d2 = correlate_ip(ip1), correlate_ip(ip2)
     s1, s2 = d1["persona_status"], d2["persona_status"]
+    r1, r2 = d1["dns_ratio"], d2["dns_ratio"]
+    role1 = get_asset_role(ip1) or "Standard Host"
+    role2 = get_asset_role(ip2) or "Standard Host"
     
-    lines = ["🧬 **PERSONA COMPARISON**", "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
-             f"🔹 **{d1['asset_label']}**: {s1} (Ratio {d1['dns_ratio']})",
-             f"🔸 **{d2['asset_label']}**: {s2} (Ratio {d2['dns_ratio']})",
-             "", "📊 **Verdetto:**"]
+    # Recupera risk score dallo storico
+    import json
+    try:
+        with open("/opt/nanobot/data/persona_risk.json", "r") as f:
+            risk_data = json.load(f)
+        risk1 = risk_data.get(ip1, [{}])[-1].get("risk_score", 0) if risk_data.get(ip1) else 0
+        risk2 = risk_data.get(ip2, [{}])[-1].get("risk_score", 0) if risk_data.get(ip2) else 0
+    except:
+        risk1, risk2 = 0, 0
 
+    lines = ["🧬 **PERSONA COMPARISON**", "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━", ""]
+    
+    # Tabella comparativa
+    lines.append("```")
+    lines.append("┌─────────────┬────────────────────┬────────────────────┐")
+    lines.append("│ Metrica     │ IP 1               │ IP 2               │")
+    lines.append("├─────────────┼────────────────────┼────────────────────┤")
+    lines.append(f"│ IP          │ {ip1:<18} │ {ip2:<18} │")
+    lines.append(f"│ Ruolo       │ {role1[:18]:<18} │ {role2[:18]:<18} │")
+    lines.append(f"│ Status      │ {s1[:18]:<18} │ {s2[:18]:<18} │")
+    lines.append(f"│ DNS Ratio   │ {str(r1)[:18]:<18} │ {str(r2)[:18]:<18} │")
+    lines.append(f"│ Risk Score  │ {risk1:<18.0f} │ {risk2:<18.0f} │")
+    lines.append("└─────────────┴────────────────────┴────────────────────┘")
+    lines.append("```")
+    lines.append("")
+    
+    # Verdetto
+    lines.append("📊 **Verdetto:**")
     score_map = {"🟢": 1, "🟠": 2, "🔴": 3}
     sc1, sc2 = score_map.get(s1[0], 0), score_map.get(s2[0], 0)
 
-    if sc1 > sc2: lines.append(f"⚠️ `{d1['asset_label']}` è più sospetto.")
-    elif sc2 > sc1: lines.append(f"⚠️ `{d2['asset_label']}` è più sospetto.")
-    else: lines.append("ℹ️ Comportamento simile.")
+    if sc1 > sc2: 
+        lines.append(f"⚠️ `{ip1}` ({d1['asset_label']}) è più sospetto.")
+    elif sc2 > sc1: 
+        lines.append(f"⚠️ `{ip2}` ({d2['asset_label']}) è più sospetto.")
+    else: 
+        lines.append("ℹ️ Comportamento simile.")
+    
     return "\n".join(lines)
+
 
 def persona_top(limit=5):
     events = load_events()
