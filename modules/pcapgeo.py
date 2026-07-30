@@ -135,19 +135,12 @@ def parse_pcapgeo_args(pcap_id):
 def handle_pcapgeo(pcap_id):
     pcap_id, mode = parse_pcapgeo_args(pcap_id)
 
-    base_path = "/opt/nanobot"
-    pcap_list_path = os.path.join(base_path, "pcap_list.json")
-
-    if not os.path.exists(pcap_list_path):
-        return "❌ Nessun PCAP disponibile."
-
-    with open(pcap_list_path, "r") as f:
-        pcap_list = json.load(f)
-
-    if str(pcap_id) not in pcap_list:
-        return f"❌ PCAP #{pcap_id} non trovato."
-
-    path = pcap_list[str(pcap_id)]
+    pcap_dir = "/tmp/nanobot/pcap"
+    path = os.path.join(pcap_dir, pcap_id)
+    if not os.path.exists(path):
+        path = os.path.join(pcap_dir, f"{pcap_id}.pcap")
+        if not os.path.exists(path):
+            return f"❌ File PCAP non trovato: {pcap_id}"
     packets = rdpcap(path)
 
     ips = set()
@@ -165,8 +158,14 @@ def handle_pcapgeo(pcap_id):
 
     results = []
     for ip in list(ips)[:50]:
-        location = geoip_lookup(ip)
-        asn_info = asn_lookup(ip)
+        location_result = geoip_lookup(ip)
+        location = location_result.get("country", "Unknown") if isinstance(location_result, dict) else str(location_result)
+        asn_result = asn_lookup(ip)
+        # Estrai la stringa ASN dal dizionario (chiave 'org' o 'asn')
+        if isinstance(asn_result, dict):
+            asn_info = asn_result.get('org', '') or asn_result.get('asn', '') or ''
+        else:
+            asn_info = str(asn_result)
 
         country = location.split(",")[-1].strip() if "," in location else location
         flag = COUNTRY_FLAGS.get(country, "❓")

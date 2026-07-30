@@ -7,19 +7,13 @@ from scapy.all import rdpcap, TCP, Raw
 
 
 def handle_pcaphttp(pcap_id):
-    base_path = "/opt/nanobot"
-    pcap_list_path = os.path.join(base_path, "pcap_list.json")
-
-    if not os.path.exists(pcap_list_path):
-        return "❌ Nessun PCAP disponibile."
-
-    with open(pcap_list_path, "r") as f:
-        pcap_list = json.load(f)
-
-    if str(pcap_id) not in pcap_list:
-        return f"❌ PCAP #{pcap_id} non trovato."
-
-    path = pcap_list[str(pcap_id)]
+    # Ricerca diretta del file in /tmp/nanobot/pcap/
+    pcap_dir = "/tmp/nanobot/pcap"
+    path = os.path.join(pcap_dir, pcap_id)
+    if not os.path.exists(path):
+        path = os.path.join(pcap_dir, f"{pcap_id}.pcap")
+        if not os.path.exists(path):
+            return f"❌ File PCAP non trovato: {pcap_id}"
     packets = rdpcap(path)
 
     http_data = []

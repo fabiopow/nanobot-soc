@@ -9,26 +9,25 @@ from modules.tls_ja3 import analyze_tls
 
 
 def handle_pcapja3(pcap_id):
-    base_path = "/opt/nanobot"
-    pcap_list_path = os.path.join(base_path, "pcap_list.json")
-
-    if not os.path.exists(pcap_list_path):
-        return "❌ Nessun PCAP disponibile."
-
-    with open(pcap_list_path, "r") as f:
-        pcap_list = json.load(f)
-
-    if str(pcap_id) not in pcap_list:
-        return f"❌ PCAP #{pcap_id} non trovato."
-
-    path = pcap_list[str(pcap_id)]
+    # Ricerca diretta del file in /tmp/nanobot/pcap/
+    pcap_dir = "/tmp/nanobot/pcap"
+    path = os.path.join(pcap_dir, pcap_id)
     if not os.path.exists(path):
-        return f"❌ File PCAP non trovato: {path}"
+        path = os.path.join(pcap_dir, f"{pcap_id}.pcap")
+        if not os.path.exists(path):
+            return f"❌ File PCAP non trovato: {pcap_id}"
 
     packets = rdpcap(path)
 
     try:
-        ja3, ja3s = analyze_tls(packets)
+        result = analyze_tls(path)
+        # analyze_tls potrebbe restituire una stringa di report o una tupla
+        if isinstance(result, str):
+            return result # È già un report o un messaggio di errore
+        elif isinstance(result, tuple) and len(result) >= 2:
+            ja3, ja3s = result[0], result[1]
+        else:
+            ja3, ja3s = result, {}
     except Exception as e:
         return f"❌ Errore analizzando TLS: {e}"
 

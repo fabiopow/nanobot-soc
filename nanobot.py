@@ -1619,7 +1619,10 @@ pcap_map = {
     "/pcapgeo":     ("pcapgeo", "handle_pcapgeo"),
     "/pcapexport":  ("pcapexport", "handle_pcapexport"),
     "/pcapmitre":   ("mitre_mapper", "map_mitre"),
-    "/pcapfiles":   ("pcap_extract", "handle_pcap_extract")
+    "/pcapfiles":   ("pcap_extract", "handle_pcap_extract"),
+    "/pcapmini":    ("pcapmini", "handle_pcapmini"),
+    "/pcapfull":    ("pcapfull", "handle_pcapfull"),
+    "/pcapja3":     ("pcapja3", "handle_pcapja3")
 }
 
 def handle_command(text_input, m_obj=None):
@@ -1948,6 +1951,62 @@ def handle_command(text_input, m_obj=None):
     cmd = parts[0].lower()
 
     # --- GESTIONE DINAMICA PCAP (Senza blocchi hardcoded) ---
+    # --- HANDLER SPECIALE: /pcap (Generazione PCAP) ---
+    if cmd == "/pcap":
+        if len(parts) < 2:
+            return "❌ Uso: `/pcap <ip_da_estrarre>`"
+        ip = str(parts[1]).strip()
+        from modules.pcap_tools import extract_packets_from_eve
+        import base64
+        import datetime
+        from pathlib import Path
+        from scapy.all import Ether, wrpcap
+        
+        PCAP_STORAGE = "/tmp/nanobot/pcap/"
+        Path(PCAP_STORAGE).mkdir(parents=True, exist_ok=True)
+        
+        # Messaggio intermedio per feedback utente
+        send_message(MY_CHAT_ID, "⏳ Creazione PCAP in corso...")
+        
+        pkts_b64 = extract_packets_from_eve(ip)
+        if not pkts_b64:
+            return f"⚠️ Nessun pacchetto trovato per: `{ip}`."
+        
+        fname = f"{ip}_{datetime.datetime.now().strftime('%H%M%S')}.pcap"
+        fpath = Path(PCAP_STORAGE) / fname
+        
+        try:
+            decoded = [Ether(base64.b64decode(p)) for p in pkts_b64 if p]
+            wrpcap(str(fpath), decoded)
+            return f"✅ **PCAP generato**: `{fname}`\nUsa `/pcaplist` per vederlo."
+        except Exception as e:
+            return f"❌ Errore: {str(e)}"
+
+    # --- HANDLER SPECIALE: /pcapget (Download File) ---
+    if cmd == "/pcapget":
+        if len(parts) < 2:
+            return "❌ Uso: `/pcapget <ID>`"
+        pcap_id = parts[1]
+        import os, glob
+        storage = "/tmp/nanobot/pcap/"
+        matches = glob.glob(os.path.join(storage, f"*{pcap_id}*"))
+        if not matches:
+            return f"📭 Nessun PCAP trovato con ID '{pcap_id}'. Usa `/pcaplist`."
+        found_file = matches[0]
+        try:
+            chat_id = m_obj["chat"]["id"] if m_obj and isinstance(m_obj, dict) else MY_CHAT_ID
+            url = f"{TELEGRAM_API_URL}/sendDocument"
+            with open(found_file, 'rb') as f:
+                files = {'document': (os.path.basename(found_file), f, 'application/vnd.tcpdump.pcap')}
+                data = {'chat_id': chat_id, 'caption': f"📥 **PCAP Download**\nFile: `{os.path.basename(found_file)}`", 'parse_mode': 'Markdown'}
+                response = requests.post(url, data=data, files=files, timeout=30)
+                if response.status_code == 200:
+                    return f"✅ File inviato: `{os.path.basename(found_file)}`"
+                else:
+                    return f"❌ Errore invio Telegram: {response.text}\nPath: `{found_file}`"
+        except Exception as e:
+            return f"📁 File trovato: `{found_file}`\n❌ Errore invio: {str(e)}"
+
     if cmd in pcap_map:
         if len(parts) < 2:
             send_message(MY_CHAT_ID, f"Uso: `{cmd} <file.pcap>`")
@@ -1959,22 +2018,16 @@ def handle_command(text_input, m_obj=None):
         f_name = mapping[1]
         filename = str(parts[1]).strip()
 
-        # Invio messaggio dinamico
-        send_message(MY_CHAT_ID, f"⏳ Analisi {cmd} in corso...")
-
         try:
             # Chiamata sicura: passiamo esplicitamente i parametri
-            # Se run_pcap_handler crasha qui, significa che NON accetta (m, f, file)
             response = run_pcap_handler(m_name, f_name, filename)
-            send_message(MY_CHAT_ID, response)
+            return response
         except Exception as e:
             # Stampiamo l'errore completo per capire chi spacchetta male
             import traceback
             error_msg = f"❌ Errore in run_pcap_handler: {str(e)}\n{traceback.format_exc()}"
-            send_message(MY_CHAT_ID, error_msg)
             lg.error(error_msg)
-
-        return None
+            return error_msg
 
     # =========================================================
     # 🚨 GLOBAL HEALTH CHECK (Eseguito prima di OGNI comando)

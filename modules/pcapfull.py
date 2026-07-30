@@ -5,13 +5,14 @@
 import os
 from scapy.all import rdpcap, IP, TCP, UDP
 
-from modules.pcapstory import build_conversation_summary, classify_role
+from modules.pcapgraph import build_conversation_summary
+from modules.pcap_timeline import build_timeline
 from modules.pcap_timeline import build_timeline
 from modules.mitre_mapper import map_mitre
 from modules.intelligence import load_events
 from modules.wazuh_client import get_alerts_for_ip
 from modules.tls_ja3 import analyze_tls
-from modules.pcap_extract import extract_files_from_pcap
+# from modules.pcap_extract import extract_files_from_pcap  # Funzione non esistente
 
 def handle_pcapfull(path):
     """
@@ -66,15 +67,31 @@ def handle_pcapfull(path):
         if ip:
             wazuh_events.extend(get_alerts_for_ip(ip))
 
-    mitre = map_mitre(proto_count, suri_alerts)
-    mitre_list = [t[0] for t in mitre]
+    mitre = map_mitre(path)
+    # mitre è una stringa formattata, non una lista
+    mitre_list = []
+    if isinstance(mitre, str) and "nessuna minaccia" not in mitre.lower():
+        # Estrai gli ID tecnica dalla stringa (es. T1071, T1059, ecc.)
+        import re
+        mitre_list = re.findall(r'T\d{4}(?:\.\d+)?', mitre)
 
     try:
-        ja3, ja3s = analyze_tls(packets)
+        result = analyze_tls(path)
+        if isinstance(result, str):
+            ja3_report = result
+            ja3, ja3s = {}, {}
+        elif isinstance(result, tuple) and len(result) >= 2:
+            ja3, ja3s = result[0], result[1]
+            ja3_report = ""
+        else:
+            ja3, ja3s = result, {}
+            ja3_report = ""
     except Exception:
         ja3, ja3s = {}, {}
+        ja3_report = ""
 
-    extracted, _ = extract_files_from_pcap(path)
+    # extract_files_from_pcap non esiste, inizializza extracted come lista vuota
+    extracted = []
 
     # ---------------------------------------------------------
     # Gestione File Estratti (Storage Locale)
@@ -117,8 +134,12 @@ def handle_pcapfull(path):
             f"con **{top_count} pacchetti**, indicativa di un possibile canale persistente."
         )
 
+    # Visualizzazione MITRE
     if mitre_list:
-        msg.append(f"MITRE rilevato: **{', '.join(set(mitre_list))}**")
+        msg.append(f"🎯 **MITRE ATT&CK rilevato**: {', '.join(set(mitre_list))}")
+    elif isinstance(mitre, str):
+        # Mostra il messaggio completo di map_mitre
+        msg.append(f"🎯 **MITRE ATT&CK**: {mitre}")
 
     if extracted:
         msg.append(f"Sono stati estratti **{len(extracted)} file** dal traffico analizzato.")
@@ -153,8 +174,8 @@ def handle_pcapfull(path):
         a_to_b = flows.get(f"{a} → {b}", 0)
         b_to_a = flows.get(f"{b} → {a}", 0)
         msg.append(f"**{a} ↔ {b}** — {total} pkt")
-        msg.append(f"  • {a}: {classify_role(a_to_b, b_to_a)}")
-        msg.append(f"  • {b}: {classify_role(b_to_a, a_to_b)}")
+        msg.append(f"  • {a}: {a_to_b} pkt")
+        msg.append(f"  • {b}: {b_to_a} pkt")
 
     msg.append("")
 

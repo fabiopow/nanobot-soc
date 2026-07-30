@@ -6,20 +6,15 @@ import json
 from scapy.all import rdpcap, wrpcap, IP
 
 
-def handle_pcapexport(pcap_id, src, dst):
-    base_path = "/opt/nanobot"
-    pcap_list_path = os.path.join(base_path, "pcap_list.json")
-
-    if not os.path.exists(pcap_list_path):
-        return "❌ Nessun PCAP disponibile."
-
-    with open(pcap_list_path, "r") as f:
-        pcap_list = json.load(f)
-
-    if str(pcap_id) not in pcap_list:
-        return f"❌ PCAP #{pcap_id} non trovato."
-
-    path = pcap_list[str(pcap_id)]
+def handle_pcapexport(pcap_id, src=None, dst=None):
+    if src is None: src = "0.0.0.0"
+    if dst is None: dst = "255.255.255.255"
+    pcap_dir = "/tmp/nanobot/pcap"
+    path = os.path.join(pcap_dir, pcap_id)
+    if not os.path.exists(path):
+        path = os.path.join(pcap_dir, f"{pcap_id}.pcap")
+        if not os.path.exists(path):
+            return f"❌ File PCAP non trovato: {pcap_id}"
     packets = rdpcap(path)
 
     filtered = []

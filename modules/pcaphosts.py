@@ -23,19 +23,12 @@ def classify_role(src_count, dst_count):
 
 
 def handle_pcaphosts(pcap_id):
-    base_path = "/opt/nanobot"
-    pcap_list_path = os.path.join(base_path, "pcap_list.json")
-
-    if not os.path.exists(pcap_list_path):
-        return "❌ Nessun PCAP disponibile."
-
-    with open(pcap_list_path, "r") as f:
-        pcap_list = json.load(f)
-
-    if str(pcap_id) not in pcap_list:
-        return f"❌ PCAP #{pcap_id} non trovato."
-
-    path = pcap_list[str(pcap_id)]
+    pcap_dir = "/tmp/nanobot/pcap"
+    path = os.path.join(pcap_dir, pcap_id)
+    if not os.path.exists(path):
+        path = os.path.join(pcap_dir, f"{pcap_id}.pcap")
+        if not os.path.exists(path):
+            return f"❌ File PCAP non trovato: {pcap_id}"
     if not os.path.exists(path):
         return f"❌ File PCAP non trovato: {path}"
 
@@ -78,17 +71,23 @@ def handle_pcaphosts(pcap_id):
 
     # MITRE
     proto_count = {"TCP": 1}
-    mitre = map_mitre(proto_count, suri_alerts)
-    mitre_list = [t[0] for t in mitre]
+    mitre = map_mitre(path)
+    # mitre è una stringa, non iterabile
+    mitre_list = []
 
     # TLS
     try:
-        ja3, ja3s = analyze_tls(packets)
+        result = analyze_tls(path)
+        if isinstance(result, str):
+            ja3, ja3s = {}, {}
+        elif isinstance(result, tuple) and len(result) >= 2:
+            ja3, ja3s = result[0], result[1]
+        else:
+            ja3, ja3s = result, {}
     except Exception:
         ja3, ja3s = {}, {}
 
-    # File estratti
-    extracted, _ = extract_files_from_pcap(path)
+    extracted = []  # extract_files_from_pcap non esiste
 
     # ---------------------------------------------------------
     # COSTRUZIONE HOST INTELLIGENCE SUMMARY
