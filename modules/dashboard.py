@@ -227,29 +227,76 @@ def build_dashboard():
         except:
             bans, recidivi = "N/D", "N/D"
 
-        # Fusion Engine
+        # Anomaly Detection (corretto import)
         try:
-            from modules.fusion_engine import get_recent_anomalies
-            anomalies = get_recent_anomalies()
+            from modules.anomaly_notifier import check_playbook_spam, check_ti_trigger_spam, check_critical_spike
+            
+            anomalies = []
+            # Raccogli anomalie senza inviarle
+            if check_playbook_spam():
+                anomalies.append("📚 Playbook spam rilevato")
+            if check_ti_trigger_spam():
+                anomalies.append("🎯 TI trigger spam rilevato")
+            if check_critical_spike():
+                anomalies.append("📈 Critical spike rilevato")
+            
             if anomalies:
-                anomalies_block = "\n".join(
-                    f"• {a.get('desc', a.get('description', str(a)))}"
-                    if isinstance(a, dict) else f"• {a}"
-                    for a in anomalies[:5]
-                )
+                anomalies_block = "\n".join(f"• {a}" for a in anomalies)
             else:
-                anomalies_block = "Nessuna anomalia recente."
+                anomalies_block = "✅ Nessuna anomalia recente."
         except:
             anomalies_block = "Nessuna informazione disponibile."
 
-        # Suricata stats
+        # Suricata stats (con fallback se cache è vuota)
         try:
             total_events = sum(int(v.get("total", 0)) for v in ip_index.values())
+            total_ips = len(ip_index)
         except:
             total_events = 0
+            total_ips = 0
 
-        total_ips = len(ip_index)
+        # Fallback: se cache è vuota, leggi direttamente da eve.json
+        if total_ips == 0 or total_events == 0:
+            try:
+                import subprocess
+                # Conta righe totali (proxy per eventi)
+                result = subprocess.run(['wc', '-l', '/var/log/suricata/eve.json'], 
+                                      capture_output=True, text=True, timeout=5)
+                if result.returncode == 0:
+                    total_events = int(result.stdout.split()[0])
+                
+                # Conta IP unici (campiona ultime 1000 righe)
+                result = subprocess.run(
+                    ['tail', '-n', '1000', '/var/log/suricata/eve.json'],
+                    capture_output=True, text=True, timeout=5
+                )
+                if result.returncode == 0:
+                    import re
+                    ips = set()
+                    for line in result.stdout.splitlines():
+                        match = re.search(r'"src_ip":"([^"]+)"', line)
+                        if match:
+                            ips.add(match.group(1))
+                    total_ips = len(ips)
+            except:
+                pass  # Mantieni i valori 0 se il fallback fallisce
         critical_errors = count_critical_errors()
+        
+        # Estrai dettaglio ultimi errori critici
+        error_details = ""
+        if critical_errors > 0:
+            try:
+                import subprocess
+                result = subprocess.run(
+                    ['grep', '-E', 'ERROR|CRITICAL', '/var/log/nanobot/nanobot.log'],
+                    capture_output=True, text=True, timeout=5
+                )
+                if result.returncode == 0 and result.stdout.strip():
+                    last_error = result.stdout.strip().splitlines()[-1][:100]
+                    error_details = f"\n_ Ultimo: `{last_error}`_"
+            except:
+                pass
+
         now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
         msg = f"""📊 *Nanobot SOC Dashboard — v1.4 (patched)*
@@ -270,7 +317,7 @@ Ultimo aggiornamento: `{now_str}`
 • Host recidivi: `{recidivi}`
 
 🛑 *Errori critici (ultime 24h)*
-`{critical_errors}`
+`{critical_errors}`{error_details}
 
 🧠 *Anomalie Recenti*
 {anomalies_block}

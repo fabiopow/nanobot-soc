@@ -4132,7 +4132,7 @@ def handle_command(text_input, m_obj=None):
                 "🛰️ <b>Watchdog System Report — Guardian v10.7</b>\n"
                 "━━━━━━━━━━━━━━━━━━━━\n"
                 f"⏱️ <b>Uptime Sistema</b>: {uptime_hr}h {uptime_min}m\n"
-                f"⏳ <b>Last Event Age</b> : {last_event_age}s\n\n"
+                f"⏳ <b>Last Event Age</b> : {last_event_age:.2f}s\n\n"
 
                 f"• <b>Alerting Engine</b> : {sensor_icon} {st.get('sensor_state', 'N/A')}\n"
                 "• <b>Watchdog Thread</b> : 🟢 ACTIVE\n"
@@ -5524,7 +5524,7 @@ def handle_command(text_input, m_obj=None):
         send_message(f"🧪 <b>Inizializzazione Analisi...</b>\nTarget: <code>{target_ip}</code>")
 
         try:
- #             import json
+            import json
             import os
             from modules.anomaly import AnomalyEngine
 

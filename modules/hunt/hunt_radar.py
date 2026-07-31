@@ -1129,7 +1129,7 @@ def get_soc_health():
             for f in gz_files: os.remove(f)
             report.append("🚨 **Cleanup eseguito!** (Spazio era < 10%)")
 
-        df_proc = subprocess.run(['d', '-h', '/var/log'], capture_output=True, text=True, timeout=2)
+        df_proc = subprocess.run(['df', '-h', '/var/log'], capture_output=True, text=True, timeout=2)
         report.append(f"\n💾 **Storage /var/log**:\n<code>{df_proc.stdout.strip().splitlines()[-1]}</code>")
     except Exception as e:
         report.append(f"\n💾 **Storage**: Errore ({str(e)})")
