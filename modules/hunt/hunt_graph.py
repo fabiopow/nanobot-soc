@@ -11,8 +11,12 @@ def _build_graph(pattern, ip):
 
     # Entità principale (l'host interno specificato nel comando)
     main = next((c for c in correlated if c.get("ip") == ip), None)
-    if not main:
-        return None, None
+    
+    # Fallback robusto: se non trova l'IP esatto, usa il primo correlato o crea un nodo base
+    if not main and correlated:
+        main = correlated[0]
+    elif not main:
+        main = {"ip": ip, "super_score": 0.0, "class": "Unknown"}
 
     # Mappa endpoint per IP
     endpoints = {}
@@ -94,11 +98,12 @@ def _split_message(msg, limit=3500):
     return parts
 
 def handle_huntgraph(parts, send_message):
-    if len(parts) < 3:
-        return send_message("Uso: /huntgraph <pattern> <host>")
+    if len(parts) < 2:
+        return send_message("🔍 **Uso:** `/huntgraph <IP> [pattern_opzionale]`")
 
-    pattern = parts[1].strip()
-    ip = parts[2].strip()
+    ip = parts[1].strip()
+    # Se non viene fornito un pattern, usiamo l'IP stesso per cercare le correlazioni di quell'host
+    pattern = parts[2].strip() if len(parts) > 2 else ip
 
     try:
         ascii_graph, _ = _build_graph(pattern, ip)

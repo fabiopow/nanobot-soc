@@ -140,7 +140,7 @@ def get_ai_analyst_insight(data_summary):
     Chiamata opzionale a Gemini per una narrativa evoluta.
     """
     # Esempio di prompt inviato a Gemini
-#     # prompt = """
+#     # prompt = f"""
 #     Analizza come esperto SOC i seguenti dati di hunting:
 #     Host: {data_summary['ip']}
 #     Eventi Totali: {data_summary['count']}
@@ -187,13 +187,13 @@ def get_ai_hunt_insight(top_attacker, shadows, quic_tun):
     if not dispatcher.api_key:
         return "\n⚠️ **AI INSIGHT**: Chiave API non configurata."
 
-    # ip = top_attacker.get('ip', 'Unknown')
-    # count = top_attacker.get('count', 0)
-    # scope = top_attacker.get('traffic_scope', 'LOCAL')
-    # signatures = ", ".join(top_attacker.get('signatures', []))[:150]
-    # dns_ratio = top_attacker.get('dns_ratio', 0)
+    ip = top_attacker.get('ip', 'Unknown')
+    count = top_attacker.get('count', 0)
+    scope = top_attacker.get('traffic_scope', 'LOCAL')
+    signatures = ", ".join(top_attacker.get('signatures', []))[:150]
+    dns_ratio = top_attacker.get('dns_ratio', 0)
     
-    prompt = """
+    prompt = f"""
     Identità: Senior SOC Analyst. Analisi Hunting per IP: {ip}.
     - Scope: {scope} ({count} eventi totali)
     - DNS Ratio: {dns_ratio:.1f}% 

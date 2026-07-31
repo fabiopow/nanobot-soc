@@ -176,7 +176,7 @@ def timeline_handler(parts):
         raw_events = sorted(raw_events, key=lambda e: str(e.get("timestamp", "")), reverse=True)
 
         sig_key, sev, tw, proto = None, None, None, None
-        w_story, w_corr, w_compact, w_mitre, w_profile, w_smart = False, False, False, False, False, False
+        w_story, w_corr, w_compact, w_mitre, w_profile, w_smart, w_pivot = False, False, False, False, False, False, False
 
         i = 0
         while i < len(args):
@@ -188,6 +188,7 @@ def timeline_handler(parts):
             elif l == "profile": w_profile = True
             elif l == "correlate": w_corr = True
             elif l == "smart": w_smart = True
+            elif l == "pivot": w_pivot = True
             elif l == "severity" and i+1 < len(args):
                 sev = args[i+1]; i+=1
             elif l == "last" and i+1 < len(args):
@@ -234,6 +235,26 @@ def timeline_handler(parts):
                 ts = e.get("timestamp", "").split("T")[-1][:8]
                 sig = str(e.get('signature', 'Unknown'))
                 lines.append(f"`{ts}` | `{e.get('src_ip','??')}` ➡️ `{e.get('dest_ip','??')}` | *{sig[:45]}*")
+            return "\n".join(lines)
+
+        if w_pivot:
+            lines = [f"🔄 **Pivoting Operativo: {target_ip}**", "---"]
+            pivots = set()
+            for e in filtered:
+                if not isinstance(e, dict): continue
+                src = e.get('src_ip')
+                dst = e.get('dest_ip')
+                if src and dst:
+                    peer = dst if src == target_ip else src
+                    if peer != target_ip:
+                        pivots.add(peer)
+            
+            if pivots:
+                lines.append(f"Trovati **{len(pivots)}** nodi pivot correlati:")
+                for p in list(pivots)[:15]:
+                    lines.append(f"• `{p}`")
+            else:
+                lines.append("Nessun nodo pivot esterno rilevato nei log filtrati.")
             return "\n".join(lines)
 
         if w_story:

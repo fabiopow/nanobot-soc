@@ -53,6 +53,31 @@ def handle_campaign_commands(cmd, parts, send_message_func):
             from modules.campaign_compare import build_campaign_compare
             return build_campaign_compare(parts[1], parts[2])
 
+
+        # --- 6. /campaignstory_v2 <IP> ---
+        elif cmd == "/campaignstory_v2":
+            if len(parts) < 2: return "Uso: /campaignstory_v2 <IP>"
+            from modules.campaignstory_engine import build_campaign_story_osint
+            return build_campaign_story_osint(parts[1])
+
+        # --- 7. /campaigngraph <IP> ---
+        elif cmd == "/campaigngraph":
+            if len(parts) < 2: return "Uso: /campaigngraph <IP>"
+            from modules.campaigngraph_v2 import build_campaign_graph_v2
+            return build_campaign_graph_v2(parts[1])
+
+        # --- 8. /campaignheatmap ---
+        elif cmd == "/campaignheatmap":
+            from modules.campaign_heatmap_enterprise import heatmap_by_host, heatmap_global
+            from modules.intelligence_alert_es import load_events_alert_es
+            events = load_events_alert_es(limit=5000)
+            # Se viene fornito un IP, mostra heatmap per quell'host, altrimenti globale per host
+            if len(parts) >= 2:
+                from modules.campaign_heatmap_enterprise import heatmap_for_ip
+                return heatmap_for_ip(events, parts[1])
+            else:
+                return heatmap_by_host(events)
+
         return "❓ Comando Campaign non riconosciuto o in fase di migrazione."
 
     except Exception as e:

@@ -421,7 +421,9 @@ def correlate_entities(trace_obj, deep_list, tunnel_quic_list):
 
     # 4. TUNNEL (Solo quelli filtrati)
     for tun in clean_tunnels:
-        ip = tun["src_ip"]
+        ip = tun.get("src_ip")
+        if not ip:
+            continue
         e = entities.setdefault(ip, {
             "trace_score": 0.0, "deep_score": 0.0, "tunnel_score": 0.0,
             "class": None, "patterns": set(), "mitre": set(),
@@ -449,7 +451,7 @@ def correlate_entities(trace_obj, deep_list, tunnel_quic_list):
             "class": v["class"] or "EXTERNAL_UNKNOWN",
             "patterns": sorted(list(v["patterns"])),
             "mitre": normalize_mitre_list(list(v["mitre"])),
-            "tunnels": [t for t in clean_tunnels if t["src_ip"] == ip]
+            "tunnels": [t for t in clean_tunnels if t.get("src_ip") == ip]
         })
 
     correlated.sort(key=lambda x: x["super_score"], reverse=True)

@@ -3757,7 +3757,7 @@ def handle_command(text_input, m_obj=None):
         target_ip = parts[1]
         try:
             from modules.anomaly_explainer import AnomalyExplainer
- #             import json
+            import json
             import os
 
             snapshot_path = f"/opt/nanobot/cache/last_profile_{target_ip}.json"
@@ -6112,10 +6112,9 @@ def handle_command(text_input, m_obj=None):
         ip = parts[1]
 
         from modules.campaign_story import build_campaign_story
+        from modules.intelligence import load_events
 
-        events = load_events_alert_es(limit=2000)
-        filtered = [e for e in events if e.get("src_ip") == ip or e.get("dest_ip") == ip]
-
+        events = load_events(ip_filter=ip)
         return build_campaign_story(ip)
 
     # STORY — Report completo SOC-grade (modulo ottimizzato)

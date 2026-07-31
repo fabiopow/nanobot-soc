@@ -380,7 +380,61 @@ def heatmap_by_protocol(events):
     return "_Funzione non ancora implementata._"
 
 def heatmap_by_host(events):
-    return "_Funzione non ancora implementata._"
+    """Heatmap distribuzione alert per host (IP sorgente)"""
+    from collections import Counter
+    
+    if not events:
+        return "⚠️ Nessun evento disponibile per la heatmap."
+    
+    # Conta eventi per IP sorgente
+    host_counts = Counter()
+    host_signatures = {}
+    
+    for ev in events:
+        src_ip = ev.get("src_ip") or ev.get("flow", {}).get("src_ip")
+        if not src_ip:
+            continue
+        
+        host_counts[src_ip] += 1
+        
+        # Traccia le signature principali per ogni host
+        sig = ev.get("alert", {}).get("signature", "N/A")
+        if src_ip not in host_signatures:
+            host_signatures[src_ip] = Counter()
+        host_signatures[src_ip][sig] += 1
+    
+    if not host_counts:
+        return "⚠️ Nessun IP sorgente trovato negli eventi."
+    
+    # Costruisci l'output
+    lines = []
+    lines.append("📊 **Heatmap Distribuzione Alert per Host**")
+    lines.append("─" * 50)
+    lines.append("")
+    
+    max_count = max(host_counts.values())
+    sorted_hosts = host_counts.most_common(20)  # Top 20 host
+    
+    for host, count in sorted_hosts:
+        # Barra proporzionale
+        bar_len = int((count / max_count) * 30) if max_count > 0 else 0
+        bar = "█" * bar_len + "░" * (30 - bar_len)
+        
+        # Signature principale
+        top_sig = host_signatures[host].most_common(1)[0][0] if host_signatures[host] else "N/A"
+        if len(top_sig) > 40:
+            top_sig = top_sig[:37] + "..."
+        
+        lines.append(f"**{host}**")
+        lines.append(f"  {bar} {count} alert")
+        lines.append(f"  🎯 Top signature: `{top_sig}`")
+        lines.append("")
+    
+    lines.append("─" * 50)
+    lines.append(f"📈 **Totale host unici:** {len(host_counts)}")
+    lines.append(f"📊 **Totale eventi:** {sum(host_counts.values())}")
+    
+    return "\n".join(lines)
 
 def heatmap_by_domain(events):
     return "_Funzione non ancora implementata._"
