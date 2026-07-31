@@ -313,6 +313,13 @@ def unban_ip(ip):
 
     if changed:
         _save_bans(bans)
+        # Sincronizza anche il database SQL
+        try:
+            from modules.persistence_mgr import db_update_ban_status
+            db_update_ban_status(ip, 'INACTIVE')
+        except Exception as e:
+            print(f"⚠️ Errore sync DB unban: {e}")
+    
     return response_ok or changed
 
 def list_bans(limit=15):

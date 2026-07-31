@@ -201,7 +201,7 @@ def db_get_all_bans_structured():
         # Questa riga permette di accedere ai dati tramite nome colonna
         conn.row_factory = sqlite3.Row 
         cursor = conn.cursor()
-        cursor.execute("SELECT * FROM bans ORDER BY timestamp DESC")
+        cursor.execute("SELECT * FROM bans WHERE status = 'ACTIVE' ORDER BY timestamp DESC")
         
         rows = cursor.fetchall()
         # Convertiamo i Row di SQLite in normali dizionari Python
@@ -221,7 +221,7 @@ def db_get_last_ban():
         conn = sqlite3.connect(DB_PATH)
         conn.row_factory = sqlite3.Row
         cursor = conn.cursor()
-        cursor.execute("SELECT * FROM bans ORDER BY timestamp DESC LIMIT 1")
+        cursor.execute("SELECT * FROM bans WHERE status = 'ACTIVE' ORDER BY timestamp DESC LIMIT 1")
         row = cursor.fetchone()
         conn.close()
         return dict(row) if row else None
@@ -234,7 +234,7 @@ def db_get_n_bans(n=10):
         conn = sqlite3.connect(DB_PATH)
         conn.row_factory = sqlite3.Row
         cursor = conn.cursor()
-        cursor.execute("SELECT * FROM bans ORDER BY timestamp DESC LIMIT ?", (n,))
+        cursor.execute("SELECT * FROM bans WHERE status = 'ACTIVE' ORDER BY timestamp DESC LIMIT ?", (n,))
         rows = cursor.fetchall()
         conn.close()
         return [dict(r) for r in rows]

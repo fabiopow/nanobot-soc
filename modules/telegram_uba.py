@@ -64,8 +64,9 @@ def get_host_info(ip):
         try:
             with open(PERSONA_STABILITY_FILE, 'r') as f:
                 stability_data = json.load(f)
-            ip_entries = [e for e in stability_data if e.get("ip") == ip]
-            if ip_entries:
+            # La struttura è un dizionario con chiavi IP
+            ip_entries = stability_data.get(ip, [])
+            if ip_entries and isinstance(ip_entries, list):
                 latest = max(ip_entries, key=lambda x: x.get("ts", ""))
                 msg += f"🛡️ *Stabilità:* `{latest.get('psi')}` ({latest.get('stability')})\n"
             else:
@@ -281,3 +282,133 @@ def get_correlation_stats():
         return msg.strip()
     except Exception as e:
         return f"❌ Errore correlation stats: {str(e)}"
+
+def get_ja3_suspicious():
+    """Ultimi fingerprint JA3 sospetti"""
+    msg = "🧬 *Ultimi JA3 Sospetti*\n━━━━━━━━━━━━━━━━━━━━\n"
+    
+    try:
+        with open('/opt/nanobot/data/ja3_blacklist.json', 'r') as f:
+            data = json.load(f)
+        
+        fingerprints = data.get("fingerprints", {})
+        if not fingerprints:
+            return "✅ Nessun JA3 sospetto in blacklist."
+        
+        # Prendi ultimi 5
+        items = list(fingerprints.items())[:5]
+        for ja3, date in items:
+            msg += f"🔴 `{ja3}`\n"
+            msg += f"   📅 Rilevato: {date}\n"
+        return msg
+    except Exception as e:
+        return f"❌ Errore lettura JA3: {e}"
+
+def get_threat_ip(ip):
+    """Analisi correlata completa: Persona + UBA + Geo"""
+    msg = f"🎯 *Analisi Threat: `{ip}`*\n━━━━━━━━━━━━━━━━━━━━\n"
+    
+    # 1. Persona Stability
+    try:
+        with open(PERSONA_STABILITY_FILE, 'r') as f:
+            stability_data = json.load(f)
+        ip_entries = stability_data.get(ip, [])
+        if ip_entries:
+            latest = max(ip_entries, key=lambda x: x.get("ts", ""))
+            msg += f"🛡️ *Persona:* PSI {latest.get('psi')} ({latest.get('stability')})\n"
+        else:
+            msg += "🛡️ *Persona:* Nessun dato\n"
+    except:
+        msg += "🛡️ *Persona:* Errore lettura\n"
+    
+    # 2. UBA Alerts
+    try:
+        with open(UBA_ALERTS_FILE, 'r') as f:
+            data = json.load(f)
+        uba_hits = [a for a in data.get("alerts", []) if a.get("source_ip") == ip]
+        if uba_hits:
+            msg += f"⚠️ *UBA:* {len(uba_hits)} alert\n"
+            msg += f"   Ultimo: {uba_hits[0].get('type')} ({uba_hits[0].get('severity')})\n"
+        else:
+            msg += "⚠️ *UBA:* Nessun alert\n"
+    except:
+        msg += "⚠️ *UBA:* Errore lettura\n"
+    
+    # 3. GeoIP (se disponibile)
+    try:
+        from modules.geoip import get_geo_info
+        geo = get_geo_info(ip)
+        if geo:
+            msg += f"🌍 *Geo:* {geo.get('country', 'N/A')}, {geo.get('city', 'N/A')}\n"
+        else:
+            msg += "🌍 *Geo:* Dati non disponibili\n"
+    except:
+        msg += "🌍 *Geo:* Modulo non disponibile\n"
+    
+    return msg
+
+def get_uba_stats():
+    """Statistiche aggregate motore UBA"""
+    msg = "📊 *Statistiche UBA*\n━━━━━━━━━━━━━━━━━━━━\n"
+    
+    try:
+        with open(UBA_ALERTS_FILE, 'r') as f:
+            alerts_data = json.load(f)
+        alerts = alerts_data.get("alerts", [])
+        
+        msg += f"🔔 *Alert Totali:* {len(alerts)}\n"
+        
+        # Count by severity
+        sev_count = {}
+        for a in alerts:
+            sev = a.get("severity", "UNKNOWN")
+            sev_count[sev] = sev_count.get(sev, 0) + 1
+        
+        if sev_count:
+            msg += "📈 *Per Severità:*\n"
+            for sev, count in sorted(sev_count.items()):
+                msg += f"   • {sev}: {count}\n"
+        
+        # Count by type
+        type_count = {}
+        for a in alerts:
+            t = a.get("type", "UNKNOWN")
+            type_count[t] = type_count.get(t, 0) + 1
+        
+        if type_count:
+            msg += "🎯 *Per Tipo:*\n"
+            for t, count in sorted(type_count.items(), key=lambda x: x[1], reverse=True)[:5]:
+                msg += f"   • {t}: {count}\n"
+        
+        # Profiles
+        with open(UBA_PROFILES_FILE, 'r') as f:
+            profiles = json.load(f)
+        msg += f"\n👤 *Profili Utente:* {len(profiles)}\n"
+        
+        return msg
+    except Exception as e:
+        return f"❌ Errore stats UBA: {e}"
+
+def get_threat_map_summary():
+    """Riepilogo Threat Actor Map"""
+    msg = "🛰️ *Threat Actor Map*\n━━━━━━━━━━━━━━━━━━━━\n"
+    
+    try:
+        with open('/opt/nanobot/data/threat_actor_memory.json', 'r') as f:
+            memory = json.load(f)
+        
+        actors = memory.get("actors", [])
+        msg += f"🎭 *Actor Attivi:* {len(actors)}\n\n"
+        
+        if actors:
+            for actor in actors[:5]:
+                msg += f"🔴 *{actor.get('name', 'N/A')}*\n"
+                msg += f"   📊 Confidence: {actor.get('confidence', 'N/A')}\n"
+                msg += f"   🎯 Targets: {len(actor.get('targets', []))}\n"
+        else:
+            msg += "✅ Nessun threat actor attivo\n"
+        
+        msg += f"\n🔗 [Dashboard Live](http://192.168.1.155:5601/app/threat-map)\n"
+        return msg
+    except Exception as e:
+        return f"❌ Errore threat map: {e}"
