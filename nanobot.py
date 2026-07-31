@@ -3908,6 +3908,21 @@ def handle_command(text_input, m_obj=None):
         clear_pending_ban()
         return "👍 Operazione annullata. Coda svuotata."
 
+    elif cmd == "/cancel_autoban":
+        if len(parts) < 2:
+            return "❌ Uso: `/cancel_autoban <IP>`\n\nRimuove un IP specifico dalla coda di ban pending."
+        
+        target_ip = parts[1]
+        try:
+            from modules.campaign_defense import cancel_pending_autoban
+            success, message = cancel_pending_autoban(target_ip)
+            if success:
+                return f"✅ {message}"
+            else:
+                return f"⚠️ {message}"
+        except Exception as e:
+            return f"❌ Errore: {str(e)}"
+
     elif cmd == "/pending_ban":
         from modules.campaign_defense import get_pending_list
         report = get_pending_list()

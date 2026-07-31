@@ -146,6 +146,33 @@ def clear_pending_ban():
     if os.path.exists(PENDING_FILE):
         os.remove(PENDING_FILE)
 
+def cancel_pending_autoban(ip):
+    """Rimuove un IP specifico dalla coda pending (chiamata da /cancel_autoban)"""
+    if not os.path.exists(PENDING_FILE):
+        return False, "Nessun ban pending in coda"
+    
+    try:
+        with open(PENDING_FILE, 'r') as f:
+            ips = json.load(f)
+        
+        if ip not in ips:
+            return False, f"IP {ip} non trovato nella coda pending"
+        
+        ips.remove(ip)
+        
+        if not ips:
+            # Se la lista è vuota, rimuovi il file
+            os.remove(PENDING_FILE)
+        else:
+            # Salva la lista aggiornata
+            with open(PENDING_FILE, 'w') as f:
+                json.dump(ips, f)
+        
+        return True, f"IP {ip} rimosso dalla coda pending"
+    except Exception as e:
+        return False, f"Errore: {str(e)}"
+
+
 def execute_total_ban():
     """Esegue il ban di massa (chiamata da /yesban)"""
     if not os.path.exists(PENDING_FILE):
