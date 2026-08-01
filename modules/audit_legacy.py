@@ -176,55 +176,61 @@ def audit_systemd_services():
     
     return issues
 
+# Sostituisci la funzione audit_new_modules esistente con questa:
+
 def audit_new_modules():
-    """Verifica specifica dei nuovi moduli creati."""
+    """Verifica sintassi e struttura di tutti i moduli presenti nella cartella modules/ in modo dinamico."""
     issues = []
-    
-    new_modules = [
-        "/opt/nanobot/modules/auto_hunter.py",
-        "/opt/nanobot/modules/hunt_campaign_integrator.py",
-        "/opt/nanobot/modules/hunt_playbook_trigger.py",
-        "/opt/nanobot/modules/hunt_automation.py"
-    ]
-    
-    for module_path in new_modules:
-        if not os.path.exists(module_path):
-            issues.append(f"modulo mancante: {module_path}")
-            continue
-        
-        # Verifica sintassi
-        result = subprocess.run(
-            ["python3", "-m", "py_compile", module_path],
-            capture_output=True,
-            text=True
-        )
-        if result.returncode != 0:
-            issues.append(f"sintassi invalida: {module_path}")
-        
-        # Verifica presenza funzioni chiave
-        with open(module_path, 'r') as f:
-            content = f.read()
-        
-        if "auto_hunter.py" in module_path:
-            if "def run_auto_hunt" not in content:
-                issues.append(f"{module_path}: funzione run_auto_hunt mancante")
-            if "send_telegram" not in content:
-                issues.append(f"{module_path}: funzione send_telegram mancante")
-        
-        elif "hunt_campaign_integrator.py" in module_path:
-            if "def integrate_hunt_finding" not in content:
-                issues.append(f"{module_path}: funzione integrate_hunt_finding mancante")
-            if "enrich_ip_with_geoip" not in content:
-                issues.append(f"{module_path}: import enrich_ip_with_geoip mancante")
-        
-        elif "hunt_playbook_trigger.py" in module_path:
-            if "def evaluate_and_respond" not in content:
-                issues.append(f"{module_path}: funzione evaluate_and_respond mancante")
-            if "ENGAGEMENT_RULES" not in content:
-                issues.append(f"{module_path}: dizionario ENGAGEMENT_RULES mancante")
-            if "queue_autoban" not in content:
-                issues.append(f"{module_path}: import queue_autoban mancante")
-    
+    modules_dir = "/opt/nanobot/modules"
+
+    if not os.path.exists(modules_dir):
+        issues.append(f"directory moduli mancante: {modules_dir}")
+        return issues
+
+    # Trova dinamicamente tutti i file .py nella cartella modules (inclusi sottolivelli)
+    for root, _, files in os.walk(modules_dir):
+        for file in files:
+            if file.endswith(".py"):
+                module_path = os.path.join(root, file)
+                
+                # Verifica sintassi (compilazione byte-code)
+                result = subprocess.run(
+                    ["python3", "-m", "py_compile", module_path],
+                    capture_output=True,
+                    text=True
+                )
+                if result.returncode != 0:
+                    issues.append(f"sintassi invalida: {module_path}")
+                    continue
+
+                # Controlli specifici basati sul nome del file (opzionali/personalizzabili)
+                try:
+                    with open(module_path, 'r', encoding='utf-8') as f:
+                        content = f.read()
+
+                    if "auto_hunter.py" in module_path:
+                        if "def run_auto_hunt" not in content:
+                            issues.append(f"{module_path}: funzione run_auto_hunt mancante")
+                        if "send_telegram" not in content:
+                            issues.append(f"{module_path}: funzione send_telegram mancante")
+
+                    elif "hunt_campaign_integrator.py" in module_path:
+                        if "def integrate_hunt_finding" not in content:
+                            issues.append(f"{module_path}: funzione integrate_hunt_finding mancante")
+                        if "enrich_ip_with_geoip" not in content:
+                            issues.append(f"{module_path}: import enrich_ip_with_geoip mancante")
+
+                    elif "hunt_playbook_trigger.py" in module_path:
+                        if "def evaluate_and_respond" not in content:
+                            issues.append(f"{module_path}: funzione evaluate_and_respond mancante")
+                        if "ENGAGEMENT_RULES" not in content:
+                            issues.append(f"{module_path}: dizionario ENGAGEMENT_RULES mancante")
+                        if "queue_autoban" not in content:
+                            issues.append(f"{module_path}: import queue_autoban mancante")
+
+                except Exception as e:
+                    issues.append(f"errore lettura file {module_path}: {e}")
+
     return issues
 
 def audit_api_endpoints():

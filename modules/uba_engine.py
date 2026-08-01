@@ -187,25 +187,26 @@ def analyze_auth_log():
         alerts.sort(key=lambda x: x["timestamp"], reverse=True)
         final_alerts = alerts[:MAX_ALERTS]
 
-        # 6. Salva su JSON
-        # Mantieni storico degli ultimi 50 alert
-    try:
-        with open(OUTPUT_FILE, 'r') as old_f:
-            old_data = json.load(old_f)
-            old_alerts = old_data.get('alerts', [])
-    except Exception:
-        old_alerts = []
-    
-    # Unisci alert vecchi e nuovi, tieni i 50 più recenti
-    all_alerts = (old_alerts + alerts)[-50:]
-    
-    with open(OUTPUT_FILE, 'w') as f:
-            json.dump({"last_update": datetime.now().isoformat(), "alerts": final_alerts}, f, indent=2)
-            
-        print(f"[UBA v3.2] Analisi completata. Generati {len(final_alerts)} alert con correlazione Persona Engine.")
+        # 6. Salva su JSON e mantieni lo storico
+        try:
+            old_alerts = []
+            if os.path.exists(OUTPUT_FILE):
+                with open(OUTPUT_FILE, 'r') as old_f:
+                    old_data = json.load(old_f)
+                    old_alerts = old_data.get('alerts', [])
+
+            all_alerts = (old_alerts + alerts)[-50:]
+
+            with open(OUTPUT_FILE, 'w') as f:
+                json.dump({"last_update": datetime.now().isoformat(), "alerts": all_alerts}, f, indent=2)
+
+            print(f"[UBA v3.2] Analisi completata. Generati {len(final_alerts)} alert con correlazione Persona Engine.")
+
+        except Exception as e:
+            print(f"[UBA] Errore durante il salvataggio: {e}")
 
     except Exception as e:
-        print(f"[UBA] Errore durante l'analisi: {e}")
+        print(f"[UBA] Errore generale durante l'analisi: {e}")
 
 if __name__ == "__main__":
     analyze_auth_log()

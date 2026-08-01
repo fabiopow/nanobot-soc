@@ -434,31 +434,68 @@ def _build_osint_profile_summary(target_ip, infra, noise, patterns, geo, asn, rd
     return summary
 
 # ---------------------------------------------------------
-# OSINT ESTERNO
+# OSINT LOCALE (MAXMIND SOC-GRADE)
 # ---------------------------------------------------------
 def _external_geo(ip: str) -> Dict[str, Any]:
-    if not requests:
-        return {}
     try:
-        url = f"http://ip-api.com/json/{ip}?fields=status,country,countryCode,regionName,city,isp,as,query,lat,lon"
-        r = requests.get(url, timeout=5)
-        r.raise_for_status()
-        data = r.json()
-        if data.get("status") != "success":
-            return {}
+        import os
+        import geoip2.database
+
+        city_db_path = "/usr/share/GeoIP/GeoLite2-City.mmdb"
+        if not os.path.exists(city_db_path):
+            city_db_path = "/opt/nanobot/data/GeoLite2-City.mmdb"
+
+        asn_db_path = "/usr/share/GeoIP/GeoLite2-ASN.mmdb"
+        if not os.path.exists(asn_db_path):
+            asn_db_path = "/opt/nanobot/data/GeoLite2-ASN.mmdb"
+
+        country = country_code = region_name = city = isp = as_str = lat = lon = None
+
+        # 1. Lookup City / Geo
+        if os.path.exists(city_db_path):
+            with geoip2.database.Reader(city_db_path) as reader:
+                try:
+                    response = reader.city(ip)
+                    if response:
+                        if response.country:
+                            country = response.country.name
+                            country_code = response.country.iso_code
+                        if response.subdivisions:
+                            region_name = response.subdivisions[0].name
+                        if response.city:
+                            city = response.city.name
+                        if response.location:
+                            lat = response.location.latitude
+                            lon = response.location.longitude
+                except Exception:
+                    pass
+
+        # 2. Lookup ASN / ISP
+        if os.path.exists(asn_db_path):
+            with geoip2.database.Reader(asn_db_path) as reader:
+                try:
+                    response = reader.asn(ip)
+                    if response:
+                        asn_num = response.autonomous_system_number
+                        org = response.autonomous_system_organization
+                        if asn_num and org:
+                            as_str = f"AS{asn_num} {org}"
+                            isp = org
+                except Exception:
+                    pass
+
         return {
-            "country": data.get("country"),
-            "countryCode": data.get("countryCode"),
-            "regionName": data.get("regionName"),
-            "city": data.get("city"),
-            "isp": data.get("isp"),
-            "as": data.get("as"),
-            "lat": data.get("lat"),
-            "lon": data.get("lon"),
+            "country": country,
+            "countryCode": country_code,
+            "regionName": region_name,
+            "city": city,
+            "isp": isp,
+            "as": as_str,
+            "lat": lat,
+            "lon": lon,
         }
     except Exception:
         return {}
-
 
 def _external_asn_from_geo(geo: Dict[str, Any]) -> Dict[str, Any]:
     if not isinstance(geo, dict):

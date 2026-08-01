@@ -40,9 +40,10 @@ def init_db():
                     ts = entry.get('timestamp', datetime.now().isoformat())
                     sc = entry.get('violations', entry.get('score', 0))
                     rs = entry.get('reason', 'Migrated from JSON')
+
                     cursor.execute('''
-                        INSERT OR IGNORE INTO bans (timestamp, ip, score, reason, status, actor_name, campaign_id, mitre_techniques, geo, asn, expires_at)
-                        VALUES (?, ?, ?, ?, 'ACTIVE', ?, ?, ?, ?, ?, datetime('now', '+' || ? || ' hours'))
+                        INSERT OR IGNORE INTO bans (timestamp, ip, score, reason, status)
+                        VALUES (?, ?, ?, ?, 'ACTIVE')
                     ''', (ts, ip, sc, rs))
             
             # Caso B: Il file è un DIZIONARIO (Sicurezza extra)
@@ -51,9 +52,10 @@ def init_db():
                     ts = data.get('timestamp', datetime.now().isoformat())
                     sc = data.get('score', 0)
                     rs = data.get('reason', 'Migrated from JSON')
+
                     cursor.execute('''
-                        INSERT OR IGNORE INTO bans (timestamp, ip, score, reason, status, actor_name, campaign_id, mitre_techniques, geo, asn, expires_at)
-                        VALUES (?, ?, ?, ?, 'ACTIVE', ?, ?, ?, ?, ?, datetime('now', '+' || ? || ' hours'))
+                        INSERT OR IGNORE INTO bans (timestamp, ip, score, reason, status)
+                        VALUES (?, ?, ?, ?, 'ACTIVE')
                     ''', (ts, ip, sc, rs))
 
             conn.commit()
@@ -78,15 +80,22 @@ def db_add_ban(ip, score, reason, status='ACTIVE', actor_name=None, campaign_id=
 
         if row:
             lat, lon = row
+
         else:
-            # 2. GeoIP UNA SOLA VOLTA (cache)
+            # 2. GeoIP locale tramite MaxMind (zero chiamate esterne)
             lat = lon = None
             try:
-                r = requests.get(f"http://ip-api.com/json/{ip}", timeout=2)
-                data = r.json()
-                lat = data.get("lat")
-                lon = data.get("lon")
-            except:
+                import geoip2.database
+                db_path = "/usr/share/GeoIP/GeoLite2-City.mmdb"
+                if not os.path.exists(db_path):
+                    db_path = "/opt/nanobot/data/GeoLite2-City.mmdb"
+                
+                with geoip2.database.Reader(db_path) as reader:
+                    response = reader.city(ip)
+                    if response and response.location:
+                        lat = response.location.latitude
+                        lon = response.location.longitude
+            except Exception:
                 pass
 
         # 3. Inserisci o aggiorna il record con lat/lon + metadati SOAR

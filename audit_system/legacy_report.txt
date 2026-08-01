@@ -1,17 +1,17 @@
 ===================================================
       NANOBOT COMPREHENSIVE AUDIT REPORT (v4.0)
-      Generated: 2026-07-22 04:42:23
+      Generated: 2026-07-31 04:18:53
 ===================================================
 
 === EXECUTIVE SUMMARY ===
 
 [CODE QUALITY]
   [-] undefined_names (CRITICI - CRASH SICURO): 0
-  [-] shadowing (GRAVI - CONFLITTI DI SCOPE): 2
-  [-] redefinitions (ANOMALIE - SOVRASCRITTURE): 75
-  [-] unused_imports (RAM SPRECATA): 163
-  [-] unused_vars (MEMORIA LOCALE): 62
-  [-] fstring_errors (ESTETICA / LOG): 16
+  [-] shadowing (GRAVI - CONFLITTI DI SCOPE): 0
+  [-] redefinitions (ANOMALIE - SOVRASCRITTURE): 82
+  [-] unused_imports (RAM SPRECATA): 177
+  [-] unused_vars (MEMORIA LOCALE): 58
+  [-] fstring_errors (ESTETICA / LOG): 20
   [-] other: 0
 
 [STATE FILES INTEGRITY]
@@ -29,106 +29,111 @@
 [ENVIRONMENT]
   [-] Problemi variabili d'ambiente: 0
 
-[!] Anomalie Totali Rilevate: 319
+[!] Anomalie Totali Rilevate: 338
 ===================================================
 
 
 === CODE QUALITY DETAILS ===
 
---- SHADOWING (GRAVI - CONFLITTI DI SCOPE) ---
-  /opt/nanobot/nanobot.py:6855:17: import 'json' from line 6263 shadowed by loop variable
-  /opt/nanobot/modules/hunt/hunt_radar.py:366:9: import 'calculate_persona_status' from line 347 shadowed by loop variable
-
 --- REDEFINITIONS (ANOMALIE - SOVRASCRITTURE) ---
-  /opt/nanobot/nanobot.py:46:1: redefinition of unused 'analyze_suspicious_dns' from line 45
-  /opt/nanobot/nanobot.py:97:1: redefinition of unused 'json' from line 7
+  /opt/nanobot/nanobot.py:47:1: redefinition of unused 'analyze_suspicious_dns' from line 46
+  /opt/nanobot/nanobot.py:98:1: redefinition of unused 'json' from line 8
   /opt/nanobot/nanobot.py:332:1: redefinition of unused 'extract_packets_from_eve' from line 325
   /opt/nanobot/nanobot.py:400:1: redefinition of unused 'correlate_ip' from line 320
-  /opt/nanobot/nanobot.py:486:1: redefinition of unused 'ActorProfiler' from line 393
-  /opt/nanobot/nanobot.py:525:1: redefinition of unused 'time' from line 6
-  /opt/nanobot/nanobot.py:891:5: redefinition of unused 'behavior' from line 402
-  /opt/nanobot/nanobot.py:1022:5: redefinition of unused 'profile' from line 402
-  /opt/nanobot/nanobot.py:1530:5: redefinition of unused 'summary' from line 402
-  /opt/nanobot/nanobot.py:1707:13: redefinition of unused 'calculate_risk' from line 387
-  /opt/nanobot/nanobot.py:1851:13: redefinition of unused 'profile_handler' from line 442
-  /opt/nanobot/nanobot.py:1865:13: redefinition of unused 'traceback' from line 7953
-  /opt/nanobot/nanobot.py:1908:13: redefinition of unused 'generate_wireshark_filter' from line 325
-  /opt/nanobot/nanobot.py:1971:13: redefinition of unused 'traceback' from line 1865
-  /opt/nanobot/nanobot.py:2003:5: redefinition of unused 'ban_ip' from line 382
-  /opt/nanobot/nanobot.py:2003:5: redefinition of unused 'unban_ip' from line 382
-  /opt/nanobot/nanobot.py:2003:5: redefinition of unused 'list_bans' from line 382
-  /opt/nanobot/nanobot.py:2003:5: redefinition of unused 'last_ban' from line 382
-  /opt/nanobot/nanobot.py:2073:13: redefinition of unused 'load_events' from line 360
-  /opt/nanobot/nanobot.py:2326:9: redefinition of unused 'get_engine_status' from line 41
-  /opt/nanobot/nanobot.py:2337:9: redefinition of unused 'get_risk_map' from line 41
-  /opt/nanobot/nanobot.py:2716:13: redefinition of unused 'scan_memory_process' from line 388
-  /opt/nanobot/nanobot.py:3358:13: redefinition of unused 'load_ja3_blacklist' from line 22
-  /opt/nanobot/nanobot.py:3386:5: redefinition of unused 'ServiceManager' from line 17
-  /opt/nanobot/nanobot.py:3606:13: redefinition of unused 'AnomalyExplainer' from line 47
-  /opt/nanobot/nanobot.py:3870:13: redefinition of unused 'get_report_ban' from line 305
-  /opt/nanobot/nanobot.py:3990:9: redefinition of unused 'get_last_system_note' from line 23
-  /opt/nanobot/nanobot.py:4294:13: redefinition of unused 'timeline_handler' from line 439
-  /opt/nanobot/nanobot.py:4406:13: redefinition of unused 'analyze_suspicious_dns' from line 46
-  /opt/nanobot/nanobot.py:4420:13: redefinition of unused 'learn_current_baseline' from line 46
-  /opt/nanobot/nanobot.py:4721:9: redefinition of unused 'logging' from line 1998
-  /opt/nanobot/nanobot.py:4786:13: redefinition of unused 'profile' from line 402
-  /opt/nanobot/nanobot.py:4823:13: redefinition of unused 'run_whois' from line 392
-  /opt/nanobot/nanobot.py:4922:17: redefinition of unused 'build_ipinfo_correlate' from line 391
-  /opt/nanobot/nanobot.py:4971:9: redefinition of unused 'hunt_session_plus' from line 318
-  /opt/nanobot/nanobot.py:5084:9: redefinition of unused 'hunt_profile' from line 309
-  /opt/nanobot/nanobot.py:5091:9: redefinition of unused 'hunt_filters' from line 311
-  /opt/nanobot/nanobot.py:5101:9: redefinition of unused 'hunt_generic' from line 310
-  /opt/nanobot/nanobot.py:5115:9: redefinition of unused 'hunt_trace' from line 312
-  /opt/nanobot/nanobot.py:5123:9: redefinition of unused 'hunt_tunnel' from line 308
-  /opt/nanobot/nanobot.py:5127:9: redefinition of unused 'hunt_summary' from line 313
-  /opt/nanobot/nanobot.py:5131:9: redefinition of unused 'hunt_pcap' from line 315
-  /opt/nanobot/nanobot.py:5146:9: redefinition of unused 'hunt_session' from line 316
-  /opt/nanobot/nanobot.py:5166:9: redefinition of unused 'hunt_graph' from line 317
-  /opt/nanobot/nanobot.py:5174:9: redefinition of unused 'hunt_radar' from line 319
-  /opt/nanobot/nanobot.py:5349:13: redefinition of unused 'asn_lookup' from line 386
-  /opt/nanobot/nanobot.py:5497:13: redefinition of unused 'get_enhanced_soc_report' from line 303
-  /opt/nanobot/nanobot.py:5690:9: redefinition of unused 'build_heatmap' from line 427
-  /opt/nanobot/nanobot.py:5690:9: redefinition of unused 'format_heatmap' from line 427
-  /opt/nanobot/nanobot.py:5719:9: redefinition of unused 'get_ip_stats' from line 399
-  /opt/nanobot/nanobot.py:5720:9: redefinition of unused 'get_soc_story' from line 24
-  /opt/nanobot/nanobot.py:5778:13: redefinition of unused 'correlate_ip' from line 400
-  /opt/nanobot/nanobot.py:5784:9: redefinition of unused 'summary' from line 402
-  /opt/nanobot/nanobot.py:5909:13: redefinition of unused 'SOCAdvisor' from line 452
-  /opt/nanobot/nanobot.py:6139:13: redefinition of unused 'behavior' from line 402
-  /opt/nanobot/nanobot.py:6939:5: redefinition of unused 'traceback' from line 7953
-  /opt/nanobot/nanobot.py:7152:13: redefinition of unused 'process_tls_event' from line 19
-  /opt/nanobot/nanobot.py:7387:33: redefinition of unused 'get_report_ban' from line 305
-  /opt/nanobot/nanobot.py:7449:33: redefinition of unused 'get_enhanced_soc_report' from line 303
-  /opt/nanobot/nanobot.py:7479:33: redefinition of unused 'handle_soc_callbacks' from line 306
-  /opt/nanobot/nanobot.py:7487:13: redefinition of unused 'traceback' from line 7953
-  /opt/nanobot/nanobot.py:7551:1: redefinition of unused 'time' from line 525
-  /opt/nanobot/nanobot.py:7740:5: redefinition of unused 'set_last_system_note' from line 23
-  /opt/nanobot/nanobot.py:7834:9: redefinition of unused 'load_ja3_blacklist' from line 22
-  /opt/nanobot/nanobot.py:7951:5: redefinition of unused 'datetime' from line 9
-  /opt/nanobot/nanobot.py:7953:5: redefinition of unused 'traceback' from line 12
+  /opt/nanobot/nanobot.py:487:1: redefinition of unused 'ActorProfiler' from line 393
+  /opt/nanobot/nanobot.py:526:1: redefinition of unused 'time' from line 7
+  /opt/nanobot/nanobot.py:892:5: redefinition of unused 'behavior' from line 403
+  /opt/nanobot/nanobot.py:1023:5: redefinition of unused 'profile' from line 403
+  /opt/nanobot/nanobot.py:1533:5: redefinition of unused 'summary' from line 403
+  /opt/nanobot/nanobot.py:1711:13: redefinition of unused 'calculate_risk' from line 387
+  /opt/nanobot/nanobot.py:1855:13: redefinition of unused 'profile_handler' from line 443
+  /opt/nanobot/nanobot.py:1869:13: redefinition of unused 'traceback' from line 8251
+  /opt/nanobot/nanobot.py:1912:13: redefinition of unused 'generate_wireshark_filter' from line 325
+  /opt/nanobot/nanobot.py:2027:13: redefinition of unused 'traceback' from line 1869
+  /opt/nanobot/nanobot.py:2057:5: redefinition of unused 'ban_ip' from line 382
+  /opt/nanobot/nanobot.py:2057:5: redefinition of unused 'unban_ip' from line 382
+  /opt/nanobot/nanobot.py:2057:5: redefinition of unused 'list_bans' from line 382
+  /opt/nanobot/nanobot.py:2057:5: redefinition of unused 'last_ban' from line 382
+  /opt/nanobot/nanobot.py:2127:13: redefinition of unused 'load_events' from line 360
+  /opt/nanobot/nanobot.py:2468:9: redefinition of unused 'get_engine_status' from line 42
+  /opt/nanobot/nanobot.py:2479:9: redefinition of unused 'get_risk_map' from line 42
+  /opt/nanobot/nanobot.py:2867:13: redefinition of unused 'scan_memory_process' from line 388
+  /opt/nanobot/nanobot.py:3509:13: redefinition of unused 'load_ja3_blacklist' from line 23
+  /opt/nanobot/nanobot.py:3537:5: redefinition of unused 'ServiceManager' from line 18
+  /opt/nanobot/nanobot.py:3759:13: redefinition of unused 'AnomalyExplainer' from line 48
+  /opt/nanobot/nanobot.py:4016:9: redefinition of unused 'get_fakehttp_status' from line 1
+  /opt/nanobot/nanobot.py:4021:9: redefinition of unused 'get_fakedns_status' from line 1
+  /opt/nanobot/nanobot.py:4063:13: redefinition of unused 'get_report_ban' from line 305
+  /opt/nanobot/nanobot.py:4183:9: redefinition of unused 'get_last_system_note' from line 24
+  /opt/nanobot/nanobot.py:4519:13: redefinition of unused 'timeline_handler' from line 440
+  /opt/nanobot/nanobot.py:4631:13: redefinition of unused 'analyze_suspicious_dns' from line 47
+  /opt/nanobot/nanobot.py:4645:13: redefinition of unused 'learn_current_baseline' from line 47
+  /opt/nanobot/nanobot.py:4956:9: redefinition of unused 'logging' from line 2052
+  /opt/nanobot/nanobot.py:4982:13: redefinition of unused 'summary_enterprise' from line 447
+  /opt/nanobot/nanobot.py:5037:13: redefinition of unused 'profile' from line 403
+  /opt/nanobot/nanobot.py:5074:13: redefinition of unused 'run_whois' from line 392
+  /opt/nanobot/nanobot.py:5173:17: redefinition of unused 'build_ipinfo_correlate' from line 391
+  /opt/nanobot/nanobot.py:5222:9: redefinition of unused 'hunt_session_plus' from line 318
+  /opt/nanobot/nanobot.py:5335:9: redefinition of unused 'hunt_profile' from line 309
+  /opt/nanobot/nanobot.py:5342:9: redefinition of unused 'hunt_filters' from line 311
+  /opt/nanobot/nanobot.py:5352:9: redefinition of unused 'hunt_generic' from line 310
+  /opt/nanobot/nanobot.py:5365:9: redefinition of unused 'hunt_trace' from line 312
+  /opt/nanobot/nanobot.py:5373:9: redefinition of unused 'hunt_tunnel' from line 308
+  /opt/nanobot/nanobot.py:5377:9: redefinition of unused 'hunt_summary' from line 313
+  /opt/nanobot/nanobot.py:5381:9: redefinition of unused 'hunt_pcap' from line 315
+  /opt/nanobot/nanobot.py:5402:9: redefinition of unused 'hunt_session' from line 316
+  /opt/nanobot/nanobot.py:5422:9: redefinition of unused 'hunt_graph' from line 317
+  /opt/nanobot/nanobot.py:5430:9: redefinition of unused 'hunt_radar' from line 319
+  /opt/nanobot/nanobot.py:5605:13: redefinition of unused 'asn_lookup' from line 386
+  /opt/nanobot/nanobot.py:5652:9: redefinition of unused 'handle_stats' from line 372
+  /opt/nanobot/nanobot.py:5656:9: redefinition of unused 'handle_stats_exec' from line 372
+  /opt/nanobot/nanobot.py:5660:9: redefinition of unused 'handle_stats_analyst' from line 372
+  /opt/nanobot/nanobot.py:5751:13: redefinition of unused 'get_enhanced_soc_report' from line 303
+  /opt/nanobot/nanobot.py:5944:9: redefinition of unused 'build_heatmap' from line 428
+  /opt/nanobot/nanobot.py:5944:9: redefinition of unused 'format_heatmap' from line 428
+  /opt/nanobot/nanobot.py:5973:13: redefinition of unused 'get_ip_stats' from line 399
+  /opt/nanobot/nanobot.py:5975:13: redefinition of unused 'lookup_asn' from line 385
+  /opt/nanobot/nanobot.py:6060:13: redefinition of unused 'correlate_ip' from line 400
+  /opt/nanobot/nanobot.py:6066:9: redefinition of unused 'summary' from line 403
+  /opt/nanobot/nanobot.py:6190:13: redefinition of unused 'SOCAdvisor' from line 453
+  /opt/nanobot/nanobot.py:6420:13: redefinition of unused 'behavior' from line 403
+  /opt/nanobot/nanobot.py:7237:5: redefinition of unused 'traceback' from line 8251
+  /opt/nanobot/nanobot.py:7450:13: redefinition of unused 'process_tls_event' from line 20
+  /opt/nanobot/nanobot.py:7685:33: redefinition of unused 'get_report_ban' from line 305
+  /opt/nanobot/nanobot.py:7747:33: redefinition of unused 'get_enhanced_soc_report' from line 303
+  /opt/nanobot/nanobot.py:7777:33: redefinition of unused 'handle_soc_callbacks' from line 306
+  /opt/nanobot/nanobot.py:7785:13: redefinition of unused 'traceback' from line 8251
+  /opt/nanobot/nanobot.py:7849:1: redefinition of unused 'time' from line 526
+  /opt/nanobot/nanobot.py:8038:5: redefinition of unused 'set_last_system_note' from line 24
+  /opt/nanobot/nanobot.py:8132:9: redefinition of unused 'load_ja3_blacklist' from line 23
+  /opt/nanobot/nanobot.py:8249:5: redefinition of unused 'datetime' from line 10
+  /opt/nanobot/nanobot.py:8251:5: redefinition of unused 'traceback' from line 13
   /opt/nanobot/modules/correlation_engine.py:8:1: redefinition of unused 'os' from line 7
-  /opt/nanobot/modules/persona_cmd.py:695:1: redefinition of unused 'os' from line 1
-  /opt/nanobot/modules/hunt/hunt_radar.py:1255:1: redefinition of unused 'format_proto_report' from line 1203
-  /opt/nanobot/modules/hunt/hunt_radar.py:1256:1: redefinition of unused 'format_alerts_report' from line 1214
+  /opt/nanobot/modules/persona_cmd.py:835:1: redefinition of unused 'os' from line 1
+  /opt/nanobot/modules/pcapfull.py:10:1: redefinition of unused 'build_timeline' from line 9
+  /opt/nanobot/modules/hunt/hunt_radar.py:1252:1: redefinition of unused 'format_proto_report' from line 1200
+  /opt/nanobot/modules/hunt/hunt_radar.py:1253:1: redefinition of unused 'format_alerts_report' from line 1211
   /opt/nanobot/web/app.py:64:1: redefinition of unused 'httpx' from line 53
   /opt/nanobot/web/app.py:73:1: redefinition of unused 'os' from line 1
   /opt/nanobot/web/app.py:77:1: redefinition of unused 'time' from line 16
-  /opt/nanobot/web/app.py:1962:1: redefinition of unused 'api_ban_ip' from line 1873
-  /opt/nanobot/web/app.py:4184:5: redefinition of unused 'uvicorn' from line 72
+  /opt/nanobot/web/app.py:1977:1: redefinition of unused 'api_ban_ip' from line 1888
+  /opt/nanobot/web/app.py:4254:5: redefinition of unused 'uvicorn' from line 72
 
 --- UNUSED_IMPORTS (RAM SPRECATA) ---
-  /opt/nanobot/nanobot.py:15:1: 'modules.sentinel_engine' imported but unused
-  /opt/nanobot/nanobot.py:17:1: 'modules.service_manager.ServiceManager' imported but unused
-  /opt/nanobot/nanobot.py:19:1: 'modules.fusion.fusion_tls.process_tls_event' imported but unused
-  /opt/nanobot/nanobot.py:22:1: 'modules.intel.intel_ja3.load_ja3_blacklist' imported but unused
-  /opt/nanobot/nanobot.py:23:1: 'modules.system_notes.get_last_system_note' imported but unused
-  /opt/nanobot/nanobot.py:23:1: 'modules.system_notes.set_last_system_note' imported but unused
-  /opt/nanobot/nanobot.py:24:1: 'modules.narrative_engine.get_soc_story' imported but unused
-  /opt/nanobot/nanobot.py:41:1: 'modules.shared_logic.get_risk_map' imported but unused
-  /opt/nanobot/nanobot.py:41:1: 'modules.shared_logic.get_engine_status' imported but unused
-  /opt/nanobot/nanobot.py:46:1: 'modules.intel_dns.analyze_suspicious_dns' imported but unused
-  /opt/nanobot/nanobot.py:46:1: 'modules.intel_dns.learn_current_baseline' imported but unused
-  /opt/nanobot/nanobot.py:47:1: 'modules.anomaly_explainer.AnomalyExplainer' imported but unused
+  /opt/nanobot/nanobot.py:1:1: 'modules.honey_cmd.get_fakehttp_status' imported but unused
+  /opt/nanobot/nanobot.py:1:1: 'modules.honey_cmd.get_fakedns_status' imported but unused
+  /opt/nanobot/nanobot.py:16:1: 'modules.sentinel_engine' imported but unused
+  /opt/nanobot/nanobot.py:18:1: 'modules.service_manager.ServiceManager' imported but unused
+  /opt/nanobot/nanobot.py:20:1: 'modules.fusion.fusion_tls.process_tls_event' imported but unused
+  /opt/nanobot/nanobot.py:23:1: 'modules.intel.intel_ja3.load_ja3_blacklist' imported but unused
+  /opt/nanobot/nanobot.py:24:1: 'modules.system_notes.get_last_system_note' imported but unused
+  /opt/nanobot/nanobot.py:24:1: 'modules.system_notes.set_last_system_note' imported but unused
+  /opt/nanobot/nanobot.py:25:1: 'modules.narrative_engine.get_soc_story' imported but unused
+  /opt/nanobot/nanobot.py:42:1: 'modules.shared_logic.get_risk_map' imported but unused
+  /opt/nanobot/nanobot.py:42:1: 'modules.shared_logic.get_engine_status' imported but unused
+  /opt/nanobot/nanobot.py:47:1: 'modules.intel_dns.analyze_suspicious_dns' imported but unused
+  /opt/nanobot/nanobot.py:47:1: 'modules.intel_dns.learn_current_baseline' imported but unused
+  /opt/nanobot/nanobot.py:48:1: 'modules.anomaly_explainer.AnomalyExplainer' imported but unused
   /opt/nanobot/nanobot.py:303:1: 'modules.soc_manager.get_enhanced_soc_report' imported but unused
   /opt/nanobot/nanobot.py:304:1: 'modules.soc_notifier.soc_notification_loop' imported but unused
   /opt/nanobot/nanobot.py:305:1: 'modules.soc_manager.get_report_ban' imported but unused
@@ -195,77 +200,89 @@
   /opt/nanobot/nanobot.py:399:1: 'modules.ipstats.get_ip_stats' imported but unused
   /opt/nanobot/nanobot.py:400:1: 'modules.correlation.correlate_ip' imported but unused
   /opt/nanobot/nanobot.py:400:1: 'modules.correlation.get_ntlm_targets' imported but unused
-  /opt/nanobot/nanobot.py:402:1: 'modules.threat_hunting.hunt' imported but unused
-  /opt/nanobot/nanobot.py:402:1: 'modules.threat_hunting.detect_campaigns' imported but unused
-  /opt/nanobot/nanobot.py:402:1: 'modules.threat_hunting.detect_campaigns_v2' imported but unused
-  /opt/nanobot/nanobot.py:402:1: 'modules.threat_hunting.campaign_drilldown' imported but unused
-  /opt/nanobot/nanobot.py:402:1: 'modules.threat_hunting.timeline' imported but unused
-  /opt/nanobot/nanobot.py:402:1: 'modules.threat_hunting.correlate' imported but unused
-  /opt/nanobot/nanobot.py:402:1: 'modules.threat_hunting.profile' imported but unused
-  /opt/nanobot/nanobot.py:402:1: 'modules.threat_hunting.summary' imported but unused
-  /opt/nanobot/nanobot.py:402:1: 'modules.threat_hunting.top_signatures' imported but unused
-  /opt/nanobot/nanobot.py:402:1: 'modules.threat_hunting.behavior' imported but unused
-  /opt/nanobot/nanobot.py:418:1: 'modules.campaign_graph.build_campaign_graph' imported but unused
-  /opt/nanobot/nanobot.py:419:1: 'modules.campaign.campaign_handler' imported but unused
-  /opt/nanobot/nanobot.py:420:1: 'modules.campaigndraw.handle_campaigndraw' imported but unused
-  /opt/nanobot/nanobot.py:421:1: 'modules.campaigns_advanced.build_campaigns_adv_blocks' imported but unused
-  /opt/nanobot/nanobot.py:427:1: 'modules.heatmap.build_heatmap' imported but unused
-  /opt/nanobot/nanobot.py:427:1: 'modules.heatmap.format_heatmap' imported but unused
-  /opt/nanobot/nanobot.py:428:1: 'modules.timeline_ascii.build_timeline_ascii' imported but unused
-  /opt/nanobot/nanobot.py:439:1: 'modules.timeline.timeline_handler' imported but unused
-  /opt/nanobot/nanobot.py:442:1: 'modules.profile.profile_handler' imported but unused
-  /opt/nanobot/nanobot.py:443:1: 'modules.profile.build_correlate_narrative' imported but unused
-  /opt/nanobot/nanobot.py:446:1: 'modules.summary_enterprise.summary_enterprise' imported but unused
-  /opt/nanobot/nanobot.py:452:1: 'modules.bot_advisor.SOCAdvisor' imported but unused
-  /opt/nanobot/nanobot.py:2003:5: 'modules.ban_manager.list_bans' imported but unused
-  /opt/nanobot/nanobot.py:2003:5: 'modules.ban_manager.last_ban' imported but unused
-  /opt/nanobot/nanobot.py:6833:5: 'base64' imported but unused
-  /opt/nanobot/nanobot.py:6941:5: 'datetime' imported but unused
-  /opt/nanobot/nanobot.py:7486:13: 'sys as _system_module' imported but unused
-  /opt/nanobot/nanobot.py:7831:9: 'sys' imported but unused
-  /opt/nanobot/nanobot.py:7832:9: 'time' imported but unused
-  /opt/nanobot/nanobot.py:7871:17: 'inspect' imported but unused
-  /opt/nanobot/nanobot.py:7953:5: 'traceback' imported but unused
+  /opt/nanobot/nanobot.py:403:1: 'modules.threat_hunting.hunt' imported but unused
+  /opt/nanobot/nanobot.py:403:1: 'modules.threat_hunting.detect_campaigns' imported but unused
+  /opt/nanobot/nanobot.py:403:1: 'modules.threat_hunting.detect_campaigns_v2' imported but unused
+  /opt/nanobot/nanobot.py:403:1: 'modules.threat_hunting.campaign_drilldown' imported but unused
+  /opt/nanobot/nanobot.py:403:1: 'modules.threat_hunting.timeline' imported but unused
+  /opt/nanobot/nanobot.py:403:1: 'modules.threat_hunting.correlate' imported but unused
+  /opt/nanobot/nanobot.py:403:1: 'modules.threat_hunting.profile' imported but unused
+  /opt/nanobot/nanobot.py:403:1: 'modules.threat_hunting.summary' imported but unused
+  /opt/nanobot/nanobot.py:403:1: 'modules.threat_hunting.top_signatures' imported but unused
+  /opt/nanobot/nanobot.py:403:1: 'modules.threat_hunting.behavior' imported but unused
+  /opt/nanobot/nanobot.py:419:1: 'modules.campaign_graph.build_campaign_graph' imported but unused
+  /opt/nanobot/nanobot.py:420:1: 'modules.campaign.campaign_handler' imported but unused
+  /opt/nanobot/nanobot.py:421:1: 'modules.campaigndraw.handle_campaigndraw' imported but unused
+  /opt/nanobot/nanobot.py:422:1: 'modules.campaigns_advanced.build_campaigns_adv_blocks' imported but unused
+  /opt/nanobot/nanobot.py:428:1: 'modules.heatmap.build_heatmap' imported but unused
+  /opt/nanobot/nanobot.py:428:1: 'modules.heatmap.format_heatmap' imported but unused
+  /opt/nanobot/nanobot.py:429:1: 'modules.timeline_ascii.build_timeline_ascii' imported but unused
+  /opt/nanobot/nanobot.py:440:1: 'modules.timeline.timeline_handler' imported but unused
+  /opt/nanobot/nanobot.py:443:1: 'modules.profile.profile_handler' imported but unused
+  /opt/nanobot/nanobot.py:444:1: 'modules.profile.build_correlate_narrative' imported but unused
+  /opt/nanobot/nanobot.py:447:1: 'modules.summary_enterprise.summary_enterprise' imported but unused
+  /opt/nanobot/nanobot.py:453:1: 'modules.bot_advisor.SOCAdvisor' imported but unused
+  /opt/nanobot/nanobot.py:2057:5: 'modules.ban_manager.list_bans' imported but unused
+  /opt/nanobot/nanobot.py:2057:5: 'modules.ban_manager.last_ban' imported but unused
+  /opt/nanobot/nanobot.py:7239:5: 'datetime' imported but unused
+  /opt/nanobot/nanobot.py:7784:13: 'sys as _system_module' imported but unused
+  /opt/nanobot/nanobot.py:8129:9: 'sys' imported but unused
+  /opt/nanobot/nanobot.py:8130:9: 'time' imported but unused
+  /opt/nanobot/nanobot.py:8169:17: 'inspect' imported but unused
+  /opt/nanobot/nanobot.py:8251:5: 'traceback' imported but unused
   /opt/nanobot/modules/correlation_engine.py:5:1: 'json' imported but unused
   /opt/nanobot/modules/correlation_engine.py:12:1: 'modules.ban_manager.ban_ip' imported but unused
   /opt/nanobot/modules/telegram_uba.py:7:1: 'datetime.datetime' imported but unused
   /opt/nanobot/modules/campaign_engine.py:6:1: 'json' imported but unused
+  /opt/nanobot/modules/pcaphttp.py:5:1: 'json' imported but unused
   /opt/nanobot/modules/autonomous_defense.py:8:1: 'collections.Counter' imported but unused
   /opt/nanobot/modules/autonomous_defense.py:10:1: 'math' imported but unused
+  /opt/nanobot/modules/shared_logic.py:7:1: 'modules.fusion.fusion_engine.correlate_flows_with_processes' imported but unused
   /opt/nanobot/modules/threat_intelligence.py:8:1: 'typing.Tuple' imported but unused
+  /opt/nanobot/modules/honey_cmd.py:3:1: 'datetime.datetime' imported but unused
   /opt/nanobot/modules/soar_cooldown.py:4:1: 'datetime.datetime' imported but unused
   /opt/nanobot/modules/soar_cooldown.py:4:1: 'datetime.timedelta' imported but unused
   /opt/nanobot/modules/persona_trend_v2.py:3:1: 'math' imported but unused
   /opt/nanobot/modules/persona_trend_v2.py:5:1: 'modules.persona_stability_v2.calculate_persona_stability_v2' imported but unused
+  /opt/nanobot/modules/pcapja3.py:5:1: 'json' imported but unused
   /opt/nanobot/modules/adaptive_learning.py:8:1: 'typing.Optional' imported but unused
+  /opt/nanobot/modules/fake_http.py:6:1: 'os' imported but unused
   /opt/nanobot/modules/audit_legacy.py:8:1: 'datetime.timedelta' imported but unused
+  /opt/nanobot/modules/toplists.py:1064:5: 'json' imported but unused
   /opt/nanobot/modules/risk_score.py:10:1: 'modules.adaptive_learning.get_feedback_for_vectors' imported but unused
   /opt/nanobot/modules/hunt_automation.py:9:1: 'datetime.timedelta' imported but unused
   /opt/nanobot/modules/hunt_automation.py:10:1: 'collections.Counter' imported but unused
   /opt/nanobot/modules/hunt_automation.py:15:5: 'modules.correlation_engine.correlate_by_ip' imported but unused
   /opt/nanobot/modules/hunt_automation.py:16:5: 'modules.hunt.hunt_core.parse_ts' imported but unused
   /opt/nanobot/modules/ja3_sniffer.py:8:1: 'time' imported but unused
+  /opt/nanobot/modules/threat_logger.py:7:1: 'os' imported but unused
   /opt/nanobot/modules/threat_logger.py:10:1: 'pathlib.Path' imported but unused
   /opt/nanobot/modules/threat_intel_defense.py:5:1: 'os' imported but unused
   /opt/nanobot/modules/threat_intel_defense.py:6:1: 'json' imported but unused
   /opt/nanobot/modules/threat_intel_defense.py:7:1: 'datetime.datetime' imported but unused
   /opt/nanobot/modules/threat_intel_defense.py:9:1: 'modules.actor_intelligence' imported but unused
+  /opt/nanobot/modules/pcaptls.py:5:1: 'json' imported but unused
+  /opt/nanobot/modules/pcapexport.py:5:1: 'json' imported but unused
   /opt/nanobot/modules/playbook_engine.py:11:1: 'typing.Optional' imported but unused
   /opt/nanobot/modules/playbook_engine.py:11:1: 'typing.Any' imported but unused
+  /opt/nanobot/modules/pcaphosts.py:6:1: 'json' imported but unused
+  /opt/nanobot/modules/pcaphosts.py:13:1: 'modules.pcap_extract.extract_files_from_pcap' imported but unused
+  /opt/nanobot/modules/host_tree.py:7:1: 'typing.Dict' imported but unused
   /opt/nanobot/modules/persona_stability_v2.py:3:1: 'math' imported but unused
   /opt/nanobot/modules/persona_evolution_v2.py:3:1: 'statistics.mean' imported but unused
   /opt/nanobot/modules/ja3_alert_engine.py:8:1: 'datetime.datetime' imported but unused
+  /opt/nanobot/modules/pcapgeo.py:5:1: 'json' imported but unused
   /opt/nanobot/modules/persona_engine.py:11:1: 'collections.defaultdict' imported but unused
-  /opt/nanobot/modules/hunt/hunt_radar.py:339:5: 'modules.profile.calculate_dns_anomaly' imported but unused
+  /opt/nanobot/modules/hunt/hunt_radar.py:342:5: 'modules.profile.calculate_dns_anomaly' imported but unused
   /opt/nanobot/modules/hunt/hunt_core.py:8:1: 'modules.profile.calculate_dns_anomaly' imported but unused
-  /opt/nanobot/web/app.py:2929:9: 're' imported but unused
-  /opt/nanobot/web/app.py:3214:5: 'json' imported but unused
-  /opt/nanobot/web/app.py:3269:5: 'os' imported but unused
-  /opt/nanobot/web/app.py:3529:5: 'datetime.datetime' imported but unused
-  /opt/nanobot/web/app.py:3529:5: 'datetime.timedelta' imported but unused
-  /opt/nanobot/web/app.py:3595:5: 'os' imported but unused
-  /opt/nanobot/web/app.py:3938:9: 'yaml' imported but unused
-  /opt/nanobot/web/app.py:4065:5: 'datetime.datetime' imported but unused
+  /opt/nanobot/web/app.py:2944:9: 're' imported but unused
+  /opt/nanobot/web/app.py:3248:5: 'json' imported but unused
+  /opt/nanobot/web/app.py:3303:5: 'os' imported but unused
+  /opt/nanobot/web/app.py:3599:5: 'datetime.datetime' imported but unused
+  /opt/nanobot/web/app.py:3599:5: 'datetime.timedelta' imported but unused
+  /opt/nanobot/web/app.py:3665:5: 'os' imported but unused
+  /opt/nanobot/web/app.py:4008:9: 'yaml' imported but unused
+  /opt/nanobot/web/app.py:4135:5: 'datetime.datetime' imported but unused
   /opt/nanobot/scripts/inject_test_attack.py:7:1: 'json' imported but unused
   /opt/nanobot/scripts/inject_test_attack.py:9:1: 'datetime.datetime' imported but unused
   /opt/nanobot/scripts/update_docs.py:7:1: 'os' imported but unused
@@ -282,19 +299,19 @@
   /opt/nanobot/tests/test_remediation.py:7:1: 'signal' imported but unused
 
 --- UNUSED_VARS (MEMORIA LOCALE) ---
-  /opt/nanobot/nanobot.py:2452:17: local variable 'e' is assigned to but never used
-  /opt/nanobot/nanobot.py:5828:13: local variable 'e' is assigned to but never used
-  /opt/nanobot/nanobot.py:7466:29: local variable 'ex' is assigned to but never used
-  /opt/nanobot/nanobot.py:7625:5: local variable 'cb_id' is assigned to but never used
+  /opt/nanobot/nanobot.py:6110:13: local variable 'e' is assigned to but never used
+  /opt/nanobot/nanobot.py:7764:29: local variable 'ex' is assigned to but never used
+  /opt/nanobot/nanobot.py:7923:5: local variable 'cb_id' is assigned to but never used
   /opt/nanobot/modules/correlation_engine.py:68:5: local variable 'e' is assigned to but never used
-  /opt/nanobot/modules/telegram_uba.py:194:13: local variable 'error_msg' is assigned to but never used
-  /opt/nanobot/modules/profile.py:915:9: local variable 'is_protected' is assigned to but never used
-  /opt/nanobot/modules/profile.py:1904:5: local variable 'total_flows' is assigned to but never used
-  /opt/nanobot/modules/profile.py:2131:13: local variable 'res_ja3' is assigned to but never used
-  /opt/nanobot/modules/profile.py:2138:13: local variable 'res_ja3s' is assigned to but never used
-  /opt/nanobot/modules/profile.py:2359:5: local variable 'MAX_ENTROPY_THRESHOLD' is assigned to but never used
+  /opt/nanobot/modules/telegram_uba.py:195:13: local variable 'error_msg' is assigned to but never used
+  /opt/nanobot/modules/profile.py:911:9: local variable 'is_protected' is assigned to but never used
+  /opt/nanobot/modules/profile.py:1900:5: local variable 'total_flows' is assigned to but never used
+  /opt/nanobot/modules/profile.py:2127:13: local variable 'res_ja3' is assigned to but never used
+  /opt/nanobot/modules/profile.py:2134:13: local variable 'res_ja3s' is assigned to but never used
+  /opt/nanobot/modules/profile.py:2355:5: local variable 'MAX_ENTROPY_THRESHOLD' is assigned to but never used
   /opt/nanobot/modules/oracle_engine.py:330:9: local variable 'is_reputable_traffic' is assigned to but never used
   /opt/nanobot/modules/oracle_engine.py:343:13: local variable 'human_behavior' is assigned to but never used
+  /opt/nanobot/modules/pcapja3.py:20:5: local variable 'packets' is assigned to but never used
   /opt/nanobot/modules/suri_classifier.py:8:5: local variable 'noise_keywords' is assigned to but never used
   /opt/nanobot/modules/persona_risk_projection.py:35:5: local variable 'deltas' is assigned to but never used
   /opt/nanobot/modules/auto_hunter.py:48:57: local variable 'response' is assigned to but never used
@@ -303,21 +320,13 @@
   /opt/nanobot/modules/threat_hunting.py:1182:5: local variable 'osint_color_icon' is assigned to but never used
   /opt/nanobot/modules/threat_hunting.py:1184:5: local variable 'osint_conf' is assigned to but never used
   /opt/nanobot/modules/threat_hunting.py:1185:5: local variable 'osint_infra' is assigned to but never used
-  /opt/nanobot/modules/ai_dispatcher.py:61:9: local variable 'event_summary' is assigned to but never used
-  /opt/nanobot/modules/ai_dispatcher.py:94:9: local variable 'event_summary' is assigned to but never used
-  /opt/nanobot/modules/ai_dispatcher.py:125:9: local variable 'event_summary' is assigned to but never used
-  /opt/nanobot/modules/ai_dispatcher.py:163:9: local variable 'event_summary' is assigned to but never used
-  /opt/nanobot/modules/ai_dispatcher.py:198:9: local variable 'event_summary' is assigned to but never used
-  /opt/nanobot/modules/ai_dispatcher.py:237:9: local variable 'ev1' is assigned to but never used
-  /opt/nanobot/modules/ai_dispatcher.py:238:9: local variable 'ev2' is assigned to but never used
-  /opt/nanobot/modules/copilot.py:60:9: local variable 'context' is assigned to but never used
-  /opt/nanobot/modules/copilot.py:87:9: local variable 'context' is assigned to but never used
+  /opt/nanobot/modules/incident_engine.py:420:17: local variable 'dest' is assigned to but never used
   /opt/nanobot/modules/telegram_playbooks.py:61:9: local variable 'result' is assigned to but never used
   /opt/nanobot/modules/telegram_playbooks.py:99:9: local variable 'result' is assigned to but never used
   /opt/nanobot/modules/toplists.py:213:9: local variable 'e_bars' is assigned to but never used
   /opt/nanobot/modules/toplists.py:654:5: local variable 'e' is assigned to but never used
   /opt/nanobot/modules/toplists.py:777:5: local variable 'e' is assigned to but never used
-  /opt/nanobot/modules/scanner.py:179:13: local variable 'e' is assigned to but never used
+  /opt/nanobot/modules/scanner.py:180:13: local variable 'e' is assigned to but never used
   /opt/nanobot/modules/risk_score.py:127:9: local variable 'original_score' is assigned to but never used
   /opt/nanobot/modules/risk_score.py:160:9: local variable 'e' is assigned to but never used
   /opt/nanobot/modules/risk_score.py:182:9: local variable 'e' is assigned to but never used
@@ -327,6 +336,8 @@
   /opt/nanobot/modules/ja3_sniffer.py:45:5: local variable 'hs_len' is assigned to but never used
   /opt/nanobot/modules/threat_logger.py:76:9: local variable 'e' is assigned to but never used
   /opt/nanobot/modules/mitre_summary.py:57:39: local variable 'desc' is assigned to but never used
+  /opt/nanobot/modules/pcaptls.py:17:5: local variable 'packets' is assigned to but never used
+  /opt/nanobot/modules/falco_engine.py:63:5: local variable 'e' is assigned to but never used
   /opt/nanobot/modules/osint_normalizer.py:16:5: local variable 'risk' is assigned to but never used
   /opt/nanobot/modules/pcapmini.py:21:5: local variable 'pcap_id_display' is assigned to but never used
   /opt/nanobot/modules/pcapmini.py:64:5: local variable 'size_kb' is assigned to but never used
@@ -335,28 +346,34 @@
   /opt/nanobot/modules/ipinfo.py:132:41: local variable 'class_counts' is assigned to but never used
   /opt/nanobot/modules/intelligence.py:51:5: local variable 'today_str' is assigned to but never used
   /opt/nanobot/modules/uba_correlation.py:49:13: local variable 'e' is assigned to but never used
-  /opt/nanobot/modules/atop_handler.py:50:34: local variable 'user' is assigned to but never used
+  /opt/nanobot/modules/pcaphosts.py:73:5: local variable 'proto_count' is assigned to but never used
+  /opt/nanobot/modules/pcaphosts.py:74:5: local variable 'mitre' is assigned to but never used
   /opt/nanobot/modules/persona_engine.py:68:5: local variable 'reasons' is assigned to but never used
+  /opt/nanobot/modules/pcapfull.py:91:9: local variable 'ja3_report' is assigned to but never used
   /opt/nanobot/modules/sensors/mem_hunter.py:84:17: local variable 'addr' is assigned to but never used
-  /opt/nanobot/web/app.py:662:5: local variable 'e' is assigned to but never used
-  /opt/nanobot/web/app.py:944:9: local variable 'hostname' is assigned to but never used
-  /opt/nanobot/web/app.py:1689:5: local variable 'hours_filter' is assigned to but never used
-  /opt/nanobot/web/app.py:2662:9: local variable 'USER' is assigned to but never used
-  /opt/nanobot/web/app.py:2663:9: local variable 'PASS' is assigned to but never used
+  /opt/nanobot/web/app.py:672:5: local variable 'e' is assigned to but never used
+  /opt/nanobot/web/app.py:959:9: local variable 'hostname' is assigned to but never used
+  /opt/nanobot/web/app.py:1704:5: local variable 'hours_filter' is assigned to but never used
+  /opt/nanobot/web/app.py:2677:9: local variable 'USER' is assigned to but never used
+  /opt/nanobot/web/app.py:2678:9: local variable 'PASS' is assigned to but never used
   /opt/nanobot/tests/test_persona.py:28:1: local variable 'e' is assigned to but never used
 
 --- FSTRING_ERRORS (ESTETICA / LOG) ---
-  /opt/nanobot/nanobot.py:3839:23: f-string is missing placeholders
-  /opt/nanobot/nanobot.py:3843:24: f-string is missing placeholders
-  /opt/nanobot/modules/telegram_uba.py:168:23: f-string is missing placeholders
+  /opt/nanobot/nanobot.py:4032:23: f-string is missing placeholders
+  /opt/nanobot/nanobot.py:4036:24: f-string is missing placeholders
+  /opt/nanobot/nanobot.py:6043:38: f-string is missing placeholders
+  /opt/nanobot/modules/telegram_uba.py:169:23: f-string is missing placeholders
+  /opt/nanobot/modules/telegram_uba.py:411:16: f-string is missing placeholders
   /opt/nanobot/modules/autonomous_defense.py:320:11: f-string is missing placeholders
   /opt/nanobot/modules/threat_intelligence.py:218:11: f-string is missing placeholders
   /opt/nanobot/modules/threat_intelligence.py:224:11: f-string is missing placeholders
-  /opt/nanobot/modules/ban_manager.py:526:39: f-string is missing placeholders
+  /opt/nanobot/modules/incident_engine.py:409:16: f-string is missing placeholders
+  /opt/nanobot/modules/ban_manager.py:533:39: f-string is missing placeholders
   /opt/nanobot/modules/daily_report.py:289:11: f-string is missing placeholders
   /opt/nanobot/modules/daily_report.py:346:15: f-string is missing placeholders
   /opt/nanobot/modules/threat_intel_defense.py:81:16: f-string is missing placeholders
   /opt/nanobot/modules/threat_intel_defense.py:84:16: f-string is missing placeholders
+  /opt/nanobot/modules/intel_extended.py:46:23: f-string is missing placeholders
   /opt/nanobot/scripts/inject_test_attack.py:86:11: f-string is missing placeholders
   /opt/nanobot/scripts/inject_test_attack.py:87:11: f-string is missing placeholders
   /opt/nanobot/scripts/inject_test_attack.py:88:11: f-string is missing placeholders

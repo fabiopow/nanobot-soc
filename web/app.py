@@ -4163,6 +4163,34 @@ async def reports_archive(request: Request):
         "reports": reports
     })
 
+@app.post("/reports/{filename}/close")
+async def close_report(request: Request, filename: str):
+    """Chiude un report spostandolo nella cartella closed"""
+    import os
+    import shutil
+    from fastapi.responses import RedirectResponse
+    
+    reports_dir = "/opt/nanobot/data/reports"
+    closed_dir = os.path.join(reports_dir, "closed")
+    filepath = os.path.join(reports_dir, filename)
+    closed_path = os.path.join(closed_dir, filename)
+    
+    # Sicurezza: previene directory traversal
+    if not os.path.abspath(filepath).startswith(os.path.abspath(reports_dir)):
+        return {"success": False, "error": "Invalid filename"}
+    
+    # Crea la cartella closed se non esiste
+    os.makedirs(closed_dir, exist_ok=True)
+    
+    try:
+        if os.path.exists(filepath):
+            shutil.move(filepath, closed_path)
+            return RedirectResponse(url="/reports", status_code=303)
+        else:
+            return {"success": False, "error": "Report not found"}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
 @app.api_route("/reports/{filename}", methods=["GET", "HEAD", "OPTIONS"])
 async def report_detail(request: Request, filename: str):
     """Serve fisicamente il file del report HTML con header anti-cache."""
