@@ -4163,69 +4163,36 @@ async def reports_archive(request: Request):
         "reports": reports
     })
 
-
 @app.api_route("/reports/{filename}", methods=["GET", "HEAD", "OPTIONS"])
 async def report_detail(request: Request, filename: str):
     """Mostra il report dentro il template con il bottone Chiudi."""
     import os
-    from datetime import datetime
-
     reports_dir = "/opt/nanobot/data/reports"
     filepath = os.path.join(reports_dir, filename)
-
-    # Sicurezza: previene directory traversal
     if not os.path.abspath(filepath).startswith(os.path.abspath(reports_dir)):
         return {"detail": "Not Found"}, 404
-
     if not os.path.exists(filepath):
         return {"detail": "Not Found"}, 404
-
-    # Estrai la data dal filename (report_YYYYMMDD_HHMMSS.html)
     report_date = filename
     try:
         ts = filename.replace("report_", "").replace(".html", "")
-        date_str = f"{ts[6:8]}/{ts[4:6]}/{ts[0:4]} {ts[9:11]}:{ts[11:13]}"
-        report_date = date_str
-    except:
-        pass
-
-    return templates.TemplateResponse("report_detail.html", {
-        "request": request,
-        "filename": filename,
-        "report_date": report_date
-    })
-
+        report_date = f"{ts[6:8]}/{ts[4:6]}/{ts[0:4]} {ts[9:11]}:{ts[11:13]}"
+    except: pass
+    return templates.TemplateResponse("report_detail.html", {"request": request, "filename": filename, "report_date": report_date})
 
 @app.api_route("/reports/raw/{filename}", methods=["GET", "HEAD", "OPTIONS"])
 async def report_raw(request: Request, filename: str):
     """Serve fisicamente il file del report HTML statico (per l'iframe)."""
     import os
     from fastapi.responses import FileResponse
-
     reports_dir = "/opt/nanobot/data/reports"
     filepath = os.path.join(reports_dir, filename)
-
-    # Sicurezza: previene directory traversal
     if not os.path.abspath(filepath).startswith(os.path.abspath(reports_dir)):
         return {"detail": "Not Found"}, 404
-
     if not os.path.exists(filepath):
         return {"detail": "Not Found"}, 404
+    return FileResponse(filepath, media_type="text/html", headers={"Cache-Control": "no-cache, no-store, must-revalidate", "Pragma": "no-cache", "Expires": "0"})
 
-    return FileResponse(
-        filepath,
-        media_type="text/html",
-        headers={
-            "Cache-Control": "no-cache, no-store, must-revalidate",
-            "Pragma": "no-cache",
-            "Expires": "0"
-        }
-    )
-# === AUTOMATED THREAT HUNTING (Fase 6) ===
-@app.get("/threat-hunt")
-async def threat_hunt_page(request: Request):
-    """Pagina dashboard per il Threat Hunting proattivo."""
-    return templates.TemplateResponse("threat_hunt.html", {"request": request})
 
 
 @app.get("/api/hunt/actors")

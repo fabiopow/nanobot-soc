@@ -514,7 +514,8 @@ let correlationChart = null;
 // Inizializza Mappa Leaflet
 function initMap() {
     if (map) return;
-    map = L.map('soarMap').setView([20, 0], 2); // Vista globale
+    map = L.map('soarMap', { zoomControl: false }).setView([20, 0], 2); // Vista globale
+    L.control.zoom({ position: 'topright' }).addTo(map);
     L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
         attribution: '&copy; OpenStreetMap &copy; CARTO',
         subdomains: 'abcd',
@@ -531,7 +532,8 @@ async function updateMap() {
             console.error("Leaflet non caricato");
             return;
         }
-        map = L.map('soarMap').setView([41.9028, 12.4964], 2);
+        map = L.map('soarMap', { zoomControl: false }).setView([41.9028, 12.4964], 2);
+        L.control.zoom({ position: 'topright' }).addTo(map);
         L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
             attribution: '&copy; OpenStreetMap &copy; CARTO'
         }).addTo(map);

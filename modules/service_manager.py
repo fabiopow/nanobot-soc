@@ -978,3 +978,20 @@ def service_restart(name):
 # Alias di compatibilità: nanobot.py chiama service_manager.perform_update(),
 # la classe storica lo chiama update_from_git()
 ServiceManager.perform_update = ServiceManager.update_from_git
+
+def service_overview():
+    """Restituisce stato, uptime e usage di tutti i servizi in un'unica chiamata"""
+    result = {}
+    for short_name in SERVICES.keys():
+        status_data = service_status(short_name)
+        uptime_data = service_uptime(short_name)
+        usage_data = service_usage(short_name)
+        
+        result[short_name] = {
+            "status": status_data.get("status", "CRIT"),
+            "detail": status_data.get("detail", "N/A"),
+            "uptime": uptime_data.get("detail", "N/A"),
+            "cpu": usage_data.get("cpu", "N/A"),
+            "mem": usage_data.get("mem", "N/A")
+        }
+    return result

@@ -32,7 +32,8 @@ function initMap() {
     if (!mapEl) return;
     if (geoMap) return;
 
-    geoMap = L.map("geoMap").setView([20, 0], 2);
+    geoMap = L.map("geoMap", { zoomControl: false }).setView([20, 0], 2);
+    L.control.zoom({ position: 'topright' }).addTo(geoMap);
 
     window.darkTileLayer = L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png", {
         maxZoom: 18,
