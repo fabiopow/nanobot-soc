@@ -3412,23 +3412,42 @@ async def ja3_page(request: Request):
 
 
 @app.get("/api/ja3/alerts")
-async def api_ja3_alerts():
-    import subprocess
+async def api_ja3_alerts(page: int = 1, per_page: int = 20):
     import json
     log_path = "/opt/nanobot/logs/ja3_alerts.log"
     alerts = []
+    total = 0
+    
     if os.path.exists(log_path):
         try:
-            out = subprocess.check_output(['tail', '-n', '200', log_path], text=True, timeout=5)
-            for line in out.strip().splitlines():
+            with open(log_path, 'r') as f:
+                file_lines = f.readlines()
+            
+            total = len(file_lines)
+            file_lines.reverse() # Ordina dal più recente al più vecchio
+            
+            start_idx = (page - 1) * per_page
+            end_idx = start_idx + per_page
+            
+            for line in file_lines[start_idx:end_idx]:
                 if line.strip():
                     try:
                         alerts.append(json.loads(line))
                     except json.JSONDecodeError:
                         pass
-        except Exception:
-            pass
-    return {"alerts": alerts}
+        except Exception as e:
+            return {"alerts": [], "total": 0, "page": page, "per_page": per_page, "total_pages": 0, "error": str(e)}
+            
+    total_pages = (total + per_page - 1) // per_page if total > 0 else 1
+    
+    return {
+        "alerts": alerts, 
+        "total": total, 
+        "page": page, 
+        "per_page": per_page, 
+        "total_pages": total_pages
+    }
+
 
 @app.get("/ja3-alerts")
 async def ja3_alerts_page(request: Request):

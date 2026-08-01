@@ -63,6 +63,43 @@
     
     /* Aggiustamento margine per il contenuto principale se necessario */
     .main-content { transition: margin-left 0.3s; }
+
+    /* Menu espandibili nella sidebar */
+    .sidebar-category {
+        margin: 10px 0 0 0;
+        border-top: 1px solid #21262d;
+    }
+    .sidebar-category summary {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin: 15px 20px 5px;
+        font-size: 0.8em;
+        color: #8b949e;
+        text-transform: uppercase;
+        letter-spacing: 1px;
+        cursor: pointer;
+        user-select: none;
+        padding: 4px 0;
+        list-style: none;
+        transition: color 0.2s;
+    }
+    .sidebar-category summary:hover {
+        color: #58a6ff;
+    }
+    .sidebar-category summary::-webkit-details-marker { display: none; }
+    .sidebar-category summary::after {
+        content: '▸';
+        font-size: 0.9em;
+        transition: transform 0.2s;
+    }
+    .sidebar-category[open] summary::after {
+        transform: rotate(90deg);
+    }
+    .sidebar-category .sidebar-link {
+        padding-left: 35px;
+    }
+
 </style>
 
 </head>
@@ -81,26 +118,32 @@
         <a href="/query" class="sidebar-link">🔍 Query</a>
         <a href="/release-manager" class="sidebar-link">🚀 Release Manager</a>
         
-        <div style="margin: 15px 20px 5px; font-size: 0.8em; color: #8b949e; text-transform: uppercase; letter-spacing: 1px;">Analisi & UBA</div>
-        <a href="/persona_dashboard" class="sidebar-link">👤 Persona Dashboard</a>
-        <a href="/uba_dashboard" class="sidebar-link">🔐 UBA Dashboard</a>
-        <a href="/behavioral-intel" class="sidebar-link">🧠 Behavioral Intelligence</a>
+        <details class="sidebar-category" open>
+            <summary>Analisi & UBA</summary>
+            <a href="/persona_dashboard" class="sidebar-link">👤 Persona Dashboard</a>
+            <a href="/uba_dashboard" class="sidebar-link">🔐 UBA Dashboard</a>
+            <a href="/behavioral-intel" class="sidebar-link">🧠 Behavioral Intelligence</a>
+        </details>
         
-        <div style="margin: 15px 20px 5px; font-size: 0.8em; color: #8b949e; text-transform: uppercase; letter-spacing: 1px;">Threat & SOAR</div>
-        <a href="/threat-map" class="sidebar-link">🛰️ Threat Map</a>
-        <a href="/correlation" class="sidebar-link">🔗 Correlation</a>
-        <a href="/threat-hunt" class="sidebar-link">🎯 Threat Hunting</a>
-        <a href="/campaigns" class="sidebar-link">🎯 Campaigns</a>
-        <a href="/soar_dashboard" class="sidebar-link">🛡️ SOAR Dashboard</a>
-        <a href="/playbooks" class="sidebar-link">🛡️ SOAR Playbooks</a>
-        <a href="/playbook-editor" class="sidebar-link" style="padding-left: 35px; font-size: 0.9em;">📝 Playbook Editor</a>
-        <a href="/reports" class="sidebar-link">📊 Archivio Report</a>
+        <details class="sidebar-category" open>
+            <summary>Threat & SOAR</summary>
+            <a href="/threat-map" class="sidebar-link">🛰️ Threat Map</a>
+            <a href="/correlation" class="sidebar-link">🔗 Correlation</a>
+            <a href="/threat-hunt" class="sidebar-link">🎯 Threat Hunting</a>
+            <a href="/campaigns" class="sidebar-link">🎯 Campaigns</a>
+            <a href="/soar_dashboard" class="sidebar-link">🛡️ SOAR Dashboard</a>
+            <a href="/playbooks" class="sidebar-link">🛡️ SOAR Playbooks</a>
+            <a href="/playbook-editor" class="sidebar-link" style="padding-left: 35px; font-size: 0.9em;">📝 Playbook Editor</a>
+            <a href="/reports" class="sidebar-link">📊 Archivio Report</a>
+        </details>
         
-        <div style="margin: 15px 20px 5px; font-size: 0.8em; color: #8b949e; text-transform: uppercase; letter-spacing: 1px;">Sistema</div>
-        <a href="/healthcheck" class="sidebar-link">🏥 Healthcheck Avanzato</a>
-        <a href="/service-manager" class="sidebar-link">🛠️ Service Manager</a>
-        <a href="/ja3" class="sidebar-link">🔒 JA3 / JA3S Fingerprinting</a>
-        <a href="/ja3-alerts" class="sidebar-link">🚨 JA3 Alerts</a>
+        <details class="sidebar-category" open>
+            <summary>Sistema</summary>
+            <a href="/healthcheck" class="sidebar-link">🏥 Healthcheck Avanzato</a>
+            <a href="/service-manager" class="sidebar-link">🛠️ Service Manager</a>
+            <a href="/ja3" class="sidebar-link">🔒 JA3 / JA3S Fingerprinting</a>
+            <a href="/ja3-alerts" class="sidebar-link">🚨 JA3 Alerts</a>
+        </details>
     </nav>
 
     <script>
