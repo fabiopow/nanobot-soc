@@ -1,0 +1,89 @@
+version: '3.8'
+
+services:
+  # 1. DASHBOARD WEB (FastAPI)
+  nanobot-web:
+    build: .
+    container_name: nanobot-web
+    network_mode: "host"
+    restart: unless-stopped
+    volumes:
+      - .:/opt/nanobot
+      - /var/log/suricata:/var/log/suricata:ro
+      - /opt/nanobot/data:/opt/nanobot/data
+      - /opt/nanobot/logs:/opt/nanobot/logs
+    env_file: .env
+    command: python3 -u web/app.py
+
+  # 2. TELEGRAM BOT (Core)
+  nanobot-bot:
+    build: .
+    container_name: nanobot-bot
+    network_mode: "host"
+    restart: unless-stopped
+    volumes:
+      - .:/opt/nanobot
+      - /var/log/suricata:/var/log/suricata:ro
+      - /opt/nanobot/data:/opt/nanobot/data
+      - /opt/nanobot/logs:/opt/nanobot/logs
+    env_file: .env
+    command: python3 nanobot.py
+
+  # 3. XDR FUSION ENGINE
+  nanobot-xdr:
+    build: .
+    container_name: nanobot-xdr
+    network_mode: "host"
+    restart: unless-stopped
+    volumes:
+      - .:/opt/nanobot
+      - /var/log/suricata:/var/log/suricata:ro
+      - /opt/nanobot/data:/opt/nanobot/data
+      - /opt/nanobot/logs:/opt/nanobot/logs
+    env_file: .env
+    command: python3 main_xdr.py
+
+  # 4. AUTO-BAN WORKER
+  nanobot-worker:
+    build: .
+    container_name: nanobot-worker
+    network_mode: "host"
+    restart: unless-stopped
+    volumes:
+      - .:/opt/nanobot
+      - /opt/nanobot/data:/opt/nanobot/data
+      - /opt/nanobot/logs:/opt/nanobot/logs
+    env_file: .env
+    command: python3 soc_worker.py
+
+  # 5. JA3 SNIFFER (Richiede privilegi di rete)
+  nanobot-sniffer:
+    build: .
+    container_name: nanobot-sniffer
+    network_mode: "host"
+    restart: unless-stopped
+    # CRUCIALE: Scapy ha bisogno di questi privilegi per catturare pacchetti
+    cap_add:
+      - NET_RAW
+      - NET_ADMIN
+    volumes:
+      - .:/opt/nanobot
+      - /opt/nanobot/data:/opt/nanobot/data
+      - /opt/nanobot/logs:/opt/nanobot/logs
+    env_file: .env
+    command: python3 modules/ja3_sniffer.py
+
+  # 6. CRON JOBS MANAGER (Raggruppa tutti gli script schedulati)
+  nanobot-cron:
+    build: .
+    container_name: nanobot-cron
+    network_mode: "host"
+    restart: unless-stopped
+    volumes:
+      - .:/opt/nanobot
+      - /var/log/suricata:/var/log/suricata:ro
+      - /opt/nanobot/data:/opt/nanobot/data
+      - /opt/nanobot/logs:/opt/nanobot/logs
+    env_file: .env
+    # Mantiene il container attivo ed esegue cron in foreground
+    command: bash -c "cron && tail -f /dev/null"

@@ -1,0 +1,58 @@
+# ------------------------------------------------------------------------------
+# NANOBOT SOC - CRONTAB CONFIGURATION v3.3
+# ------------------------------------------------------------------------------
+
+# Gestione manutenzione dischi Suricata
+0 * * * * /usr/local/bin/check_disk_suricata.sh
+
+# Monitoraggio Salute e Carico SOC (Ogni 15 min)
+*/15 * * * * /opt/nanobot/soc_monitor.sh >> /opt/nanobot/soc_health.log 2>&1
+
+# Aggiornamento Blacklist Intelligence (Ogni 12 ore)
+0 */12 * * * /opt/nanobot/scripts/update_blacklists.sh
+
+# ------------------------------------------------------------------------------
+# CORE AUTOMATIONS (Python Scripts)
+# ------------------------------------------------------------------------------
+
+# AGGIORNAMENTO BASELINE COMPORTAMENTALE (Hourly)
+# Alimenta baseline.db per il calcolo del 'Behavioral Delta' nel comando /profile
+0 * * * * /usr/bin/python3 /opt/nanobot/scripts/cron_baseline.py >> /opt/nanobot/logs/baseline_cron.log 2>&1
+
+# SINCRONIZZAZIONE CROWDSEC -> DATABASE NANOBOT (Ogni 5 min)
+# Importa decisioni attive e arricchimento OSINT
+*/5 * * * * /usr/bin/python3 /opt/nanobot/scripts/sync_crowdsec.py >> /opt/nanobot/logs/sync.log 2>&1
+
+# ------------------------------------------------------------------------------
+# SYSTEM HOUSEKEEPING
+# ------------------------------------------------------------------------------
+
+# Pulizia automatica log Suricata più vecchi di 7 giorni (ore 04:00)
+0 4 * * * find /var/log/suricata/ -type f \( -name "*.gz" -o -name "eve.json.*" \) -mtime +7 -delete
+
+# ------------------------------------------------------------------------------
+# THREAT INTELLIGENCE & FINGERPRINTING
+# ------------------------------------------------------------------------------
+# AGGIORNAMENTO JA3/XDR BLACKLIST (Ogni notte alle 03:00)
+# Scarica le impronte TLS (JA3/JA3S) da Abuse.ch per il modulo Fusion XDR
+0 3 * * * /usr/bin/python3 -c "from modules.intel.intel_ja3 import update_ja3_from_abusech; update_ja3_from_abusech()" >> /opt/nanobot/logs/intel_update.log 2>&1
+
+# -----------------------------------------------------
+# MONITORAGGIO STATO ELASTICSEARCH (Ogni 5 minuti)
+# Invia alert Telegram SOLO se Elastic entra in stato RED
+# -----------------------------------------------------
+*/5 * * * * /opt/nanobot/scripts/elastic_health_check.sh
+
+# BACKUP GIORNALIERO DATABASE SOC (ore 02:00) + Pulizia vecchi backup (>7 giorni)
+0 2 * * * mkdir -p /opt/nanobot/backups && /usr/bin/sqlite3 /opt/nanobot/data/nanobot_soc.db ".backup '/opt/nanobot/backups/nanobot_soc_$(date +\%Y\%m\%d).db'" && find /opt/nanobot/backups/ -name "nanobot_soc_*.db" -type f -mtime +7 -delete
+
+# REPORT GIORNALIERO SOC VIA TELEGRAM (ore 08:00)
+
+*/2 * * * * /usr/bin/python3 /opt/nanobot/scripts/autonomous_defense_runner.py >> /opt/nanobot/logs/cron_autonomous.log 2>&1
+# NANOBOT SOC - REPORT GIORNALIERO (00:00 e 08:00)
+0 0 * * * /usr/bin/python3 /opt/nanobot/scripts/cron_daily_report.py >> /opt/nanobot/logs/cron_report.log 2>&1
+0 8 * * * /usr/bin/python3 /opt/nanobot/scripts/cron_daily_report.py >> /opt/nanobot/logs/cron_report.log 2>&1
+# NANOBOT SOC - ANOMALY DETECTION (Ogni 15 min)
+*/15 * * * * /usr/bin/python3 /opt/nanobot/modules/anomaly_notifier.py >> /opt/nanobot/logs/anomaly_notifier.log 2>&1
+
+*/2 * * * * /usr/bin/python3 /opt/nanobot/modules/uba_engine.py >> /opt/nanobot/logs/uba_engine.log 2>&1

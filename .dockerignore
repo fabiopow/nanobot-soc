@@ -1,0 +1,30 @@
+# Log e cache
+logs/
+*.log
+cache/
+__pycache__/
+**/__pycache__/
+*.pyc
+
+# Backup e dati temporanei
+backups/
+*.tar.gz
+*.db
+*.sqlite3
+
+# Git e IDE
+.git/
+.gitignore
+.vscode/
+.idea/
+
+# File di ambiente locali (vengono passati via docker-compose)
+.env
+
+# Documentazione e test (non servono nell'immagine di produzione)
+docs/
+tests/
+README.md
+CHANGELOG.md
+CONTRIBUTING.md
+LICENSE

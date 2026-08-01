@@ -1,0 +1,26 @@
+# Web Framework & Server
+fastapi>=0.109.0
+uvicorn>=0.27.0
+jinja2>=3.1.3
+python-multipart>=0.0.6
+
+# Database & Search
+elasticsearch>=8.12.0
+
+# Networking & Sniffing
+scapy>=2.5.0
+requests>=2.31.0
+urllib3>=2.1.0
+
+# Bot & Automation
+pyTelegramBotAPI>=4.15.0  # O 'telebot' se usi quello specifico
+python-dotenv>=1.0.0
+pyyaml>=6.0.1
+
+# Geolocalizzazione & Dati
+geoip2>=4.8.0
+maxminddb>=2.5.2
+
+# Utility
+python-dateutil>=2.8.2
+cryptography>=42.0.0
