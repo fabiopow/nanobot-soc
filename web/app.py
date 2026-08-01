@@ -4163,44 +4163,49 @@ async def reports_archive(request: Request):
         "reports": reports
     })
 
-@app.post("/reports/{filename}/close")
-async def close_report(request: Request, filename: str):
-    """Chiude un report spostandolo nella cartella closed"""
-    import os
-    import shutil
-    from fastapi.responses import RedirectResponse
-    
-    reports_dir = "/opt/nanobot/data/reports"
-    closed_dir = os.path.join(reports_dir, "closed")
-    filepath = os.path.join(reports_dir, filename)
-    closed_path = os.path.join(closed_dir, filename)
-    
-    # Sicurezza: previene directory traversal
-    if not os.path.abspath(filepath).startswith(os.path.abspath(reports_dir)):
-        return {"success": False, "error": "Invalid filename"}
-    
-    # Crea la cartella closed se non esiste
-    os.makedirs(closed_dir, exist_ok=True)
-    
-    try:
-        if os.path.exists(filepath):
-            shutil.move(filepath, closed_path)
-            return RedirectResponse(url="/reports", status_code=303)
-        else:
-            return {"success": False, "error": "Report not found"}
-    except Exception as e:
-        return {"success": False, "error": str(e)}
 
 @app.api_route("/reports/{filename}", methods=["GET", "HEAD", "OPTIONS"])
 async def report_detail(request: Request, filename: str):
-    """Serve fisicamente il file del report HTML con header anti-cache."""
+    """Mostra il report dentro il template con il bottone Chiudi."""
+    import os
+    from datetime import datetime
+
+    reports_dir = "/opt/nanobot/data/reports"
+    filepath = os.path.join(reports_dir, filename)
+
+    # Sicurezza: previene directory traversal
+    if not os.path.abspath(filepath).startswith(os.path.abspath(reports_dir)):
+        return {"detail": "Not Found"}, 404
+
+    if not os.path.exists(filepath):
+        return {"detail": "Not Found"}, 404
+
+    # Estrai la data dal filename (report_YYYYMMDD_HHMMSS.html)
+    report_date = filename
+    try:
+        ts = filename.replace("report_", "").replace(".html", "")
+        date_str = f"{ts[6:8]}/{ts[4:6]}/{ts[0:4]} {ts[9:11]}:{ts[11:13]}"
+        report_date = date_str
+    except:
+        pass
+
+    return templates.TemplateResponse("report_detail.html", {
+        "request": request,
+        "filename": filename,
+        "report_date": report_date
+    })
+
+
+@app.api_route("/reports/raw/{filename}", methods=["GET", "HEAD", "OPTIONS"])
+async def report_raw(request: Request, filename: str):
+    """Serve fisicamente il file del report HTML statico (per l'iframe)."""
     import os
     from fastapi.responses import FileResponse
 
     reports_dir = "/opt/nanobot/data/reports"
     filepath = os.path.join(reports_dir, filename)
 
-    # Sicurezza: previene directory traversal (es. ../../../etc/passwd)
+    # Sicurezza: previene directory traversal
     if not os.path.abspath(filepath).startswith(os.path.abspath(reports_dir)):
         return {"detail": "Not Found"}, 404
 
@@ -4216,7 +4221,6 @@ async def report_detail(request: Request, filename: str):
             "Expires": "0"
         }
     )
-
 # === AUTOMATED THREAT HUNTING (Fase 6) ===
 @app.get("/threat-hunt")
 async def threat_hunt_page(request: Request):
