@@ -31,5 +31,11 @@
   ],
   "dns": [
     "mpcourageny9i9zzipper.my"
-  ]
+  ],
+  "soc": {
+    "noise_signatures": [
+      "et info external ip lookup domain in dns lookup",
+      "et policy external ip lookup"
+    ]
+  }
 }
