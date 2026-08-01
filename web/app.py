@@ -11,6 +11,40 @@ service_manager = ServiceManager()
 from modules.secret_loader import get_secret
 
 # ============================================================
+# LOCAL GEOIP HELPER (Sostituisce chiamate esterne a ip-api.com)
+# ============================================================
+def get_local_geo(ip_str: str) -> dict:
+    """Restituisce dati geo/ASN da database MaxMind locali."""
+    import geoip2.database
+    import os
+    
+    result = {"lat": 0.0, "lon": 0.0, "country": "Unknown", "city": "Unknown", "as": "Unknown"}
+    city_db = "/opt/nanobot/data/GeoLite2-City.mmdb"
+    asn_db = "/opt/nanobot/data/GeoLite2-ASN.mmdb"
+    
+    try:
+        if os.path.exists(city_db):
+            with geoip2.database.Reader(city_db) as reader:
+                response = reader.city(ip_str)
+                result["lat"] = float(response.location.latitude or 0.0)
+                result["lon"] = float(response.location.longitude or 0.0)
+                result["country"] = response.country.name or "Unknown"
+                result["city"] = response.city.name or "Unknown"
+        
+        if os.path.exists(asn_db):
+            with geoip2.database.Reader(asn_db) as reader:
+                response = reader.asn(ip_str)
+                asn_org = response.autonomous_system_organization or ""
+                result["as"] = f"AS{response.autonomous_system_number} {asn_org}".strip()
+    except Exception:
+        # IP privato, riservato o non presente nel database
+        pass
+        
+    return result
+
+
+
+# ============================================================
 # CORE API PROTECTION: Throttle, Cache & Validation
 # ============================================================
 import time
@@ -3649,10 +3683,8 @@ async def get_threat_map_events():
             ip = row["ip"]
             # Geo-lookup reale
             try:
-                req = urllib.request.Request(f"http://ip-api.com/json/{ip}?fields=lat,lon,country,city,as", headers={'User-Agent': 'Nanobot'})
-                with urllib.request.urlopen(req, timeout=2) as response:
-                    data = json_lib.loads(response.read().decode())
-                    if data.get("lat") and data.get("lon") and data.get("lat") != 0:
+                data = get_local_geo(ip)
+                if data.get("lat") and data.get("lon") and data.get("lat") != 0.0:
                         reason = (row["reason"] or "").upper()
                         severity = "CRITICAL" if "CRITICAL" in reason or "RECIDIVO" in reason else "HIGH"
                         
@@ -3774,10 +3806,8 @@ async def get_geo_heatmap():
             ip = row["ip"]
             # Geo-lookup leggero
             try:
-                req = urllib.request.Request(f"http://ip-api.com/json/{ip}?fields=lat,lon,country,city", headers={'User-Agent': 'Nanobot'})
-                with urllib.request.urlopen(req, timeout=2) as response:
-                    data = json_lib.loads(response.read().decode())
-                    if data.get("lat") and data.get("lon"):
+                data = get_local_geo(ip)
+                if data.get("lat") and data.get("lon") and data.get("lat") != 0.0:
                         # Estraiamo informazioni dal reason per severity/vectors (mock intelligente)
                         reason = (row["reason"] or "").upper()
                         severity = "CRITICAL" if "CRITICAL" in reason or "RECIDIVO" in reason else "HIGH"
