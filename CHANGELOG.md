@@ -5,6 +5,20 @@ Tutte le modifiche importanti a Nanobot SOC Engine saranno documentate in questo
 Il formato è basato su [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 e questo progetto aderisce a [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [14.10.125] - 2026-08-01
+
+### Commits
+- 1bb1489 chore: pulizia generale e ottimizzazione false positive
+- b17cbd6 chore: added ip-api.com signatures to noise_signatures to suppress legitimate GeoIP lookup false positives
+- 1a5b91b chore: aggiunto dominio telemetria amazon a falso positivo nella whitelist DNS
+- fe5fa44 feat: implementata paginazione nella pagina JA3 Active Alerts
+- 5ab1d40 feat: miglioramenti UI e UX per dashboard SOC
+- 7ab407d fix: corretto template report_detail con bottone Chiudi e route raw separata
+- 24d1e4f feat: aggiunto tasto Chiudi nei report giornalieri
+- a5a1167 fix: cancel_autoban implementation, dashboard/anomaly/health fixes, unban sync DB+JSON
+- ff06e8e fix: dashboard errori/anomalie, host info JSON, ja3 parsing, unban sync DB+JSON, listban filter active
+- 27d7239 fix: dashboard, health, anomaly, watchdog decimali + campaigns restore
+
 ## [14.10.95] - 2026-07-20
 
 ### Commits
