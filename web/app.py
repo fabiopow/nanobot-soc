@@ -716,16 +716,16 @@ async def dashboard(request: Request):
 @app.get("/persona_dashboard")
 async def persona_dashboard(request: Request):
     # Route leggera: restituisce solo il template. I dati verranno caricati via AJAX.
-    return templates.TemplateResponse("persona_dashboard.html", context={"request": request})
+    return templates.TemplateResponse("persona_dashboard.html", {"request": request})
 
 
 @app.get("/behavioral-intel")
 async def behavioral_intel_alias(request: Request):
-    return templates.TemplateResponse("behavioral_intel.html", context={"request": request})
+    return templates.TemplateResponse("behavioral_intel.html", {"request": request})
 
 @app.get("/behavioral_intel")
 async def behavioral_intel_page(request: Request):
-    return templates.TemplateResponse("behavioral_intel.html", context={"request": request})
+    return templates.TemplateResponse("behavioral_intel.html", {"request": request})
 
 @app.get("/persona")
 async def persona_api():
@@ -1665,7 +1665,7 @@ async def soar_dashboard(request: Request):
         
         active_cooldowns.sort(key=lambda x: x['remaining_min'], reverse=True)
 
-        return templates.TemplateResponse("soar_dashboard.html", context={
+        return templates.TemplateResponse("soar_dashboard.html", {
             "request": request,
             "multi_vectors": multi_vectors[:15],
             "auto_bans": [dict(row) for row in auto_bans],
@@ -2423,7 +2423,7 @@ class CommandRequest(BaseModel):
 @app.get("/query")
 async def query_page(request: Request):
     """Pagina Query Builder Interattivo"""
-    return templates.TemplateResponse("query.html", context={"request": request})
+    return templates.TemplateResponse("query.html", {"request": request})
 
 from pydantic import BaseModel
 from typing import List, Optional
@@ -2600,7 +2600,7 @@ async def execute_query(req: QueryRequest):
 
 @app.get("/commands")
 async def commands_page(request: Request):
-    return templates.TemplateResponse("commands.html", context={"request": request})
+    return templates.TemplateResponse("commands.html", {"request": request})
 
 # Route per ottenere la lista dei comandi
 @app.get("/api/commands/list")
@@ -2966,7 +2966,7 @@ async def tool_get_stats(hours: int = 24) -> dict:
 @app.get("/release-manager")
 async def release_manager_page(request: Request):
     """Pagina Release Manager"""
-    return templates.TemplateResponse("release_manager.html", context={"request": request})
+    return templates.TemplateResponse("release_manager.html", {"request": request})
 
 @app.get("/api/releases")
 async def api_get_releases():
@@ -3377,7 +3377,7 @@ async def api_healthcheck():
 @app.get("/healthcheck")
 async def healthcheck_page(request: Request):
     """Pagina Healthcheck Avanzato"""
-    return templates.TemplateResponse("healthcheck.html", context={"request": request})
+    return templates.TemplateResponse("healthcheck.html", {"request": request})
 
 
 # ============================================================
@@ -3396,7 +3396,7 @@ async def api_service_restart(name: str):
 @app.get("/service-manager")
 async def service_manager_page(request: Request):
     """Pagina Service Manager"""
-    return templates.TemplateResponse("service_manager.html", context={"request": request})
+    return templates.TemplateResponse("service_manager.html", {"request": request})
 
 
 # ============================================================
@@ -3442,7 +3442,7 @@ async def api_ja3():
 @app.get("/ja3")
 async def ja3_page(request: Request):
     """Pagina JA3 / JA3S Fingerprinting"""
-    return templates.TemplateResponse("ja3.html", context={"request": request})
+    return templates.TemplateResponse("ja3.html", {"request": request})
 
 
 @app.get("/api/ja3/alerts")
@@ -3485,7 +3485,7 @@ async def api_ja3_alerts(page: int = 1, per_page: int = 20):
 
 @app.get("/ja3-alerts")
 async def ja3_alerts_page(request: Request):
-    return templates.TemplateResponse("ja3_alerts.html", context={"request": request})
+    return templates.TemplateResponse("ja3_alerts.html", {"request": request})
 
 
 # ==========================================
@@ -3493,32 +3493,32 @@ async def ja3_alerts_page(request: Request):
 # ==========================================
 @app.get("/uba_dashboard")
 async def uba_dashboard(request: Request):
-    return templates.TemplateResponse("uba_dashboard.html", context={"request": request})
+    return templates.TemplateResponse("uba_dashboard.html", {"request": request})
 
 
 @app.get("/threat-map")
 async def threat_map_page_dash(request: Request):
     """Pagina Threat Map (con trattino, come nel menu)"""
-    return templates.TemplateResponse("threat_map.html", context={"request": request})
+    return templates.TemplateResponse("threat_map.html", {"request": request})
 
 @app.get("/threat_map")
 async def threat_map(request: Request):
-    return templates.TemplateResponse("threat_map.html", context={"request": request})
+    return templates.TemplateResponse("threat_map.html", {"request": request})
 
 
 @app.get("/correlation")
 async def correlation_dashboard(request: Request):
-    return templates.TemplateResponse("correlation_dashboard.html", context={"request": request})
+    return templates.TemplateResponse("correlation_dashboard.html", {"request": request})
 
 
 @app.get("/campaigns")
 async def campaigns_dashboard(request: Request):
-    return templates.TemplateResponse("campaign_dashboard.html", context={"request": request})
+    return templates.TemplateResponse("campaign_dashboard.html", {"request": request})
 
 
 @app.get("/autonomous-defense")
 async def autonomous_defense_dashboard(request: Request):
-    return templates.TemplateResponse("autonomous_defense.html", context={"request": request})
+    return templates.TemplateResponse("autonomous_defense.html", {"request": request})
 
 
 @app.get("/api/defense/active_bans")
@@ -3949,7 +3949,7 @@ async def test_playbook(request: Request):
         return {"success": False, "error": str(e)}
 @app.get("/playbooks")
 async def page_playbooks(request: Request):
-    return templates.TemplateResponse("playbooks.html", context={"request": request})
+    return templates.TemplateResponse("playbooks.html", {"request": request})
 
 
 
@@ -4078,7 +4078,7 @@ async def get_playbook_yaml(playbook_id: str):
         return {"success": False, "error": str(e)}
 @app.get("/playbook-editor")
 async def page_playbook_editor(request: Request):
-    return templates.TemplateResponse("playbook_editor.html", context={"request": request})
+    return templates.TemplateResponse("playbook_editor.html", {"request": request})
 
 
 
@@ -4207,7 +4207,7 @@ async def reports_archive(request: Request):
                 except:
                     continue
     
-    return templates.TemplateResponse("reports_archive.html", context={
+    return templates.TemplateResponse("reports_archive.html", {
         "request": request,
         "reports": reports
     })
@@ -4227,7 +4227,7 @@ async def report_detail(request: Request, filename: str):
         ts = filename.replace("report_", "").replace(".html", "")
         report_date = f"{ts[6:8]}/{ts[4:6]}/{ts[0:4]} {ts[9:11]}:{ts[11:13]}"
     except: pass
-    return templates.TemplateResponse("report_detail.html", context={"request": request, "filename": filename, "report_date": report_date})
+    return templates.TemplateResponse("report_detail.html", {"request": request, "filename": filename, "report_date": report_date})
 
 @app.api_route("/reports/raw/{filename}", methods=["GET", "HEAD", "OPTIONS"])
 async def report_raw(request: Request, filename: str):
