@@ -44,6 +44,7 @@ HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
 CMD ["python3", "-u", "web/app.py"]
 
 # Setup per il container CRON
+RUN git config --global --add safe.directory /opt/nanobot
 COPY nanobot.crontab /etc/cron.d/nanobot-cron
 RUN chmod 0644 /etc/cron.d/nanobot-cron && \
     crontab /etc/cron.d/nanobot-cron
