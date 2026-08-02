@@ -21,6 +21,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     iputils-ping \
     cron \
     libpcap0.8 \
+    git \
     libmaxminddb0 \
     && rm -rf /var/lib/apt/lists/*
 

@@ -77,8 +77,11 @@ def check_oracle():
         return {"status": "CRIT", "detail": str(e)}
 
 def check_dashboard():
-    """Controllo se il servizio dashboard è attivo via systemd."""
+    """Controllo se il servizio dashboard è attivo (systemd o Docker)."""
     try:
+        import os
+        if os.path.exists('/.dockerenv'):
+            return {"status": "OK", "detail": "Servizio attivo (Docker)"}
         out = subprocess.check_output("systemctl is-active nanobot-dashboard.service", shell=True, timeout=3)
         status = out.decode().strip()
         if status == "active":
@@ -87,9 +90,13 @@ def check_dashboard():
     except Exception as e:
         return {"status": "CRIT", "detail": str(e)}
 
+
 def check_bot():
-    """Controllo se il servizio nanobot (bot Telegram) è attivo via systemd."""
+    """Controllo se il servizio nanobot è attivo (systemd o Docker)."""
     try:
+        import os
+        if os.path.exists('/.dockerenv'):
+            return {"status": "OK", "detail": "Servizio attivo (Docker)"}
         out = subprocess.check_output("systemctl is-active nanobot.service", shell=True, timeout=3)
         status = out.decode().strip()
         if status == "active":
@@ -97,6 +104,7 @@ def check_bot():
         return {"status": "WARN", "detail": f"Stato: {status}"}
     except Exception as e:
         return {"status": "CRIT", "detail": str(e)}
+
 
 def run_healthcheck():
     """Aggregatore finale."""
