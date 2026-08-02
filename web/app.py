@@ -748,7 +748,7 @@ async def persona_api():
     stability = safe_load(os.path.join(DATA_DIR, "persona_stability.json"), {})
     hosts = safe_load(os.path.join(DATA_DIR, "host_history.json"), {})
 
-    cutoff = time.time() - 24 * 3600
+    cutoff = time.time() - 7 * 24 * 3600  # Esteso a 7 giorni per includere dati storici
 
     # ---------------- DRIFT ----------------
     filtered_drift = {}

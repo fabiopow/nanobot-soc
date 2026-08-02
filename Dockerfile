@@ -18,6 +18,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     iproute2 \
     net-tools \
     tcpdump \
+    iputils-ping \
     cron \
     libpcap0.8 \
     libmaxminddb0 \

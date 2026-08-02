@@ -13,7 +13,7 @@ services:
       - /opt/nanobot/data:/opt/nanobot/data
       - /opt/nanobot/logs:/opt/nanobot/logs
     env_file: .env
-    command: python3 -u web/app.py
+    command: python3 -m uvicorn web.app:app --host 0.0.0.0 --port 8000
 
   # 2. TELEGRAM BOT (Core)
   nanobot-bot:
@@ -87,3 +87,16 @@ services:
     env_file: .env
     # Mantiene il container attivo ed esegue cron in foreground
     command: bash -c "cron && tail -f /dev/null"
+
+  # 7. WEBHOOK LISTENER (Servizio mancante aggiunto)
+  nanobot-webhook:
+    build: .
+    container_name: nanobot-webhook
+    network_mode: "host"
+    restart: unless-stopped
+    volumes:
+      - .:/opt/nanobot
+      - /opt/nanobot/data:/opt/nanobot/data
+      - /opt/nanobot/logs:/opt/nanobot/logs
+    env_file: .env
+    command: python3 webhook_listener.py
