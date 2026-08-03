@@ -71,18 +71,16 @@ def load_events(ip_filter=None, include_flows=False, hours=24, minutes=None, lim
                 # di caricare in memoria centinaia di MB di log inutili, causando blocchi.
                 if ip_filter:
                     if not path.endswith(".gz"):
-                        cmd = ["grep", "-E", f'"src_ip":"{ip_filter}"|"dest_ip":"{ip_filter}"', path]
+                        # FIX CRITICO: No grep su file attivi. Usiamo tail + filtro Python per evitare blocco I/O disco.
+                        cmd = ["tail", "-n", "5000", path]
+                        output = subprocess.check_output(cmd, text=True, stderr=subprocess.DEVNULL, timeout=10)
+                        lines = [line for line in output.splitlines() if ip_filter in line][-2000:]
+                        output = "\n".join(lines)
                     else:
                         cmd = ["zgrep", "-E", f'"src_ip":"{ip_filter}"|"dest_ip":"{ip_filter}"', path]
-                    
-                    output = subprocess.check_output(
-                        cmd,
-                        text=True,
-                        stderr=subprocess.DEVNULL,
-                        timeout=15
-                    )
-                    # Prendiamo solo le ultime 2000 righe per non esplodere la memoria
-                    lines = output.splitlines()[-2000:]
+                        output = subprocess.check_output(cmd, text=True, stderr=subprocess.DEVNULL, timeout=15)
+                        lines = output.splitlines()[-2000:]
+                        output = "\n".join(lines)
                 else:
                     if not path.endswith(".gz"):
                         output = subprocess.check_output(

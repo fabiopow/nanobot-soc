@@ -3501,6 +3501,12 @@ async def threat_map_page_dash(request: Request):
     """Pagina Threat Map (con trattino, come nel menu)"""
     return templates.TemplateResponse("threat_map.html", {"request": request})
 
+
+@app.get("/threat-hunt")
+async def threat_hunt_page(request: Request):
+    """Serve la pagina di Threat Hunting."""
+    return templates.TemplateResponse("threat_hunt.html", {"request": request})
+
 @app.get("/threat_map")
 async def threat_map(request: Request):
     return templates.TemplateResponse("threat_map.html", {"request": request})
