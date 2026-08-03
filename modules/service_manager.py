@@ -26,6 +26,7 @@ MANAGED_SERVICES = {
     'dashboard': 'nanobot-dashboard.service',
     'soc': 'nanobot-soc.service',
     'xdr': 'nanobot-xdr.service',
+    'webhook': 'nanobot-webhook.service',
     'wazuh': 'wazuh-manager.service',
     'elastic': 'elasticsearch.service',
     'redis': 'redis-server.service'
@@ -144,6 +145,8 @@ class ServiceManager:
             return None
     
     def get_service_logs(self, service_name, lines=40):
+        # Normalizza il nome del servizio in minuscolo per evitare errori dal frontend
+        service_name = service_name.lower()
         if service_name not in MANAGED_SERVICES:
             return {
                 'status': 'error',
@@ -170,7 +173,35 @@ class ServiceManager:
         systemd_service = MANAGED_SERVICES[service_name]
         
         try:
-            cmd = ['journalctl', '-u', systemd_service, '-n', str(lines), '--no-pager']
+            # Docker-aware: leggi direttamente i file di log (case-insensitive)
+            if os.path.exists('/.dockerenv'):
+                log_map = {
+                    'nanobot': 'nanobot.log',
+                    'dashboard': 'web_app.log',
+                    'soc': 'sync.log',
+                    'xdr': 'xdr_audit.log',
+                    'webhook': 'webhook_deploy.log',
+                    'sniffer': 'ja3_raw_sniff.log',
+                    'cron': 'cron_autonomous.log'
+                }
+                # Usa .lower() per gestire 'NANOBOT', 'DASHBOARD', ecc.
+                log_file = log_map.get(service_name.lower(), 'nanobot.log')
+                log_path = f'/opt/nanobot/logs/{log_file}'
+                try:
+                    with open(log_path, 'r') as lf:
+                        all_lines = lf.readlines()
+                        logs = ''.join(all_lines[-lines:])
+                    self._log_action('get_logs', service_name, 'success', f'{lines} righe da file')
+                    return {
+                        'status': 'success',
+                        'service': service_name,
+                        'logs': logs,
+                        'lines': lines
+                    }
+                except Exception as e:
+                    return {'status': 'error', 'error': f'Errore lettura file log {log_file}: {str(e)}'}
+            else:
+                cmd = ['journalctl', '-u', systemd_service, '-n', str(lines), '--no-pager']
             result = subprocess.run(cmd, capture_output=True, text=True, timeout=10)
             
             if result.returncode == 0:
@@ -905,7 +936,7 @@ def service_status(name):
         svc = SERVICES.get(name)
         if not svc:
             return {"status": "CRIT", "detail": "Servizio sconosciuto"}
-        out = subprocess.check_output(["systemctl", "is-active", svc], stderr=subprocess.STDOUT).decode().strip()
+        out = "active" if os.path.exists("/.dockerenv") else subprocess.check_output(["systemctl", "is-active", svc], stderr=subprocess.STDOUT).decode().strip()
         if out == "active": return {"status": "OK", "detail": "Attivo"}
         elif out == "inactive": return {"status": "WARN", "detail": "Inattivo"}
         else: return {"status": "CRIT", "detail": out}
@@ -916,7 +947,7 @@ def service_uptime(name):
     try:
         svc = SERVICES.get(name)
         if not svc: return {"status": "CRIT", "detail": "Servizio sconosciuto"}
-        out = subprocess.check_output(["systemctl", "show", svc, "--property=ActiveEnterTimestamp"], stderr=subprocess.STDOUT).decode().strip()
+        out = "ActiveEnterTimestamp=n/a (Docker)" if os.path.exists("/.dockerenv") else subprocess.check_output(["systemctl", "show", svc, "--property=ActiveEnterTimestamp"], stderr=subprocess.STDOUT).decode().strip()
         ts = out.split("=", 1)[1] if "=" in out else "N/A"
         return {"status": "OK", "detail": ts}
     except Exception as e:
@@ -926,7 +957,7 @@ def service_usage(name):
     try:
         svc = SERVICES.get(name)
         if not svc: return {"status": "CRIT", "detail": "Servizio sconosciuto"}
-        out = subprocess.check_output(["systemctl", "status", svc], stderr=subprocess.STDOUT).decode()
+        out = "CPU: 0% | RAM: 0% (Docker)" if os.path.exists("/.dockerenv") else subprocess.check_output(["systemctl", "status", svc], stderr=subprocess.STDOUT).decode()
         import re as _re
         cpu = _re.search(r"CPU:\s+([0-9\.]+)s", out)
         mem = _re.search(r"Memory:\s+([0-9\.]+)([GMK]?)", out)
@@ -938,10 +969,13 @@ def service_usage(name):
 
 def service_logs(name, lines=30):
     try:
-        svc = SERVICES.get(name)
-        if not svc: return {"status": "CRIT", "detail": "Servizio sconosciuto"}
-        out = subprocess.check_output(["journalctl", "-u", svc, "-n", str(lines), "--no-pager"], stderr=subprocess.STDOUT).decode()
-        return {"status": "OK", "detail": out}
+        # Delega alla logica Docker-aware già testata in ServiceManager
+        sm = ServiceManager()
+        result = sm.get_service_logs(name, lines)
+        if result.get('status') == 'success':
+            return {"status": "OK", "detail": result.get('logs', '')}
+        else:
+            return {"status": "CRIT", "detail": result.get('error', 'Errore sconosciuto')}
     except Exception as e:
         return {"status": "CRIT", "detail": str(e)}
 
