@@ -5,6 +5,20 @@ Tutte le modifiche importanti a Nanobot SOC Engine saranno documentate in questo
 Il formato è basato su [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 e questo progetto aderisce a [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [14.10.130] - 2026-08-04
+
+### Commits
+- 9263b47 Dashboard Threat Hunting: Route mancante aggiunta, template rigenerato, grafici funzionanti
+- 70403df chore: rimuovere osint_cache.json dal versionamento
+- 56994c8 chore: aggiungere file generati automaticamente a .gitignore
+- 4848f5e fix(service_manager): rendere il gestore servizi Docker-aware e case-insensitive
+- 3cfb391 fix: added git and safe.directory config for Release Manager
+- aaa13c3 fix: docker-aware healthcheck and added git to dockerfile
+- 72f5570 feat: completed Docker containerization with pinned dependencies
+- 46bd56f fix: updated TemplateResponse syntax for modern Starlette/FastAPI compatibility
+- 0378441 fix: esteso cutoff storico UBA a 7 giorni e aggiunta containerizzazione Docker
+- 017b2f0 fix: added httpx and pinned elasticsearch<9.0.0 for Docker compatibility
+
 ## [14.10.125] - 2026-08-01
 
 ### Commits
