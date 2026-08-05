@@ -177,6 +177,41 @@ Tutte le API key sono centralizzate in `config/secrets.env`:
     │     └─ Active Response Engine (ARE) con conferma umana      │
     └─────────────────────────────────────────────────────────────┘
 
+## 🐳 Deploy via Docker (Consigliato)
+
+Il sistema supporta nativamente la containerizzazione per un deployment rapido, isolato e privo di conflitti di dipendenze.
+
+### Prerequisiti
+- Docker Engine (v20.10+)
+- Docker Compose (v2.0+)
+
+### Avvio Rapido
+```bash
+# 1. Clona la repository
+git clone https://gitea.powerhouse.ddns.net:444/fabiopow/nanobot.git nanobot
+cd nanobot
+
+# 2. Configura le variabili d ambiente e i secrets
+cp config/secrets.env.example config/secrets.env
+nano config/secrets.env  # Inserisci le tue API key
+
+# 3. Avvia tutti i servizi in background
+docker compose up -d
+
+# 4. Verifica lo stato dei container
+docker compose ps
+
+# 5. Visualizza i log in tempo reale
+docker compose logs -f nanobot
+```
+
+### Gestione Container
+- **Riavvio**: `docker compose restart`
+- **Aggiornamento**: `docker compose pull && docker compose up -d`
+- **Stop completo**: `docker compose down`
+
+---
+
 ## 🚀 Quick Start
 
     # 1. Clone repository
