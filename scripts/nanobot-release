@@ -362,7 +362,14 @@ create_tag() {
     # CREAZIONE TAG
     # ============================================================================
     git tag -a "$version" -m "Release $version"
-    git push origin "$version"
+    
+# ============================================================================
+# FIX: CREDENZIALI GIT AUTOMATICHE (NO PROMPT)
+# ============================================================================
+export GIT_ASKPASS=/bin/true
+git config --global credential.helper '!f() { echo "username=${GITEA_USER}"; echo "password=${GITEA_PASS}"; }; f'
+
+git push origin "$version"
 
     log_success "Tag $version creato e pushato"
     # ============================================================================
