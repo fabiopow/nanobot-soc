@@ -1632,10 +1632,31 @@ async def soar_dashboard(request: Request):
             "SELECT ip, reason, timestamp, duration_minutes FROM bans WHERE ip IS NOT NULL AND TRIM(ip) != '' AND ip GLOB '[0-9]*.[0-9]*.[0-9]*.[0-9]*' ORDER BY timestamp DESC LIMIT 20"
         ).fetchall()
         
-        # Top Attori
-        actors = conn.execute(
-            "SELECT actor_name, COUNT(*) as count FROM bans WHERE actor_name IS NOT NULL AND actor_name != '' GROUP BY actor_name ORDER BY count DESC LIMIT 10"
-        ).fetchall()
+        # Top Attori (leggi dal file JSON per coerenza con la lista in basso)
+        from modules.net_utils import is_internal_ip
+        import datetime
+        actors_file = "/opt/nanobot/data/threat_actor_memory.json"
+        actors = []
+        if os.path.exists(actors_file):
+            try:
+                with open(actors_file, 'r') as f:
+                    actors_data = json.load(f)
+                cutoff = datetime.datetime.now() - datetime.timedelta(hours=24)
+                for actor_id, data in actors_data.items():
+                    last_seen = datetime.datetime.fromisoformat(data.get("last_seen", "1970-01-01"))
+                    if last_seen >= cutoff:
+                        # Escludi attori con solo IP interni
+                        known_ips = data.get("known_ips", [])
+                        has_external = any(not is_internal_ip(ip) for ip in known_ips if ip)
+                        if has_external or not known_ips:
+                            actors.append({
+                                "actor_name": data.get("name", actor_id),
+                                "count": data.get("total_events", 0)
+                            })
+                actors.sort(key=lambda x: x["count"], reverse=True)
+                actors = actors[:10]
+            except Exception as e:
+                print(f"Errore lettura attori da JSON: {e}")
         
         # Top Campagne
         campaigns = conn.execute(
@@ -1668,6 +1689,7 @@ async def soar_dashboard(request: Request):
         return templates.TemplateResponse("soar_dashboard.html", {
             "request": request,
             "multi_vectors": multi_vectors[:15],
+            "unique_actors_count": len(actors),
             "auto_bans": [dict(row) for row in auto_bans],
             "actors": [dict(row) for row in actors],
             "campaigns": [dict(row) for row in campaigns],

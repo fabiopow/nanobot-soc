@@ -184,3 +184,20 @@ def classify_ip(ip: str, asn_org: str | None = None) -> str:
 
 # --- FUNZIONI CONDIVISE DI VALIDAZIONE IP ---
 import ipaddress
+
+# --- FUNZIONI CONDIVISE DI VALIDAZIONE IP (Aggiunte per fix refactor) ---
+import ipaddress
+
+def is_private_ip(ip_str: str) -> bool:
+    """
+    Verifica se un indirizzo IP è privato/interno (RFC 1918, loopback, link-local).
+    Implementazione canonica e sicura basata sul modulo standard ipaddress.
+    """
+    try:
+        ip = ipaddress.ip_address(str(ip_str).strip())
+        return ip.is_private
+    except ValueError:
+        return False
+
+# Alias per retrocompatibilità con il codice che usa il vecchio nome
+is_internal_ip = is_private_ip
