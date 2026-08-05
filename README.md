@@ -1,4 +1,4 @@
-# 🤖 Nanobot SOC - XDR Engine v14.10.130
+# 🤖 Nanobot SOC - XDR Engine v14.10.134
 
 **Sistema di difesa attivo enterprise-grade con integrazione OSINT multipla**
 
@@ -252,4 +252,4 @@ Telegram: @fabiopow
 
 ---
 
-**🚀 Nanobot SOC v14.10.130 - Enterprise XDR con AI**
+**🚀 Nanobot SOC v14.10.134 - Enterprise XDR con AI**
