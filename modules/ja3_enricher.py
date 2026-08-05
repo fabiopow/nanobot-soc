@@ -1,5 +1,6 @@
 # modules/ja3_enricher.py
 import sys
+from modules.ja3_utils import load_ja3_intel, load_cache, save_cache, lookup_ja3_api, check_ja3
 sys.path.insert(0, "/opt/nanobot")
 
 import subprocess
@@ -35,67 +36,6 @@ JA3_BATCH_FLUSH_SECONDS = 2
 JA3_BATCH_LAST_FLUSH = 0
 JA3_EVENT_CACHE_TIME = {}
 JA3_EVENT_CACHE_SECONDS = 30   
-
-def load_ja3_intel():
-    try:
-        if os.path.exists(INTEL_PATH):
-            with open(INTEL_PATH, 'r') as f:
-                return json.load(f)
-    except Exception:
-        pass
-    return {"known_malware": {}, "known_tor": {}, "known_benign": {}}
-
-def load_cache():
-    try:
-        if os.path.exists(CACHE_PATH):
-            with open(CACHE_PATH, 'r') as f:
-                return json.load(f)
-    except Exception:
-        pass
-    return {}
-
-def save_cache(cache_data):
-    try:
-        with open(CACHE_PATH, 'w') as f:
-            json.dump(cache_data, f, indent=2)
-    except Exception:
-        pass
-
-def lookup_ja3_api(ja3_hash, cache):
-    if ja3_hash in cache:
-        return cache[ja3_hash]
-    try:
-        response = requests.get(f"https://ja3er.com/search/{ja3_hash}", timeout=3)
-        if response.status_code == 200:
-            data = response.json()
-            if isinstance(data, list) and len(data) > 0:
-                tags = data[0].get("tags", [])
-                count = data[0].get("count", 0)
-                name = data[0].get("name", "Unknown")
-                if isinstance(name, list): name = ", ".join(name)
-                result = {"status": "WARN", "name": f"API: {name}" if name != "Unknown" else "Known Fingerprint", "type": "api_lookup", "api_count": count, "tags": tags}
-            else:
-                result = {"status": "UNKNOWN", "name": "Unknown", "type": "unknown", "api_count": 0, "tags": []}
-        else:
-            result = {"status": "UNKNOWN", "name": "API Error", "type": "unknown", "api_count": 0, "tags": []}
-    except Exception:
-        result = {"status": "UNKNOWN", "name": "API Unreachable", "type": "unknown", "api_count": 0, "tags": []}
-    cache[ja3_hash] = result
-    save_cache(cache)
-    return result
-
-def check_ja3(ja3, ja3s, intel, cache):
-    for j in [ja3, ja3s]:
-        if not j: continue
-        if j in intel.get("known_malware", {}):
-            return {"status": "CRIT", "name": intel["known_malware"][j], "type": "malware", "api_count": 0, "tags": ["malware", "c2"]}
-        if j in intel.get("known_tor", {}):
-            return {"status": "WARN", "name": intel["known_tor"][j], "type": "tor", "api_count": 0, "tags": ["tor", "anonymizer"]}
-        if j in intel.get("known_benign", {}):
-            return {"status": "OK", "name": intel["known_benign"][j], "type": "benign", "api_count": 0, "tags": ["benign", "browser"]}
-    if ja3:
-        return lookup_ja3_api(ja3, cache)
-    return {"status": "UNKNOWN", "name": "No JA3 Hash", "type": "unknown", "api_count": 0, "tags": []}
 
 def get_mitre_techniques(description):
     try:
