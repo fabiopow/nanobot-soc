@@ -93,3 +93,4 @@ modules/hunt/osint_cache.json
 
 # File di audit generati automaticamente
 audit_system/service_logs/service_audit_*.json
+README.md.bak_*
