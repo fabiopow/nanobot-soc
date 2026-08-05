@@ -180,3 +180,7 @@ def classify_ip(ip: str, asn_org: str | None = None) -> str:
     
     asn_class = classify_asn_org(asn_org)
     return f"EXTERNAL_{asn_class}" if asn_class != "UNKNOWN" else "EXTERNAL"
+
+
+# --- FUNZIONI CONDIVISE DI VALIDAZIONE IP ---
+import ipaddress
