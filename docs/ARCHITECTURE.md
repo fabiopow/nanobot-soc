@@ -1,4 +1,4 @@
-# 🏗️ Architettura di Sistema - Nanobot SOC v14.10.136
+# 🏗️ Architettura di Sistema - Nanobot SOC v14.10.137
 
 Questo documento descrive l'architettura tecnica, i flussi di dati e i componenti fondamentali del sistema Nanobot SOC Enterprise.
 
