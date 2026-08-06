@@ -4,12 +4,12 @@
 ### 📄 2. Contenuto per `docs/snapshot_tecnico.md`
 
 ```markdown
-# 📸 Snapshot Tecnico - Nanobot SOC v14.10.130
+# 📸 Snapshot Tecnico - Nanobot SOC v14.10.136
 
 Questo documento fornisce una fotografia tecnica dello stato attuale del sistema, delle modifiche critiche recenti e delle metriche di performance.
 
 ## 📌 Informazioni di Versione
-- **Versione**: v14.10.130
+- **Versione**: v14.10.136
 - **Data Release**: 04 Agosto 2026
 - **Stato**: Production Ready (Stabile)
 - **Python**: 3.10+ (Raccomandato 3.12+)
@@ -17,7 +17,7 @@ Questo documento fornisce una fotografia tecnica dello stato attuale del sistema
 
 ---
 
-## 🚨 Modifiche Critiche & Fix Recenti (v14.10.130)
+## 🚨 Modifiche Critiche & Fix Recenti (v14.10.136)
 
 ### 1. 🛡️ Security Hardening (Git & Secrets)
 - **Fix Critico**: Rimozione forzata di credenziali in chiaro dagli URL di configurazione Git (`git remote set-url`).

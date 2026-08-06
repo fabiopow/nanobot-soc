@@ -1,4 +1,4 @@
-# 📘 Nanobot SOC - Reference Comandi Telegram (v14.10.130)
+# 📘 Nanobot SOC - Reference Comandi Telegram (v14.10.136)
 
 Questo documento elenca tutti i **288 comandi** disponibili nel bot Telegram di Nanobot SOC, organizzati per categoria funzionale.
 
