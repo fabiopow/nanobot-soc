@@ -1082,7 +1082,7 @@ def handle_topproto():
         resp = requests.post(
             url, 
             headers=headers, 
-            auth=('elastic', 'Power_000'), 
+            auth=('elastic', os.environ.get('ELASTIC_PASS', 'changeme')), 
             json=query, 
             verify=False, 
             timeout=10

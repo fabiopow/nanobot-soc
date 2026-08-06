@@ -123,7 +123,7 @@ def get_recent_threats(limit=100) -> list:
         response = requests.post(
             url,
             json=query,
-            auth=("elastic", "Power_000"),
+            auth=("elastic", os.environ.get("ELASTIC_PASS", "changeme")),
             verify=False,
             timeout=10
         )

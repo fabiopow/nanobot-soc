@@ -47,7 +47,7 @@ def get_fakedns_status():
         }
 
         url = "https://127.0.0.1:9200/.ds-logs-suricata.eve-*/_search"
-        response = requests.post(url, json=query, auth=("elastic", "Power_000"), verify=False, timeout=10)
+        response = requests.post(url, json=query, auth=("elastic", os.environ.get("ELASTIC_PASS", "changeme")), verify=False, timeout=10)
 
         if response.status_code == 200:
             hits = response.json().get('hits', {}).get('hits', [])

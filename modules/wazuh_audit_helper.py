@@ -4,7 +4,7 @@ urllib3.disable_warnings()
 
 def get_wazuh_vulnerabilities(ip):
     try:
-        r = requests.post("https://localhost:9200/_search", json={"size":100, "query":{"bool":{"must":[{"match":{"agent.ip":ip}}, {"match":{"rule.groups":"vulnerability-detector"}}]}}, "sort":[{"@timestamp":{"order":"desc"}}]}, auth=("elastic", "Power_000"), verify=False, timeout=15, proxies={"http":None, "https":None})
+        r = requests.post("https://localhost:9200/_search", json={"size":100, "query":{"bool":{"must":[{"match":{"agent.ip":ip}}, {"match":{"rule.groups":"vulnerability-detector"}}]}}, "sort":[{"@timestamp":{"order":"desc"}}]}, auth=("elastic", os.environ.get("ELASTIC_PASS", "changeme")), verify=False, timeout=15, proxies={"http":None, "https":None})
         r.raise_for_status()
         hits = r.json()["hits"]["hits"]
         total = r.json()["hits"]["total"]["value"]
