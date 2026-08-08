@@ -4203,30 +4203,27 @@ async def get_persona_risk_table():
     except Exception as e:
         return {"success": False, "error": str(e)}
 
-
 # === ARCHIVIO REPORT GIORNALIERI ===
 @app.get("/reports")
-async def reports_archive(request: Request):
-    """Pagina archivio report giornalieri"""
+async def reports_archive(request: Request, page: int = 1):
+    """Pagina archivio report giornalieri con paginazione."""
     import os
     from datetime import datetime
-    
+
+    REPORTS_PER_PAGE = 20
     reports_dir = "/opt/nanobot/data/reports"
-    reports = []
-    
+    all_reports = []
+
     if os.path.exists(reports_dir):
         for filename in sorted(os.listdir(reports_dir), reverse=True):
             if filename.startswith("report_") and filename.endswith(".html"):
                 filepath = os.path.join(reports_dir, filename)
                 stat = os.stat(filepath)
-                
-                # Estrai data e ora dal filename (report_YYYYMMDD_HHMMSS.html)
                 try:
                     ts = filename.replace("report_", "").replace(".html", "")
                     date_str = f"{ts[6:8]}/{ts[4:6]}/{ts[0:4]}"
                     time_str = f"{ts[9:11]}:{ts[11:13]}:{ts[13:15]}"
-                    
-                    reports.append({
+                    all_reports.append({
                         "filename": filename,
                         "date": date_str,
                         "time": time_str,
@@ -4234,10 +4231,21 @@ async def reports_archive(request: Request):
                     })
                 except:
                     continue
-    
+
+    # Paginazione
+    total_reports = len(all_reports)
+    total_pages = max(1, (total_reports + REPORTS_PER_PAGE - 1) // REPORTS_PER_PAGE)
+    page = max(1, min(page, total_pages))  # Clamp tra 1 e total_pages
+    start = (page - 1) * REPORTS_PER_PAGE
+    end = start + REPORTS_PER_PAGE
+    reports = all_reports[start:end]
+
     return templates.TemplateResponse("reports_archive.html", {
         "request": request,
-        "reports": reports
+        "reports": reports,
+        "page": page,
+        "total_pages": total_pages,
+        "total_reports": total_reports,
     })
 
 @app.api_route("/reports/{filename}", methods=["GET", "HEAD", "OPTIONS"])

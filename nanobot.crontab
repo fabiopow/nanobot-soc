@@ -30,6 +30,9 @@
 # Pulizia automatica log Suricata più vecchi di 7 giorni (ore 04:00)
 0 4 * * * find /var/log/suricata/ -type f \( -name "*.gz" -o -name "eve.json.*" \) -mtime +7 -delete
 
+# Pulizia report giornalieri più vecchi di 365 giorni (ore 04:30)
+30 4 * * * find /opt/nanobot/data/reports/ -name "report_*.html" -type f -mtime +365 -delete >> /opt/nanobot/logs/cron_report.log 2>&1
+
 # ------------------------------------------------------------------------------
 # THREAT INTELLIGENCE & FINGERPRINTING
 # ------------------------------------------------------------------------------
