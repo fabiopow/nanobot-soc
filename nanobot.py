@@ -5655,101 +5655,14 @@ def handle_command(text_input, m_obj=None):
         return
 
     # ---------------------------------------------------------
-    # AUTO-INVESTIGATE (SOC AUTONOMO)
+    # AUTO-INVESTIGATE (SOC AUTONOMO) — Routing modulare
     # ---------------------------------------------------------
     if cmd == "/auto_investigate":
         try:
-            from modules.auto_investigate import (
-                is_enabled, enable, disable, run_manual
-            )
-            from modules.auto_investigate.config import (
-                MIN_SEVERITY, COOLDOWN_MINUTES, MAX_INVESTIGATIONS_PER_HOUR
-            )
-            
-            # Nessun argomento → mostra help
-            if len(parts) < 2:
-                status = "🟢 ATTIVO" if is_enabled() else "🔴 DISATTIVO"
-                return (
-                    f"🤖 **Auto-Investigation**\n\n"
-                    f"Stato: {status}\n\n"
-                    f"**Uso**: `/auto_investigate <azione>`\n\n"
-                    f"• `on` - Attiva investigazione automatica\n"
-                    f"• `off` - Disattiva investigazione automatica\n"
-                    f"• `status` - Mostra stato corrente\n"
-                    f"• `config` - Mostra configurazione\n"
-                    f"• `run <IP>` - Investigazione manuale su IP specifico\n"
-                    f"• `run <IP> force` - Forza investigazione (ignora cooldown)"
-                )
-            
-            action = parts[1].lower()
-            
-            # === ON/OFF ===
-            if action == "on":
-                enable()
-                return (
-                    f"🟢 **Auto-Investigation ATTIVATA**\n\n"
-                    f"Il SOC indagherà automaticamente sugli alert con "
-                    f"severity >= `{MIN_SEVERITY.upper()}`"
-                )
-            
-            elif action == "off":
-                disable()
-                return (
-                    f"🔴 **Auto-Investigation DISATTIVATA**\n\n"
-                    f"Le investigazioni automatiche sono state fermate"
-                )
-            
-            # === STATUS ===
-            elif action == "status":
-                status = "🟢 ATTIVO" if is_enabled() else "🔴 DISATTIVO"
-                return f"🤖 **Auto-Investigation**\n\nStato: {status}"
-            
-            # === CONFIG ===
-            elif action == "config":
-                return (
-                    f"⚙️ **Configurazione Auto-Investigation**\n\n"
-                    f"• **Severity minima**: `{MIN_SEVERITY.upper()}`\n"
-                    f"• **Cooldown IP**: {COOLDOWN_MINUTES} minuti\n"
-                    f"• **Rate limit**: {MAX_INVESTIGATIONS_PER_HOUR} investigazioni/ora\n\n"
-                    f"📁 Report salvati in: `/opt/nanobot/data/investigations/`\n\n"
-                    f"_Per modificare, edita `modules/auto_investigate/config.py`_"
-                )
-            
-            # === RUN MANUALE ===
-            elif action == "run":
-                if len(parts) < 3:
-                    return "❌ **Uso**: `/auto_investigate run <IP> [force]`"
-                
-                target_ip = parts[2].strip()
-                force = len(parts) >= 4 and parts[3].lower() == "force"
-                
-                # Avvia investigazione manuale
-                if force:
-                    header = f"🚀 **Forzo investigazione manuale su** `{target_ip}` (cooldown ignorato)...\n"
-                else:
-                    header = f"🔍 **Avvio investigazione manuale su** `{target_ip}`...\n"
-                
-                # Invia messaggio "sto lavorando" subito (UX migliore)
-                # Uso le funzioni già disponibili nello scope di nanobot.py (no import locale)
-                try:
-                    chat_id = int(get_telegram_chat_id())
-                    if chat_id:
-                        send_message(chat_id, header + "⏳ Questo processo può richiedere 1-3 minuti")
-                except Exception:
-                    pass
-                
-                # Esegui investigazione (sincrono, blocca fino a completamento)
-                result = run_manual(target_ip, force=force)
-                return result
-            
-            else:
-                return (
-                    f"❌ **Azione non valida**: `{action}`\n\n"
-                    f"Usa: `on`, `off`, `status`, `config`, `run <IP>`"
-                )
-        
+            from modules.auto_investigate.dispatcher import dispatch
+            return dispatch(parts)
         except Exception as e:
-            logger.error(f"[AutoInvestigate] Errore comando: {e}", exc_info=True)
+            logger.error(f"[AutoInvestigate] Errore dispatcher: {e}", exc_info=True)
             return f"❌ Errore modulo Auto-Investigate: `{str(e)[:200]}`"
 
     # ---------------------------------------------------------
