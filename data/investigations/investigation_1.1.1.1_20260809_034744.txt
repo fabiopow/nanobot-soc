@@ -1,0 +1,74 @@
+🔍 **AUTO-INVESTIGAZIONE**
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+🎯 **Target**: `1.1.1.1`
+📅 **Data**: 2026-08-09 03:47:44
+⚡ **Trigger**: telegram_alert
+🔴 **Severity**: high
+
+**OSINTIP**
+📑 <b>INTEL REPORT:</b> <code>1.1.1.1</code>
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+<b>[ 🆔 IDENTITY ]</b>
+🌐 <b>Infra:</b> <code>CDN</code>
+🏢 <b>Org:</b> <code>Cloudflare, Inc.</code>
+🌍 <b>Loc:</b> 🏳️ <code>Unknown</code>
+🔗 <b>rDNS:</b> <code>one.one.one.one</code>
+
+<b>[ 🛡️ SECURITY ]</b>
+🚦 <b>Verdict:</b> 🟢 <b>BASSO – NESSUN EVENTO DI SICUREZZA OSSERVATO, PROFILO OSINT NEUTRO.</b>
+🔊 <b>Noise:</b> <code>Alto (nodo CDN, traffico eterogeneo)</code>
+🧬 <b>Patterns:</b>
+ • Nodo CDN (edge distribuito)
+
+<b>[ 🔬 BEHAVIOR ]</b>
+<i>Comportamento tipico di nodo CDN: traffico distribuito, non riconducibile a un singolo host applicativo.</i>
+
+<b>[ 💡 SOC ACTION ]</b>
+> Non interpretare il traffico come proveniente da un singolo host: i nodi CDN servono molti clienti simultaneamente. Correlare con Host Header, SNI e log del Web Application Firewall (WAF).
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+⚡️ <b>TRIAGE ACTION PLAN:</b>
+├─ <code>/summary 1.1.1.1</code> (CTI & Kill Chain)
+├─ <code>/advisor 1.1.1.1</code> (AI Threat mitigation)
+├─ <code>/correlate 1.1.1.1</code> (SOC Brain Analysis)
+└─ <code>/huntip 1.1.1.1</code> (Targeted search)
+
+━━━━━━━━━━━━━━━━━━━━━━
+🛰️ **OTX AlienVault**
+`1.1.1.1` → Nessun pulse associato.
+
+**HUNTIP**
+⚠️ Nessun risultato
+
+**INCIDENT**
+🕒 **INCIDENT TIMELINE: 1.1.1.1**
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+🔍 **ALTRI EVENTI** (1)
+🧬 `[03:47:21]` **ATTR_CHANGE**
+└ Profile: 🟢 NOMINALE | Score: 10
+
+**STATSANALYST**
+🕵️‍♂️ *SURICATA ANALYST REPORT*
+━━━━━━━━━━━━━━━
+🔬 *Deep Analyst Investigation*
+
+**MAP**
+⚠️ Nessun risultato
+
+**INCIDENT AI**
+🤖 **NARRATIVA AI MULTI-LAYER**
+**Sintesi Operativa:**
+L'host 1.1.1.1 ha registrato un evento `ATTR_CHANGE` sul profilo utente, con un punteggio di rischio nominale (10). Successivamente, l'arricchimento AI ha confermato un DNS Anomaly Score nominale (0.0).
+
+**Analisi Moduli:**
+*   **L7 (Network):** Nessun evento L7 specifico è stato fornito, ma l'arricchimento DNS nominale suggerisce assenza di anomalie a livello di risoluzione nomi.
+*   **Persona (Utente/Entità):** L'evento `ATTR_CHANGE` indica una modifica a un attributo del profilo utente. Il punteggio di rischio nominale (10) suggerisce che la modifica è stata considerata benigna o conforme alle policy.
+*   **Policy:** L'evento `ATTR_CHANGE` è stato valutato come nominale, indicando che la modifica rientrava probabilmente nei parametri consentiti dalle policy di sicurezza o che non ha innescato violazioni.
+
+**Rischio:** Basso. Gli eventi indicano un comportamento nominale e l'assenza di anomalie significative.
+
+**Azione Suggerita:**
+Nessuna azione immediata richiesta. Monitorare l'host e l'utente associato per eventuali futuri eventi anomali, specialmente se si verificano ulteriori modifiche al profilo o attività insolite.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+✅ **Investigazione completata**

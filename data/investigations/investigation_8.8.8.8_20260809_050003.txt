@@ -1,0 +1,84 @@
+🔍 **AUTO-INVESTIGAZIONE**
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+🎯 **Target**: `8.8.8.8`
+📅 **Data**: 2026-08-09 05:00:03
+⚡ **Trigger**: MANUAL_RUN
+🔴 **Severity**: manual
+
+**OSINTIP**
+📑 <b>INTEL REPORT:</b> <code>8.8.8.8</code>
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+<b>[ 🆔 IDENTITY ]</b>
+🌐 <b>Infra:</b> <code>CLOUD</code>
+🏢 <b>Org:</b> <code>Google LLC</code>
+🌍 <b>Loc:</b> 🇺🇸 <code>United States</code>
+🔗 <b>rDNS:</b> <code>dns.google</code>
+
+<b>[ 🛡️ SECURITY ]</b>
+🚦 <b>Verdict:</b> 🟡 <b>MODERATO – INFRASTRUTTURA CLOUD CON EVENTI DI SICUREZZA OSSERVATI.</b>
+🔊 <b>Noise:</b> <code>Alto (cloud con attività osservata)</code>
+🧬 <b>Patterns:</b>
+ • DNS-heavy (resolver / servizi DNS pubblici)
+ • Infrastruttura Cloud (attività osservata)
+
+<b>[ 🔬 BEHAVIOR ]</b>
+<i>Comportamento compatibile con automazione o servizi non esposti su infrastruttura cloud.</i>
+
+<b>[ 💡 SOC ACTION ]</b>
+> Correlare gli eventi con il contesto applicativo: gli IP cloud possono ospitare sia servizi legittimi sia automazioni malevole. Valutare pattern temporali e volumetrici per distinguere bot da utenti.
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+⚡️ <b>TRIAGE ACTION PLAN:</b>
+├─ <code>/summary 8.8.8.8</code> (CTI & Kill Chain)
+├─ <code>/advisor 8.8.8.8</code> (AI Threat mitigation)
+├─ <code>/correlate 8.8.8.8</code> (SOC Brain Analysis)
+└─ <code>/huntip 8.8.8.8</code> (Targeted search)
+
+━━━━━━━━━━━━━━━━━━━━━━
+🛰️ **OTX AlienVault**
+`8.8.8.8` → Nessun pulse associato.
+
+**HUNTIP**
+⚠️ Nessun risultato
+
+**INCIDENT**
+🕒 **INCIDENT TIMELINE: 8.8.8.8**
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+🧠 **NARRATIVA ANALISTA**
+Nessuna attività di rete rilevata.
+
+
+📊 **ATTIVITÀ DI RETE** (Top 10)
+
+📈 **Summary**: 100 eventi → 0 destinazioni
+
+🔍 **ALTRI EVENTI** (1)
+🧬 `[04:59:41]` **ATTR_CHANGE**
+└ Profile: 🟢 NOMINALE | Score: 10
+
+**STATSANALYST**
+🕵️‍♂️ *SURICATA ANALYST REPORT*
+━━━━━━━━━━━━━━━
+🔬 *Deep Analyst Investigation*
+
+**MAP**
+⚠️ Nessun risultato
+
+**INCIDENT AI**
+🤖 **NARRATIVA AI MULTI-LAYER**
+**Sintesi Operativa:**
+L'host 8.8.8.8 ha mostrato un cambiamento nell'attributo del profilo da "NOMINALE" con uno score di 10. L'arricchimento AI successivo ha confermato un DNS Anomaly Score di 0.0, mantenendo lo stato "NOMINALE".
+
+**Analisi Moduli:**
+*   **L7 (Network):** Non sono presenti dati diretti di traffico L7, ma l'assenza di anomalie DNS suggerisce un comportamento di rete standard per il servizio DNS di Google.
+*   **Persona:** L'host 8.8.8.8 è un DNS pubblico di Google, quindi non è associato a una "persona" utente. Il cambiamento di attributo potrebbe riferirsi a un parametro interno del sistema di monitoraggio.
+*   **Policy:** Non ci sono indicazioni di violazioni di policy.
+
+**Rischio:**
+Il rischio è **BASSO**. Nonostante il cambiamento di attributo, l'assenza di anomalie DNS e lo score nominale indicano che l'host sta operando come previsto. Il cambiamento potrebbe essere dovuto a una normale variazione di un parametro di monitoraggio interno.
+
+**Azione Suggerita:**
+**Monitoraggio Continuo:** Mantenere un monitoraggio standard sull'host 8.8.8.8. Non sono necessarie azioni immediate.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+✅ **Investigazione completata**

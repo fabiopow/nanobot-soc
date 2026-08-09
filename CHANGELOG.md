@@ -5,6 +5,37 @@ Tutte le modifiche importanti a Nanobot SOC Engine saranno documentate in questo
 Il formato è basato su [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 e questo progetto aderisce a [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [14.10.139] - 2026-08-09
+
+### Added
+- **🤖 Autonomous SOC - Auto-Investigation Engine**: sistema SOAR autonomo che indaga automaticamente sugli alert
+  - Pipeline completa: `/osintip` → `/huntip` → `/incident` → `/statsanalyst` → `/map` → `/incident ai`
+  - Hook automatico su `telegram_alert.py` per trigger investigazioni
+  - Cooldown persistente su SQLite (30 minuti, configurabile)
+  - Rate limiting: max 5 investigazioni/ora
+  - Severity filter: solo alert HIGH/CRITICAL
+  - Comando `/auto_investigate` con azioni: `on`, `off`, `status`, `config`, `run <IP>`, `run <IP> force`
+  - Report salvati in `/opt/nanobot/data/investigations/`
+  - Nuova sezione "🤖 Autonomous SOC" nell'help (294 comandi totali)
+
+### Security
+- Tutti i comandi auto-investigation ereditano le protezioni esistenti (whitelist, blacklist, timeout)
+- Cooldown e rate limit prevengono abuso e loop infiniti
+
+### Testing
+- Aggiunto `tests/test_auto_investigate.py` per verifica hook automatico
+
+- 4f4a903 feat: retention report 365gg + paginazione archivio (20/pagina)
+- 6e46565 docs: update documentation and remove personal references for public release
+- 20be6f4 security: definitively remove hardcoded 'Power_000' password
+- 5e514a7 security: remove hardcoded credentials from Python modules
+- 0331be6 fix: configure automatic Git credentials in nanobot-release script
+- e2c7a99 fix: align SOAR dashboard KPI, cleanup test data, and bump version to v14.10.134
+- 7f14372 fix: align SOAR dashboard KPI and cleanup all test data
+- c5eac71 fix: align SOAR dashboard KPI and cleanup all test data
+- fe64f0b fix: align SOAR dashboard KPI and cleanup test data
+- 680e2a8 refactor: unified is_internal_ip/is_private_ip into net_utils.py
+
 ## [14.10.137] - 2026-08-06
 
 ### Commits

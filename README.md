@@ -1,4 +1,4 @@
-# 🤖 Nanobot SOC - XDR Engine v14.10.137
+# 🤖 Nanobot SOC - XDR Engine v14.10.138
 
 **Sistema di difesa attivo enterprise-grade con integrazione OSINT multipla**
 
@@ -52,6 +52,31 @@ Nanobot SOC è un sistema XDR (Extended Detection and Response) completo che int
 - **Tutor SOC**: Formazione e workflow
 - **Incident AI**: 10 modalità di analisi (DFIR, Executive, Root Cause, etc.)
 - **Narrative generation**: Story-telling automatico incidenti
+
+
+### 🤖 Autonomous SOC - Auto-Investigation Engine (v14.10.139)
+
+**SOAR autonomo** che indaga automaticamente sugli alert con severity HIGH/CRITICAL:
+
+- **Pipeline completa**: OSINT → Hunting → Incident → Stats → Map → AI Summary
+- **Hook automatico**: trigger su ogni send_alert() da Suricata/anomaly
+- **Cooldown persistente**: 30 minuti per IP (evita re-investigazioni)
+- **Rate limiting**: max 5 investigazioni/ora
+- **Report salvati**: /opt/nanobot/data/investigations/
+- **Comando Telegram**: /auto_investigate (on/off/status/config/run)
+
+**Esempio report automatico:**
+
+    AUTO-INVESTIGAZIONE
+    Target: 1.2.3.4
+    Data: 2026-08-09 05:47:44
+    Trigger: telegram_alert
+    Severity: high
+
+    OSINTIP -> Cloudflare CDN (basso rischio)
+    HUNTIP -> Nessun evento
+    INCIDENT -> Timeline con ATTR_CHANGE
+    AI SUMMARY -> Rischio basso, comportamento nominale
 
 ### 🔥 Active Response Engine (ARE)
 
@@ -139,7 +164,7 @@ Tutte le API key sono centralizzate in `config/secrets.env`:
 
 | Metrica | Valore |
 |---------|--------|
-| **Import time** | 2.753s (288 comandi) |
+| **Import time** | 2.936s (288 comandi) |
 | **Fusion Engine init** | 0.039s |
 | **Profile Engine init** | 0.224s |
 | **Response time** | <200ms |
@@ -252,4 +277,4 @@ Telegram: @fabiopow
 
 ---
 
-**🚀 Nanobot SOC v14.10.137 - Enterprise XDR con AI**
+**🚀 Nanobot SOC v14.10.138 - Enterprise XDR con AI**
