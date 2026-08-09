@@ -10,12 +10,6 @@ logger = logging.getLogger(__name__)
 def dispatch(parts):
     """
     Entry point per tutti i comandi /auto_investigate.
-    
-    Args:
-        parts: lista di parti del comando (es. ['/auto_investigate', 'run', '8.8.8.8'])
-    
-    Returns:
-        Risposta testuale da inviare a Telegram
     """
     # Nessun argomento → help
     if len(parts) < 2:
@@ -37,14 +31,16 @@ def dispatch(parts):
         from .commands_host import handle_host_investigation
         return handle_host_investigation(parts)
     
+    elif action == "user":
+        from .commands_user import handle_user_investigation
+        return handle_user_investigation(parts)
+    
     # Qui verranno aggiunti i nuovi comandi nelle fasi successive:
-    # elif action == "host": ...
-    # elif action == "user": ...
     # elif action == "campaign": ...
     # elif action == "baseline": ...
     
     else:
         return (
             f"❌ **Azione non valida**: `{action}`\n\n"
-            f"Usa: `on`, `off`, `status`, `config`, `run <IP>`, `host <hostname|IP>`"
+            f"Usa: `on`, `off`, `status`, `config`, `run <IP>`, `host <hostname|IP>`, `user <username>`"
         )

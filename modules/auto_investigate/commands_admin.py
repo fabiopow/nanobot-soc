@@ -15,12 +15,16 @@ def cmd_help():
         f"🤖 **Auto-Investigation**\n\n"
         f"Stato: {status}\n\n"
         f"**Uso**: `/auto_investigate <azione>`\n\n"
+        f"**Gestione**:\n"
         f"• `on` - Attiva investigazione automatica\n"
         f"• `off` - Disattiva investigazione automatica\n"
         f"• `status` - Mostra stato corrente\n"
-        f"• `config` - Mostra configurazione\n"
-        f"• `run <IP>` - Investigazione manuale su IP specifico\n"
-        f"• `run <IP> force` - Forza investigazione (ignora cooldown)"
+        f"• `config` - Mostra configurazione\n\n"
+        f"**Investigazioni manuali**:\n"
+        f"• `run <IP>` - Investigazione su IP specifico\n"
+        f"• `run <IP> force` - Forza (ignora cooldown)\n"
+        f"• `host <hostname|IP>` - Investigazione host (Persona+UBA)\n"
+        f"• `user <username>` - Investigazione utente (UBA+Forensics)"
     )
 
 
