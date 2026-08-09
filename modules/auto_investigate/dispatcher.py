@@ -33,6 +33,10 @@ def dispatch(parts):
         from .commands_ip import handle_run_ip
         return handle_run_ip(parts)
     
+    elif action == "host":
+        from .commands_host import handle_host_investigation
+        return handle_host_investigation(parts)
+    
     # Qui verranno aggiunti i nuovi comandi nelle fasi successive:
     # elif action == "host": ...
     # elif action == "user": ...
@@ -42,5 +46,5 @@ def dispatch(parts):
     else:
         return (
             f"❌ **Azione non valida**: `{action}`\n\n"
-            f"Usa: `on`, `off`, `status`, `config`, `run <IP>`"
+            f"Usa: `on`, `off`, `status`, `config`, `run <IP>`, `host <hostname|IP>`"
         )

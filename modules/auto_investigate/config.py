@@ -1,37 +1,43 @@
+# -*- coding: utf-8 -*-
 """
-Configurazione per Auto-Investigation Pipeline
+Configurazione Auto-Investigation
+Definisce soglie, timeout e parametri operativi
 """
 
-# === SOGLIE DI ATTIVAZIONE ===
-# Attiva investigazione automatica solo per alert con severity >= MIN_SEVERITY
-MIN_SEVERITY = "high"  # low | medium | high | critical
+# === THRESHOLDS ===
+# Severity minima per trigger automatico (low, medium, high, critical)
+MIN_SEVERITY = "high"
 
-# === COOLDOWN ===
-# Non re-investiga lo stesso IP per COOLDOWN_MINUTES minuti
+# Cooldown per evitare investigazioni ripetute (minuti)
 COOLDOWN_MINUTES = 30
 
-# === RATE LIMITING ===
-# Massimo MAX_INVESTIGATIONS_PER_HOUR investigazioni all'ora
+# Rate limit investigazioni per ora
 MAX_INVESTIGATIONS_PER_HOUR = 5
 
-# === PIPELINE ===
-# Timeout per ogni comando della pipeline (secondi)
-COMMAND_TIMEOUT = 30
-AI_COMMAND_TIMEOUT = 60  # Comandi AI possono essere più lenti
+# === IP PIPELINE ===
+# Sequenza comandi per investigazione IP
+IP_PIPELINE_COMMANDS = [
+    {"cmd": "/osintip", "timeout": 30},
+    {"cmd": "/huntip", "timeout": 60},
+    {"cmd": "/incident", "timeout": 30},
+    {"cmd": "/statsanalyst", "timeout": 30},
+    {"cmd": "/map", "timeout": 30},
+    {"cmd": "/incident ai", "timeout": 60},
+]
 
-# Sequenza comandi da eseguire (ordine importante)
-PIPELINE_COMMANDS = [
-    {"cmd": "/osintip", "timeout": COMMAND_TIMEOUT},
-    {"cmd": "/huntip", "timeout": COMMAND_TIMEOUT},
-    {"cmd": "/incident", "timeout": COMMAND_TIMEOUT},
-    {"cmd": "/statsanalyst", "timeout": COMMAND_TIMEOUT},
-    {"cmd": "/map", "timeout": COMMAND_TIMEOUT},
-    {"cmd": "/incident ai", "timeout": AI_COMMAND_TIMEOUT},  # AI summary finale
+# === HOST PIPELINE ===
+# Sequenza comandi per investigazione host
+HOST_PIPELINE_COMMANDS = [
+    {"cmd": "/host", "timeout": 30},
+    {"cmd": "/hostprofile", "timeout": 60},
+    {"cmd": "/persona", "timeout": 30},
+    {"cmd": "/incident", "timeout": 30},
+    {"cmd": "/incident ai", "timeout": 60},
 ]
 
 # === REPORT ===
-# Salva report in questa directory
+# Directory dove salvare i report
 REPORT_DIR = "/opt/nanobot/data/investigations"
 
-# Formato timestamp per filename
+# Formato timestamp per i report
 TIMESTAMP_FORMAT = "%Y%m%d_%H%M%S"

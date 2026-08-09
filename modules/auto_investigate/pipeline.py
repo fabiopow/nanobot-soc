@@ -5,7 +5,7 @@ import asyncio
 import logging
 from datetime import datetime
 from typing import Dict, List, Optional
-from .config import PIPELINE_COMMANDS
+from .config import IP_PIPELINE_COMMANDS
 from .cooldown import set_cooldown
 
 logger = logging.getLogger(__name__)
@@ -48,7 +48,7 @@ async def run_pipeline(target_ip: str) -> Dict[str, str]:
     logger.info(f"[Pipeline] Avvio investigazione su {target_ip}")
     results = {}
     
-    for step in PIPELINE_COMMANDS:
+    for step in IP_PIPELINE_COMMANDS:
         cmd = step["cmd"]
         timeout = step["timeout"]
         
