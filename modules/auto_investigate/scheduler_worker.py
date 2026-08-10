@@ -60,6 +60,12 @@ class SchedulerWorker:
     def _check_and_execute(self):
         """Controlla schedulazioni dovute ed esegue"""
         from .schedule import get_due_schedules, update_next_run
+        from .store import is_enabled
+        
+        # Se auto-investigate è disabilitato, skip schedulazioni
+        if not is_enabled():
+            logger.debug("[SchedulerWorker] Auto-investigate OFF, skip schedulazioni")
+            return
         
         due_schedules = get_due_schedules()
         
