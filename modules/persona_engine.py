@@ -274,6 +274,13 @@ def load_persona_cache(ip):
 
                 DSR_CACHE[ip] = (drift, psi, risk)
                 DSR_TIME[ip] = now_ts
+                
+                # HOOK: Trigger behavioral auto-investigate se soglie superate
+                try:
+                    from modules.auto_investigate.trigger import check_behavioral_trigger
+                    check_behavioral_trigger(ip, drift, psi, risk)
+                except Exception as hook_err:
+                    logger.warning(f"[PERSONA_ENGINE] Hook behavioral trigger fallito per {ip}: {hook_err}")
         except Exception as dsr_err:
             logger.error(f"[PERSONA_ENGINE] Errore Drift/Stability/Risk per {ip}: {dsr_err}")
             # manteniamo drift/psi/risk come None se fallisce

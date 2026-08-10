@@ -3,6 +3,7 @@ Investigation Trigger: punto di ingresso per investigazioni automatiche e manual
 """
 import asyncio
 import logging
+import threading
 from datetime import datetime
 from .store import is_enabled
 from .cooldown import is_in_cooldown, clear_cooldown
@@ -33,6 +34,116 @@ def _is_whitelisted(ip: str) -> bool:
     except Exception as e:
         logger.warning(f"[Trigger] Errore check whitelist: {e}")
         return False
+
+
+def check_behavioral_trigger(ip: str, drift: dict, stability: dict, risk: dict):
+    """
+    Hook chiamato da persona_engine.py dopo il calcolo di drift/stability/risk.
+    Triggera investigazione automatica se UNA qualsiasi soglia è superata.
+    
+    Args:
+        ip: IP target
+        drift: dict con instability_score, direction, etc.
+        stability: dict con psi, stability (stringa)
+        risk: dict con risk_score, risk_level
+    """
+    # 1. Check se auto-investigation è attivo
+    if not is_enabled():
+        return
+    
+    # 2. Verifica whitelist
+    if _is_whitelisted(ip):
+        logger.debug(f"[Trigger] IP {ip} in whitelist, skip behavioral trigger")
+        return
+    
+    # 3. Cooldown specifico per behavioral trigger (per evitare spam)
+    behavioral_cooldown_key = f"behavioral:{ip}"
+    if is_in_cooldown(behavioral_cooldown_key):
+        logger.debug(f"[Trigger] Behavioral cooldown attivo per {ip}, skip")
+        return
+    
+    # 4. Verifica soglie
+    triggered = False
+    trigger_reasons = []
+    
+    # Check drift (instability_score)
+    if drift and drift.get("instability_score", 0) >= alert_config.MIN_INSTABILITY_SCORE:
+        triggered = True
+        trigger_reasons.append(f"drift.instability_score={drift.get('instability_score')} >= {alert_config.MIN_INSTABILITY_SCORE}")
+    
+    # Check risk (risk_score o risk_level)
+    if risk:
+        if risk.get("risk_score", 0) >= alert_config.MIN_RISK_SCORE:
+            triggered = True
+            trigger_reasons.append(f"risk.risk_score={risk.get('risk_score')} >= {alert_config.MIN_RISK_SCORE}")
+        
+        if risk.get("risk_level") in alert_config.RISK_LEVELS_TRIGGER:
+            triggered = True
+            trigger_reasons.append(f"risk.risk_level={risk.get('risk_level')} in {alert_config.RISK_LEVELS_TRIGGER}")
+    
+    # Check stability (psi o stability stringa)
+    if stability:
+        if stability.get("psi", 100) <= alert_config.MAX_PSI_SCORE:
+            triggered = True
+            trigger_reasons.append(f"stability.psi={stability.get('psi')} <= {alert_config.MAX_PSI_SCORE}")
+        
+        if stability.get("stability") in alert_config.STABILITY_LEVELS_TRIGGER:
+            triggered = True
+            trigger_reasons.append(f"stability.stability={stability.get('stability')} in {alert_config.STABILITY_LEVELS_TRIGGER}")
+    
+    # 5. Se nessuna soglia superata, skip
+    if not triggered:
+        return
+    
+    # 6. Notifica e avvia investigazione in thread separato
+    logger.warning(f"[Trigger] Behavioral trigger per {ip}: {', '.join(trigger_reasons)}")
+    
+    # Esegui in thread per non bloccare persona_engine
+    def _run_investigation():
+        try:
+            # Notifica Telegram
+            try:
+                from nanobot import send_message, get_telegram_chat_id
+                chat_id = get_telegram_chat_id()
+                if chat_id:
+                    send_message(
+                        chat_id,
+                        f"🚨 **Behavioral Anomaly Detected**\n"
+                        f"🎯 Target: `{ip}`\n"
+                        f"⚡ Trigger: {', '.join(trigger_reasons)}\n"
+                        f"🔍 Avvio investigazione automatica (FULL)..."
+                    )
+            except Exception as tg_err:
+                logger.warning(f"[Trigger] Errore notifica Telegram: {tg_err}")
+            
+            # Esegui investigazione (sync wrapper per async)
+            async def _run():
+                trigger_info = {
+                    "source": "BEHAVIORAL_TRIGGER",
+                    "severity": "high",
+                    "reasons": trigger_reasons,
+                }
+                success, msg = await _execute_investigation(ip, trigger_info, bypass_cooldown=False)
+                
+                if success:
+                    # Set behavioral cooldown
+                    from .cooldown import set_cooldown
+                    set_cooldown(behavioral_cooldown_key)
+                    logger.info(f"[Trigger] Behavioral investigation completata per {ip}")
+                else:
+                    logger.warning(f"[Trigger] Behavioral investigation fallita per {ip}: {msg}")
+            
+            # Esegui async
+            loop = asyncio.new_event_loop()
+            asyncio.set_event_loop(loop)
+            loop.run_until_complete(_run())
+            loop.close()
+        
+        except Exception as e:
+            logger.error(f"[Trigger] Errore behavioral trigger per {ip}: {e}", exc_info=True)
+    
+    thread = threading.Thread(target=_run_investigation, daemon=True, name=f"BehavioralTrigger-{ip}")
+    thread.start()
 
 
 def _check_rate_limit() -> bool:
