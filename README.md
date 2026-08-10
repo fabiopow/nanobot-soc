@@ -1,15 +1,18 @@
-# 🤖 Nanobot SOC - XDR Engine v14.10.140
+# 🤖 Nanobot SOC - XDR Engine v14.10.141
 
-**Sistema di difesa attivo enterprise-grade con integrazione OSINT multipla**
+Sistema di difesa attivo enterprise-grade con integrazione OSINT multipla
 
 ## 🎯 Panoramica
 
 Nanobot SOC è un sistema XDR (Extended Detection and Response) completo che integra:
+
 - **Suricata IDS** per rilevamento minacce di rete
 - **Wazuh** per sicurezza host e compliance
 - **Elasticsearch** per storage e ricerca eventi
 - **CrowdSec** per remediation automatica
 - **AI/LLM** per analisi intelligente e narrativa
+
+---
 
 ## 🚀 Caratteristiche Principali
 
@@ -17,18 +20,18 @@ Nanobot SOC è un sistema XDR (Extended Detection and Response) completo che int
 
 | Modulo | Funzionalità | API Key |
 |--------|--------------|---------|
-| **AbuseIPDB** | Reputation IP, blacklist | ✅ Richiesta |
-| **VirusTotal** | Analisi file, URL, domini | ✅ Richiesta |
-| **AlienVault OTX** | Threat intelligence collaborativa | ✅ Richiesta |
-| **IPQualityScore** | Risk scoring avanzato | ✅ Richiesta |
-| **GreyNoise** | Rumore di internet, scanner | ✅ Richiesta |
-| **Pulsedive** | Risk scoring, threat intel | ✅ Richiesta |
-| **URLhaus** | Database malware URLs | ✅ Auth-Key |
-| **CRT.sh** | Certificate transparency, subdomain discovery | ❌ Gratuita |
-| **ThreatFox** | IOC database | ✅ Richiesta |
-| **URLscan** | Scansione URL sandbox | ✅ Richiesta |
-| **MaxMind GeoIP** | Geolocalizzazione IP | ❌ Gratuita |
-| **TOR Check** | Rilevamento exit node | ❌ Gratuita |
+| AbuseIPDB | Reputation IP, blacklist | ✅ Richiesta |
+| VirusTotal | Analisi file, URL, domini | ✅ Richiesta |
+| AlienVault OTX | Threat intelligence collaborativa | ✅ Richiesta |
+| IPQualityScore | Risk scoring avanzato | ✅ Richiesta |
+| GreyNoise | Rumore di internet, scanner | ✅ Richiesta |
+| Pulsedive | Risk scoring, threat intel | ✅ Richiesta |
+| URLhaus | Database malware URLs | ✅ Auth-Key |
+| CRT.sh | Certificate transparency, subdomain discovery | ❌ Gratuita |
+| ThreatFox | IOC database | ✅ Richiesta |
+| URLscan | Scansione URL sandbox | ✅ Richiesta |
+| MaxMind GeoIP | Geolocalizzazione IP | ❌ Gratuita |
+| TOR Check | Rilevamento exit node | ❌ Gratuita |
 
 ### 🛡️ Fusion XDR Engine
 
@@ -53,170 +56,351 @@ Nanobot SOC è un sistema XDR (Extended Detection and Response) completo che int
 - **Incident AI**: 10 modalità di analisi (DFIR, Executive, Root Cause, etc.)
 - **Narrative generation**: Story-telling automatico incidenti
 
+---
 
-### 🤖 Autonomous SOC - Auto-Investigation Engine (v14.10.139)
+## 🤖 Autonomous SOC - Auto-Investigation Engine (v14.10.141)
 
-**SOAR autonomo** che indaga automaticamente sugli alert con severity HIGH/CRITICAL:
+SOAR autonomo enterprise-grade che indaga automaticamente sugli alert con **7 pipeline di investigazione** integrate.
 
-- **Pipeline completa**: OSINT → Hunting → Incident → Stats → Map → AI Summary
-- **Hook automatico**: trigger su ogni send_alert() da Suricata/anomaly
+### 🔬 7 Pipeline di Investigazione
+
+| Pipeline | Target | Descrizione |
+|----------|--------|-------------|
+| `run <IP>` | IP specifico | Investigazione base (OSINT + Hunting + Incident + Stats + Map) |
+| `host <target>` | Hostname/IP | Investigazione host (Persona + UBA + Forensics) |
+| `user <username>` | Username Unix | Investigazione utente (UBA + Forensics + Persona) |
+| `campaign <target>` | Campagna | Investigazione campagna (Detection + Story + Graph) |
+| `baseline <IP>` | IP storico | Analisi deviazioni dalla baseline comportamentale |
+| `full <target>` | Multi-target | Investigazione completa orchestrata (SOC autonomo) |
+| `schedule` | Programmato | Schedulazioni automatiche (daily/weekly/monthly) |
+
+### 🎯 Trigger Multi-Modalità
+
+**1. Alert-Driven (Severity)**
+- Hook automatico su ogni `send_alert()` da Suricata/anomaly
+- Trigger su severity HIGH/CRITICAL
+- Whitelist filter + cooldown persistente
+
+**2. Behavioral Multi-Metrica** ⭐ *NUOVO v14.10.141*
+- Hook su `persona_engine.py` dopo calcolo drift/stability/risk
+- Trigger se **UNA qualsiasi** soglia superata:
+  - `drift.instability_score >= 80`
+  - `risk.risk_score >= 70`
+  - `risk.risk_level in [HIGH, CRITICAL]`
+  - `stability.psi <= 20` (più basso = più instabile)
+  - `stability.stability == HIGHLY_UNSTABLE`
+- Cooldown specifico 60 minuti per evitare spam
+
+**3. Pipeline Fallback** ⭐ *NUOVO v14.10.141*
+- Se `full` fallisce → fallback automatico a `run` (base)
+- Se `host` fallisce → fallback automatico a `ip`
+- Messaggio chiaro nel report con dettagli fallback
+- Migliora affidabilità: investigazioni non falliscono mai completamente
+
+**4. Schedulazioni Avanzate** ⭐ *NUOVO v14.10.141*
+- Supporto `daily`, `weekly`, `monthly` (1° del mese)
+- **Auto-discovery IP**: flag `--auto` per investigare tutti gli IP attivi nelle ultime 24h
+- Worker thread dedicato con heartbeat (60s check interval)
+- Max 20 IP per auto-discovery (configurabile)
+- Filtro whitelist automatico
+- Notifica Telegram con numero IP trovati
+
+### 🛡️ Protezioni e Rate Limiting
+
 - **Cooldown persistente**: 30 minuti per IP (evita re-investigazioni)
+- **Behavioral cooldown**: 60 minuti per trigger comportamentali
 - **Rate limiting**: max 5 investigazioni/ora
-- **Report salvati**: /opt/nanobot/data/investigations/
-- **Comando Telegram**: /auto_investigate (on/off/status/config/run)
+- **Whitelist filter**: categorie `ban` e `soc`
+- **Ignore domains**: 11 domini legittimi (microsoft, google, cloudflare, etc.)
+
+### 📊 Report Automatici
+
+- Salvati in `/opt/nanobot/data/investigations/`
+- Formato: `<tipo>_<target>_<timestamp>.txt`
+- Inviati automaticamente via Telegram
+- Accessibili da dashboard web
 
 **Esempio report automatico:**
+AUTO-INVESTIGAZIONE
+Target: 192.168.1.54
+Data: 2026-08-09 05:47:44
+Trigger: telegram_alert
+Severity: high
+OSINTIP -> Cloudflare CDN (basso rischio)
+HUNTIP -> Nessun evento
+INCIDENT -> Timeline con ATTR_CHANGE
+AI SUMMARY -> Rischio basso, comportamento nominale
 
-    AUTO-INVESTIGAZIONE
-    Target: 1.2.3.4
-    Data: 2026-08-09 05:47:44
-    Trigger: telegram_alert
-    Severity: high
 
-    OSINTIP -> Cloudflare CDN (basso rischio)
-    HUNTIP -> Nessun evento
-    INCIDENT -> Timeline con ATTR_CHANGE
-    AI SUMMARY -> Rischio basso, comportamento nominale
+### 🎛️ Comandi Telegram Auto-Investigate
 
-### 🔥 Active Response Engine (ARE)
+```bash
+# Gestione
+/auto_investigate on                           # Attiva investigazioni automatiche
+/auto_investigate off                          # Disattiva investigazioni automatiche
+/auto_investigate status                       # Mostra stato sistema
+/auto_investigate config                       # Mostra configurazione
 
-- **Auto-ban**: CrowdSec integration
-- **Process kill**: Terminazione processi malevoli
-- **Host isolation**: Quarantena automatica
-- **Firewall rules**: Blocco perimetrale dinamico
+# Investigazioni manuali
+/auto_investigate run <IP>                     # Investigazione base
+/auto_investigate run <IP> force               # Forza (ignora cooldown)
+/auto_investigate full <target>                # Investigazione completa
+/auto_investigate host <hostname|IP>           # Investigazione host
+/auto_investigate user <username>              # Investigazione utente
+/auto_investigate campaign <target>            # Investigazione campagna
+/auto_investigate baseline <IP>                # Analisi deviazioni
 
-## 📊 Comandi Telegram (302 Totali)
+# Schedulazioni
+/auto_investigate schedule daily HH:MM <target> [pipeline]     # Giornaliera
+/auto_investigate schedule weekly HH:MM <target> [pipeline]    # Settimanale
+/auto_investigate schedule monthly HH:MM <target> [pipeline]   # Mensile (1° del mese)
+/auto_investigate schedule daily HH:MM --auto [pipeline]       # Auto-discovery IP attivi
+/auto_investigate schedule list                                # Lista schedulazioni
+/auto_investigate schedule cancel <id>                         # Cancella schedulazione
+/auto_investigate schedule run <id>                            # Esegui immediatamente
+/auto_investigate schedule status                              # Stato scheduler worker
 
-### Categorie Principali
+🎨 Dashboard Web Auto-Investigate
+URL: http://localhost:8000/auto-investigate
 
-| Categoria | Comandi | Descrizione |
-|-----------|---------|-------------|
-| **🔍 Intelligence** | `/intel`, `/osintip`, `/analizza` | OSINT completo su IP/domini |
-| **🕒 Timeline** | `/timeline`, `/timelinew`, `/story` | Ricostruzione eventi |
-| **🎯 Hunting** | `/hunt`, `/huntip`, `/huntdomain` | Threat hunting avanzato |
-| **🛡️ Incident** | `/incident`, `/incident ai`, `/incident dfir` | Investigazione completa |
-| **🌐 Network** | `/map`, `/network_top`, `/topflows` | Analisi traffico rete |
-| **📈 Statistics** | `/stats`, `/heatmap`, `/topip` | Metriche e trend |
-| **🔥 Response** | `/ban`, `/isolate`, `/kill` | Remediation automatica |
-| **🧬 Forensics** | `/pcapfull`, `/host_last`, `/os_query` | Analisi forense |
+    KPI Cards: report totali, per tipo, cooldown, schedulazioni
+    Tabella Schedulazioni: lista con azioni (cancel, run)
+    Report Recenti: ultimi 20 con filtri per tipo
+    Visualizzazione Report: modal con contenuto completo
+    Download Report: scarica file .txt
+    Gestione Cooldown: clear manuale
+    Configurazione: read-only delle soglie
+    Toggle ON/OFF: attiva/disattiva auto-investigate
+    Auto-refresh: ogni 30 secondi
 
-### Comandi Network Fixati (v14.10)
+🧠 Analisi Comportamentale (Persona Engine)
 
-- ✅ `/map` - Ora vede DNS/TLS/HTTP (non solo alert)
-- ✅ `/network_top` - Flussi reali con ASN/GeoIP
-- ✅ `/suricatastats` - Protocolli corretti (TLS/DNS/HTTP)
-- ✅ `/incident` - Timeline ottimizzata con narrativa analista
-- ✅ `/timeline` - Eventi completi da Suricata
+    Drift Detection: rilevamento cambiamenti comportamentali (24h window)
+    Stability Analysis: calcolo PSI (Population Stability Index)
+    Risk Projection: proiezione rischio con multipli segnali
+    Persona Evolution: tracking stato comportamentale nel tempo
+    Behavioral Delta: differenza stato precedente vs attuale
 
-## 🔐 Sicurezza
+🔥 Active Response Engine (ARE)
 
-### Gestione Secrets
+    Auto-ban: CrowdSec integration
+    Process kill: Terminazione processi malevoli
+    Host isolation: Quarantena automatica
+    Firewall rules: Blocco perimetrale dinamico
 
-Tutte le API key sono centralizzate in `config/secrets.env`:
-- ❌ **NO hardcoded secrets** nel codice
-- ✅ **secret_loader.py** per caricamento sicuro
-- ✅ **secrets.env.example** come template
+📊 Comandi Telegram (302 Totali)
+Categorie Principali
+Categoria
+	
+Comandi
+	
+Descrizione
+🔍 Intelligence
+	
+/intel, /osintip, /analizza
+	
+OSINT completo su IP/domini
+🕒 Timeline
+	
+/timeline, /timelinew, /story
+	
+Ricostruzione eventi
+🎯 Hunting
+	
+/hunt, /huntip, /huntdomain
+	
+Threat hunting avanzato
+🛡️ Incident
+	
+/incident, /incident ai, /incident dfir
+	
+Investigazione completa
+🌐 Network
+	
+/map, /network_top, /topflows
+	
+Analisi traffico rete
+📈 Statistics
+	
+/stats, /heatmap, /topip
+	
+Metriche e trend
+🔥 Response
+	
+/ban, /isolate, /kill
+	
+Remediation automatica
+🧬 Forensics
+	
+/pcapfull, /host_last, /os_query
+	
+Analisi forense
+🤖 Auto-Investigate
+	
+/auto_investigate
+	
+SOAR autonomo
+Comandi Network Fixati (v14.10)
 
-## 📈 Servizi Systemd
+    ✅ /map - Ora vede DNS/TLS/HTTP (non solo alert)
+    ✅ /network_top - Flussi reali con ASN/GeoIP
+    ✅ /suricatastats - Protocolli corretti (TLS/DNS/HTTP)
+    ✅ /incident - Timeline ottimizzata con narrativa analista
+    ✅ /timeline - Eventi completi da Suricata
 
-| Servizio | Descrizione |
-|----------|-------------|
-| `nanobot.service` | Core XDR Engine |
-| `nanobot-soc.service` | Auto-ban Worker |
-| `nanobot-dashboard.service` | Web Dashboard |
-| `nanobot-webhook.service` | Webhook Listener |
-| `nanobot-xdr.service` | Fusion Engine |
+🔐 Sicurezza
+Gestione Secrets
+Tutte le API key sono centralizzate in config/secrets.env:
 
-## 📝 Changelog
+    ❌ NO hardcoded secrets nel codice
+    ✅ secret_loader.py per caricamento sicuro
+    ✅ secrets.env.example come template
 
-### v14.10.98 (2026-07-22) - Roadmap Completion & Security
+📈 Servizi Systemd
+Servizio
+	
+Descrizione
+nanobot.service
+	
+Core XDR Engine
+nanobot-soc.service
+	
+Auto-ban Worker
+nanobot-dashboard.service
+	
+Web Dashboard
+nanobot-webhook.service
+	
+Webhook Listener
+nanobot-xdr.service
+	
+Fusion Engine
+📝 Changelog
+v14.10.141 (2026-08-11) - Micro-Migliorie Auto-Investigate
+✅ Supporto schedulazioni monthly: daily, weekly, monthly (1° del mese)
+✅ Auto-discovery IP: flag --auto per investigare IP attivi (24h window)
+✅ Pipeline fallback: full → run se pipeline principale fallisce
+✅ Alert-driven multi-metrica: trigger su drift, stability, risk
+✅ Watchdog messaggi accurati: verifica reale successo azioni
+✅ Dashboard Auto-Investigate: pagina web completa con KPI
+✅ Cron baseline fix: script funzionante ora eseguito ogni ora  
+v14.10.140 (2026-08-09) - Auto-Investigate Engine
+✅ 7 pipeline investigazione: run, host, user, campaign, baseline, full, schedule
+✅ Alert-driven: trigger automatico su alert HIGH/CRITICAL
+✅ Schedulazioni: daily/weekly con worker thread dedicato
+✅ Cooldown persistente: 30 minuti per IP
+✅ Rate limiting: max 5 investigazioni/ora  
+v14.10.98 (2026-07-22) - Roadmap Completion & Security
 ✅ Roadmap Steps 3-6: Hunting Dashboard, Auto-Hunting, Campaign Engine, SOAR
 ✅ Security: ZERO hardcoded secrets, centralizzazione in config/secrets.env
 ✅ Audit v4.0: 0 bug critici, codice pulito e stabile
+Nuove Funzionalità:
 
-**Nuove Funzionalità:**
-- ✅ Integrazione **Pulsedive** (risk scoring)
-- ✅ Integrazione **URLhaus** (malware URLs)
-- ✅ Integrazione **CRT.sh** (certificate transparency)
-- ✅ Fix `/map` - ora vede DNS/TLS/HTTP
-- ✅ Fix `/network_top` - flussi reali
-- ✅ Fix `/suricatastats` - protocolli corretti
-- ✅ Fix `/incident` - timeline ottimizzata con narrativa
-- ✅ Fix `/timeline` - eventi completi
+    ✅ Integrazione Pulsedive (risk scoring)
+    ✅ Integrazione URLhaus (malware URLs)
+    ✅ Integrazione CRT.sh (certificate transparency)
+    ✅ Fix /map - ora vede DNS/TLS/HTTP
+    ✅ Fix /network_top - flussi reali
+    ✅ Fix /suricatastats - protocolli corretti
+    ✅ Fix /incident - timeline ottimizzata con narrativa
+    ✅ Fix /timeline - eventi completi
 
-**Sicurezza:**
-- ✅ Rimossi tutti gli hardcoded secrets
-- ✅ Centralizzazione in `config/secrets.env`
-- ✅ `secret_loader.py` per caricamento sicuro
+Sicurezza:
 
+    ✅ Rimossi tutti gli hardcoded secrets
+    ✅ Centralizzazione in config/secrets.env
+    ✅ secret_loader.py per caricamento sicuro
 
-## 💻 Requisiti Hardware
+💻 Requisiti Hardware
 
-| Componente | Minimo | Raccomandato |
-|------------|--------|--------------|
-| **CPU** | 4 core (x86_64) | AMD Ryzen 7 / Intel i7 |
-| **RAM** | 8 GB | 16 GB |
-| **Disco** | 50 GB SSD | 150 GB SSD |
-| **OS** | Ubuntu 22.04 / Debian 12 | Ubuntu Server 22.04 LTS |
-| **Python** | 3.10+ | 3.12+ |
+CPU: Minimo 4 core (x86_64), Raccomandato AMD Ryzen 7 / Intel i7
+RAM: Minimo 8 GB, Raccomandato 16 GB
+Disco: Minimo 50 GB SSD, Raccomandato 150 GB SSD
+OS: Ubuntu 22.04 / Debian 12, Ubuntu Server 22.04 LTS
 
-## ⚡ Performance
+⚡ Performance
 
-| Metrica | Valore |
-|---------|--------|
-| **Import time** | 2.372s (302 comandi) |
-| **Fusion Engine init** | 0.039s |
-| **Profile Engine init** | 0.224s |
-| **Response time** | <200ms |
-| **Memory usage** | 2108MB |
-| **CPU idle** | 96.7% |
-| **I/O wait** | 0-0.1% |
+Metrica              Valore
+Import time          2.372s (302 comandi)
+Fusion Engine init   0.039s
+Profile Engine init  0.224s
+Response time        <200ms
+Memory usage         2108MB
+CPU idle             96.7%
+I/O wait             0-0.1%
 
-## 🏗️ Architettura Sintetica
+🏗️ Architettura Sintetica
 
-    ┌─────────────────────────────────────────────────────────────┐
-    │                    NANOBOT SOC ENGINE                        │
-    ├─────────────────────────────────────────────────────────────┤
-    │  📡 Network Intelligence (Suricata 7)                       │
-    │     ├─ Beaconing Detection (varianza temporale)             │
-    │     ├─ DGA Detection (entropia Shannon)                     │
-    │     └─ ASN/CDN-aware filtering                              │
-    ├─────────────────────────────────────────────────────────────┤
-    │  🔧 Kernel Runtime (Falco + Sysmon/eBPF)                    │
-    │     ├─ Process monitoring                                   │
-    │     └─ MITRE ATT&CK mapping                                 │
-    ├─────────────────────────────────────────────────────────────┤
-    │  💾 Host Forensics (Osquery + Atop + Accounting)            │
-    │     ├─ SQL forensics queries                                │
-    │     └─ Historical timeline                                  │
-    ├─────────────────────────────────────────────────────────────┤
-    │  🧠 Oracle Engine v8.0 (Unified Scoring 0-100)              │
-    │     ├─ DNS Ultra-Intelligence                               │
-    │     └─ Behavioral analysis + Baseline dinamica              │
-    ├─────────────────────────────────────────────────────────────┤
-    │  🎯 Cluster & Campaign Engine (Multi-Modal)                 │
-    │     ├─ Temporal / Wide / Detail clustering                  │
-    │     └─ Story Mode SOC-grade                                 │
-    ├─────────────────────────────────────────────────────────────┤
-    │  🛡️ Defense & Deception (CrowdSec + Honeyports)             │
-    │     └─ Active Response Engine (ARE) con conferma umana      │
-    └─────────────────────────────────────────────────────────────┘
+┌─────────────────────────────────────────────────────────────┐
+│                    NANOBOT SOC ENGINE                       │
+├─────────────────────────────────────────────────────────────┤
+│  📡 Network Intelligence (Suricata 7)                       │
+│     ├─ Beaconing Detection (varianza temporale)             │
+│     ├─ DGA Detection (entropia Shannon)                     │
+│     └─ ASN/CDN-aware filtering                              │
+├─────────────────────────────────────────────────────────────┤
+│  🔧 Kernel Runtime (Falco + Sysmon/eBPF)                    │
+│     ├─ Process monitoring                                   │
+│     └─ MITRE ATT&CK mapping                                 │
+├─────────────────────────────────────────────────────────────┤
+│  💾 Host Forensics (Osquery + Atop + Accounting)            │
+│     ├─ SQL forensics queries                                │
+│     └─ Historical timeline                                  │
+├─────────────────────────────────────────────────────────────┤
+│  🧠 Oracle Engine v8.0 (Unified Scoring 0-100)              │
+│     ├─ DNS Ultra-Intelligence                               │
+│     └─ Behavioral analysis + Baseline dinamica              │
+├─────────────────────────────────────────────────────────────┤
+│  🎯 Cluster & Campaign Engine (Multi-Modal)                 │
+│     ├─ Temporal / Wide / Detail clustering                  │
+│     └─ Story Mode SOC-grade                                 │
+├─────────────────────────────────────────────────────────────┤
+│  🤖 Auto-Investigate Engine (v14.10.141) ⭐                 │
+│     ├─ 7 pipeline (run, host, user, campaign, baseline,     │
+│     │   full, schedule)                                     │
+│     ├─ Alert-driven (severity + multi-metrica)              │
+│     ├─ Pipeline fallback (full → run)                       │
+│     ├─ Auto-discovery IP (flag --auto)                      │
+│     ├─ Schedulazioni (daily/weekly/monthly)                 │
+│     └─ Dashboard web dedicata                               │
+├─────────────────────────────────────────────────────────────┤
+│  🛡️ Defense & Deception (CrowdSec + Honeyports)              │
+│     └─ Active Response Engine (ARE) con conferma umana      │
+└─────────────────────────────────────────────────────────────┘
 
-## 🐳 Deploy via Docker (Consigliato)
+Struttura Moduli Auto-Investigate
 
+modules/auto_investigate/
+├── __init__.py                    # Entry point + scheduler worker
+├── trigger.py                     # Hook su alert + check_behavioral_trigger
+├── schedule.py                    # CRUD schedulazioni (JSON storage)
+├── scheduler_worker.py            # Thread dedicato (60s check)
+├── alert_config.py                # Soglie trigger multi-metrica
+├── auto_discovery.py              # Auto-discovery IP attivi (baseline.db)
+├── commands_*.py                  # Comandi Telegram per ogni pipeline
+├── dispatcher.py                  # Routing comandi (9 righe)
+└── pipelines/
+    ├── full_pipeline.py           # Orchestratore con fallback
+    ├── ip_pipeline.py             # Pipeline IP base
+    ├── host_pipeline.py           # Pipeline host (Persona + UBA)
+    ├── user_pipeline.py           # Pipeline user (UBA + Forensics)
+    ├── campaign_pipeline.py       # Pipeline campaign (Detection + Story)
+    └── baseline_pipeline.py       # Pipeline baseline (deviazioni storiche)
+
+🐳 Deploy via Docker (Consigliato)
 Il sistema supporta nativamente la containerizzazione per un deployment rapido, isolato e privo di conflitti di dipendenze.
+Prerequisiti
 
-### Prerequisiti
-- Docker Engine (v20.10+)
-- Docker Compose (v2.0+)
+    Docker Engine (v20.10+)
+    Docker Compose (v2.0+)
 
-### Avvio Rapido
-```bash
+Avvio Rapido
+
 # 1. Clona la repository
 git clone https://gitea.powerhouse.ddns.net:444/fabiopow/nanobot.git nanobot
 cd nanobot
 
-# 2. Configura le variabili d ambiente e i secrets
+# 2. Configura le variabili d'ambiente e i secrets
 cp config/secrets.env.example config/secrets.env
 nano config/secrets.env  # Inserisci le tue API key
 
@@ -228,53 +412,89 @@ docker compose ps
 
 # 5. Visualizza i log in tempo reale
 docker compose logs -f nanobot
-```
 
-### Gestione Container
-- **Riavvio**: `docker compose restart`
-- **Aggiornamento**: `docker compose pull && docker compose up -d`
-- **Stop completo**: `docker compose down`
+Gestione Container
 
----
+    Riavvio: docker compose restart
+    Aggiornamento: docker compose pull && docker compose up -d
+    Stop completo: docker compose down
 
-## 🚀 Quick Start
 
-    # 1. Clone repository
-    cd /opt
-    sudo git clone http://192.168.1.195:3000/fabiopow/nanobot.git nanobot
-    cd nanobot
+🚀 Quick Start
+# 1. Clone repository
+cd /opt
+sudo git clone http://192.168.1.195:3000/fabiopow/nanobot.git nanobot
+cd nanobot
 
-    # 2. Install dependencies
-    sudo pip3 install -r requirements.txt
+# 2. Install dependencies
+sudo pip3 install -r requirements.txt
 
-    # 3. Configure secrets
-    sudo cp config/secrets.env.example config/secrets.env
-    sudo nano config/secrets.env
+# 3. Configure secrets
+sudo cp config/secrets.env.example config/secrets.env
+sudo nano config/secrets.env
 
-    # 4. Start services
-    sudo systemctl start nanobot.service
-    sudo systemctl start nanobot-soc.service
-    sudo systemctl start nanobot-dashboard.service
+# 4. Start services
+sudo systemctl start nanobot.service
+sudo systemctl start nanobot-soc.service
+sudo systemctl start nanobot-dashboard.service
 
-    # 5. Verify
-    curl http://localhost:8000/
+# 5. Verify
+curl http://localhost:8000/
 
-## 🧪 Testing
 
-    # Test suite completa
-    pytest tests/
+🧪 Testing
+# Test suite completa
+pytest tests/
 
-    # Test con coverage
-    pytest --cov=modules tests/
+# Test con coverage
+pytest --cov=modules tests/
 
-    # Test import singolo
-    python3 -c "import sys; sys.path.insert(0, '/opt/nanobot'); import nanobot; print('OK')"
+# Test import singolo
+python3 -c "import sys; sys.path.insert(0, '/opt/nanobot'); import nanobot; print('OK')"
 
-## 👤 Autore
 
-**Fabio Power**  
+📚 Documentazione
+ARCHITECTURE.md
+: architettura dettagliata del sistema
+COMMANDS.md
+: lista completa 302+ comandi
+snapshot_tecnico.md
+: snapshot tecnico del sistema
+
+🔧 Troubleshooting
+Investigazione non si avvia
+
+    Verifica stato: /auto_investigate status
+    Controlla cooldown: sqlite3 data/nanobot_soc.db "SELECT * FROM auto_investigate_cooldowns;"
+    Verifica whitelist: /wl_check <IP>
+    Controlla rate limit: max 5 investigazioni/ora
+
+Scheduler worker non parte
+
+    Verifica log: docker logs nanobot-bot | grep SchedulerWorker
+    Controlla heartbeat: docker logs nanobot-bot | grep "Heartbeat OK"
+    Verifica schedulazioni: /auto_investigate schedule list
+
+Baseline non si aggiorna
+
+    Verifica cron job: crontab -l | grep baseline
+    Test manuale: python3 /opt/nanobot/cron_baseline.py
+    Controlla log: tail -f /opt/nanobot/logs/baseline_cron.log
+
+Auto-discovery non trova IP
+
+    Verifica baseline aggiornata: sqlite3 data/baseline.db "SELECT COUNT(*) FROM ip_stats WHERE last_update > datetime('now', '-24 hours');"
+    Controlla soglia: MIN_EVENT_COUNT = 5 in auto_discovery.py
+    Test manuale: python3 -c "from modules.auto_investigate.auto_discovery import get_active_ips; print(get_active_ips())"
+
+👤 Autore
+Fabio Power
+
 Telegram: @fabiopow
 
----
+📄 Licenza
+MIT License
 
-**🚀 Nanobot SOC v14.10.140 - Enterprise XDR con AI**
+🚀 Nanobot SOC v14.10.141 - Enterprise XDR con AI e Autonomous SOAR
+
+
