@@ -53,7 +53,14 @@ def handle_admin(action: str) -> str:
         )
     elif action == "status":
         status = "🟢 ATTIVO" if is_enabled() else "🔴 DISATTIVO"
-        return f"🤖 **Auto-Investigation**\n\nStato: {status}"
+        return (
+            f"🤖 **Auto-Investigation**\n\n"
+            f"Stato: {status}\n\n"
+            f"**Controlla**:\n"
+            f"• ✅ Schedulazioni automatiche\n"
+            f"• ✅ Investigazioni alert-driven\n\n"
+            f"**Comandi manuali**: sempre disponibili"
+        )
     elif action == "config":
         return (
             f"⚙️ **Configurazione Auto-Investigation**\n\n"
