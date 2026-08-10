@@ -1,0 +1,16 @@
+{
+  "schedules": [
+    {
+      "id": "sched_65169d49",
+      "target": "192.168.1.54",
+      "frequency": "daily",
+      "time": "03:00",
+      "pipeline": "full",
+      "auto_discovery": false,
+      "next_run": "2026-08-11T03:00:00",
+      "created": "2026-08-10T04:25:24.913424",
+      "last_run": null,
+      "enabled": true
+    }
+  ]
+}

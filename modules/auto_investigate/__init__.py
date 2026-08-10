@@ -27,3 +27,7 @@ __all__ = [
     "clear_cooldown",
     "get_setting",
 ]
+
+# Avvia scheduler worker all'import del modulo
+from .scheduler_worker import start_scheduler
+start_scheduler()

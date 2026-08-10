@@ -27,7 +27,12 @@ def cmd_help():
         f"• `user <username>` - Investigazione utente (UBA+Forensics)\n"
         f"• `campaign <target>` - Investigazione campagna (Detection+Story+Graph)\n"
         f"• `baseline <IP>` - Analisi deviazioni dalla baseline storica\n"
-        f"• `full <target>` - Investigazione completa multi-target (SOC autonomo)"
+        f"• `full <target>` - Investigazione completa multi-target (SOC autonomo)\n\n"
+        f"**Schedulazioni**:\n"
+        f"• `schedule daily HH:MM <target>` - Schedulazione giornaliera\n"
+        f"• `schedule weekly HH:MM <target>` - Schedulazione settimanale\n"
+        f"• `schedule list` - Lista schedulazioni attive\n"
+        f"• `schedule cancel <id>` - Cancella schedulazione"
     )
 
 
