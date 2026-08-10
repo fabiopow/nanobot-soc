@@ -1,8 +1,61 @@
-# 📘 Nanobot SOC - Reference Comandi Telegram (v14.10.137)
+# 📘 Nanobot SOC - Reference Comandi Telegram (v14.10.141)
 
-Questo documento elenca tutti i **288 comandi** disponibili nel bot Telegram di Nanobot SOC, organizzati per categoria funzionale.
+Questo documento elenca tutti i **302 comandi** disponibili nel bot Telegram di Nanobot SOC, organizzati per categoria funzionale.
 
 > 💡 **Tip**: Usa `/help_fast` nel bot per un menu rapido, o chiedi a `/copilot` se non ricordi la sintassi di un comando.
+
+---
+
+## 🤖 Autonomous SOC - Auto-Investigate ⭐ *NUOVO v14.10.141*
+
+SOAR autonomo enterprise-grade con **7 pipeline di investigazione** integrate.
+
+### Gestione Sistema
+| Comando | Descrizione |
+| :--- | :--- |
+| `/auto_investigate on` | Attiva investigazioni automatiche su alert critici |
+| `/auto_investigate off` | Disattiva investigazioni automatiche |
+| `/auto_investigate status` | Mostra stato sistema (ON/OFF + dettagli) |
+| `/auto_investigate config` | Mostra configurazione soglie e parametri |
+
+### Investigazioni Manuali
+| Comando | Descrizione |
+| :--- | :--- |
+| `/auto_investigate run <IP>` | Investigazione base (OSINT + Hunting + Incident + Stats + Map) |
+| `/auto_investigate run <IP> force` | Forza investigazione (ignora cooldown 30 min) |
+| `/auto_investigate full <target>` | Investigazione completa orchestrata (multi-pipeline) |
+| `/auto_investigate host <hostname\|IP>` | Investigazione host (Persona + UBA + Forensics) |
+| `/auto_investigate user <username>` | Investigazione utente (UBA + Forensics + Persona) |
+| `/auto_investigate campaign <target>` | Investigazione campagna (Detection + Story + Graph) |
+| `/auto_investigate baseline <IP>` | Analisi deviazioni dalla baseline comportamentale |
+
+### Schedulazioni Automatiche
+| Comando | Descrizione |
+| :--- | :--- |
+| `/auto_investigate schedule daily HH:MM <target> [pipeline]` | Schedulazione giornaliera |
+| `/auto_investigate schedule weekly HH:MM <target> [pipeline]` | Schedulazione settimanale |
+| `/auto_investigate schedule monthly HH:MM <target> [pipeline]` | Schedulazione mensile (1° del mese) |
+| `/auto_investigate schedule daily HH:MM --auto [pipeline]` | Auto-discovery IP attivi (ultime 24h, max 20) |
+| `/auto_investigate schedule list` | Lista tutte le schedulazioni attive |
+| `/auto_investigate schedule cancel <id>` | Cancella schedulazione per ID |
+| `/auto_investigate schedule run <id>` | Esegui schedulazione immediatamente |
+| `/auto_investigate schedule status` | Stato scheduler worker (heartbeat, next check) |
+
+**Pipeline disponibili**: `run`, `full`, `host`, `user`, `campaign`, `baseline`
+
+**Trigger automatici**:
+- **Alert-Driven**: severity HIGH/CRITICAL da Suricata/anomaly
+- **Behavioral Multi-Metrica**: drift ≥80, risk ≥70, PSI ≤20, stability HIGHLY_UNSTABLE
+- **Pipeline Fallback**: full → run se pipeline principale fallisce
+- **Auto-Discovery**: flag `--auto` per investigare tutti gli IP attivi
+
+**Protezioni**:
+- Cooldown persistente: 30 minuti per IP
+- Behavioral cooldown: 60 minuti per trigger comportamentali
+- Rate limiting: max 5 investigazioni/ora
+- Whitelist filter: categorie `ban` e `soc`
+
+**Report**: salvati in `/opt/nanobot/data/investigations/` e inviati via Telegram
 
 ---
 
@@ -397,3 +450,9 @@ Questo documento elenca tutti i **288 comandi** disponibili nel bot Telegram di 
 | `/soar_hunt <actor|campaign> <valore>` | Threat Hunting nel DB locale. |
 | `/soar_isolate <ip>` | Isolamento totale host (Ban 7 giorni). |
 | `/soar_quarantine <ip>` | Quarantena IP (Ban 3 giorni). |
+
+---
+
+**Totale comandi**: 302  
+**Ultimo aggiornamento**: Agosto 2026  
+**Versione**: v14.10.141
