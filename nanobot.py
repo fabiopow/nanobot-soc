@@ -1537,8 +1537,11 @@ def cmd_help():
         " `/auto_investigate campaign <target>` 🏴‍☠️ — Investigazione campagna (Detection+Story)\n"
         " `/auto_investigate baseline <IP>` 📊 — Analisi deviazioni dalla baseline storica\n\n"
         " `/auto_investigate baseline <IP>` 📊 — Analisi deviazioni dalla baseline storica\n\n"
+        " `/auto_investigate schedule daily/weekly HH:MM <target>` ⏰ — Schedula investigazioni\n"
+        " `/auto_investigate schedule list` 📋 — Lista schedulazioni attive\n"
+        " `/auto_investigate schedule status` 🤖 — Stato scheduler worker\n"
 
-      "📦 *Totale comandi disponibili:* 299\n"
+      "📦 *Totale comandi disponibili:* 302\n"
     )
 
 def build_campaigns_message(result):
