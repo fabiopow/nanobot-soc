@@ -82,6 +82,81 @@ def build_baseline_report(target: str, results: dict, trigger_info: dict = None)
     return _format_sections(target, results, trigger_info, "AUTO-INVESTIGAZIONE BASELINE", labels)
 
 
+def build_full_report(target: str, results: dict, trigger_info: dict = None) -> str:
+    """Report per investigazione completa multi-target"""
+    timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    
+    report = []
+    report.append("🔥 **AUTO-INVESTIGAZIONE COMPLETA**")
+    report.append("━" * 40)
+    report.append(f"🎯 **Target**: `{target}`")
+    report.append(f"📅 **Data**: {timestamp}")
+    report.append(f"🏷️ **Tipo rilevato**: `{results.get('target_type', 'unknown').upper()}`")
+    
+    if trigger_info:
+        report.append(f"⚡ **Trigger**: {trigger_info.get('source', 'N/A')}")
+        report.append(f"🔴 **Severity**: {trigger_info.get('severity', 'N/A')}")
+    
+    report.append("")
+    
+    # Sezioni pipeline
+    pipelines = results.get("pipelines", {})
+    for pipeline_name, pipeline_result in pipelines.items():
+        status = pipeline_result.get("status", "unknown")
+        
+        if status == "success":
+            report.append(f"**✅ PIPELINE {pipeline_name.upper()}**")
+            data = pipeline_result.get("data", {})
+            
+            # Se è un dizionario, formatta ogni step
+            if isinstance(data, dict):
+                for step_name, step_result in data.items():
+                    label = step_name.replace("/", "").upper()
+                    report.append(f"**{label}**")
+                    report.append(step_result if step_result else "⚠️ Nessun risultato")
+                    report.append("")
+            else:
+                report.append(str(data))
+                report.append("")
+        
+        else:
+            error = pipeline_result.get("error", "Unknown error")
+            report.append(f"**❌ PIPELINE {pipeline_name.upper()}**")
+            report.append(f"Errore: `{error[:100]}`")
+            report.append("")
+    
+    # Correlazioni
+    correlations = results.get("correlations", {})
+    if correlations:
+        report.append("**🔗 CORRELAZIONI RILEVATE**")
+        
+        related_ips = correlations.get("related_ips", [])
+        if related_ips:
+            report.append(f"• **IP correlati**: {', '.join(related_ips[:10])}")
+        
+        related_users = correlations.get("related_users", [])
+        if related_users:
+            report.append(f"• **Utenti correlati**: {', '.join(related_users[:10])}")
+        
+        related_hosts = correlations.get("related_hosts", [])
+        if related_hosts:
+            report.append(f"• **Host correlati**: {', '.join(related_hosts[:10])}")
+        
+        report.append("")
+    
+    # Narrative AI finale
+    narrative = results.get("narrative")
+    if narrative:
+        report.append("**🤖 NARRATIVE AI FINALE**")
+        report.append(narrative)
+        report.append("")
+    
+    report.append("━" * 40)
+    report.append("✅ **Investigazione completa completata**")
+    
+    return "\n".join(report)
+
+
 def save_report(report_text: str, target_ip: str, report_type: str = "investigation") -> str:
     """
     Salva il report su filesystem.

@@ -49,6 +49,9 @@ BASELINE_PIPELINE_COMMANDS = [
     {"step": "analyze", "timeout": 60},
 ]
 
+# === FULL PIPELINE ===
+FULL_COOLDOWN_MINUTES = 60  # Cooldown più lungo per investigazioni complete
+
 # Soglie per trigger automatico investigazione completa
 BASELINE_Z_THRESHOLD_HIGH = 2.0
 BASELINE_Z_THRESHOLD_CRITICAL = 3.0

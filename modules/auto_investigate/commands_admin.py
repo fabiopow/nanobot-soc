@@ -26,7 +26,8 @@ def cmd_help():
         f"• `host <hostname|IP>` - Investigazione host (Persona+UBA)\n"
         f"• `user <username>` - Investigazione utente (UBA+Forensics)\n"
         f"• `campaign <target>` - Investigazione campagna (Detection+Story+Graph)\n"
-        f"• `baseline <IP>` - Analisi deviazioni dalla baseline storica"
+        f"• `baseline <IP>` - Analisi deviazioni dalla baseline storica\n"
+        f"• `full <target>` - Investigazione completa multi-target (SOC autonomo)"
     )
 
 
