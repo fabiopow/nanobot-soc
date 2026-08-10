@@ -231,24 +231,38 @@ async def get_cooldowns():
         if not os.path.exists(DB_PATH):
             return {"success": True, "data": []}
         
+        # Importa COOLDOWN_MINUTES dalla config
+        try:
+            from modules.auto_investigate.config import COOLDOWN_MINUTES
+        except Exception:
+            COOLDOWN_MINUTES = 30
+        
         conn = sqlite3.connect(DB_PATH)
         conn.row_factory = sqlite3.Row
         cur = conn.cursor()
         
-        cur.execute("""
-            SELECT target_ip, expires_at, created_at
-            FROM auto_investigate_cooldowns
-            WHERE expires_at > datetime('now')
-            ORDER BY expires_at ASC
-        """)
+        # Tabella reale: target_ip (TEXT) + investigated_at (REAL - timestamp Unix)
+        cur.execute("SELECT target_ip, investigated_at FROM auto_investigate_cooldowns")
         
         cooldowns = []
+        now = datetime.now().timestamp()
+        cooldown_seconds = COOLDOWN_MINUTES * 60
+        
         for row in cur.fetchall():
-            cooldowns.append({
-                "target": row["target_ip"],
-                "expires_at": row["expires_at"],
-                "created_at": row["created_at"],
-            })
+            investigated_at = float(row["investigated_at"])
+            expires_at_ts = investigated_at + cooldown_seconds
+            
+            # Solo cooldown ancora attivi
+            if expires_at_ts > now:
+                cooldowns.append({
+                    "target": row["target_ip"],
+                    "investigated_at": datetime.fromtimestamp(investigated_at).isoformat(),
+                    "expires_at": datetime.fromtimestamp(expires_at_ts).isoformat(),
+                    "remaining_seconds": int(expires_at_ts - now),
+                })
+        
+        # Ordina per scadenza crescente
+        cooldowns.sort(key=lambda x: x["expires_at"])
         
         conn.close()
         
