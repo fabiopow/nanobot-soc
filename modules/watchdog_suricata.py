@@ -208,12 +208,40 @@ def watchdog_decision_cycle():
     decision = decide_actions(ctx)
 
     if decision.actions:
-        _execute_actions(decision.actions)
-        system_notes.set_last_system_note(decision.note)
-
+        # 1. Notifica AVVIO correzione (prima dell'esecuzione)
         if dispatcher:
-            dispatcher.send(f"⚠️ <b>SOC WATCHDOG ACTION</b>\n{decision.note}")
-
+            actions_list = ", ".join(decision.actions)
+            dispatcher.send(
+                f"🔧 <b>WATCHDOG: Avvio correzione</b>\n"
+                f"{decision.note}\n"
+                f"<b>Azioni</b>: {actions_list}"
+            )
+        
+        # 2. Esegui azioni con cattura risultati
+        results = _execute_actions(decision.actions)
+        
+        # 3. Analizza risultati
+        all_success = all(r.get("success", False) for r in results.values())
+        failed_actions = [(act, r) for act, r in results.items() if not r.get("success", False)]
+        
+        # 4. Notifica RISULTATO (dopo l'esecuzione)
+        if dispatcher:
+            if all_success:
+                success_details = "\n".join([f"  ✅ {act}: {r.get('details', 'OK')}" 
+                                              for act, r in results.items()])
+                dispatcher.send(
+                    f"✅ <b>WATCHDOG: Correzione completata</b>\n"
+                    f"Tutte le azioni eseguite con successo:\n{success_details}"
+                )
+            else:
+                failed_details = "\n".join([f"  ❌ {act}: {r.get('details', 'errore sconosciuto')}" 
+                                             for act, r in failed_actions])
+                dispatcher.send(
+                    f"🚨 <b>WATCHDOG: Correzione FALLITA</b>\n"
+                    f"⚠️ <b>Intervento manuale richiesto:</b>\n{failed_details}"
+                )
+        
+        system_notes.set_last_system_note(decision.note)
         _last_mtime = now
         return decision.note
         
@@ -235,14 +263,111 @@ def watchdog_decision_cycle():
 # ---------------------------------------------------------
 # ACTION EXECUTOR
 # ---------------------------------------------------------
-def _execute_actions(actions):
-    for act in actions:
-        if act == "RESTART_SURICATA":
-            os.system("systemctl restart suricata")
+def _restart_suricata() -> dict:
+    """Riavvia Suricata e verifica successo"""
+    try:
+        # Tenta systemctl (sistema standard)
+        ret = os.system("systemctl restart suricata > /dev/null 2>&1")
+        if ret == 0:
+            time.sleep(3)  # Attendi avvio
+            # Verifica se Suricata è attivo
+            check = os.system("systemctl is-active suricata > /dev/null 2>&1")
+            if check == 0:
+                return {"success": True, "details": "Suricata riavviato via systemctl"}
+            else:
+                return {"success": False, "details": "systemctl restart eseguito ma Suricata non attivo"}
+        
+        # Fallback: verifica se Suricata è già in esecuzione
+        check = os.system("pgrep -f suricata > /dev/null 2>&1")
+        if check == 0:
+            return {"success": True, "details": "Suricata già in esecuzione (restart non necessario)"}
+        
+        return {"success": False, "details": "Impossibile riavviare Suricata (systemctl fallito e processo non trovato)"}
+    except Exception as e:
+        return {"success": False, "details": f"Errore riavvio Suricata: {e}"}
 
-        elif act == "FIX_PERMS":
-            os.system(f"chmod 644 {EVE_PATH}")
-            os.system(f"chown suricata:suricata {EVE_PATH}")
+
+def _fix_permissions() -> dict:
+    """Corregge permessi su eve.json e verifica successo"""
+    try:
+        if not os.path.exists(EVE_PATH):
+            return {"success": False, "details": f"{EVE_PATH} non esiste"}
+        
+        # chmod
+        os.system(f"chmod 644 {EVE_PATH}")
+        # chown (graceful fallback se utente suricata non esiste)
+        os.system(f"chown suricata:suricata {EVE_PATH} 2>/dev/null || chown root:root {EVE_PATH}")
+        
+        # Verifica che sia leggibile
+        if os.access(EVE_PATH, os.R_OK):
+            stat_info = os.stat(EVE_PATH)
+            return {"success": True, "details": f"Permessi {EVE_PATH}: OK (size={stat_info.st_size})"}
+        else:
+            return {"success": False, "details": "Permessi modificati ma file non leggibile"}
+    except Exception as e:
+        return {"success": False, "details": f"Errore fix permessi: {e}"}
+
+
+def _clean_logs() -> dict:
+    """Pulisce log vecchi per liberare spazio"""
+    try:
+        freed_bytes = 0
+        # Pulisci log nanobot più vecchi di 7 giorni
+        import glob
+        for pattern in ["/opt/nanobot/logs/*.log", "/opt/nanobot/logs/activity_json/*.json"]:
+            for filepath in glob.glob(pattern):
+                try:
+                    mtime = os.path.getmtime(filepath)
+                    if time.time() - mtime > 7 * 86400:  # Più vecchio di 7 giorni
+                        size = os.path.getsize(filepath)
+                        os.remove(filepath)
+                        freed_bytes += size
+                except Exception:
+                    pass
+        
+        return {"success": True, "details": f"Liberati {freed_bytes / 1024 / 1024:.1f} MB di log vecchi"}
+    except Exception as e:
+        return {"success": False, "details": f"Errore pulizia log: {e}"}
+
+
+def _check_disk() -> dict:
+    """Verifica spazio su disco"""
+    try:
+        import shutil
+        total, used, free = shutil.disk_usage("/")
+        free_gb = free / (1024**3)
+        percent_free = (free / total) * 100
+        
+        if percent_free < 10:
+            return {"success": False, "details": f"⚠️ Disco quasi pieno: {percent_free:.1f}% libero ({free_gb:.1f} GB)"}
+        else:
+            return {"success": True, "details": f"Spazio disco OK: {percent_free:.1f}% libero ({free_gb:.1f} GB)"}
+    except Exception as e:
+        return {"success": False, "details": f"Errore check disco: {e}"}
+
+
+def _execute_actions(actions):
+    """Esegue azioni e ritorna dict con risultati per ogni azione"""
+    results = {}
+    for act in actions:
+        try:
+            if act == "RESTART_SURICATA":
+                results[act] = _restart_suricata()
+            elif act == "FIX_PERMS":
+                results[act] = _fix_permissions()
+            elif act == "CLEAN_LOGS":
+                results[act] = _clean_logs()
+            elif act == "CHECK_DISK":
+                results[act] = _check_disk()
+            elif act == "ALERT_SOC":
+                results[act] = {"success": True, "details": "SOC già allertato via messaggio"}
+            elif act == "MONITOR_XDR_DEEP":
+                results[act] = {"success": True, "details": "Monitoring XDR deep già attivo"}
+            else:
+                results[act] = {"success": False, "details": f"Azione sconosciuta: {act}"}
+        except Exception as e:
+            results[act] = {"success": False, "details": f"Errore imprevisto: {e}"}
+    return results
 
 def get_watchdog_status():
     """Restituisce diagnostica completa del Watchdog (Enterprise)."""

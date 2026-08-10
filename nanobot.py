@@ -7906,7 +7906,7 @@ def get_help_fast():
         " • `/confirm TOKEN` ✅ — **Esegui azione pendente**\n"
         " • `/isolate IP` 🚧 — **Isolamento Host Totale**\n"
         " • `/kill IP PID` 💀 — Terminazione forzata processo\n\n"
-        "📦 `/help` — Manuale completo (**247 comandi**)"
+        "📦 `/help` — Manuale completo (**302 comandi**)"
     )
 
     # Tastiera ottimizzata: "Il Quadrante Investigativo"

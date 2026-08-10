@@ -1,4 +1,4 @@
-# 🤖 Nanobot SOC - XDR Engine v14.10.138
+# 🤖 Nanobot SOC - XDR Engine v14.10.140
 
 **Sistema di difesa attivo enterprise-grade con integrazione OSINT multipla**
 
@@ -85,7 +85,7 @@ Nanobot SOC è un sistema XDR (Extended Detection and Response) completo che int
 - **Host isolation**: Quarantena automatica
 - **Firewall rules**: Blocco perimetrale dinamico
 
-## 📊 Comandi Telegram (288 Totali)
+## 📊 Comandi Telegram (302 Totali)
 
 ### Categorie Principali
 
@@ -164,7 +164,7 @@ Tutte le API key sono centralizzate in `config/secrets.env`:
 
 | Metrica | Valore |
 |---------|--------|
-| **Import time** | 2.936s (288 comandi) |
+| **Import time** | 2.372s (302 comandi) |
 | **Fusion Engine init** | 0.039s |
 | **Profile Engine init** | 0.224s |
 | **Response time** | <200ms |
@@ -277,4 +277,4 @@ Telegram: @fabiopow
 
 ---
 
-**🚀 Nanobot SOC v14.10.138 - Enterprise XDR con AI**
+**🚀 Nanobot SOC v14.10.140 - Enterprise XDR con AI**
