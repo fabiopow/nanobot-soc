@@ -1535,8 +1535,9 @@ def cmd_help():
         " `/auto_investigate host <IP|hostname>` 🖥️ — Investigazione host (Persona+UBA)\n"
         " `/auto_investigate user <username>` 👤 — Investigazione utente (UBA+Forensics)\n"
         " `/auto_investigate campaign <target>` 🏴‍☠️ — Investigazione campagna (Detection+Story)\n"
+        " `/auto_investigate baseline <IP>` 📊 — Analisi deviazioni dalla baseline storica\n\n"
 
-      "📦 *Totale comandi disponibili:* 297\n"
+      "📦 *Totale comandi disponibili:* 298\n"
     )
 
 def build_campaigns_message(result):
