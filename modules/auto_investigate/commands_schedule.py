@@ -44,7 +44,7 @@ def handle_schedule_command(parts) -> str:
     elif action == "status":
         return _status_scheduler()
     
-    elif action in ["daily", "weekly"]:
+    elif action in ["daily", "weekly", "monthly"]:
         return _create_schedule(parts, action)
     
     else:
@@ -58,6 +58,7 @@ def _help_message() -> str:
         "**Comandi disponibili**:\n"
         "• `schedule daily HH:MM <target> [pipeline]` - Schedulazione giornaliera\n"
         "• `schedule weekly HH:MM <target> [pipeline]` - Schedulazione settimanale\n"
+        "• `schedule monthly HH:MM <target> [pipeline]` - Schedulazione mensile (1° del mese)\n"
         "• `schedule list` - Lista schedulazioni attive\n"
         "• `schedule cancel <id>` - Cancella schedulazione\n"
         "• `schedule run <id>` - Esegui schedulazione immediatamente\n"
@@ -66,21 +67,29 @@ def _help_message() -> str:
         "**Esempi**:\n"
         "• `/auto_investigate schedule daily 03:00 192.168.1.54`\n"
         "• `/auto_investigate schedule weekly 02:00 fabiopow full`\n"
-        "• `/auto_investigate schedule daily 04:00 web-server-01 baseline`"
+        "• `/auto_investigate schedule daily 04:00 web-server-01 baseline`\n"
+        "• `/auto_investigate schedule daily 03:00 --auto` — Auto-discovery IP attivi"
     )
 
 
 def _create_schedule(parts, frequency: str) -> str:
     """Crea nuova schedulazione"""
     # /auto_investigate schedule daily 03:00 <target> [pipeline]
+    # /auto_investigate schedule daily 03:00 --auto [pipeline]
     # parts: ["/auto_investigate", "schedule", "daily", "03:00", "<target>", "[pipeline]"]
     
     if len(parts) < 5:
-        return f"❌ **Uso**: `/auto_investigate schedule {frequency} HH:MM <target> [pipeline]`"
+        return f"❌ **Uso**: `/auto_investigate schedule {frequency} HH:MM <target|--auto> [pipeline]`"
     
     time_str = parts[3]
     target = parts[4]
     pipeline = parts[5] if len(parts) > 5 else "full"
+    
+    # Gestisci flag --auto
+    auto_discovery = False
+    if target.lower() == "--auto":
+        auto_discovery = True
+        target = "auto"  # Placeholder
     
     # Valida time_str
     if ':' not in time_str:
@@ -91,17 +100,23 @@ def _create_schedule(parts, frequency: str) -> str:
         target=target,
         frequency=frequency,
         time_str=time_str,
-        pipeline=pipeline
+        pipeline=pipeline,
+        auto_discovery=auto_discovery
     )
     
     if "error" in result:
         return f"❌ **Errore**: {result['error']}"
     
     # Successo
+    auto_info = ""
+    if auto_discovery:
+        auto_info = "• **Modalità**: 🔍 Auto-discovery (IP attivi 24h, max 20)\n"
+    
     return (
         f"✅ **Schedulazione creata**\n\n"
         f"• **ID**: `{result['id']}`\n"
         f"• **Target**: `{result['target']}`\n"
+        f"{auto_info}"
         f"• **Frequenza**: `{result['frequency']}`\n"
         f"• **Ora**: `{result['time']}`\n"
         f"• **Pipeline**: `{result['pipeline']}`\n"

@@ -6,7 +6,7 @@ import threading
 import time
 import logging
 from datetime import datetime
-from typing import Optional
+from typing import Optional, List
 
 logger = logging.getLogger(__name__)
 
@@ -88,6 +88,30 @@ class SchedulerWorker:
             except Exception as e:
                 logger.error(f"[SchedulerWorker] Errore esecuzione {schedule['id']}: {e}", exc_info=True)
     
+    def _expand_auto_discovery(self, schedule: dict) -> List[str]:
+        """Espande target auto-discovery in lista di IP"""
+        try:
+            from .auto_discovery import get_active_ips
+            
+            # Estrai IP attivi
+            active_ips = get_active_ips(
+                lookback_hours=24,
+                max_targets=20,
+                exclude_whitelist=True
+            )
+            
+            if not active_ips:
+                logger.warning("[SchedulerWorker] Auto-discovery: nessun IP attivo trovato")
+                return []
+            
+            ip_list = [entry["ip"] for entry in active_ips]
+            logger.info(f"[SchedulerWorker] Auto-discovery: {len(ip_list)} IP da investigare")
+            return ip_list
+        
+        except Exception as e:
+            logger.error(f"[SchedulerWorker] Errore auto-discovery: {e}", exc_info=True)
+            return []
+
     def _execute_schedule(self, schedule: dict):
         """Esegue investigazione per una schedulazione"""
         from nanobot import handle_command, send_message, get_telegram_chat_id
@@ -96,6 +120,39 @@ class SchedulerWorker:
         target = schedule["target"]
         pipeline = schedule["pipeline"]
         auto_discovery = schedule.get("auto_discovery", False)
+        
+        # Espandi auto-discovery se necessario
+        if auto_discovery:
+            targets = self._expand_auto_discovery(schedule)
+            if not targets:
+                return
+            
+            # Notifica inizio auto-discovery
+            try:
+                chat_id = int(get_telegram_chat_id())
+                if chat_id:
+                    send_message(
+                        chat_id,
+                        f"🔍 **Auto-Discovery avviata**\n"
+                        f"• Schedulazione: `{schedule_id}`\n"
+                        f"• IP da investigare: {len(targets)}\n"
+                        f"• Pipeline: `{pipeline}`"
+                    )
+            except Exception:
+                pass
+            
+            # Esegui su ogni IP
+            for ip_target in targets:
+                self._execute_single_investigation(schedule_id, ip_target, pipeline)
+            
+            return
+        
+        # Esecuzione singola (target specifico)
+        self._execute_single_investigation(schedule_id, target, pipeline)
+
+    def _execute_single_investigation(self, schedule_id: str, target: str, pipeline: str):
+        """Esegue una singola investigazione"""
+        from nanobot import handle_command, send_message, get_telegram_chat_id
         
         logger.info(f"[SchedulerWorker] Esecuzione schedulazione {schedule_id}: {pipeline} su {target}")
         

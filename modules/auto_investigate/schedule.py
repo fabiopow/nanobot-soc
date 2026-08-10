@@ -9,6 +9,8 @@ from datetime import datetime, timedelta
 from typing import Dict, List, Optional
 import logging
 
+from .auto_discovery import get_active_ips
+
 logger = logging.getLogger(__name__)
 
 SCHEDULES_FILE = "/opt/nanobot/modules/auto_investigate/data/schedules.json"
@@ -73,8 +75,8 @@ def add_schedule(
         return {"error": "Formato ora non valido. Usa HH:MM (es. 03:00)"}
     
     # Validazione frequency
-    if frequency not in ["daily", "weekly"]:
-        return {"error": "Frequenza non valida. Usa 'daily' o 'weekly'"}
+    if frequency not in ["daily", "weekly", "monthly"]:
+        return {"error": "Frequenza non valida. Usa 'daily', 'weekly' o 'monthly'"}
     
     # Validazione pipeline
     valid_pipelines = ["full", "run", "host", "user", "campaign", "baseline"]
@@ -96,6 +98,15 @@ def add_schedule(
             days_until_sunday = 7
         target_time += timedelta(days=days_until_sunday)
     
+    # Se monthly, trova il primo giorno del prossimo mese
+    elif frequency == "monthly":
+        # Se siamo già passati il giorno 1 di questo mese, vai al prossimo mese
+        if now.day > 1 or target_time <= now:
+            if now.month == 12:
+                target_time = target_time.replace(year=now.year + 1, month=1, day=1)
+            else:
+                target_time = target_time.replace(month=now.month + 1, day=1)
+    
     # Crea schedulazione
     schedule = {
         "id": f"sched_{uuid.uuid4().hex[:8]}",
@@ -110,6 +121,10 @@ def add_schedule(
         "last_error": None,
         "enabled": True
     }
+    
+    # Log se auto-discovery
+    if auto_discovery:
+        logger.info(f"[Schedule] Creata schedulazione con auto-discovery: {schedule['id']}")
     
     # Salva
     data = _load_schedules()
@@ -172,6 +187,12 @@ def update_next_run(schedule_id: str, frequency: str, time_str: str):
         target_time += timedelta(days=1)
     elif frequency == "weekly":
         target_time += timedelta(days=7)
+    elif frequency == "monthly":
+        # Prossimo mese, giorno 1
+        if now.month == 12:
+            target_time = target_time.replace(year=now.year + 1, month=1, day=1)
+        else:
+            target_time = target_time.replace(month=now.month + 1, day=1)
     
     data = _load_schedules()
     for schedule in data["schedules"]:
