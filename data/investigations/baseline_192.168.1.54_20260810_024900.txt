@@ -1,0 +1,12 @@
+🔍 **AUTO-INVESTIGAZIONE BASELINE**
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+🎯 **Target**: `192.168.1.54`
+📅 **Data**: 2026-08-10 02:49:00
+⚡ **Trigger**: BASELINE_ANALYSIS
+🔴 **Severity**: analysis
+
+**📊 ANALISI BASELINE**
+❌ Errore durante analisi baseline: no such table: baseline
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+✅ **Investigazione baseline completata**

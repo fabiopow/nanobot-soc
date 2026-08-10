@@ -25,7 +25,8 @@ def cmd_help():
         f"• `run <IP> force` - Forza (ignora cooldown)\n"
         f"• `host <hostname|IP>` - Investigazione host (Persona+UBA)\n"
         f"• `user <username>` - Investigazione utente (UBA+Forensics)\n"
-        f"• `campaign <target>` - Investigazione campagna (Detection+Story+Graph)"
+        f"• `campaign <target>` - Investigazione campagna (Detection+Story+Graph)\n"
+        f"• `baseline <IP>` - Analisi deviazioni dalla baseline storica"
     )
 
 

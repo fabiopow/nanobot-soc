@@ -74,6 +74,14 @@ def build_campaign_report(target: str, results: dict, trigger_info: dict = None)
     return _format_sections(target, results, trigger_info, "AUTO-INVESTIGAZIONE CAMPAGNA", labels)
 
 
+def build_baseline_report(target: str, results: dict, trigger_info: dict = None) -> str:
+    """Report per investigazione baseline"""
+    labels = {
+        "baseline_analysis": "📊 ANALISI BASELINE",
+    }
+    return _format_sections(target, results, trigger_info, "AUTO-INVESTIGAZIONE BASELINE", labels)
+
+
 def save_report(report_text: str, target_ip: str, report_type: str = "investigation") -> str:
     """
     Salva il report su filesystem.

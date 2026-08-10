@@ -44,6 +44,15 @@ CAMPAIGN_PIPELINE_COMMANDS = [
     {"cmd": "/campaignheatmap", "timeout": 30},
 ]
 
+# === BASELINE PIPELINE ===
+BASELINE_PIPELINE_COMMANDS = [
+    {"step": "analyze", "timeout": 60},
+]
+
+# Soglie per trigger automatico investigazione completa
+BASELINE_Z_THRESHOLD_HIGH = 2.0
+BASELINE_Z_THRESHOLD_CRITICAL = 3.0
+
 # === REPORT ===
 REPORT_DIR = "/opt/nanobot/data/investigations"
 TIMESTAMP_FORMAT = "%Y%m%d_%H%M%S"
