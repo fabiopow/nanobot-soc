@@ -1,0 +1,137 @@
+🔥 **AUTO-INVESTIGAZIONE COMPLETA**
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+🎯 **Target**: `192.168.1.54`
+📅 **Data**: 2026-08-11 00:06:57
+🏷️ **Tipo rilevato**: `IP`
+⚡ **Trigger**: FULL_INVESTIGATION
+🔴 **Severity**: critical
+
+**✅ PIPELINE IP**
+**OSINTIP**
+📑 <b>INTEL REPORT:</b> <code>192.168.1.54</code>
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+<b>[ 🆔 IDENTITY ]</b>
+🌐 <b>Infra:</b> <code>LOCAL</code>
+🏢 <b>Org:</b> <code>Private Network</code>
+🌍 <b>Loc:</b> 🏳️ <code>Unknown</code>
+🔗 <b>rDNS:</b> <code>N/A</code>
+
+<b>[ 🛡️ SECURITY ]</b>
+🚦 <b>Verdict:</b> 🟡 <b>MODERATO – ATTIVITÀ OSSERVATA SU INFRASTRUTTURA GENERICA.</b>
+🔊 <b>Noise:</b> <code>Medio (attività osservata, infrastruttura generica)</code>
+🧬 <b>Patterns:</b>
+ • Nessun pattern OSINT rilevante
+
+<b>[ 🔬 BEHAVIOR ]</b>
+<i>Comportamento OSINT caratterizzato da: Nessun pattern OSINT rilevante.</i>
+
+<b>[ 💡 SOC ACTION ]</b>
+> Integrare questo profilo OSINT con log di rete, applicativi e di autenticazione per una valutazione completa del rischio e delle azioni di risposta.
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+⚡️ <b>TRIAGE ACTION PLAN:</b>
+├─ <code>/summary 192.168.1.54</code> (CTI & Kill Chain)
+├─ <code>/advisor 192.168.1.54</code> (AI Threat mitigation)
+├─ <code>/correlate 192.168.1.54</code> (SOC Brain Analysis)
+└─ <code>/huntip 192.168.1.54</code> (Targeted search)
+
+━━━━━━━━━━━━━━━━━━━━━━
+🛰️ **OTX AlienVault**
+`192.168.1.54` → Errore OTX: 400 Client Error: Bad Request for url: https://otx.alienvault.com/api/v1/indicat
+
+**HUNTIP**
+⚠️ Nessun risultato
+
+**INCIDENT**
+🕒 **INCIDENT TIMELINE: 192.168.1.54**
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+🧠 **NARRATIVA ANALISTA**
+🖥️ **Attività Microsoft/Windows** verso 1 host
+
+
+📊 **ATTIVITÀ DI RETE** (Top 10)
+🌐 **192.168.1.155** [HTTP] × 98
+   └ Time: 00:04:42 → 00:06:08
+🔐 **47.91.78.155** [TLS] × 1 (chat.qwen.ai)
+   └ Time: 00:05:35 → 00:05:35
+🔐 **50.85.242.216** [TLS] × 1 (activity.windows.com)
+   └ Time: 00:05:28 → 00:05:28
+
+📈 **Summary**: 100 eventi → 3 destinazioni
+
+🔍 **ALTRI EVENTI** (1)
+🧬 `[00:06:11]` **ATTR_CHANGE**
+└ Profile: 🟢 NOMINALE | Score: 10
+
+**STATSANALYST**
+🕵️‍♂️ *SURICATA ANALYST REPORT*
+━━━━━━━━━━━━━━━
+🔬 *Deep Analyst Investigation*
+
+🔌 *Unusual Ports*
+• Port `444` × 2
+
+**MAP**
+⚠️ Nessun risultato
+
+**INCIDENT AI**
+🤖 **NARRATIVA AI MULTI-LAYER**
+**Sintesi Operativa:**
+L'host 192.168.1.54 ha mostrato un cambiamento di attributo (ATTR_CHANGE) con un punteggio di 10, indicando un'anomalia. Tuttavia, l'arricchimento AI (AI_ENRICHMENT) successivo ha classificato l'anomalia DNS come nominale (punteggio 0.0).
+
+**Analisi Moduli:**
+*   **L7 (Network):** L'ATTR_CHANGE suggerisce un'alterazione nel comportamento di rete o nelle configurazioni dell'host. Potrebbe essere legato a modifiche di policy, aggiornamenti software o attività utente.
+*   **Persona (Utente/Entità):** Il punteggio 10 indica un'anomalia significativa nel profilo comportamentale dell'host o dell'utente associato.
+*   **Policy (Regole):** L'evento potrebbe aver innescato una policy di monitoraggio o allerta a causa del punteggio elevato.
+
+**Rischio:**
+Il rischio immediato è basso, dato che l'anomalia DNS è stata classificata come nominale. Tuttavia, il punteggio iniziale di 10 per l'ATTR_CHANGE richiede un'indagine per comprendere la causa radice e assicurarsi che non ci siano altre implicazioni nascoste.
+
+**Azione Suggerita:**
+1.  **Verificare i log dettagliati** dell'host 192.168.1.54 per l'orario 2026-08-11 00:06:31 per identificare la natura esatta dell'ATTR_CHANGE.
+2.  **Confermare l'origine dell'ATTR_CHANGE:** È stato un cambiamento legittimo (es. aggiornamento, riconfigurazione) o un'attività sospetta?
+3.  **Monitorare l'host** per le prossime 24-48 ore per rilevare eventuali ulteriori anomalie comportamentali.
+
+**✅ PIPELINE BASELINE**
+**BASELINE_ANALYSIS**
+📊 **Baseline Analysis: `192.168.1.54`**
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+🎯 **Global Level**: `LEARNING`
+📈 **Avg Z-Score**: `0`
+
+**Metriche Analizzate**:
+🔵 **event_count**: `4779.000` (z: `0`) → `LEARNING`
+🔵 **alert_count**: `60.000` (z: `0`) → `LEARNING`
+🔵 **dns_ratio**: `0.082` (z: `0`) → `LEARNING`
+🔵 **tls_ratio**: `0.091` (z: `0`) → `LEARNING`
+🔵 **http_ratio**: `0.827` (z: `0`) → `LEARNING`
+
+📚 **Modalità Apprendimento**: Non ci sono ancora dati storici sufficienti.
+La baseline si stabilizzerà dopo alcuni giorni di osservazione.
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+**🔗 CORRELAZIONI RILEVATE**
+• **IP correlati**: 47.91.78.155, 50.85.242.216, 192.168.1.54, 192.168.1.155
+
+**🤖 NARRATIVE AI FINALE**
+🤖 **NARRATIVA AI MULTI-LAYER**
+**Sintesi Operativa:**
+
+L'host 192.168.1.54 ha mostrato un cambiamento di attributo (ATTR_CHANGE) con un profilo nominale e uno score di 10. Successivamente, un'analisi AI (AI_ENRICHMENT) ha rilevato un DNS Anomaly Score di 0.0, indicando uno stato nominale.
+
+**Analisi Moduli:**
+
+*   **L7 (Network):** Non sono presenti dati diretti da questo modulo, ma l'assenza di anomalie DNS suggerisce un comportamento di rete standard.
+*   **Persona (Utente/Entità):** Il "Profile: NOMINALE" indica che l'entità associata all'host non ha mostrato comportamenti anomali o sospetti. Lo score di 10 è un valore di base, non indicativo di rischio.
+*   **Policy (Regole/Conformità):** L'assenza di alert specifici da questo modulo e lo stato nominale generale suggeriscono che nessuna policy è stata violata.
+
+**Rischio:**
+
+Il rischio attuale è **BASSO**. Tutti gli indicatori disponibili puntano a un comportamento normale dell'host.
+
+**Azione Suggerita:**
+
+**Nessuna azione immediata richiesta.** Continuare il monitoraggio passivo dell'host. Se in futuro dovessero emergere ulteriori anomalie o cambiamenti di stato, procedere con un'indagine più approfondita.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+✅ **Investigazione completa completata**

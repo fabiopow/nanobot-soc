@@ -23,7 +23,7 @@ def detect_target_type(target: str) -> str:
         parts = target.split('.')
         if all(0 <= int(p) <= 255 for p in parts):
             return "ip"
-    
+
     # Verifica se è un username Unix
     try:
         import subprocess
@@ -37,19 +37,20 @@ def detect_target_type(target: str) -> str:
             return "username"
     except Exception:
         pass
-    
+
     # Default: hostname
     return "hostname"
 
 
-async def run_full_pipeline(target: str, force: bool = False) -> Dict[str, any]:
+async def run_full_pipeline(target: str, force: bool = False, enable_fallback: bool = True) -> Dict[str, any]:
     """
-    Esegue la pipeline completa multi-target.
-    
+    Esegue la pipeline completa multi-target con fallback automatico.
+
     Args:
         target: IP, hostname o username da investigare
         force: ignora cooldown se True
-    
+        enable_fallback: se True, usa fallback (full → run) in caso di errore
+
     Returns:
         Dizionario con:
         - target_type: tipo rilevato (ip/hostname/username)
@@ -60,17 +61,17 @@ async def run_full_pipeline(target: str, force: bool = False) -> Dict[str, any]:
     # 1. Rileva tipo target
     target_type = detect_target_type(target)
     logger.info(f"[FullPipeline] Target {target} rilevato come: {target_type}")
-    
+
     results = {
         "target_type": target_type,
         "pipelines": {},
         "narrative": None,
         "correlations": {}
     }
-    
+
     # 2. Esegui pipeline pertinenti in sequenza (per evitare overload)
     pipelines_to_run = []
-    
+
     if target_type == "ip":
         from ..pipeline import run_pipeline
         from .baseline_pipeline import run_baseline_pipeline
@@ -78,7 +79,7 @@ async def run_full_pipeline(target: str, force: bool = False) -> Dict[str, any]:
             ("ip", run_pipeline, target),
             ("baseline", run_baseline_pipeline, target),
         ]
-    
+
     elif target_type == "hostname":
         from .host_pipeline import run_host_pipeline
         from .baseline_pipeline import run_baseline_pipeline
@@ -86,13 +87,13 @@ async def run_full_pipeline(target: str, force: bool = False) -> Dict[str, any]:
             ("host", run_host_pipeline, target),
             ("baseline", run_baseline_pipeline, target),
         ]
-    
+
     elif target_type == "username":
         from .user_pipeline import run_user_pipeline
         pipelines_to_run = [
             ("user", run_user_pipeline, target),
         ]
-    
+
     # Esegui ogni pipeline
     for pipeline_name, pipeline_func, pipeline_target in pipelines_to_run:
         logger.info(f"[FullPipeline] Eseguo pipeline: {pipeline_name}")
@@ -108,7 +109,29 @@ async def run_full_pipeline(target: str, force: bool = False) -> Dict[str, any]:
                 "status": "error",
                 "error": str(e)
             }
-    
+
+    # FALLBACK: se tutte le pipeline falliscono, prova approccio base
+    if enable_fallback:
+        all_failed = all(p.get("status") == "error" for p in results["pipelines"].values())
+        
+        if all_failed and results["pipelines"]:
+            logger.warning(f"[FullPipeline] Tutte le pipeline fallite, attivo fallback base")
+            try:
+                from nanobot import handle_command
+                fallback_result = handle_command(f"/auto_investigate run {target} force")
+                results["pipelines"]["fallback_run"] = {
+                    "status": "success",
+                    "data": {"message": fallback_result},
+                    "note": "Fallback automatico: full → run"
+                }
+                logger.info(f"[FullPipeline] Fallback eseguito con successo")
+            except Exception as fallback_err:
+                logger.error(f"[FullPipeline] Anche il fallback è fallito: {fallback_err}")
+                results["pipelines"]["fallback_run"] = {
+                    "status": "error",
+                    "error": str(fallback_err)
+                }
+
     # 3. Genera narrative AI finale (se è un IP)
     if target_type == "ip":
         logger.info("[FullPipeline] Genero narrative AI finale...")
@@ -125,46 +148,38 @@ async def run_full_pipeline(target: str, force: bool = False) -> Dict[str, any]:
         except Exception as e:
             logger.error(f"[FullPipeline] Errore narrative AI: {e}", exc_info=True)
             results["narrative"] = f"❌ Errore generazione narrative: {str(e)[:200]}"
-    
+
     # 4. Correlazioni cross-pipeline (semplice: estrai IP correlati dai risultati)
     results["correlations"] = extract_correlations(results["pipelines"])
-    
+
     return results
 
 
 def extract_correlations(pipelines: Dict) -> Dict:
     """
-    Estrae correlazioni dai risultati delle pipeline.
-    Semplice implementazione: cerca pattern IP/username/hostname nei risultati.
+    Estrae correlazioni cross-pipeline dai risultati.
+    Attualmente estrae solo IP correlati dai risultati delle pipeline.
     """
     correlations = {
-        "related_ips": set(),
-        "related_users": set(),
-        "related_hosts": set()
+        "correlated_ips": [],
+        "related_targets": [],
+        "timeline": []
     }
-    
-    # Pattern per estrarre IP
-    ip_pattern = r'\b(?:\d{1,3}\.){3}\d{1,3}\b'
-    
-    # Cerca nei risultati delle pipeline
-    for pipeline_name, pipeline_result in pipelines.items():
-        if pipeline_result.get("status") != "success":
+
+    for pipeline_name, pipeline_data in pipelines.items():
+        if pipeline_data.get("status") != "success":
             continue
+
+        data = pipeline_data.get("data", {})
         
-        data = pipeline_result.get("data", {})
-        data_str = str(data)
-        
-        # Estrai IP
-        ips = re.findall(ip_pattern, data_str)
-        correlations["related_ips"].update(ips)
-    
-    # Rimuovi IP privati comuni (localhost, broadcast, ecc.)
-    private_ips = {"127.0.0.1", "0.0.0.0", "255.255.255.255"}
-    correlations["related_ips"] = list(correlations["related_ips"] - private_ips)
-    
-    # Limita a 20 elementi per tipo
-    correlations["related_ips"] = correlations["related_ips"][:20]
-    correlations["related_users"] = list(correlations["related_users"])[:20]
-    correlations["related_hosts"] = list(correlations["related_hosts"])[:20]
-    
+        # Cerca IP correlati nei risultati
+        if isinstance(data, dict):
+            # Cerca in vari campi comuni
+            for field in ["correlated_ips", "related_ips", "ips", "targets"]:
+                if field in data and isinstance(data[field], list):
+                    correlations["correlated_ips"].extend(data[field])
+
+    # Rimuovi duplicati
+    correlations["correlated_ips"] = list(set(correlations["correlated_ips"]))
+
     return correlations

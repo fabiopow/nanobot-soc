@@ -1,0 +1,62 @@
+🔥 **AUTO-INVESTIGAZIONE COMPLETA**
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+🎯 **Target**: `999.999.999.999`
+📅 **Data**: 2026-08-11 00:07:29
+🏷️ **Tipo rilevato**: `HOSTNAME`
+⚡ **Trigger**: FULL_INVESTIGATION
+🔴 **Severity**: critical
+
+**✅ PIPELINE HOST**
+**HOST**
+🔍 *Analisi Host: `999.999.999.999`*
+━━━━━━━━━━━━━━━━━━━━
+🛡️ *Stabilità:* Nessun dato
+⚠️ *UBA Alerts:* Nessuna anomalia recente
+
+**HOSTPROFILE**
+ℹ️ Nessun dato recente (24h) per 999.999.999.999.
+
+**PERSONA**
+❌ Errore: 'persona_status'
+
+**INCIDENT**
+🕒 **INCIDENT TIMELINE: 999.999.999.999**
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+🔍 **ALTRI EVENTI** (1)
+🧬 `[00:07:06]` **ATTR_CHANGE**
+└ Profile: 🟢 NOMINALE | Score: 10
+
+**INCIDENT AI**
+🤖 **NARRATIVA AI MULTI-LAYER**
+**Sintesi Operativa:**
+
+L'host 999.999.999.999 ha mostrato un evento `ATTR_CHANGE` con un aumento del punteggio a 10, indicando una potenziale anomalia. Tuttavia, un successivo arricchimento AI (`AI_ENRICHMENT`) ha classificato l'anomalia DNS come nominale (punteggio 0.0).
+
+**Analisi Moduli:**
+
+*   **L7 (Network):** Non ci sono dati diretti sull'attività di rete a livello 7. L'anomalia DNS potrebbe suggerire un'attività di rete insolita, ma l'arricchimento AI la declassa.
+*   **Persona (Utente/Entità):** L'evento `ATTR_CHANGE` potrebbe indicare una modifica nel profilo di rischio dell'entità associata all'host. Il punteggio 10 è un campanello d'allarme iniziale.
+*   **Policy:** Non ci sono indicazioni dirette di violazioni di policy. L'evento `ATTR_CHANGE` potrebbe essere un trigger per policy di monitoraggio.
+
+**Rischio:**
+
+Il rischio attuale è **basso**. L'iniziale aumento del punteggio a 10 è stato mitigato dall'analisi AI che ha classificato l'anomalia DNS come nominale. Potrebbe trattarsi di un falso positivo o di un'attività benigna che ha innescato l'allerta iniziale.
+
+**Azione Suggerita:**
+
+1.  **Verificare il contesto dell'ATTR_CHANGE:** Indagare cosa ha causato l'aumento del punteggio a 10. Quali attributi specifici sono cambiati?
+2.  **Monitoraggio Continuo:** Mantenere l'host sotto osservazione per eventuali ulteriori anomalie o cambiamenti nel comportamento.
+3.  **Chiudere l'alert:** Se non emergono ulteriori elementi sospetti, l'alert può essere chiuso, documentando l'analisi e la risoluzione.
+
+**✅ PIPELINE BASELINE**
+**BASELINE_ANALYSIS**
+⚠️ Nessun evento recente per `999.999.999.999` nelle ultime 2 ore.
+
+Impossibile calcolare deviazione dalla baseline.
+
+**🔗 CORRELAZIONI RILEVATE**
+• **IP correlati**: 999.999.999.999
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+✅ **Investigazione completa completata**
