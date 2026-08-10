@@ -35,6 +35,10 @@ def dispatch(parts):
         from .commands_user import handle_user_investigation
         return handle_user_investigation(parts)
     
+    elif action == "campaign":
+        from .commands_campaign import handle_campaign_investigation
+        return handle_campaign_investigation(parts)
+    
     # Qui verranno aggiunti i nuovi comandi nelle fasi successive:
     # elif action == "campaign": ...
     # elif action == "baseline": ...
@@ -42,5 +46,5 @@ def dispatch(parts):
     else:
         return (
             f"❌ **Azione non valida**: `{action}`\n\n"
-            f"Usa: `on`, `off`, `status`, `config`, `run <IP>`, `host <hostname|IP>`, `user <username>`"
+            f"Usa: `on`, `off`, `status`, `config`, `run <IP>`, `host <hostname|IP>`, `user <username>`, `campaign <target>`"
         )

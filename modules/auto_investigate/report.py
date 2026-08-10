@@ -34,7 +34,8 @@ def _format_sections(target: str, results: dict, trigger_info: dict, title: str,
         report.append("")
     
     report.append("━" * 40)
-    report.append(f"✅ **{title.lower().replace('auto-investigazione ', 'Investigazione ')} completata**")
+    footer = title.replace("AUTO-INVESTIGAZIONE ", "Investigazione ").lower()
+    report.append(f"✅ **{footer.capitalize()} completata**")
     
     return "\n".join(report)
 
@@ -60,6 +61,17 @@ def build_user_report(username: str, results: dict, trigger_info: dict = None) -
         "host_users": "📊 ATTIVITÀ UTENTI",
     }
     return _format_sections(username, results, trigger_info, "AUTO-INVESTIGAZIONE USER", labels)
+
+
+def build_campaign_report(target: str, results: dict, trigger_info: dict = None) -> str:
+    """Report per investigazione campaign"""
+    labels = {
+        "/campaigns": "🏴‍☠️ CAMPAGNE RILEVATE",
+        "/campaignstory": "🎭 NARRATIVA CAMPAGNA",
+        "/campaigngraph": "📊 GRAFICO CAMPAGNA",
+        "/campaignheatmap": "🧱 HEATMAP TARGET",
+    }
+    return _format_sections(target, results, trigger_info, "AUTO-INVESTIGAZIONE CAMPAGNA", labels)
 
 
 def save_report(report_text: str, target_ip: str, report_type: str = "investigation") -> str:

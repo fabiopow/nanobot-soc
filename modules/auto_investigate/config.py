@@ -29,12 +29,19 @@ HOST_PIPELINE_COMMANDS = [
 ]
 
 # === USER PIPELINE ===
-# Sequenza step per investigazione user (nomi funzioni, non comandi)
 USER_PIPELINE_COMMANDS = [
     {"name": "user_info", "timeout": 15},
     {"name": "user_alerts", "timeout": 15},
     {"name": "user_commands", "timeout": 30},
     {"name": "host_users", "timeout": 15},
+]
+
+# === CAMPAIGN PIPELINE ===
+CAMPAIGN_PIPELINE_COMMANDS = [
+    {"cmd": "/campaigns", "timeout": 30},
+    {"cmd": "/campaignstory", "timeout": 60},
+    {"cmd": "/campaigngraph", "timeout": 60},
+    {"cmd": "/campaignheatmap", "timeout": 30},
 ]
 
 # === REPORT ===
