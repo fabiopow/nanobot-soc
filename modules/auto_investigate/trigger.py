@@ -9,12 +9,30 @@ from .cooldown import is_in_cooldown, clear_cooldown
 from .pipeline import run_pipeline
 from .report import build_report, save_report
 from .config import MAX_INVESTIGATIONS_PER_HOUR
+from . import alert_config
 
 logger = logging.getLogger(__name__)
 
 # Contatore globale per rate limiting (reset ogni ora)
 _investigation_count = 0
 _counter_reset_time = 0
+
+
+def _is_whitelisted(ip: str) -> bool:
+    """Controlla se IP è in whitelist (categorie ban/soc)"""
+    try:
+        from modules.whitelist_manager import load_whitelist
+        
+        for category in alert_config.WHITELIST_CATEGORIES:
+            wl = load_whitelist(category)
+            if wl and ip.lower() in wl:
+                logger.debug(f"[Trigger] IP {ip} in whitelist categoria {category}")
+                return True
+        
+        return False
+    except Exception as e:
+        logger.warning(f"[Trigger] Errore check whitelist: {e}")
+        return False
 
 
 def _check_rate_limit() -> bool:
