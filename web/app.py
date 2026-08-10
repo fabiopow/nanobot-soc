@@ -9,6 +9,7 @@ from modules.ja3_fingerprinting import extract_ja3_events
 from modules.service_manager import service_status, service_restart, ServiceManager
 service_manager = ServiceManager()
 from modules.secret_loader import get_secret
+from web.auto_investigate_routes import router as auto_investigate_router
 
 # ============================================================
 # LOCAL GEOIP HELPER (Sostituisce chiamate esterne a ip-api.com)
@@ -684,6 +685,9 @@ USA GLI STRUMENTI DISPONIBILI invece di rispondere solo teoricamente.
 # Cartelle corrette (assicurati che esistano su disco!)
 app.mount("/static", StaticFiles(directory="/opt/nanobot/web/static"), name="static")
 templates = Jinja2Templates(directory="/opt/nanobot/web/templates")
+
+# Auto-Investigate Dashboard Router
+app.include_router(auto_investigate_router)
 
 
 def _is_valid_ip(key):

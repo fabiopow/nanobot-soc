@@ -1,0 +1,486 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div style="max-width: 1400px; margin: 0 auto; padding: 20px;">
+    <h1 style="color: #58a6ff; margin-bottom: 10px;">🤖 Autonomous SOC — Auto-Investigation</h1>
+    <p style="color: #8b949e; margin-bottom: 30px;">Dashboard completa per gestione investigazioni automatiche</p>
+
+    <!-- STATUS BAR -->
+    <div id="status-bar" style="background: #21262d; padding: 15px; border-radius: 8px; margin-bottom: 20px; border: 1px solid #30363d;">
+        <div style="display: flex; align-items: center; gap: 20px;">
+            <span style="font-size: 1.1em; color: #c9d1d9;">Stato Sistema:</span>
+            <span id="status-indicator" style="font-weight: bold;">Caricamento...</span>
+            <button id="toggle-btn" onclick="toggleAutoInvestigate()" style="padding: 8px 20px; border-radius: 6px; border: 1px solid #30363d; background: #21262d; color: #58a6ff; cursor: pointer;">
+                ⏳ Caricamento
+            </button>
+        </div>
+    </div>
+
+    <!-- KPI CARDS -->
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px; margin-bottom: 30px;">
+        <div class="kpi-card">
+            <div class="kpi-icon">📈</div>
+            <div class="kpi-label">Report Totali</div>
+            <div class="kpi-value" id="kpi-total">—</div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-icon">🔥</div>
+            <div class="kpi-label">Investigazioni FULL</div>
+            <div class="kpi-value" id="kpi-full">—</div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-icon">⏸️</div>
+            <div class="kpi-label">Cooldown Attivi</div>
+            <div class="kpi-value" id="kpi-cooldowns">—</div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-icon">⏰</div>
+            <div class="kpi-label">Schedulazioni</div>
+            <div class="kpi-value" id="kpi-schedules">—</div>
+        </div>
+    </div>
+
+    <!-- BREAKDOWN PER TIPO -->
+    <div style="background: #161b22; padding: 20px; border-radius: 8px; margin-bottom: 30px; border: 1px solid #30363d;">
+        <h3 style="color: #58a6ff; margin-top: 0;">📊 Distribuzione per Tipo</h3>
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; margin-top: 15px;">
+            <div><span style="color: #8b949e;">Run IP:</span> <strong id="kpi-run">—</strong></div>
+            <div><span style="color: #8b949e;">Host:</span> <strong id="kpi-host">—</strong></div>
+            <div><span style="color: #8b949e;">User:</span> <strong id="kpi-user">—</strong></div>
+            <div><span style="color: #8b949e;">Campaign:</span> <strong id="kpi-campaign">—</strong></div>
+            <div><span style="color: #8b949e;">Baseline:</span> <strong id="kpi-baseline">—</strong></div>
+        </div>
+    </div>
+
+    <!-- SCHEDULAZIONI -->
+    <div style="background: #161b22; padding: 20px; border-radius: 8px; margin-bottom: 30px; border: 1px solid #30363d;">
+        <h3 style="color: #58a6ff; margin-top: 0;">⏰ Schedulazioni Attive</h3>
+        <table style="width: 100%; border-collapse: collapse; margin-top: 15px;">
+            <thead>
+                <tr style="border-bottom: 1px solid #30363d;">
+                    <th style="padding: 10px; text-align: left; color: #8b949e;">ID</th>
+                    <th style="padding: 10px; text-align: left; color: #8b949e;">Target</th>
+                    <th style="padding: 10px; text-align: left; color: #8b949e;">Frequenza</th>
+                    <th style="padding: 10px; text-align: left; color: #8b949e;">Pipeline</th>
+                    <th style="padding: 10px; text-align: left; color: #8b949e;">Prossima</th>
+                    <th style="padding: 10px; text-align: left; color: #8b949e;">Azioni</th>
+                </tr>
+            </thead>
+            <tbody id="schedules-table">
+                <tr><td colspan="6" style="padding: 20px; text-align: center; color: #8b949e;">Caricamento...</td></tr>
+            </tbody>
+        </table>
+    </div>
+
+    <!-- REPORT RECENTI -->
+    <div style="background: #161b22; padding: 20px; border-radius: 8px; margin-bottom: 30px; border: 1px solid #30363d;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
+            <h3 style="color: #58a6ff; margin: 0;">📄 Report Recenti</h3>
+            <select id="report-filter" onchange="loadReports()" style="padding: 6px 12px; background: #21262d; border: 1px solid #30363d; color: #c9d1d9; border-radius: 6px;">
+                <option value="">Tutti</option>
+                <option value="full">FULL</option>
+                <option value="run">Run IP</option>
+                <option value="host">Host</option>
+                <option value="user">User</option>
+                <option value="campaign">Campaign</option>
+                <option value="baseline">Baseline</option>
+            </select>
+        </div>
+        <table style="width: 100%; border-collapse: collapse;">
+            <thead>
+                <tr style="border-bottom: 1px solid #30363d;">
+                    <th style="padding: 10px; text-align: left; color: #8b949e;">Data</th>
+                    <th style="padding: 10px; text-align: left; color: #8b949e;">Tipo</th>
+                    <th style="padding: 10px; text-align: left; color: #8b949e;">Target</th>
+                    <th style="padding: 10px; text-align: left; color: #8b949e;">Dimensione</th>
+                    <th style="padding: 10px; text-align: left; color: #8b949e;">Azioni</th>
+                </tr>
+            </thead>
+            <tbody id="reports-table">
+                <tr><td colspan="5" style="padding: 20px; text-align: center; color: #8b949e;">Caricamento...</td></tr>
+            </tbody>
+        </table>
+    </div>
+
+    <!-- COOLDOWN -->
+    <div style="background: #161b22; padding: 20px; border-radius: 8px; margin-bottom: 30px; border: 1px solid #30363d;">
+        <h3 style="color: #58a6ff; margin-top: 0;">⏸️ Cooldown Attivi</h3>
+        <table style="width: 100%; border-collapse: collapse; margin-top: 15px;">
+            <thead>
+                <tr style="border-bottom: 1px solid #30363d;">
+                    <th style="padding: 10px; text-align: left; color: #8b949e;">Target</th>
+                    <th style="padding: 10px; text-align: left; color: #8b949e;">Scadenza</th>
+                    <th style="padding: 10px; text-align: left; color: #8b949e;">Azioni</th>
+                </tr>
+            </thead>
+            <tbody id="cooldowns-table">
+                <tr><td colspan="3" style="padding: 20px; text-align: center; color: #8b949e;">Caricamento...</td></tr>
+            </tbody>
+        </table>
+    </div>
+
+    <!-- CONFIGURAZIONE -->
+    <div style="background: #161b22; padding: 20px; border-radius: 8px; border: 1px solid #30363d;">
+        <h3 style="color: #58a6ff; margin-top: 0;">⚙️ Configurazione Attuale</h3>
+        <div id="config-display" style="font-family: monospace; background: #0d1117; padding: 15px; border-radius: 6px; margin-top: 15px; color: #c9d1d9;">
+            Caricamento...
+        </div>
+    </div>
+</div>
+
+<!-- MODAL per visualizzazione report -->
+<div id="report-modal" style="display: none; position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(0,0,0,0.8); z-index: 2000; padding: 20px; overflow-y: auto;">
+    <div style="max-width: 900px; margin: 0 auto; background: #161b22; border-radius: 8px; padding: 30px; border: 1px solid #30363d;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+            <h2 id="modal-title" style="color: #58a6ff; margin: 0;">Report</h2>
+            <button onclick="closeModal()" style="background: #21262d; border: 1px solid #30363d; color: #c9d1d9; padding: 8px 16px; border-radius: 6px; cursor: pointer;">✕ Chiudi</button>
+        </div>
+        <pre id="modal-content" style="background: #0d1117; padding: 20px; border-radius: 6px; color: #c9d1d9; overflow-x: auto; white-space: pre-wrap; font-size: 0.9em;"></pre>
+    </div>
+</div>
+
+<style>
+.kpi-card {
+    background: #161b22;
+    padding: 20px;
+    border-radius: 8px;
+    border: 1px solid #30363d;
+    text-align: center;
+}
+.kpi-icon {
+    font-size: 2em;
+    margin-bottom: 10px;
+}
+.kpi-label {
+    color: #8b949e;
+    font-size: 0.9em;
+    margin-bottom: 5px;
+}
+.kpi-value {
+    font-size: 2em;
+    font-weight: bold;
+    color: #58a6ff;
+}
+.action-btn {
+    padding: 4px 12px;
+    border-radius: 4px;
+    border: 1px solid #30363d;
+    background: #21262d;
+    color: #c9d1d9;
+    cursor: pointer;
+    font-size: 0.9em;
+    margin-right: 5px;
+}
+.action-btn:hover {
+    background: #30363d;
+    color: #00d4ff;
+}
+.action-btn.danger {
+    color: #f85149;
+}
+.action-btn.danger:hover {
+    background: #f8514922;
+}
+</style>
+
+<script>
+// ============================================================
+// CARICAMENTO DATI
+// ============================================================
+async function loadAllData() {
+    await Promise.all([
+        loadStats(),
+        loadSchedules(),
+        loadReports(),
+        loadCooldowns(),
+        loadConfig()
+    ]);
+}
+
+async function loadStats() {
+    try {
+        const response = await fetch('/auto-investigate/api/stats');
+        const data = await response.json();
+        
+        if (data.success) {
+            const stats = data.data;
+            document.getElementById('kpi-total').textContent = stats.total;
+            document.getElementById('kpi-full').textContent = stats.full;
+            document.getElementById('kpi-run').textContent = stats.run;
+            document.getElementById('kpi-host').textContent = stats.host;
+            document.getElementById('kpi-user').textContent = stats.user;
+            document.getElementById('kpi-campaign').textContent = stats.campaign;
+            document.getElementById('kpi-baseline').textContent = stats.baseline;
+            document.getElementById('kpi-cooldowns').textContent = stats.cooldowns;
+            document.getElementById('kpi-schedules').textContent = stats.schedules;
+        }
+    } catch (error) {
+        console.error('Errore caricamento stats:', error);
+    }
+}
+
+async function loadSchedules() {
+    try {
+        const response = await fetch('/auto-investigate/api/schedules');
+        const data = await response.json();
+        
+        const tbody = document.getElementById('schedules-table');
+        
+        if (!data.success || !data.data || data.data.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="6" style="padding: 20px; text-align: center; color: #8b949e;">Nessuna schedulazione attiva</td></tr>';
+            return;
+        }
+        
+        tbody.innerHTML = data.data.map(s => `
+            <tr style="border-bottom: 1px solid #21262d;">
+                <td style="padding: 10px; font-family: monospace; font-size: 0.9em;">${s.id}</td>
+                <td style="padding: 10px;"><code>${s.target}</code></td>
+                <td style="padding: 10px;">${s.frequency} ${s.time}</td>
+                <td style="padding: 10px;"><span style="background: #21262d; padding: 2px 8px; border-radius: 4px;">${s.pipeline}</span></td>
+                <td style="padding: 10px; font-size: 0.9em;">${formatDate(s.next_run)}</td>
+                <td style="padding: 10px;">
+                    <button class="action-btn" onclick="viewSchedule('${s.id}')">👁️</button>
+                    <button class="action-btn danger" onclick="cancelSchedule('${s.id}')">🗑️</button>
+                </td>
+            </tr>
+        `).join('');
+    } catch (error) {
+        console.error('Errore caricamento schedules:', error);
+    }
+}
+
+async function loadReports() {
+    try {
+        const filter = document.getElementById('report-filter').value;
+        const url = '/auto-investigate/api/reports?limit=20' + (filter ? `&tipo=${filter}` : '');
+        const response = await fetch(url);
+        const data = await response.json();
+        
+        const tbody = document.getElementById('reports-table');
+        
+        if (!data.success || !data.data || data.data.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="5" style="padding: 20px; text-align: center; color: #8b949e;">Nessun report trovato</td></tr>';
+            return;
+        }
+        
+        tbody.innerHTML = data.data.map(r => `
+            <tr style="border-bottom: 1px solid #21262d;">
+                <td style="padding: 10px; font-size: 0.9em;">${formatDate(r.created)}</td>
+                <td style="padding: 10px;"><span style="background: #21262d; padding: 2px 8px; border-radius: 4px;">${r.type}</span></td>
+                <td style="padding: 10px;"><code>${r.target}</code></td>
+                <td style="padding: 10px; font-size: 0.9em;">${formatSize(r.size)}</td>
+                <td style="padding: 10px;">
+                    <button class="action-btn" onclick="viewReport('${r.filename}')">👁️</button>
+                    <a class="action-btn" href="/auto-investigate/api/report/${r.filename}" download style="text-decoration: none;">⬇️</a>
+                </td>
+            </tr>
+        `).join('');
+    } catch (error) {
+        console.error('Errore caricamento reports:', error);
+    }
+}
+
+async function loadCooldowns() {
+    try {
+        const response = await fetch('/auto-investigate/api/cooldowns');
+        const data = await response.json();
+        
+        const tbody = document.getElementById('cooldowns-table');
+        
+        if (!data.success || !data.data || data.data.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="3" style="padding: 20px; text-align: center; color: #8b949e;">Nessun cooldown attivo</td></tr>';
+            return;
+        }
+        
+        tbody.innerHTML = data.data.map(c => `
+            <tr style="border-bottom: 1px solid #21262d;">
+                <td style="padding: 10px;"><code>${c.target}</code></td>
+                <td style="padding: 10px; font-size: 0.9em;">${formatDate(c.expires_at)}</td>
+                <td style="padding: 10px;">
+                    <button class="action-btn danger" onclick="clearCooldown('${c.target}')">🗑️ Clear</button>
+                </td>
+            </tr>
+        `).join('');
+    } catch (error) {
+        console.error('Errore caricamento cooldowns:', error);
+    }
+}
+
+async function loadConfig() {
+    try {
+        const response = await fetch('/auto-investigate/api/config');
+        const data = await response.json();
+        
+        if (!data.success) {
+            document.getElementById('config-display').textContent = 'Errore caricamento config';
+            return;
+        }
+        
+        const config = data.data;
+        
+        // Aggiorna status bar
+        const indicator = document.getElementById('status-indicator');
+        const toggleBtn = document.getElementById('toggle-btn');
+        
+        if (config.enabled) {
+            indicator.textContent = '🟢 ATTIVO';
+            indicator.style.color = '#3fb950';
+            toggleBtn.textContent = '🔴 Disattiva';
+            toggleBtn.onclick = () => toggleAutoInvestigate('off');
+        } else {
+            indicator.textContent = '🔴 DISATTIVO';
+            indicator.style.color = '#f85149';
+            toggleBtn.textContent = '🟢 Attiva';
+            toggleBtn.onclick = () => toggleAutoInvestigate('on');
+        }
+        
+        // Mostra config
+        document.getElementById('config-display').innerHTML = `
+MIN_ALERT_SEVERITY: ${config.MIN_ALERT_SEVERITY}
+MAX_AUTO_INVESTIGATIONS_PER_HOUR: ${config.MAX_AUTO_INVESTIGATIONS_PER_HOUR}
+ALERT_COOLDOWN_MINUTES: ${config.ALERT_COOLDOWN_MINUTES}
+IGNORE_DOMAINS: ${config.IGNORE_DOMAINS_COUNT} domini configurati
+        `.trim();
+    } catch (error) {
+        console.error('Errore caricamento config:', error);
+    }
+}
+
+// ============================================================
+// AZIONI
+// ============================================================
+async function toggleAutoInvestigate(action) {
+    if (!action) return;
+    
+    try {
+        const response = await fetch('/auto-investigate/api/toggle', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({action})
+        });
+        const data = await response.json();
+        
+        if (data.success) {
+            alert(data.message);
+            await loadConfig();
+            await loadStats();
+        } else {
+            alert('Errore: ' + data.error);
+        }
+    } catch (error) {
+        alert('Errore: ' + error.message);
+    }
+}
+
+async function cancelSchedule(id) {
+    if (!confirm(`Sei sicuro di voler cancellare la schedulazione ${id}?`)) return;
+    
+    try {
+        const response = await fetch('/auto-investigate/api/schedule/cancel', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({id})
+        });
+        const data = await response.json();
+        
+        if (data.success) {
+            alert(data.message);
+            await loadSchedules();
+            await loadStats();
+        } else {
+            alert('Errore: ' + data.error);
+        }
+    } catch (error) {
+        alert('Errore: ' + error.message);
+    }
+}
+
+async function clearCooldown(target) {
+    if (!confirm(`Sei sicuro di voler rimuovere il cooldown per ${target}?`)) return;
+    
+    try {
+        const response = await fetch('/auto-investigate/api/cooldown/clear', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({target})
+        });
+        const data = await response.json();
+        
+        if (data.success) {
+            alert(data.message);
+            await loadCooldowns();
+            await loadStats();
+        } else {
+            alert('Errore: ' + data.error);
+        }
+    } catch (error) {
+        alert('Errore: ' + error.message);
+    }
+}
+
+async function viewReport(filename) {
+    try {
+        const response = await fetch(`/auto-investigate/api/report/${filename}`);
+        const data = await response.json();
+        
+        if (data.success) {
+            document.getElementById('modal-title').textContent = filename;
+            document.getElementById('modal-content').textContent = data.data;
+            document.getElementById('report-modal').style.display = 'block';
+        } else {
+            alert('Errore: ' + data.error);
+        }
+    } catch (error) {
+        alert('Errore: ' + error.message);
+    }
+}
+
+function closeModal() {
+    document.getElementById('report-modal').style.display = 'none';
+}
+
+function viewSchedule(id) {
+    alert(`Dettagli schedulazione ${id}: usa /auto_investigate schedule list da Telegram per maggiori dettagli`);
+}
+
+// ============================================================
+// HELPERS
+// ============================================================
+function formatDate(dateStr) {
+    if (!dateStr) return '—';
+    try {
+        const date = new Date(dateStr);
+        return date.toLocaleString('it-IT', {
+            year: 'numeric',
+            month: '2-digit',
+            day: '2-digit',
+            hour: '2-digit',
+            minute: '2-digit'
+        });
+    } catch {
+        return dateStr;
+    }
+}
+
+function formatSize(bytes) {
+    if (bytes < 1024) return bytes + ' B';
+    if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+    return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+}
+
+// Chiudi modal con ESC
+document.addEventListener('keydown', function(event) {
+    if (event.key === 'Escape') {
+        closeModal();
+    }
+});
+
+// ============================================================
+// INIZIALIZZAZIONE
+// ============================================================
+loadAllData();
+
+// Refresh ogni 30 secondi
+setInterval(loadAllData, 30000);
+</script>
+{% endblock %}
