@@ -1532,8 +1532,11 @@ def cmd_help():
         " `/auto_investigate config` ⚙️ — Mostra configurazione (cooldown, rate limit)\n"
         " `/auto_investigate run IP` 🔍 — Investigazione manuale su IP specifico\n"
         " `/auto_investigate run IP force` ⚡ — Forza investigazione (ignora cooldown)\n\n" 
+        " `/auto_investigate host <IP|hostname>` 🖥️ — Investigazione host (Persona+UBA)\n"
+        " `/auto_investigate user <username>` 👤 — Investigazione utente (UBA+Forensics)\n"
+        " `/auto_investigate campaign <target>` 🏴‍☠️ — Investigazione campagna (Detection+Story)\n"
 
-      "📦 *Totale comandi disponibili:* 294\n"
+      "📦 *Totale comandi disponibili:* 297\n"
     )
 
 def build_campaigns_message(result):
