@@ -12,16 +12,28 @@
             <div class="kpi-value" id="totalIncidents">-</div>
         </div>
         <div class="kpi-card critical">
-            <div class="kpi-label">Critical</div>
+            <div class="kpi-label">🔴 Critical</div>
             <div class="kpi-value" id="criticalIncidents">-</div>
         </div>
         <div class="kpi-card high">
-            <div class="kpi-label">High</div>
+            <div class="kpi-label">🟠 High</div>
             <div class="kpi-value" id="highIncidents">-</div>
         </div>
         <div class="kpi-card medium">
-            <div class="kpi-label">Medium</div>
+            <div class="kpi-label">🟡 Medium</div>
             <div class="kpi-value" id="mediumIncidents">-</div>
+        </div>
+        <div class="kpi-card low">
+            <div class="kpi-label">🔵 Low</div>
+            <div class="kpi-value" id="lowIncidents">-</div>
+        </div>
+        <div class="kpi-card benign">
+            <div class="kpi-label">🟢 Benign</div>
+            <div class="kpi-value" id="benignIncidents">-</div>
+        </div>
+        <div class="kpi-card false-positive">
+            <div class="kpi-label">⚪ False Positive</div>
+            <div class="kpi-value" id="falsePositiveIncidents">-</div>
         </div>
     </div>
 
@@ -133,6 +145,18 @@ h1 {
     border-color: #d29922;
 }
 
+.kpi-card.low {
+    border-color: #58a6ff;
+}
+
+.kpi-card.benign {
+    border-color: #3fb950;
+}
+
+.kpi-card.false-positive {
+    border-color: #8b949e;
+}
+
 .kpi-label {
     color: #8b949e;
     font-size: 0.9em;
@@ -155,6 +179,18 @@ h1 {
 
 .kpi-card.medium .kpi-value {
     color: #d29922;
+}
+
+.kpi-card.low .kpi-value {
+    color: #58a6ff;
+}
+
+.kpi-card.benign .kpi-value {
+    color: #3fb950;
+}
+
+.kpi-card.false-positive .kpi-value {
+    color: #8b949e;
 }
 
 .main-content {
@@ -504,6 +540,9 @@ async function loadIncidents() {
         document.getElementById('criticalIncidents').textContent = stats.critical;
         document.getElementById('highIncidents').textContent = stats.high;
         document.getElementById('mediumIncidents').textContent = stats.medium;
+        document.getElementById('lowIncidents').textContent = stats.low;
+        document.getElementById('benignIncidents').textContent = stats.benign;
+        document.getElementById('falsePositiveIncidents').textContent = stats.false_positive;
         
         // Render lista incidenti
         const listContainer = document.getElementById('incidentsList');
