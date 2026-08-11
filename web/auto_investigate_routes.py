@@ -1999,6 +1999,109 @@ def calculate_incident_score(incident_data, drift_data):
     }
 
 
+def generate_remediation_suggestions(incident):
+    """
+    Genera suggerimenti di remediation basati su classification, root cause, asset type.
+    
+    Principio: SOLO per CRITICAL e HIGH suggeriamo azioni.
+    Ogni azione richiede conferma manuale (Remediation Assistita).
+    
+    Output: lista di suggerimenti con action, target, reason, command, risk, reversible
+    """
+    import re  # Fix: necessario per regex
+    suggestions = []
+    
+    # Solo per CRITICAL e HIGH suggeriamo azioni
+    if incident.get("classification") not in ["CRITICAL", "HIGH"]:
+        return suggestions
+    
+    target = incident.get("target", "")
+    classification = incident.get("classification", "")
+    score = incident.get("score", 0)
+    breakdown = incident.get("breakdown", {})
+    
+    # 1. Blocco IP (se target è IP)
+    if re.match(r'^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$', target):
+        suggestions.append({
+            "id": f"block_{target}",
+            "action": "block_ip",
+            "target": target,
+            "reason": f"IP classificato {classification} con score {score}. Root cause: {incident.get('root_cause', 'Unknown')}",
+            "command": f"iptables -A INPUT -s {target} -j DROP",
+            "risk": "medium" if classification == "HIGH" else "high",
+            "reversible": True,
+            "description": "Blocca traffico da questo IP a livello firewall"
+        })
+    
+    # 2. Isolamento host (se target è hostname)
+    elif not re.match(r'^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$', target):
+        suggestions.append({
+            "id": f"isolate_{target}",
+            "action": "isolate_host",
+            "target": target,
+            "reason": f"Host classificato {classification} con score {score}",
+            "command": f"ssh {target} 'ip link set eth0 down'",
+            "risk": "high",
+            "reversible": True,
+            "description": "Isola l'host dalla rete disabilitando interfaccia"
+        })
+    
+    # 3. Kill process sospetti (se JA3 o UBA elevati)
+    if breakdown.get("ja3", 0) > 0 or breakdown.get("uba", 0) >= 5:
+        suggestions.append({
+            "id": f"kill_process_{target}",
+            "action": "kill_suspicious_process",
+            "target": target,
+            "reason": f"JA3 sospetti: {breakdown.get('ja3', 0)}, UBA risk: {breakdown.get('uba', 0)}",
+            "command": f"ps aux | grep -i suspicious | awk '{{print $2}}' | xargs kill -9",
+            "risk": "medium",
+            "reversible": False,
+            "description": "Termina processi sospetti identificati da JA3/UBA"
+        })
+    
+    # 4. Disabilitazione utente (se user è coinvolto)
+    for asset in incident.get("assets", []):
+        if asset.startswith("/") or not re.match(r'^\d{1,3}\.', asset):
+            # Potrebbe essere un utente
+            suggestions.append({
+                "id": f"disable_user_{asset}",
+                "action": "disable_user",
+                "target": asset,
+                "reason": f"Utente coinvolto in incidente {classification}",
+                "command": f"usermod -L {asset}",
+                "risk": "high",
+                "reversible": True,
+                "description": "Blocca account utente (lock password)"
+            })
+    
+    # 5. Alert Telegram (sempre per CRITICAL/HIGH)
+    suggestions.append({
+        "id": f"alert_{incident.get('id', 'unknown')}",
+        "action": "send_telegram_alert",
+        "target": "SOC Team",
+        "reason": f"Incidente {classification} rilevato su {target}",
+        "command": "telegram_alert.py --incident-id " + incident.get('id', 'unknown'),
+        "risk": "low",
+        "reversible": False,
+        "description": "Invia notifica al team SOC via Telegram"
+    })
+    
+    # 6. Rollback baseline (se PSI molto basso)
+    if breakdown.get("psi", 100) <= 20:
+        suggestions.append({
+            "id": f"rollback_baseline_{target}",
+            "action": "rollback_baseline",
+            "target": target,
+            "reason": f"PSI molto basso ({breakdown.get('psi')}), possibile compromissione",
+            "command": f"baseline_restore.py --target {target}",
+            "risk": "medium",
+            "reversible": True,
+            "description": "Ripristina baseline comportamentale precedente"
+        })
+    
+    return suggestions
+
+
 def detect_incidents():
     """
     Rileva incidenti aggregando alert/asset/investigazioni correlate.
@@ -2195,13 +2298,16 @@ async def get_incidents():
 
 @router.get("/auto-investigate/api/incidents/{incident_id}")
 async def get_incident_detail(incident_id: str):
-    """Dettaglio completo di un incidente"""
+    """Dettaglio completo di un incidente con remediation suggestions"""
     try:
         incidents = detect_incidents()
         incident = next((i for i in incidents if i["id"] == incident_id), None)
         
         if not incident:
             return {"success": False, "error": "Incidente non trovato"}
+        
+        # Genera suggerimenti di remediation
+        incident["suggestions"] = generate_remediation_suggestions(incident)
         
         return {"success": True, "data": incident}
     
