@@ -1647,39 +1647,74 @@ async def get_graph_data(hours: int = 24, max_nodes: int = 100):
                 pipeline = match.group(1)
                 target = match.group(2)
                 
-                # Solo IP
-                if not re.match(r'^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$', target):
-                    continue
+                # ---------------------------------------------------------
+                # NODI IP
+                # ---------------------------------------------------------
+                if re.match(r'^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$', target):
+                    if target in node_ids:
+                        continue
+                    
+                    risk = ip_risk.get(target, 0)
+                    size = 15 + (risk / 100 * 25)
+                    
+                    if risk >= 70:
+                        color = severity_colors["critical"]
+                    elif risk >= 40:
+                        color = severity_colors["high"]
+                    elif risk >= 20:
+                        color = severity_colors["medium"]
+                    else:
+                        color = severity_colors["low"]
+                    
+                    nodes.append({
+                        "id": f"ip_{target}",
+                        "label": target,
+                        "type": "ip",
+                        "group": "ip",
+                        "value": size,
+                        "color": color,
+                        "risk": risk,
+                        "title": f"IP: {target}\nRisk: {risk}"
+                    })
+                    node_ids.add(target)
                 
-                if target in node_ids:
-                    continue
+                # ---------------------------------------------------------
+                # NODI HOST (hostname, non IP)
+                # ---------------------------------------------------------
+                elif pipeline == "host" or (not re.match(r'^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$', target) and not target.startswith("/")):
+                    if f"host_{target}" in node_ids:
+                        continue
+                    
+                    nodes.append({
+                        "id": f"host_{target}",
+                        "label": target,
+                        "type": "host",
+                        "group": "host",
+                        "value": 20,
+                        "color": "#58a6ff",
+                        "shape": "square",
+                        "title": f"Host: {target}"
+                    })
+                    node_ids.add(f"host_{target}")
                 
-                risk = ip_risk.get(target, 0)
-                
-                # Dimensione nodo basata su risk
-                size = 15 + (risk / 100 * 25)
-                
-                # Colore basato su risk
-                if risk >= 70:
-                    color = severity_colors["critical"]
-                elif risk >= 40:
-                    color = severity_colors["high"]
-                elif risk >= 20:
-                    color = severity_colors["medium"]
-                else:
-                    color = severity_colors["low"]
-                
-                nodes.append({
-                    "id": f"ip_{target}",
-                    "label": target,
-                    "type": "ip",
-                    "group": "ip",
-                    "value": size,
-                    "color": color,
-                    "risk": risk,
-                    "title": f"IP: {target}\nRisk: {risk}"
-                })
-                node_ids.add(target)
+                # ---------------------------------------------------------
+                # NODI USER (username)
+                # ---------------------------------------------------------
+                elif pipeline == "user":
+                    if f"user_{target}" in node_ids:
+                        continue
+                    
+                    nodes.append({
+                        "id": f"user_{target}",
+                        "label": target,
+                        "type": "user",
+                        "group": "user",
+                        "value": 20,
+                        "color": "#a371f7",
+                        "shape": "triangle",
+                        "title": f"User: {target}"
+                    })
+                    node_ids.add(f"user_{target}")
         
         # ---------------------------------------------------------
         # 2. NODI ALERT + ARCHI alert→IP
@@ -1750,7 +1785,9 @@ async def get_graph_data(hours: int = 24, max_nodes: int = 100):
                     "total_nodes": len(nodes),
                     "total_edges": len(edges),
                     "ip_count": len([n for n in nodes if n["type"] == "ip"]),
-                    "alert_count": len([n for n in nodes if n["type"] == "alert"])
+                    "alert_count": len([n for n in nodes if n["type"] == "alert"]),
+                    "host_count": len([n for n in nodes if n["type"] == "host"]),
+                    "user_count": len([n for n in nodes if n["type"] == "user"])
                 }
             }
         }
