@@ -1647,11 +1647,87 @@ async def get_graph_data(hours: int = 24, max_nodes: int = 100):
                 pipeline = match.group(1)
                 target = match.group(2)
                 
+                is_ip = bool(re.match(r'^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$', target))
+                
                 # ---------------------------------------------------------
-                # NODI IP
+                # NODI USER (pipeline=user) - SEMPRE PRIMA!
                 # ---------------------------------------------------------
-                if re.match(r'^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$', target):
-                    if target in node_ids:
+                if pipeline == "user":
+                    if f"user_{target}" in node_ids:
+                        continue
+                    
+                    nodes.append({
+                        "id": f"user_{target}",
+                        "label": target,
+                        "type": "user",
+                        "group": "user",
+                        "value": 20,
+                        "color": "#a371f7",
+                        "shape": "triangle",
+                        "title": f"User: {target}"
+                    })
+                    node_ids.add(f"user_{target}")
+                
+                # ---------------------------------------------------------
+                # NODI HOST (pipeline=host) - ANCHE se target è IP!
+                # ---------------------------------------------------------
+                elif pipeline == "host":
+                    if f"host_{target}" in node_ids:
+                        continue
+                    
+                    nodes.append({
+                        "id": f"host_{target}",
+                        "label": f"HOST: {target}",
+                        "type": "host",
+                        "group": "host",
+                        "value": 22,
+                        "color": "#58a6ff",
+                        "shape": "square",
+                        "title": f"Host: {target}"
+                    })
+                    node_ids.add(f"host_{target}")
+                    
+                    # Se il target è un IP, crea anche nodo IP e arco host→IP
+                    if is_ip and f"ip_{target}" not in node_ids:
+                        risk = ip_risk.get(target, 0)
+                        size = 15 + (risk / 100 * 25)
+                        
+                        if risk >= 70:
+                            color = severity_colors["critical"]
+                        elif risk >= 40:
+                            color = severity_colors["high"]
+                        elif risk >= 20:
+                            color = severity_colors["medium"]
+                        else:
+                            color = severity_colors["low"]
+                        
+                        nodes.append({
+                            "id": f"ip_{target}",
+                            "label": target,
+                            "type": "ip",
+                            "group": "ip",
+                            "value": size,
+                            "color": color,
+                            "risk": risk,
+                            "title": f"IP: {target}\nRisk: {risk}"
+                        })
+                        node_ids.add(f"ip_{target}")
+                    
+                    # Arco host→IP (se IP esiste)
+                    if is_ip and f"ip_{target}" in node_ids:
+                        edges.append({
+                            "from": f"host_{target}",
+                            "to": f"ip_{target}",
+                            "type": "resolves_to",
+                            "color": {"color": "#58a6ff", "opacity": 0.5},
+                            "arrows": "to"
+                        })
+                
+                # ---------------------------------------------------------
+                # NODI IP (qualsiasi altra pipeline con target IP)
+                # ---------------------------------------------------------
+                elif is_ip:
+                    if f"ip_{target}" in node_ids:
                         continue
                     
                     risk = ip_risk.get(target, 0)
@@ -1676,45 +1752,7 @@ async def get_graph_data(hours: int = 24, max_nodes: int = 100):
                         "risk": risk,
                         "title": f"IP: {target}\nRisk: {risk}"
                     })
-                    node_ids.add(target)
-                
-                # ---------------------------------------------------------
-                # NODI HOST (hostname, non IP)
-                # ---------------------------------------------------------
-                elif pipeline == "host" or (not re.match(r'^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$', target) and not target.startswith("/")):
-                    if f"host_{target}" in node_ids:
-                        continue
-                    
-                    nodes.append({
-                        "id": f"host_{target}",
-                        "label": target,
-                        "type": "host",
-                        "group": "host",
-                        "value": 20,
-                        "color": "#58a6ff",
-                        "shape": "square",
-                        "title": f"Host: {target}"
-                    })
-                    node_ids.add(f"host_{target}")
-                
-                # ---------------------------------------------------------
-                # NODI USER (username)
-                # ---------------------------------------------------------
-                elif pipeline == "user":
-                    if f"user_{target}" in node_ids:
-                        continue
-                    
-                    nodes.append({
-                        "id": f"user_{target}",
-                        "label": target,
-                        "type": "user",
-                        "group": "user",
-                        "value": 20,
-                        "color": "#a371f7",
-                        "shape": "triangle",
-                        "title": f"User: {target}"
-                    })
-                    node_ids.add(f"user_{target}")
+                    node_ids.add(f"ip_{target}")
         
         # ---------------------------------------------------------
         # 2. NODI ALERT + ARCHI alert→IP
@@ -1754,14 +1792,33 @@ async def get_graph_data(hours: int = 24, max_nodes: int = 100):
                         "title": f"Alert: {trigger_match.group(1)}\nSeverity: {severity}"
                     })
                     
-                    # Arco alert→IP (se target è IP noto)
-                    if target in node_ids:
+                    # Arco alert→IP/Host/User
+                    if f"ip_{target}" in node_ids:
                         edges.append({
                             "from": alert_id,
                             "to": f"ip_{target}",
                             "type": "alerted",
                             "color": {"color": alert_color, "opacity": 0.6},
-                            "dashes": True
+                            "dashes": True,
+                            "arrows": "to"
+                        })
+                    elif f"host_{target}" in node_ids:
+                        edges.append({
+                            "from": alert_id,
+                            "to": f"host_{target}",
+                            "type": "alerted",
+                            "color": {"color": alert_color, "opacity": 0.6},
+                            "dashes": True,
+                            "arrows": "to"
+                        })
+                    elif f"user_{target}" in node_ids:
+                        edges.append({
+                            "from": alert_id,
+                            "to": f"user_{target}",
+                            "type": "alerted",
+                            "color": {"color": alert_color, "opacity": 0.6},
+                            "dashes": True,
+                            "arrows": "to"
                         })
                     
                 except Exception:
