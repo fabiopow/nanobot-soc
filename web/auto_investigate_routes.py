@@ -628,28 +628,13 @@ async def get_system_health():
                 
                 filepath = os.path.join(REPORTS_DIR, filename)
                 try:
-                    with open(filepath, 'r') as f:
-                        content = f.read()
+                    with open(filepath, 'r', encoding='utf-8') as f:
+                        report_content = f.read()
                     
                     # Conta trigger (cerca pattern **Trigger**: con asterischi markdown)
-                    if "**Trigger**:" in file_content:
-                        # Estrai tipo trigger
-                        import re
-                        match = re.search(r'\*\*Trigger\*\*:\s*([A-Z_]+)', file_content)
-                        if match:
-                            trigger_type = match.group(1)
-                            
-                            # Classifica trigger
-                            if trigger_type in ["ALERT", "TELEGRAM_ALERT", "BEHAVIORAL_TRIGGER"]:
-                                triggered += 1
-                            elif trigger_type in ["FULL_INVESTIGATION", "BASELINE_ANALYSIS", "SCHEDULE"]:
-                                triggered += 1  # Conta anche questi come triggerati
-                        
+                    if "**Trigger**:" in report_content:
+                        triggered += 1
                         # Ignorati = 0 perché se c'è il report, è stato eseguito
-                        ignored = 0
-                    
-                    # Conta cooldown (cerca "Cooldown attivo" nei log, ma non nei report)
-                    # Per ora ignoriamo questa metrica
                     
                 except Exception:
                     pass
