@@ -1,5 +1,5 @@
-# 🛰️ NANOBOT SOC — SNAPSHOT TECNICO v14.10.141
-Aggiornato al: 2026-08-11 01:51
+# 🛰️ NANOBOT SOC — SNAPSHOT TECNICO v14.10.142
+Aggiornato al: 2026-08-11 04:00
 
 ## 📊 Performance Reali (Misurate)
 | Componente | Valore |
@@ -15,7 +15,7 @@ Aggiornato al: 2026-08-11 01:51
 ## 📝 Ultimi Commit
 - b589a4d docs: aggiungi auto_investigate.md - guida completa modulo
 - b9f4363 docs: aggiorna COMMANDS.md con sezione Auto-Investigate
-- 1b22fa7 docs: aggiorna README.md con feature Auto-Investigate v14.10.141
+- 1b22fa7 docs: aggiorna README.md con feature Auto-Investigate v14.10.142
 - d6e5105 feat: implementa Alert-Driven multi-metrica (drift, stability, risk)
 - 1744037 feat: implementa pipeline fallback (full → run)
 - 46820b6 fix: aggiungi import Path mancante in auto_discovery.py
@@ -29,7 +29,7 @@ Aggiornato al: 2026-08-11 01:51
 - 68ebf63 docs: allinea help con comandi schedule (302 totali)
 - 7e70322 feat: implementa schedulazione investigazioni automatiche (Fase 6)
 
-## 🚀 Feature Nuove v14.10.141
+## 🚀 Feature Nuove v14.10.142
 
 ### Micro-Migliorie Auto-Investigate
 - ✅ Supporto monthly: schedulazioni daily/weekly/monthly
@@ -143,7 +143,7 @@ nanobot-webhook   # Webhook Listener (healthy)
 
 📚 Documentazione
 
-    README.md: panoramica generale (v14.10.141)
+    README.md: panoramica generale (v14.10.142)
     docs/ARCHITECTURE.md: architettura dettagliata
     docs/COMMANDS.md: 302 comandi con sintassi
     docs/auto_investigate.md: guida completa modulo (969 righe)
@@ -155,8 +155,8 @@ nanobot-webhook   # Webhook Listener (healthy)
     Dashboard: http://localhost:8000
     Auto-Investigate: http://localhost:8000/auto-investigate
 
-Versione: v14.10.141
-Ultimo aggiornamento: 2026-08-11 01:51
+Versione: v14.10.142
+Ultimo aggiornamento: 2026-08-11 04:00
 Autore: Fabio Power
 
 
