@@ -1,4 +1,4 @@
-# 🏗️ Architettura di Sistema - Nanobot SOC v14.10.137
+# 🏗️ Architettura di Sistema - Nanobot SOC
 
 Questo documento descrive l'architettura tecnica, i flussi di dati e i componenti fondamentali del sistema Nanobot SOC Enterprise.
 
@@ -6,87 +6,565 @@ Questo documento descrive l'architettura tecnica, i flussi di dati e i component
 
 Nanobot SOC è progettato come un'architettura a microservizi loosely coupled, orchestrata da Systemd. Il sistema segue un flusso di dati a 5 stadi: **Ingestion → Fusion → Intelligence → Decision → Remediation**.
 
-```text 
-┌─────────────────────────────────────────────────────────────────────────────┐ 
-│ NANOBOT SOC ENTERPRISE │ 
-├─────────────────────────────────────────────────────────────────────────────┤ 
-│ 1. 📡 DATA INGESTION (Real-time & Batch) │ │ ├─ Suricata 7.x 
-(eve.json, flows, TLS/DNS/HTTP) │ │ ├─ Wazuh Manager (Alerts, FIM, 
-Syscheck) │ │ ├─ Kernel Telemetry (Sysmon / Falco eBPF) │ │ └─ External 
-Webhooks (Threat Intel Feeds, OSINT APIs) │ 
-├─────────────────────────────────────────────────────────────────────────────┤ 
-│ 2. 🧠 FUSION XDR ENGINE (Correlazione & Context) │ │ ├─ Multi-source 
-correlation (Network ↔ Host ↔ Identity) │ │ ├─ Dynamic Risk Scoring 
-(0-100) con baseline euristica │ │ ├─ MITRE ATT&CK Auto-Mapping │ │ └─ 
-Campaign & Cluster Detection Engine │ 
-├─────────────────────────────────────────────────────────────────────────────┤ 
-│ 3. 🔍 INTELLIGENCE & HUNTING (Deep Analysis) │ │ ├─ JA3 Micro-Sniffer 
-(Live) + Enricher (Storico con I/O sicuro) │ │ ├─ Persona Intelligence 
-Suite (UBA, PSI v2, Behavioral Shift) │ │ ├─ PCAP Forensics Engine (DNS, 
-HTTP, TLS, Graph extraction) │ │ └─ OSINT Orchestrator (12+ fonti: VT, 
-AbuseIPDB, GreyNoise, ecc.)  │ 
-├─────────────────────────────────────────────────────────────────────────────┤ 
-│ 4. 🤖 AI & SOAR LAYER (Decision Support & Automation) │ │ ├─ Octagon 
-AI (DFIR, Executive, Root Cause, Predictive) │ │ ├─ SOAR Playbooks 
-(Escalation, Quarantine, Isolation) │ │ └─ Human-in-the-Loop Approval 
-(`/confirm` token) │ 
-├─────────────────────────────────────────────────────────────────────────────┤ 
-│ 5. 🛡️ ACTIVE RESPONSE & ENFORCEMENT (Remediation) │ │ ├─ CrowdSec 
-Integration (Dynamic Bouncer decisions) │ │ ├─ Local Firewall Rules 
-(iptables/nftables) │ │ ├─ Process Termination (`/kill`) & Host 
-Isolation (`/isolate`) │ │ └─ Deception Engine (Honeyports, Fake 
-DNS/HTTP) │ 
-└─────────────────────────────────────────────────────────────────────────────┘
-🔐 Sicurezza e Gestione dei Secrets
-Il sistema aderisce al principio Zero Hardcoded Secrets:
+### Stack Tecnologico
 
-    Tutte le API key, i token e le credenziali sono centralizzati in config/secrets.env.
-    Il caricamento avviene esclusivamente tramite il modulo secret_loader.py, che valida la presenza e il formato dei dati prima dell'inizializzazione.
-    I file .env, i database (*.db), i log e le chiavi private sono rigorosamente esclusi dal versionamento Git tramite .gitignore.
+┌─────────────────────────────────────────────────────────────┐
+│                    LAYER PRESENTAZIONE                      │
+├─────────────────────────────────────────────────────────────┤
+│  Telegram Bot API          Web Dashboard (FastAPI)          │
+└─────────────────────────────────────────────────────────────┘
+                              ↓
+┌─────────────────────────────────────────────────────────────┐
+│                    LAYER APPLICAZIONE                       │
+├─────────────────────────────────────────────────────────────┤
+│  Command Dispatcher       Auto-Investigate Engine           │
+│  (nanobot.py)             (trigger + scheduler + pipelines) │
+└─────────────────────────────────────────────────────────────┘
+                              ↓
+┌─────────────────────────────────────────────────────────────┐
+│                    LAYER LOGICA BUSINESS                    │
+├─────────────────────────────────────────────────────────────┤
+│  Persona Engine    Drift Detection    Stability Analysis    │
+│  Risk Projection   UBA Engine         Campaign Detection    │
+│  Threat Hunting    OSINT Fusion       IOC Engine            │
+└─────────────────────────────────────────────────────────────┘
+                              ↓
+┌─────────────────────────────────────────────────────────────┐
+│                    LAYER DATI E INTEGRAZIONI                │
+├─────────────────────────────────────────────────────────────┤
+│  Suricata IDS     Wazuh         CrowdSec     Elasticsearch  │
+│  MaxMind GeoIP    VirusTotal    AbuseIPDB    GreyNoise      │
+└─────────────────────────────────────────────────────────────┘
 
-⚙️ Servizi Systemd (Daemon Architecture)
-Tutti i servizi a lunga esecuzione sono configurati con Type=simple per garantire che systemd li gestisca come demoni persistenti, prevenendo kill accidentali da parte del watchdog (fix critico applicato in v14.10.130).
-Servizio
-	
-Ruolo
-	
-Note Architetturali
-nanobot.service:
-Core Engine & Telegram Dispatcher	
-Gestisce il polling dei comandi e il routing.
 
-nanobot-xdr.service	
-Fusion Engine	
-Correlazione in-memory e calcolo risk score.
+### Principi Architetturali
 
-nanobot-soc.service	
-ARE & Auto-ban Worker	
-Esegue le azioni di remediation (CrowdSec/FW).
+1. **Modularità**: ogni componente è indipendente e sostituibile
+2. **Async-first**: pipeline non bloccanti per performance
+3. **Fail-safe**: ogni componente ha fallback e gestione errori
+4. **Stateless**: stato persistente in DB, worker restartabili
+5. **Rate-limited**: protezioni anti-flood su tutti i trigger
 
-nanobot-dashboard.service	
-Web UI (FastAPI)
-Interfaccia Threat Hunting e grafici Chart.js.
+---
 
-nanobot-webhook.service	
-External Listener	
-Riceve alert da Wazuh/Suricata via HTTP.
+## 🔧 Componenti Core
 
-nanobot-ja3-sniffer.service	
-Live TLS Fingerprinting
-Ascolto passivo in tempo reale (basso overhead).
+### Entry Point: `nanobot.py`
 
-nanobot-ja3-enricher.service	
-Historical JA3 Enrichment	
-Architettura I/O Sicura: Usa tail + filtro Python con timeout=15s invece di grep su file attivi, prevenendo blocchi del disco.
+**Responsabilità**:
+- Command dispatcher (302+ comandi Telegram)
+- Inizializzazione moduli
+- Gestione secrets e configurazione
+- Health monitoring
 
-🔄 Flusso di un Alert (Esempio: C2 Beaconing)
+**Performance**:
+- Import time: 2.372s
+- Command routing: <50ms
+- Memory footprint: ~2GB
 
-1 Rilevamento: Suricata genera un alert ET INFO Possible C2 Beaconing.
-2 Ingestion: nanobot-webhook.service o il watcher di eve.json cattura l'evento.
-3 Fusion: L'XDR Engine correla l'IP di destinazione con il database JA3 locale e la cronologia UBA dell'host sorgente.
-4 Intelligence: Il modulo OSINT arricchisce l'IP con dati di reputazione (AbuseIPDB, GreyNoise).
-5 Decisione: Il Risk Score supera la soglia. L'AI Octagon genera una narrativa DFIR.
-6 Remediation: Il sistema propone un ban via /totalban o SOAR. L'operatore conferma con /yesban → /confirm.
-7 Enforcement: CrowdSec riceve la decisione e aggiorna le regole del firewall in <100ms.
+### Fusion XDR Engine
+modules/
+├── fusion/
+│   ├── fusion_engine.py          # Correlazione multi-sorgente
+│   ├── process_identity.py       # Fingerprint processi
+│   └── correlation.py            # Link eventi cross-source
 
-Documento mantenuto in sincronia con il repository principale. Ultimo aggiornamento: 2026-08-04.
+
+**Flusso**:
+1. Riceve eventi da Suricata + Wazuh + Sysmon
+2. Correla per IP/Processo/Timestamp
+3. Calcola risk score euristico
+4. Mappa su MITRE ATT&CK
+5. Trigger alert se soglia superata
+
+### Persona Engine
+modules/
+├── persona_engine.py             # Profilazione comportamentale
+├── persona_drift_engine.py       # Drift detection
+├── persona_stability.py          # PSI calculation
+├── persona_risk_projection.py    # Risk multi-signal
+└── persona_engine_delta.py       # Behavioral delta
+
+
+**Pipeline**:
+Eventi Suricata (24h window)
+    ↓
+Calcolo metriche (DNS ratio, TLS entropy, protocol mix)
+    ↓
+Drift detection (vs baseline storica)
+    ↓
+Stability analysis (PSI 0-100)
+    ↓
+Risk projection (multi-signal fusion)
+    ↓
+Persona status (NORMAL/SUSPICIOUS/CRITICAL)
+    ↓
+HOOK: check_behavioral_trigger()
+
+
+---
+
+## 🤖 Modulo Auto-Investigate
+
+### Struttura Completa
+modules/auto_investigate/
+├── init.py                    # Entry point + scheduler worker
+├── dispatcher.py                  # Routing comandi (9 righe)
+├── trigger.py                     # Hook alert + behavioral trigger
+├── schedule.py                    # CRUD schedulazioni (JSON)
+├── scheduler_worker.py            # Thread dedicato (60s check)
+├── alert_config.py                # Soglie multi-metrica
+├── auto_discovery.py              # Auto-discovery IP attivi
+├── store.py                       # Settings DB (SQLite)
+├── cooldown.py                    # Cooldown management
+├── pipeline.py                    # Pipeline IP base
+├── report.py                      # Report generation
+│
+├── commands_admin.py              # /auto_investigate on/off/status
+├── commands_ip.py                 # /auto_investigate run
+├── commands_host.py               # /auto_investigate host
+├── commands_user.py               # /auto_investigate user
+├── commands_campaign.py           # /auto_investigate campaign
+├── commands_baseline.py           # /auto_investigate baseline
+├── commands_full.py               # /auto_investigate full
+├── commands_schedule.py           # /auto_investigate schedule
+│
+└── pipelines/
+    ├── full_pipeline.py           # Orchestratore con fallback
+    ├── ip_pipeline.py             # Pipeline IP (OSINT+Hunting+Incident)
+    ├── host_pipeline.py           # Pipeline host (Persona+UBA)
+    ├── user_pipeline.py           # Pipeline user (UBA+Forensics)
+    ├── campaign_pipeline.py       # Pipeline campaign (Detection+Story)
+    └── baseline_pipeline.py       # Pipeline baseline (deviazioni)
+
+
+### Flusso Trigger Multi-Modalità
+
+#### 1. Alert-Driven (Severity)
+Suricata alert (severity=HIGH/CRITICAL)
+    ↓
+telegram_alert.send_alert()
+    ↓
+_trigger_auto_investigate() hook
+    ↓
+on_alert() in trigger.py
+    ↓
+Check:
+  ✓ is_enabled() == True
+  ✓ IP not in whitelist
+  ✓ Not in cooldown
+  ✓ Rate limit OK (< 5/hour)
+    ↓
+Notifica Telegram: "🚨 Alert critico..."
+    ↓
+run_full_pipeline(target)
+    ↓
+Salva report + invia Telegram
+    ↓
+Set cooldown (30 min)
+
+
+#### 2. Behavioral Multi-Metrica
+persona_engine.py: calcolo drift/stability/risk
+    ↓
+check_behavioral_trigger(ip, drift, psi, risk)
+    ↓
+Check soglie (OR logic):
+  ✓ drift.instability_score >= 80
+  ✓ risk.risk_score >= 70
+  ✓ risk.risk_level in [HIGH, CRITICAL]
+  ✓ stability.psi <= 20
+  ✓ stability.stability == HIGHLY_UNSTABLE
+    ↓
+Check behavioral cooldown (60 min)
+    ↓
+Notifica Telegram: "🚨 Behavioral Anomaly..."
+    ↓
+Thread separato: run_full_pipeline()
+    ↓
+Set behavioral cooldown
+
+
+#### 3. Pipeline Fallback
+run_full_pipeline(target)
+    ↓
+Esegui pipeline principale (es. full)
+    ↓
+Se TUTTE le pipeline falliscono:
+    ↓
+enable_fallback == True?
+    ↓
+YES: esegui run base
+    ↓
+Salva report con nota: "Fallback automatico"
+
+
+#### 4. Schedulazioni + Auto-Discovery
+scheduler_worker (thread, 60s loop)
+    ↓
+check_due_schedules()
+    ↓
+Per ogni schedulazione dovuta:
+    ↓
+auto_discovery == True?
+    ↓
+YES: get_active_ips() da baseline.db
+    ↓
+NO: usa target specifico
+    ↓
+Esegui pipeline su ogni target
+    ↓
+Aggiorna last_run
+    ↓
+Calcola next_run (daily/weekly/monthly)
+
+
+---
+
+## 🔄 Flussi di Dati
+
+### Flusso Investigazione Completa
+┌──────────────┐
+│   Trigger    │
+│ (alert/      │
+│  behavioral/ │
+│  schedule)   │
+└──────┬───────┘
+       ↓
+┌──────────────────┐
+│  Cooldown Check  │──→ NO: skip
+└──────┬───────────┘
+       ↓ YES
+┌──────────────────┐
+│ Whitelist Check  │──→ IN WL: skip
+└──────┬───────────┘
+       ↓ NOT IN WL
+┌──────────────────┐
+│ Rate Limit Check │──→ OVER: skip
+└──────┬───────────┘
+       ↓ OK
+┌──────────────────┐
+│  Notifica TG     │
+│  "Avvio..."      │
+└──────┬───────────┘
+       ↓
+┌──────────────────────────────────────┐
+│     Pipeline Orchestrator            │
+├──────────────────────────────────────┤
+│ 1. OSINT IP (AbuseIPDB, VT, OTX)     │
+│ 2. Threat Hunting (huntip)           │
+│ 3. Incident Timeline                 │
+│ 4. Statistical Analysis              │
+│ 5. Network Adjacency Map             │
+│ 6. Baseline Comparison               │
+│ 7. AI Narrative Generation           │
+└──────┬───────────────────────────────┘
+       ↓
+┌──────────────────┐
+│  Report Builder  │
+└──────┬───────────┘
+       ↓
+┌──────────────────┐
+│  Salva .txt      │
+│  /data/investigations/
+└──────┬───────────┘
+       ↓
+┌──────────────────┐
+│  Invia Telegram  │
+└──────┬───────────┘
+       ↓
+┌──────────────────┐
+│  Set Cooldown    │
+│  (30 min)        │
+└──────────────────┘
+
+
+### Flusso Auto-Discovery
+scheduler_worker: check schedule (auto=true)
+    ↓
+get_active_ips(lookback=24h, max=20)
+    ↓
+Query baseline.db:
+  SELECT ip, proto, event_count, avg_hourly, last_update
+  FROM ip_stats
+  WHERE last_update > now() - 24h
+  GROUP BY ip
+  HAVING event_count >= 5
+  ORDER BY event_count DESC
+  LIMIT 20
+    ↓
+Filter:
+  ✗ IP in whitelist
+  ✗ IP multicast/broadcast
+  ✗ IP locali critici (127.0.0.1, etc.)
+    ↓
+Per ogni IP trovato:
+    ↓
+  run_full_pipeline(ip)
+    ↓
+Notifica: "🔍 Auto-discovery: N IP investigati"
+
+
+---
+
+## 💾 Database e Storage
+
+### Database SQLite
+
+#### `data/nanobot_soc.db` (Principale)
+```sql
+-- Tabelle principali
+bans                    # IP bannati (auto-ban)
+whitelist              # IP trusted
+feedback_learnings     # Adaptive learning
+settings               # Settings globali
+auto_investigate_cooldowns  # Cooldown investigazioni
+auto_investigate_settings   # Settings modulo
+
+data/baseline.db (Baseline Comportamentale)
+
+-- Aggiornato ogni ora da cron_baseline.py
+ip_stats (
+    ip TEXT,
+    proto TEXT,
+    avg_hourly REAL,
+    event_count INTEGER,
+    last_update TIMESTAMP,
+    PRIMARY KEY (ip, proto)
+)
+
+baseline (
+    ip TEXT,
+    metric TEXT,
+    value REAL,
+    ts INTEGER
+)
+
+File JSON
+data/
+├── persona_drift.json        # Drift history per IP
+├── persona_stability.json    # PSI history
+├── persona_risk.json         # Risk projection history
+├── campaigns.json            # Campaign detection
+└── schedules.json            # Schedulazioni auto-investigate
+
+Report Investigazioni
+data/investigations/
+├── run_1.2.3.4_20260811_001234.txt
+├── full_1.2.3.4_20260811_001500.txt
+├── host_web-server_20260811_002000.txt
+├── user_fabiopow_20260811_002500.txt
+├── campaign_malware_20260811_003000.txt
+└── baseline_1.2.3.4_20260811_003500.txt
+
+Formato report:
+════════════════════════════════════════
+AUTO-INVESTIGAZIONE
+════════════════════════════════════════
+Target: 192.168.1.54
+Data: 2026-08-11 00:15:00
+Trigger: telegram_alert
+Severity: high
+
+════════════════════════════════════════
+1. OSINT IP
+════════════════════════════════════════
+[AbuseIPDB] Confidence: 25%
+[VirusTotal] 0/90 detections
+[MaxMind] US, Cloudflare CDN
+
+════════════════════════════════════════
+2. THREAT HUNTING
+════════════════════════════════════════
+[HUNT-ENGINE] 49999 eventi analizzati
+[RADAR] 223 alert correlati
+[RISK] Score: 68.3 (HIGH)
+
+════════════════════════════════════════
+3. INCIDENT TIMELINE
+════════════════════════════════════════
+[TIMELINE] 15 eventi nelle ultime 24h
+[DRIFT] instability_score: 94.0
+[STABILITY] PSI: 0.0 (HIGHLY_UNSTABLE)
+
+════════════════════════════════════════
+4. AI NARRATIVE
+════════════════════════════════════════
+Rischio moderato, comportamento anomalo
+ma non malevolo. Monitorare.
+
+════════════════════════════════════════
+Report generato in 45.2s
+════════════════════════════════════════
+
+🌐 Interfacce
+Telegram Bot
+Comandi: 302 totali
+Categorie:
+
+    Intelligence (OSINT, hunting)
+    Timeline (ricostruzione eventi)
+    Incident (investigazione completa)
+    Network (analisi traffico)
+    Statistics (metriche e trend)
+    Response (remediation)
+    Forensics (analisi forense)
+    Auto-Investigate (SOAR autonomo)
+
+Dashboard Web (FastAPI)
+URL: http://localhost:8000
+Route principali:
+/                              # Dashboard principale
+/auto-investigate              # Dashboard Auto-Investigate
+/persona_dashboard             # Persona evolution
+/uba_dashboard                 # User Behavior Analytics
+/threat-map                    # Threat visualization
+/soar_dashboard                # SOAR orchestration
+/campaigns                     # Campaign detection
+/commands                      # Lista comandi
+/query                         # Query builder
+/healthcheck                   # System health
+/service-manager               # Service management
+/ja3                           # JA3 fingerprinting
+
+API Endpoints Auto-Investigate
+GET  /auto-investigate/api/stats          # KPI cards
+GET  /auto-investigate/api/schedules      # Lista schedulazioni
+GET  /auto-investigate/api/reports        # Report recenti
+GET  /auto-investigate/api/cooldowns      # Cooldown attivi
+GET  /auto-investigate/api/config         # Configurazione
+POST /auto-investigate/api/schedule/cancel  # Cancella schedulazione
+POST /auto-investigate/api/cooldown/clear   # Clear cooldown
+POST /auto-investigate/api/toggle         # ON/OFF auto-investigate
+
+🐳 Deployment
+Container Docker
+services:
+  nanobot-bot:              # Core bot + auto-investigate
+    image: nanobot_nanobot-bot
+    command: python3 nanobot.py
+    volumes:
+      - ./data:/opt/nanobot/data
+      - ./logs:/opt/nanobot/logs
+  
+  nanobot-web:              # Dashboard FastAPI
+    image: nanobot_nanobot-web
+    command: python3 -m uvicorn web.app:app
+    ports:
+      - "8000:8000"
+  
+  nanobot-webhook:          # Webhook listener
+    image: nanobot_nanobot-webhook
+    command: python3 webhook_listener.py
+    ports:
+      - "9000:9000"
+
+Systemd Services (Alternativa)
+# Core services
+nanobot.service              # Core XDR Engine
+nanobot-soc.service          # Auto-ban Worker
+nanobot-dashboard.service    # Web Dashboard
+nanobot-webhook.service      # Webhook Listener
+nanobot-xdr.service          # Fusion Engine
+
+# Cron jobs
+0 * * * * /opt/nanobot/cron_baseline.py  # Baseline update (hourly)
+
+Cron Jobs
+# Baseline comportamentale (ogni ora)
+0 * * * * /usr/bin/python3 /opt/nanobot/cron_baseline.py >> /opt/nanobot/logs/baseline_cron.log 2>&1
+
+# Pulizia report vecchi (ogni giorno alle 03:00)
+0 3 * * * find /opt/nanobot/data/investigations -name "*.txt" -mtime +30 -delete
+
+# Health check (ogni 5 minuti)
+*/5 * * * * /opt/nanobot/scripts/health_check.sh
+
+🔐 Sicurezza
+Gestione Secrets
+config/
+├── secrets.env              # API keys (NON committare)
+├── secrets.env.example      # Template
+└── whitelist_persistent.txt # IP trusted
+
+modules/
+└── secret_loader.py         # Caricamento sicuro secrets
+
+Principi:
+
+    ❌ NO hardcoded secrets nel codice
+    ✅ Centralizzazione in secrets.env
+    ✅ .env in .gitignore
+    ✅ secret_loader.py valida presenza secrets all'avvio
+
+Rate Limiting
+# Configurazione alert_config.py
+MAX_AUTO_INVESTIGATIONS_PER_HOUR = 5
+ALERT_COOLDOWN_MINUTES = 30
+BEHAVIORAL_TRIGGER_COOLDOWN_MINUTES = 60
+
+Protezioni:
+
+    Cooldown per IP (30 min)
+    Cooldown behavioral (60 min)
+    Rate limit globale (5/hour)
+    Whitelist filter
+    Ignore domains (11 domini legittimi)
+
+Dashboard Auth
+
+    LAN locale: no auth richiesta
+    Accesso esterno: Basic Auth middleware
+    Credenziali: configurate in secrets.env
+
+📊 Performance
+Benchmark Tipici
+Operazione                 Tempo              Note
+Import nanobot.py          2.372s             302 comandi caricati
+Fusion Engine init         0.039s             Correlazione multi-sorgente
+Profile Engine init        0.224s             Persona + UBA
+Investigazione FULL        30-60s             Pipeline completa
+Investigazione IP base     10-20s             OSINT + Hunting
+Auto-discovery (20 IP)     2-5s               Query baseline.db
+Dashboard load             <1s                FastAPI + Jinja2
+
+Resource Usage
+Metrica                    Valore             Note
+Memory                     2108 MB            Resident set size
+CPU idle                   96.7%              Load medio
+I/O wait                   0-0.1%             Disk I/O
+Network                    <10 MB/h           API calls
+
+'''
+🔄 Workflow Sviluppo
+Adding New Pipeline
+
+    Crea pipeline in modules/auto_investigate/pipelines/
+    Implementa funzione run_<type>_pipeline(target)
+    Aggiungi comando in commands_<type>.py
+    Registra in dispatcher (auto-routed)
+    Aggiorna help in commands_admin.py
+    Test: /auto_investigate <type> <target>
+    Commit: feat: aggiungi pipeline <type>
+
+Adding New Trigger
+
+    Definisci soglia in alert_config.py
+    Crea funzione check in trigger.py
+    Aggiungi hook nel modulo sorgente (es. persona_engine.py)
+    Test: simula dati critici
+    Verifica: notifica Telegram + report
+    Commit: feat: aggiungi trigger <type>
+
+📚 Riferimenti
+
+    README.md: panoramica generale
+    COMMANDS.md: lista completa 302+ comandi
+    snapshot_tecnico.md: snapshot tecnico sistema
+    Gitea: https://gitea.powerhouse.ddns.net:444/fabiopow/nanobot
+
+Ultimo aggiornamento: Agosto 2026
+Versione: v14.10.141
+'''
+
+                   
