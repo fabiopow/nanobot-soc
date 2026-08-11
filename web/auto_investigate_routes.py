@@ -1581,3 +1581,180 @@ async def get_reports_stats():
     
     except Exception as e:
         return {"success": False, "error": str(e)}
+
+# ============================================================
+# SOC CORRELATION GRAPH ENDPOINTS (Fase 10.3)
+# ============================================================
+
+@router.get("/auto-investigate/graph")
+async def correlation_graph(request: Request):
+    """Dashboard SOC Correlation Graph"""
+    return templates.TemplateResponse(
+        "auto_investigate_graph.html",
+        {"request": request}
+    )
+
+
+@router.get("/auto-investigate/api/graph/data")
+async def get_graph_data(hours: int = 24, max_nodes: int = 100):
+    """Costruisce nodi e archi per il grafo di correlazione"""
+    try:
+        import re
+        import json
+        
+        nodes = []
+        edges = []
+        node_ids = set()
+        
+        # Colori per severity
+        severity_colors = {
+            "critical": "#f85149",
+            "high": "#f0883e",
+            "medium": "#d29922",
+            "low": "#3fb950",
+            "analysis": "#8b949e",
+            "manual": "#58a6ff"
+        }
+        
+        # ---------------------------------------------------------
+        # 1. NODI IP (da report + persona_drift)
+        # ---------------------------------------------------------
+        drift_data = {}
+        drift_file = "/opt/nanobot/data/persona_drift.json"
+        if os.path.exists(drift_file):
+            try:
+                with open(drift_file, 'r') as f:
+                    drift_data = json.load(f)
+            except Exception:
+                pass
+        
+        ip_risk = {}
+        for ip, entries in drift_data.items():
+            if entries:
+                latest = entries[-1]
+                ip_risk[ip] = latest.get("risk_score", 0) or 0
+        
+        # Estrai IP dai report
+        if os.path.exists(REPORTS_DIR):
+            for filename in os.listdir(REPORTS_DIR):
+                if not filename.endswith(".txt"):
+                    continue
+                
+                match = re.match(r'(full|baseline|host|user|campaign)_(.+?)_(\d{8})', filename)
+                if not match:
+                    continue
+                
+                pipeline = match.group(1)
+                target = match.group(2)
+                
+                # Solo IP
+                if not re.match(r'^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$', target):
+                    continue
+                
+                if target in node_ids:
+                    continue
+                
+                risk = ip_risk.get(target, 0)
+                
+                # Dimensione nodo basata su risk
+                size = 15 + (risk / 100 * 25)
+                
+                # Colore basato su risk
+                if risk >= 70:
+                    color = severity_colors["critical"]
+                elif risk >= 40:
+                    color = severity_colors["high"]
+                elif risk >= 20:
+                    color = severity_colors["medium"]
+                else:
+                    color = severity_colors["low"]
+                
+                nodes.append({
+                    "id": f"ip_{target}",
+                    "label": target,
+                    "type": "ip",
+                    "group": "ip",
+                    "value": size,
+                    "color": color,
+                    "risk": risk,
+                    "title": f"IP: {target}\nRisk: {risk}"
+                })
+                node_ids.add(target)
+        
+        # ---------------------------------------------------------
+        # 2. NODI ALERT + ARCHI alert→IP
+        # ---------------------------------------------------------
+        if os.path.exists(REPORTS_DIR):
+            for filename in os.listdir(REPORTS_DIR):
+                if not filename.endswith(".txt"):
+                    continue
+                
+                filepath = os.path.join(REPORTS_DIR, filename)
+                try:
+                    with open(filepath, 'r', encoding='utf-8') as f:
+                        rcontent = f.read()
+                    
+                    trigger_match = re.search(r'\*\*Trigger\*\*:\s*([A-Z_]+)', rcontent)
+                    severity_match = re.search(r'\*\*Severity\*\*:\s*(\w+)', rcontent)
+                    target_match = re.search(r'\*\*Target\*\*:\s*`?([^`\n]+)`?', rcontent)
+                    
+                    if not (trigger_match and target_match):
+                        continue
+                    
+                    severity = severity_match.group(1).lower() if severity_match else "manual"
+                    target = target_match.group(1).strip()
+                    
+                    # Nodo alert
+                    alert_id = f"alert_{filename}"
+                    alert_color = severity_colors.get(severity, "#8b949e")
+                    
+                    nodes.append({
+                        "id": alert_id,
+                        "label": trigger_match.group(1),
+                        "type": "alert",
+                        "group": "alert",
+                        "value": 10,
+                        "color": alert_color,
+                        "shape": "diamond",
+                        "title": f"Alert: {trigger_match.group(1)}\nSeverity: {severity}"
+                    })
+                    
+                    # Arco alert→IP (se target è IP noto)
+                    if target in node_ids:
+                        edges.append({
+                            "from": alert_id,
+                            "to": f"ip_{target}",
+                            "type": "alerted",
+                            "color": {"color": alert_color, "opacity": 0.6},
+                            "dashes": True
+                        })
+                    
+                except Exception:
+                    continue
+        
+        # ---------------------------------------------------------
+        # 3. ARCHI IP→IP (co-occorrenza in stessa campagna/report full)
+        # ---------------------------------------------------------
+        # Per ora: collega IP che condividono lo stesso report full
+        # (semplificazione: nessun arco IP-IP se non da campagne)
+        
+        # Limita nodi per performance
+        nodes = nodes[:max_nodes]
+        
+        return {
+            "success": True,
+            "data": {
+                "nodes": nodes,
+                "edges": edges,
+                "stats": {
+                    "total_nodes": len(nodes),
+                    "total_edges": len(edges),
+                    "ip_count": len([n for n in nodes if n["type"] == "ip"]),
+                    "alert_count": len([n for n in nodes if n["type"] == "alert"])
+                }
+            }
+        }
+    
+    except Exception as e:
+        import traceback
+        return {"success": False, "error": str(e), "traceback": traceback.format_exc()}
