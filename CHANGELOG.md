@@ -5,6 +5,20 @@ Tutte le modifiche importanti a Nanobot SOC Engine saranno documentate in questo
 Il formato è basato su [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 e questo progetto aderisce a [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [14.10.142] - 2026-08-11
+
+### Commits
+- b8435e5 docs: aggiorna README.md a v14.10.142 con Dashboard SOC Console
+- ed53722 docs: aggiorna snapshot_tecnico.md a v14.10.142
+- 40ba389 feat: implementa Report Explorer (Fase 10.2c)
+- 0d5f412 feat: implementa Alert Intelligence (Fase 10.2b)
+- b530648 feat: implementa Asset Intelligence (Fase 10.2a)
+- e41651b fix: Alert-Driven con variabile report_content corretta
+- 2e8b8b9 fix: Alert-Driven riconosce formato markdown **Trigger**:
+- 7ae4d06 fix: Alert-Driven pattern matching flessibile
+- 93dd6fb fix: correggi 3 metriche System Health
+- 57664e1 feat: espandi System Health con 6 metriche avanzate
+
 ## [14.10.140] - 2026-08-10
 
 ### Commits
