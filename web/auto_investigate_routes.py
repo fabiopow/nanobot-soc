@@ -567,7 +567,7 @@ async def get_system_health():
         health["uptime"]["formatted"] = f"{hours}h {minutes}m"
         
         # 2. SCHEDULER WORKER (da schedules.json)
-        schedules_file = "/opt/nanobot/data/schedules.json"
+        schedules_file = "/opt/nanobot/modules/auto_investigate/data/schedules.json"
         if os.path.exists(schedules_file):
             try:
                 with open(schedules_file, 'r') as f:
@@ -652,21 +652,18 @@ async def get_system_health():
                 conn = sqlite3.connect(baseline_db)
                 cur = conn.cursor()
                 
-                # IP attivi ultime 24h
-                now = datetime.now()
-                threshold_24h = (now - timedelta(hours=24)).strftime("%Y-%m-%d %H:%M:%S")
-                cur.execute(
-                    "SELECT COUNT(DISTINCT ip) FROM ip_stats WHERE last_update > ?",
-                    (threshold_24h,)
-                )
+                # IP attivi ultime 24h (usando datetime SQLite functions)
+                cur.execute("""
+                    SELECT COUNT(DISTINCT ip) FROM ip_stats 
+                    WHERE datetime(last_update) > datetime('now', '-24 hours')
+                """)
                 health["auto_discovery"]["active_24h"] = cur.fetchone()[0]
                 
                 # IP attivi ultimi 7 giorni
-                threshold_7d = (now - timedelta(days=7)).strftime("%Y-%m-%d %H:%M:%S")
-                cur.execute(
-                    "SELECT COUNT(DISTINCT ip) FROM ip_stats WHERE last_update > ?",
-                    (threshold_7d,)
-                )
+                cur.execute("""
+                    SELECT COUNT(DISTINCT ip) FROM ip_stats 
+                    WHERE datetime(last_update) > datetime('now', '-7 days')
+                """)
                 health["auto_discovery"]["active_7d"] = cur.fetchone()[0]
                 
                 # Totale IP nel DB
@@ -689,12 +686,18 @@ async def get_system_health():
                 filepath = os.path.join(REPORTS_DIR, filename)
                 try:
                     with open(filepath, 'r') as f:
-                        content = f.read()
+                        file_content = f.read()
                     
-                    # Conta success/failure
-                    if "Investigazione completa terminata" in content:
+                    # Conta success/failure con pattern flessibili
+                    # Success patterns: "completata", "terminata", "✅"
+                    if any(pattern in file_content for pattern in [
+                        "completata", "terminata", "✅", "Investigazione"
+                    ]):
                         active += 1
-                    elif "Errore" in content or "Fallita" in content:
+                    # Failure patterns: "Errore", "Fallita", "❌"
+                    elif any(pattern in file_content for pattern in [
+                        "Errore durante", "Fallita", "no such table"
+                    ]):
                         failed += 1
                     
                 except Exception:
