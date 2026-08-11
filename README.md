@@ -305,6 +305,8 @@ AI SUMMARY -> Rischio basso, comportamento nominale
 /auto_investigate schedule run <id>                            # Esegui immediatamente
 /auto_investigate schedule status                              # Stato scheduler worker
 
+```
+
 🎨 Dashboard Web Auto-Investigate
 URL: http://localhost:8000/auto-investigate
 
