@@ -1874,6 +1874,8 @@ def calculate_incident_score(incident_data, drift_data):
     
     Output: 6 livelli (CRITICAL/HIGH/MEDIUM/LOW/BENIGN/FALSE_POSITIVE)
     """
+    import re  # Fix: import re necessario per regex
+    
     score = 0
     breakdown = {}
     
@@ -2178,9 +2180,12 @@ async def get_incidents():
             "data": incidents,
             "stats": {
                 "total": len(incidents),
-                "critical": len([i for i in incidents if i["severity"] == "critical"]),
-                "high": len([i for i in incidents if i["severity"] == "high"]),
-                "medium": len([i for i in incidents if i["severity"] == "medium"])
+                "critical": len([i for i in incidents if i["classification"] == "CRITICAL"]),
+                "high": len([i for i in incidents if i["classification"] == "HIGH"]),
+                "medium": len([i for i in incidents if i["classification"] == "MEDIUM"]),
+                "low": len([i for i in incidents if i["classification"] == "LOW"]),
+                "benign": len([i for i in incidents if i["classification"] == "BENIGN"]),
+                "false_positive": len([i for i in incidents if i["classification"] == "FALSE_POSITIVE"])
             }
         }
     except Exception as e:
