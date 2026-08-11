@@ -1361,3 +1361,223 @@ async def get_alert_detail(alert_id: str):
     
     except Exception as e:
         return {"success": False, "error": str(e)}
+
+# ============================================================
+# REPORT EXPLORER ENDPOINTS (Fase 10.2c)
+# ============================================================
+
+@router.get("/auto-investigate/reports")
+async def reports_dashboard(request: Request):
+    """Dashboard Report Explorer"""
+    return templates.TemplateResponse(
+        "auto_investigate_reports.html",
+        {"request": request}
+    )
+
+
+@router.get("/auto-investigate/api/reports/search")
+async def search_reports(
+    query: str = "",
+    pipeline_type: str = "",
+    target: str = "",
+    date_from: str = "",
+    date_to: str = "",
+    limit: int = 100
+):
+    """Ricerca report con filtri avanzati"""
+    try:
+        import re
+        from datetime import datetime
+        
+        reports = []
+        
+        if not os.path.exists(REPORTS_DIR):
+            return {"success": True, "data": []}
+        
+        for filename in os.listdir(REPORTS_DIR):
+            if not filename.endswith(".txt"):
+                continue
+            
+            filepath = os.path.join(REPORTS_DIR, filename)
+            
+            try:
+                # Estrai metadata dal nome file
+                match = re.match(r'(full|baseline|host|user|campaign)_(.+?)_(\d{8})_(\d{6})', filename)
+                if not match:
+                    continue
+                
+                pipeline = match.group(1)
+                target_name = match.group(2)
+                date_str = match.group(3)
+                time_str = match.group(4)
+                
+                # Filtri
+                if pipeline_type and pipeline != pipeline_type:
+                    continue
+                
+                if target and target.lower() not in target_name.lower():
+                    continue
+                
+                if date_from:
+                    if date_str < date_from.replace("-", ""):
+                        continue
+                
+                if date_to:
+                    if date_str > date_to.replace("-", ""):
+                        continue
+                
+                # Leggi contenuto per ricerca full-text
+                with open(filepath, 'r', encoding='utf-8') as f:
+                    content = f.read()
+                
+                if query and query.lower() not in content.lower():
+                    continue
+                
+                # Estrai metadata dal report
+                trigger_match = re.search(r'\*\*Trigger\*\*:\s*([A-Z_]+)', content)
+                severity_match = re.search(r'\*\*Severity\*\*:\s*(\w+)', content)
+                
+                # Statistiche file
+                stat = os.stat(filepath)
+                file_size = stat.st_size
+                
+                report = {
+                    "filename": filename,
+                    "pipeline": pipeline,
+                    "target": target_name,
+                    "date": f"{date_str[:4]}-{date_str[4:6]}-{date_str[6:]}",
+                    "time": f"{time_str[:2]}:{time_str[2:4]}:{time_str[4:]}",
+                    "datetime": f"{date_str}_{time_str}",
+                    "trigger": trigger_match.group(1) if trigger_match else "unknown",
+                    "severity": severity_match.group(1) if severity_match else "unknown",
+                    "size": file_size,
+                    "size_kb": round(file_size / 1024, 1),
+                    "preview": content[:300]  # Prime 300 chars
+                }
+                reports.append(report)
+                
+            except Exception:
+                continue
+        
+        # Ordina per data decrescente
+        reports.sort(key=lambda x: x["datetime"], reverse=True)
+        
+        # Limita risultati
+        reports = reports[:limit]
+        
+        return {"success": True, "data": reports}
+    
+    except Exception as e:
+        import traceback
+        return {"success": False, "error": str(e), "traceback": traceback.format_exc()}
+
+
+@router.get("/auto-investigate/api/reports/{filename}/preview")
+async def preview_report(filename: str):
+    """Preview completo di un report"""
+    try:
+        filepath = os.path.join(REPORTS_DIR, filename)
+        
+        if not os.path.exists(filepath):
+            return {"success": False, "error": "Report non trovato"}
+        
+        with open(filepath, 'r', encoding='utf-8') as f:
+            content = f.read()
+        
+        # Estrai metadata
+        import re
+        trigger_match = re.search(r'\*\*Trigger\*\*:\s*([A-Z_]+)', content)
+        severity_match = re.search(r'\*\*Severity\*\*:\s*(\w+)', content)
+        date_match = re.search(r'\*\*Data\*\*:\s*(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2})', content)
+        target_match = re.search(r'\*\*Target\*\*:\s*`?([^`]+)`?', content)
+        
+        preview = {
+            "filename": filename,
+            "content": content,
+            "content_length": len(content),
+            "metadata": {
+                "trigger": trigger_match.group(1) if trigger_match else "unknown",
+                "severity": severity_match.group(1) if severity_match else "unknown",
+                "timestamp": date_match.group(1) if date_match else "unknown",
+                "target": target_match.group(1) if target_match else "unknown"
+            }
+        }
+        
+        return {"success": True, "data": preview}
+    
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+@router.get("/auto-investigate/api/reports/stats")
+async def get_reports_stats():
+    """Statistiche aggregate report"""
+    try:
+        import re
+        from collections import Counter
+        from datetime import datetime, timedelta
+        
+        if not os.path.exists(REPORTS_DIR):
+            return {
+                "success": True,
+                "data": {
+                    "total": 0,
+                    "by_pipeline": {},
+                    "by_severity": {},
+                    "timeline": [],
+                    "total_size_mb": 0
+                }
+            }
+        
+        pipelines = []
+        severities = []
+        timeline = []
+        total_size = 0
+        
+        for filename in os.listdir(REPORTS_DIR):
+            if not filename.endswith(".txt"):
+                continue
+            
+            filepath = os.path.join(REPORTS_DIR, filename)
+            
+            try:
+                # Statistiche file
+                stat = os.stat(filepath)
+                total_size += stat.st_size
+                
+                # Estrai metadata dal nome file
+                match = re.match(r'(full|baseline|host|user|campaign)_(.+?)_(\d{8})', filename)
+                if match:
+                    pipeline = match.group(1)
+                    date_str = match.group(3)
+                    pipelines.append(pipeline)
+                    timeline.append(f"{date_str[:4]}-{date_str[4:6]}-{date_str[6:]}")
+                
+                # Leggi contenuto per severity
+                with open(filepath, 'r', encoding='utf-8') as f:
+                    content = f.read()
+                
+                severity_match = re.search(r'\*\*Severity\*\*:\s*(\w+)', content)
+                if severity_match:
+                    severities.append(severity_match.group(1))
+                
+            except Exception:
+                continue
+        
+        # Calcola statistiche
+        pipeline_counts = dict(Counter(pipelines))
+        severity_counts = dict(Counter(severities))
+        timeline_counts = dict(Counter(timeline))
+        
+        stats = {
+            "total": len(pipelines),
+            "by_pipeline": pipeline_counts,
+            "by_severity": severity_counts,
+            "timeline": [{"date": d, "count": c} for d, c in sorted(timeline_counts.items())],
+            "total_size_mb": round(total_size / (1024 * 1024), 2)
+        }
+        
+        return {"success": True, "data": stats}
+    
+    except Exception as e:
+        return {"success": False, "error": str(e)}

@@ -1,0 +1,580 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="reports-container">
+    <h1>📄 Report Explorer</h1>
+    <p class="subtitle">Ricerca e esplorazione report investigazioni</p>
+
+    <!-- KPI STATS -->
+    <div class="kpi-row">
+        <div class="kpi-card">
+            <div class="kpi-label">Totale Report</div>
+            <div class="kpi-value" id="totalReports">-</div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-label">Dimensione Totale</div>
+            <div class="kpi-value" id="totalSize">-</div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-label">Pipeline Types</div>
+            <div class="kpi-value" id="pipelineTypes">-</div>
+        </div>
+    </div>
+
+    <!-- RICERCA AVANZATA -->
+    <div class="section">
+        <h2>🔍 Ricerca Avanzata</h2>
+        <div class="search-form">
+            <div class="form-row">
+                <div class="form-group">
+                    <label>Ricerca Full-Text</label>
+                    <input type="text" id="searchQuery" placeholder="Cerca nel contenuto..." />
+                </div>
+                <div class="form-group">
+                    <label>Tipo Pipeline</label>
+                    <select id="filterPipeline">
+                        <option value="">Tutte</option>
+                        <option value="full">Full</option>
+                        <option value="baseline">Baseline</option>
+                        <option value="host">Host</option>
+                        <option value="user">User</option>
+                        <option value="campaign">Campaign</option>
+                    </select>
+                </div>
+            </div>
+            <div class="form-row">
+                <div class="form-group">
+                    <label>Target</label>
+                    <input type="text" id="filterTarget" placeholder="Cerca IP/host/user..." />
+                </div>
+                <div class="form-group">
+                    <label>Data Da</label>
+                    <input type="date" id="filterDateFrom" />
+                </div>
+                <div class="form-group">
+                    <label>Data A</label>
+                    <input type="date" id="filterDateTo" />
+                </div>
+            </div>
+            <button class="btn-primary" onclick="searchReports()">🔍 Cerca</button>
+            <button class="btn-secondary" onclick="resetFilters()">🔄 Reset</button>
+        </div>
+    </div>
+
+    <!-- RISULTATI -->
+    <div class="section">
+        <h2>📊 Risultati (<span id="resultsCount">0</span>)</h2>
+        <div class="table-container">
+            <table id="reportsTable">
+                <thead>
+                    <tr>
+                        <th>Data/Ora</th>
+                        <th>Pipeline</th>
+                        <th>Target</th>
+                        <th>Severity</th>
+                        <th>Trigger</th>
+                        <th>Dimensione</th>
+                        <th>Azioni</th>
+                    </tr>
+                </thead>
+                <tbody id="reportsTableBody">
+                    <tr><td colspan="7" class="loading">Caricamento...</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL PREVIEW -->
+<div id="reportModal" class="modal">
+    <div class="modal-content large">
+        <span class="close" onclick="closeModal()">&times;</span>
+        <h2 id="modalTitle">Preview Report</h2>
+        <div class="modal-header">
+            <div class="metadata" id="modalMetadata"></div>
+            <button class="btn-download" onclick="downloadReport()">📥 Download</button>
+        </div>
+        <div id="modalBody" class="report-content"></div>
+    </div>
+</div>
+
+<style>
+.reports-container {
+    max-width: 1400px;
+    margin: 0 auto;
+    padding: 20px;
+}
+
+h1 {
+    color: #58a6ff;
+    margin-bottom: 5px;
+}
+
+.subtitle {
+    color: #8b949e;
+    margin-bottom: 30px;
+}
+
+.kpi-row {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 15px;
+    margin-bottom: 30px;
+}
+
+.kpi-card {
+    background: #161b22;
+    padding: 20px;
+    border-radius: 8px;
+    border: 1px solid #30363d;
+    text-align: center;
+}
+
+.kpi-label {
+    color: #8b949e;
+    font-size: 0.9em;
+    margin-bottom: 10px;
+}
+
+.kpi-value {
+    font-size: 2.5em;
+    font-weight: bold;
+    color: #58a6ff;
+}
+
+.section {
+    background: #161b22;
+    padding: 25px;
+    border-radius: 8px;
+    margin-bottom: 25px;
+    border: 1px solid #30363d;
+}
+
+.section h2 {
+    color: #58a6ff;
+    margin-top: 0;
+    margin-bottom: 20px;
+}
+
+.search-form {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+}
+
+.form-row {
+    display: flex;
+    gap: 20px;
+}
+
+.form-group {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+}
+
+.form-group label {
+    color: #8b949e;
+    font-size: 0.9em;
+    margin-bottom: 8px;
+}
+
+.form-group input,
+.form-group select {
+    padding: 10px 15px;
+    background: #0d1117;
+    border: 1px solid #30363d;
+    color: #c9d1d9;
+    border-radius: 6px;
+    font-size: 1em;
+}
+
+.search-form button {
+    align-self: flex-start;
+}
+
+.btn-primary {
+    padding: 12px 30px;
+    background: #238636;
+    border: none;
+    color: white;
+    border-radius: 6px;
+    font-size: 1em;
+    cursor: pointer;
+    font-weight: bold;
+}
+
+.btn-primary:hover {
+    background: #2ea043;
+}
+
+.btn-secondary {
+    padding: 12px 30px;
+    background: #21262d;
+    border: 1px solid #30363d;
+    color: #c9d1d9;
+    border-radius: 6px;
+    font-size: 1em;
+    cursor: pointer;
+    margin-left: 10px;
+}
+
+.btn-secondary:hover {
+    background: #30363d;
+}
+
+.table-container {
+    overflow-x: auto;
+}
+
+table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+thead {
+    background: #0d1117;
+}
+
+th {
+    padding: 12px;
+    text-align: left;
+    color: #8b949e;
+    font-weight: 600;
+    border-bottom: 2px solid #30363d;
+}
+
+td {
+    padding: 12px;
+    border-bottom: 1px solid #30363d;
+    color: #c9d1d9;
+}
+
+tr:hover {
+    background: #21262d;
+}
+
+.loading {
+    text-align: center;
+    color: #8b949e;
+    padding: 40px !important;
+}
+
+.severity-badge {
+    display: inline-block;
+    padding: 4px 10px;
+    border-radius: 4px;
+    font-size: 0.85em;
+    font-weight: bold;
+    text-transform: uppercase;
+}
+
+.severity-badge.critical {
+    background: #f85149;
+    color: white;
+}
+
+.severity-badge.high {
+    background: #f0883e;
+    color: white;
+}
+
+.severity-badge.medium {
+    background: #d29922;
+    color: white;
+}
+
+.severity-badge.low {
+    background: #3fb950;
+    color: white;
+}
+
+.severity-badge.analysis,
+.severity-badge.manual {
+    background: #8b949e;
+    color: white;
+}
+
+.pipeline-badge {
+    display: inline-block;
+    padding: 4px 10px;
+    border-radius: 4px;
+    font-size: 0.85em;
+    font-weight: bold;
+    background: #58a6ff;
+    color: white;
+}
+
+.btn-view,
+.btn-download {
+    padding: 6px 12px;
+    background: #238636;
+    border: none;
+    color: white;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 0.9em;
+}
+
+.btn-view:hover,
+.btn-download:hover {
+    background: #2ea043;
+}
+
+.modal {
+    display: none;
+    position: fixed;
+    z-index: 1000;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
+    overflow: auto;
+    background-color: rgba(0,0,0,0.8);
+}
+
+.modal-content {
+    background-color: #161b22;
+    margin: 5% auto;
+    padding: 30px;
+    border: 1px solid #30363d;
+    border-radius: 8px;
+    width: 80%;
+    max-width: 1000px;
+    max-height: 80vh;
+    overflow-y: auto;
+}
+
+.modal-content.large {
+    width: 90%;
+    max-width: 1200px;
+}
+
+.close {
+    color: #8b949e;
+    float: right;
+    font-size: 28px;
+    font-weight: bold;
+    cursor: pointer;
+}
+
+.close:hover {
+    color: #c9d1d9;
+}
+
+.modal-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 20px;
+    padding-bottom: 15px;
+    border-bottom: 1px solid #30363d;
+}
+
+.metadata {
+    display: flex;
+    gap: 20px;
+    color: #8b949e;
+}
+
+.metadata span {
+    font-size: 0.9em;
+}
+
+.report-content {
+    background: #0d1117;
+    padding: 20px;
+    border-radius: 6px;
+    font-family: 'Courier New', monospace;
+    font-size: 0.9em;
+    line-height: 1.6;
+    white-space: pre-wrap;
+    color: #c9d1d9;
+    max-height: 60vh;
+    overflow-y: auto;
+    border: 1px solid #30363d;
+}
+</style>
+
+<script>
+let currentReportFilename = '';
+
+// ============================================================
+// LOAD STATS
+// ============================================================
+async function loadStats() {
+    try {
+        const response = await fetch('/auto-investigate/api/reports/stats');
+        const result = await response.json();
+        
+        if (!result.success) throw new Error(result.error);
+        
+        const stats = result.data;
+        
+        document.getElementById('totalReports').textContent = stats.total;
+        document.getElementById('totalSize').textContent = stats.total_size_mb + ' MB';
+        document.getElementById('pipelineTypes').textContent = Object.keys(stats.by_pipeline).length;
+        
+    } catch (error) {
+        console.error('Error loading stats:', error);
+    }
+}
+
+// ============================================================
+// SEARCH REPORTS
+// ============================================================
+async function searchReports() {
+    const query = document.getElementById('searchQuery').value;
+    const pipeline = document.getElementById('filterPipeline').value;
+    const target = document.getElementById('filterTarget').value;
+    const dateFrom = document.getElementById('filterDateFrom').value;
+    const dateTo = document.getElementById('filterDateTo').value;
+    
+    const params = new URLSearchParams();
+    if (query) params.append('query', query);
+    if (pipeline) params.append('pipeline_type', pipeline);
+    if (target) params.append('target', target);
+    if (dateFrom) params.append('date_from', dateFrom);
+    if (dateTo) params.append('date_to', dateTo);
+    params.append('limit', '100');
+    
+    const tbody = document.getElementById('reportsTableBody');
+    tbody.innerHTML = '<tr><td colspan="7" class="loading">🔍 Ricerca in corso...</td></tr>';
+    
+    try {
+        const response = await fetch('/auto-investigate/api/reports/search?' + params.toString());
+        const result = await response.json();
+        
+        if (!result.success) throw new Error(result.error);
+        
+        const reports = result.data;
+        document.getElementById('resultsCount').textContent = reports.length;
+        
+        if (reports.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="7" class="loading">Nessun report trovato</td></tr>';
+            return;
+        }
+        
+        tbody.innerHTML = reports.map(report => `
+            <tr>
+                <td>${report.date}<br><small style="color: #8b949e">${report.time}</small></td>
+                <td><span class="pipeline-badge">${report.pipeline.toUpperCase()}</span></td>
+                <td><strong>${report.target}</strong></td>
+                <td><span class="severity-badge ${report.severity.toLowerCase()}">${report.severity}</span></td>
+                <td>${report.trigger}</td>
+                <td>${report.size_kb} KB</td>
+                <td>
+                    <button class="btn-view" onclick="previewReport('${report.filename}')">👁️ Anteprima</button>
+                </td>
+            </tr>
+        `).join('');
+        
+    } catch (error) {
+        console.error('Error searching reports:', error);
+        tbody.innerHTML = '<tr><td colspan="7" class="loading">❌ Errore ricerca</td></tr>';
+    }
+}
+
+// ============================================================
+// RESET FILTERS
+// ============================================================
+function resetFilters() {
+    document.getElementById('searchQuery').value = '';
+    document.getElementById('filterPipeline').value = '';
+    document.getElementById('filterTarget').value = '';
+    document.getElementById('filterDateFrom').value = '';
+    document.getElementById('filterDateTo').value = '';
+    searchReports();
+}
+
+// ============================================================
+// PREVIEW REPORT
+// ============================================================
+async function previewReport(filename) {
+    currentReportFilename = filename;
+    const modal = document.getElementById('reportModal');
+    const modalTitle = document.getElementById('modalTitle');
+    const modalMetadata = document.getElementById('modalMetadata');
+    const modalBody = document.getElementById('modalBody');
+    
+    modal.style.display = 'block';
+    modalTitle.textContent = `📄 ${filename}`;
+    modalMetadata.innerHTML = '';
+    modalBody.innerHTML = '<div class="loading">Caricamento...</div>';
+    
+    try {
+        const response = await fetch(`/auto-investigate/api/reports/${filename}/preview`);
+        const result = await response.json();
+        
+        if (!result.success) throw new Error(result.error);
+        
+        const preview = result.data;
+        const meta = preview.metadata;
+        
+        modalMetadata.innerHTML = `
+            <span><strong>Target:</strong> ${meta.target}</span>
+            <span><strong>Trigger:</strong> ${meta.trigger}</span>
+            <span><strong>Severity:</strong> ${meta.severity}</span>
+            <span><strong>Dimensione:</strong> ${(preview.content_length / 1024).toFixed(1)} KB</span>
+        `;
+        
+        modalBody.textContent = preview.content;
+        
+    } catch (error) {
+        modalBody.innerHTML = `<div class="loading">❌ Errore: ${error.message}</div>`;
+    }
+}
+
+// ============================================================
+// DOWNLOAD REPORT
+// ============================================================
+function downloadReport() {
+    if (!currentReportFilename) return;
+    
+    // Crea link per download
+    const link = document.createElement('a');
+    link.href = `/data/investigations/${currentReportFilename}`;
+    link.download = currentReportFilename;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+}
+
+// ============================================================
+// CLOSE MODAL
+// ============================================================
+function closeModal() {
+    document.getElementById('reportModal').style.display = 'none';
+    currentReportFilename = '';
+}
+
+// Chiudi modal cliccando fuori
+window.onclick = function(event) {
+    const modal = document.getElementById('reportModal');
+    if (event.target === modal) {
+        closeModal();
+    }
+}
+
+// Enter key per ricerca
+document.addEventListener('DOMContentLoaded', function() {
+    const searchInputs = ['searchQuery', 'filterTarget'];
+    searchInputs.forEach(id => {
+        const input = document.getElementById(id);
+        if (input) {
+            input.addEventListener('keypress', function(e) {
+                if (e.key === 'Enter') {
+                    searchReports();
+                }
+            });
+        }
+    });
+});
+
+// ============================================================
+// INIT
+// ============================================================
+loadStats();
+searchReports();
+</script>
+{% endblock %}
