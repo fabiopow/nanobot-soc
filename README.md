@@ -1,4 +1,4 @@
-# 🤖 Nanobot SOC - XDR Engine v14.10.141
+# 🤖 Nanobot SOC - XDR Engine v14.10.142
 
 Sistema di difesa attivo enterprise-grade con integrazione OSINT multipla
 
@@ -58,7 +58,7 @@ Nanobot SOC è un sistema XDR (Extended Detection and Response) completo che int
 
 ---
 
-## 🤖 Autonomous SOC - Auto-Investigation Engine (v14.10.141)
+## 🤖 Autonomous SOC - Auto-Investigation Engine (v14.10.142)
 
 SOAR autonomo enterprise-grade che indaga automaticamente sugli alert con **7 pipeline di investigazione** integrate.
 
@@ -81,7 +81,7 @@ SOAR autonomo enterprise-grade che indaga automaticamente sugli alert con **7 pi
 - Trigger su severity HIGH/CRITICAL
 - Whitelist filter + cooldown persistente
 
-**2. Behavioral Multi-Metrica** ⭐ *NUOVO v14.10.141*
+**2. Behavioral Multi-Metrica** ⭐ *NUOVO v14.10.142*
 - Hook su `persona_engine.py` dopo calcolo drift/stability/risk
 - Trigger se **UNA qualsiasi** soglia superata:
   - `drift.instability_score >= 80`
@@ -91,19 +91,164 @@ SOAR autonomo enterprise-grade che indaga automaticamente sugli alert con **7 pi
   - `stability.stability == HIGHLY_UNSTABLE`
 - Cooldown specifico 60 minuti per evitare spam
 
-**3. Pipeline Fallback** ⭐ *NUOVO v14.10.141*
+**3. Pipeline Fallback** ⭐ *NUOVO v14.10.142*
 - Se `full` fallisce → fallback automatico a `run` (base)
 - Se `host` fallisce → fallback automatico a `ip`
 - Messaggio chiaro nel report con dettagli fallback
 - Migliora affidabilità: investigazioni non falliscono mai completamente
 
-**4. Schedulazioni Avanzate** ⭐ *NUOVO v14.10.141*
+**4. Schedulazioni Avanzate** ⭐ *NUOVO v14.10.142*
 - Supporto `daily`, `weekly`, `monthly` (1° del mese)
 - **Auto-discovery IP**: flag `--auto` per investigare tutti gli IP attivi nelle ultime 24h
 - Worker thread dedicato con heartbeat (60s check interval)
 - Max 20 IP per auto-discovery (configurabile)
 - Filtro whitelist automatico
 - Notifica Telegram con numero IP trovati
+
+---
+
+## 🎨 Dashboard SOC Analyst Console ⭐ *NUOVO v14.10.142*
+
+Dashboard web completa che trasforma il sistema da gestionale a vera **SOC Analyst Console** con 5 pagine interattive.
+
+**URL Base**: `http://localhost:8000`
+
+### 📊 5 Dashboard Implementate
+
+#### 1. 🤖 Auto-Investigate Dashboard
+**URL**: `/auto-investigate`
+
+Gestione completa del sistema SOAR:
+- **KPI Cards**: report totali, per tipo, cooldown attivi, schedulazioni
+- **Tabella Schedulazioni**: lista con azioni (cancel, run immediato)
+- **Report Recenti**: ultimi 20 con filtri per tipo pipeline
+- **Cooldown Attivi**: gestione manuale clear
+- **Configurazione**: read-only delle soglie
+- **Toggle ON/OFF**: attiva/disattiva auto-investigate
+- **Auto-refresh**: ogni 30 secondi
+
+#### 2. 📈 Analytics Dashboard
+**URL**: `/auto-investigate/analytics`
+
+Analisi avanzata con 3 tabs:
+
+**Tab Trends**:
+- 📈 **Investigazioni per Giorno**: grafico line con picchi e pattern
+- 🔧 **Distribuzione Pipeline**: breakdown per tipo nel tempo (run/full/host/user/campaign/baseline)
+- 🧬 **Behavioral Trend**: drift/stability/risk per IP specifico o tutti
+
+**Tab System Health** (9 metriche dettagliate):
+- ⏱️ Uptime container (ore/minuti)
+- 🔄 Scheduler Worker: status, schedulazioni attive, prossima esecuzione, heartbeat
+- 🧠 Persona Engine: status, cache size, ultimo update
+- 📊 DSR Cache: IP count, ultimo update, disponibilità drift/stability/risk
+- 🚨 Alert-Driven: processati, triggerati, ignorati
+- 🔍 Auto-Discovery: IP attivi 24h, 7d, totale DB
+- ⚙️ Pipeline Engine: attive, fallite, in coda
+- ⏱️ Rate Limit: current/max
+- ⏸️ Cooldown: attivi
+
+**Tab Settings**:
+- Form per modificare soglie runtime (alert-driven, behavioral, auto-discovery)
+- Validazione automatica
+- Note: modifiche runtime-only, restart necessario per persistenza
+
+#### 3. 🎯 Asset Intelligence Dashboard
+**URL**: `/auto-investigate/assets`
+
+Intelligence su tutti gli asset investigati con 3 tabs:
+
+**Tab IP** (🌍):
+- Lista tutti gli IP investigati
+- Metriche comportamentali: drift, stability, risk
+- Badge colorati (high/medium/low)
+- Filtro di ricerca real-time
+- Modal dettaglio con:
+  - Metriche complete
+  - Baseline protocolli (event_count, avg_hourly)
+  - Lista investigazioni con preview
+
+**Tab Hosts** (🖥️):
+- Lista tutti gli host investigati
+- Numero investigazioni per host
+- Ultima investigazione
+- Modal dettaglio con investigazioni correlate
+
+**Tab Users** (👤):
+- Lista tutti gli utenti investigati
+- Timeline investigazioni
+- Modal dettaglio con preview report
+
+#### 4. 🚨 Alert Intelligence Dashboard
+**URL**: `/auto-investigate/alerts`
+
+Monitoraggio alert e correlazione con investigazioni (3 tabs):
+
+**Tab Alert Recenti**:
+- Tabella con tutti gli alert processati
+- Colonne: Timestamp, Severity (badge colorato), Trigger, Target, Investigazione
+- Filtri interattivi: severity dropdown + search target
+- Modal dettaglio con metadata e preview contenuto
+
+**Tab Alert → Investigation Mapping**:
+- Correlazione diretta alert → investigazione
+- Outcome investigazione (success/error/unknown)
+- Tempo di risposta
+- Link diretto al report
+
+**Tab Statistiche**:
+- **KPI Cards**: totale alert, critical, high
+- **Grafico Doughnut**: distribuzione per severity (Chart.js)
+- **Top 10 Targets**: tabella IP/host più alertati
+
+#### 5. 📄 Report Explorer Dashboard
+**URL**: `/auto-investigate/reports`
+
+Ricerca avanzata e esplorazione report:
+
+**KPI Stats**:
+- Totale report
+- Dimensione totale (MB)
+- Numero pipeline types
+
+**Ricerca Avanzata** (filtri multipli):
+- 🔍 Ricerca full-text nel contenuto
+- Tipo pipeline (full/baseline/host/user/campaign)
+- Target (IP/host/user)
+- Range date (da/a)
+
+**Tabella Risultati**:
+- Data/Ora, Pipeline, Target, Severity, Trigger, Dimensione
+- Badge colorati per severity e pipeline
+- Ordinamento per data decrescente
+
+**Modal Preview**:
+- Contenuto completo del report
+- Metadata (target, trigger, severity, timestamp)
+- Download diretto del file .txt
+
+---
+
+### 🎯 Caratteristiche Dashboard
+
+**Tecnologie**:
+- **Backend**: FastAPI + Jinja2 templates
+- **Frontend**: HTML5 + CSS3 + JavaScript vanilla
+- **Charts**: Chart.js per grafici interattivi
+- **Auto-refresh**: ogni 30 secondi per dati real-time
+
+**Design**:
+- Dark theme professionale (GitHub-style)
+- Responsive design
+- Badge colorati per severity/metriche
+- Modal per dettagli senza lasciare la pagina
+- Filtri interattivi real-time
+
+**Performance**:
+- API ottimizzate con caching
+- Lazy loading per dati pesanti
+- Pagination per grandi dataset
+- Compressione gzip responses
 
 ### 🛡️ Protezioni e Rate Limiting
 
@@ -276,7 +421,7 @@ nanobot-xdr.service
 	
 Fusion Engine
 📝 Changelog
-v14.10.141 (2026-08-11) - Micro-Migliorie Auto-Investigate
+v14.10.142 (2026-08-11) - Micro-Migliorie Auto-Investigate
 ✅ Supporto schedulazioni monthly: daily, weekly, monthly (1° del mese)
 ✅ Auto-discovery IP: flag --auto per investigare IP attivi (24h window)
 ✅ Pipeline fallback: full → run se pipeline principale fallisce
@@ -355,7 +500,7 @@ I/O wait             0-0.1%
 │     ├─ Temporal / Wide / Detail clustering                  │
 │     └─ Story Mode SOC-grade                                 │
 ├─────────────────────────────────────────────────────────────┤
-│  🤖 Auto-Investigate Engine (v14.10.141) ⭐                 │
+│  🤖 Auto-Investigate Engine (v14.10.142) ⭐                 │
 │     ├─ 7 pipeline (run, host, user, campaign, baseline,     │
 │     │   full, schedule)                                     │
 │     ├─ Alert-driven (severity + multi-metrica)              │
@@ -495,6 +640,6 @@ Telegram: @fabiopow
 📄 Licenza
 MIT License
 
-🚀 Nanobot SOC v14.10.141 - Enterprise XDR con AI e Autonomous SOAR
+🚀 Nanobot SOC v14.10.142 - Enterprise XDR con AI e Autonomous SOAR
 
 
