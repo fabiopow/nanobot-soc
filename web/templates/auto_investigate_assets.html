@@ -1,0 +1,721 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="assets-container">
+    <h1>🎯 Asset Intelligence</h1>
+    <p class="subtitle">Host, User e IP investigati con metriche complete</p>
+
+    <!-- TAB NAVIGATION -->
+    <div class="tabs">
+        <button class="tab-btn active" onclick="showTab('ips')">🌍 IP ({{ ip_count }})</button>
+        <button class="tab-btn" onclick="showTab('hosts')">🖥️ Hosts ({{ host_count }})</button>
+        <button class="tab-btn" onclick="showTab('users')">👤 Users ({{ user_count }})</button>
+    </div>
+
+    <!-- TAB 1: IPs -->
+    <div id="tab-ips" class="tab-content active">
+        <div class="section">
+            <h2>🌍 IP Investigati</h2>
+            <div class="filter-row">
+                <input type="text" id="ipSearch" placeholder="Cerca IP..." onkeyup="filterIPs()" />
+            </div>
+            <div class="table-container">
+                <table id="ipsTable">
+                    <thead>
+                        <tr>
+                            <th>IP</th>
+                            <th>Investigazioni</th>
+                            <th>Ultima</th>
+                            <th>Drift</th>
+                            <th>Stability</th>
+                            <th>Risk</th>
+                            <th>Azioni</th>
+                        </tr>
+                    </thead>
+                    <tbody id="ipsTableBody">
+                        <tr><td colspan="7" class="loading">Caricamento...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- TAB 2: HOSTS -->
+    <div id="tab-hosts" class="tab-content">
+        <div class="section">
+            <h2>🖥️ Host Investigati</h2>
+            <div class="filter-row">
+                <input type="text" id="hostSearch" placeholder="Cerca hostname..." onkeyup="filterHosts()" />
+            </div>
+            <div class="table-container">
+                <table id="hostsTable">
+                    <thead>
+                        <tr>
+                            <th>Hostname</th>
+                            <th>Investigazioni</th>
+                            <th>Ultima</th>
+                            <th>Azioni</th>
+                        </tr>
+                    </thead>
+                    <tbody id="hostsTableBody">
+                        <tr><td colspan="4" class="loading">Caricamento...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- TAB 3: USERS -->
+    <div id="tab-users" class="tab-content">
+        <div class="section">
+            <h2>👤 Utenti Investigati</h2>
+            <div class="filter-row">
+                <input type="text" id="userSearch" placeholder="Cerca username..." onkeyup="filterUsers()" />
+            </div>
+            <div class="table-container">
+                <table id="usersTable">
+                    <thead>
+                        <tr>
+                            <th>Username</th>
+                            <th>Investigazioni</th>
+                            <th>Ultima</th>
+                            <th>Azioni</th>
+                        </tr>
+                    </thead>
+                    <tbody id="usersTableBody">
+                        <tr><td colspan="4" class="loading">Caricamento...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL DETTAGLIO -->
+<div id="detailModal" class="modal">
+    <div class="modal-content">
+        <span class="close" onclick="closeModal()">&times;</span>
+        <h2 id="modalTitle">Dettaglio Asset</h2>
+        <div id="modalBody"></div>
+    </div>
+</div>
+
+<style>
+.assets-container {
+    max-width: 1400px;
+    margin: 0 auto;
+    padding: 20px;
+}
+
+h1 {
+    color: #58a6ff;
+    margin-bottom: 5px;
+}
+
+.subtitle {
+    color: #8b949e;
+    margin-bottom: 30px;
+}
+
+.tabs {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 30px;
+    border-bottom: 2px solid #30363d;
+}
+
+.tab-btn {
+    padding: 12px 24px;
+    background: #161b22;
+    border: 1px solid #30363d;
+    border-bottom: none;
+    color: #c9d1d9;
+    cursor: pointer;
+    font-size: 1em;
+    transition: all 0.2s;
+}
+
+.tab-btn:hover {
+    background: #21262d;
+    color: #58a6ff;
+}
+
+.tab-btn.active {
+    background: #0d1117;
+    color: #58a6ff;
+    border-color: #58a6ff;
+    border-bottom: 2px solid #0d1117;
+    margin-bottom: -2px;
+}
+
+.tab-content {
+    display: none;
+}
+
+.tab-content.active {
+    display: block;
+}
+
+.section {
+    background: #161b22;
+    padding: 25px;
+    border-radius: 8px;
+    margin-bottom: 25px;
+    border: 1px solid #30363d;
+}
+
+.section h2 {
+    color: #58a6ff;
+    margin-top: 0;
+    margin-bottom: 20px;
+}
+
+.filter-row {
+    margin-bottom: 20px;
+}
+
+.filter-row input {
+    width: 100%;
+    padding: 10px 15px;
+    background: #0d1117;
+    border: 1px solid #30363d;
+    color: #c9d1d9;
+    border-radius: 6px;
+    font-size: 1em;
+}
+
+.table-container {
+    overflow-x: auto;
+}
+
+table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+thead {
+    background: #0d1117;
+}
+
+th {
+    padding: 12px;
+    text-align: left;
+    color: #8b949e;
+    font-weight: 600;
+    border-bottom: 2px solid #30363d;
+}
+
+td {
+    padding: 12px;
+    border-bottom: 1px solid #30363d;
+    color: #c9d1d9;
+}
+
+tr:hover {
+    background: #21262d;
+}
+
+.loading {
+    text-align: center;
+    color: #8b949e;
+    padding: 40px !important;
+}
+
+.btn-view {
+    padding: 6px 12px;
+    background: #238636;
+    border: none;
+    color: white;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 0.9em;
+}
+
+.btn-view:hover {
+    background: #2ea043;
+}
+
+.metric-badge {
+    display: inline-block;
+    padding: 4px 8px;
+    border-radius: 4px;
+    font-size: 0.85em;
+    font-weight: bold;
+}
+
+.metric-badge.high {
+    background: #f85149;
+    color: white;
+}
+
+.metric-badge.medium {
+    background: #f0883e;
+    color: white;
+}
+
+.metric-badge.low {
+    background: #3fb950;
+    color: white;
+}
+
+.modal {
+    display: none;
+    position: fixed;
+    z-index: 1000;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
+    overflow: auto;
+    background-color: rgba(0,0,0,0.8);
+}
+
+.modal-content {
+    background-color: #161b22;
+    margin: 5% auto;
+    padding: 30px;
+    border: 1px solid #30363d;
+    border-radius: 8px;
+    width: 80%;
+    max-width: 1000px;
+    max-height: 80vh;
+    overflow-y: auto;
+}
+
+.close {
+    color: #8b949e;
+    float: right;
+    font-size: 28px;
+    font-weight: bold;
+    cursor: pointer;
+}
+
+.close:hover {
+    color: #c9d1d9;
+}
+
+.detail-section {
+    margin-bottom: 25px;
+}
+
+.detail-section h3 {
+    color: #58a6ff;
+    margin-bottom: 15px;
+}
+
+.investigation-card {
+    background: #0d1117;
+    padding: 15px;
+    border-radius: 6px;
+    margin-bottom: 15px;
+    border: 1px solid #30363d;
+}
+
+.investigation-card .meta {
+    color: #8b949e;
+    font-size: 0.9em;
+    margin-bottom: 10px;
+}
+
+.investigation-card .preview {
+    color: #c9d1d9;
+    font-family: monospace;
+    font-size: 0.85em;
+    white-space: pre-wrap;
+    max-height: 200px;
+    overflow-y: auto;
+}
+</style>
+
+<script>
+// ============================================================
+// TAB NAVIGATION
+// ============================================================
+function showTab(tabName) {
+    document.querySelectorAll('.tab-content').forEach(tab => {
+        tab.classList.remove('active');
+    });
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.classList.remove('active');
+    });
+    
+    document.getElementById('tab-' + tabName).classList.add('active');
+    event.target.classList.add('active');
+    
+    // Carica dati per il tab
+    if (tabName === 'ips') loadIPs();
+    if (tabName === 'hosts') loadHosts();
+    if (tabName === 'users') loadUsers();
+}
+
+// ============================================================
+// LOAD IPs
+// ============================================================
+async function loadIPs() {
+    try {
+        const response = await fetch('/auto-investigate/api/assets/ips');
+        const result = await response.json();
+        
+        if (!result.success) throw new Error(result.error);
+        
+        const tbody = document.getElementById('ipsTableBody');
+        
+        if (result.data.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="7" class="loading">Nessun IP investigato</td></tr>';
+            return;
+        }
+        
+        tbody.innerHTML = result.data.map(ip => `
+            <tr data-ip="${ip.ip}">
+                <td><strong>${ip.ip}</strong></td>
+                <td>${ip.investigations.length}</td>
+                <td>${ip.last_investigation || 'N/A'}</td>
+                <td>${formatMetric(ip.drift, 'drift')}</td>
+                <td>${formatMetric(ip.stability, 'stability')}</td>
+                <td>${formatMetric(ip.risk, 'risk')}</td>
+                <td>
+                    <button class="btn-view" onclick="viewIPDetail('${ip.ip}')">🔍 Dettaglio</button>
+                </td>
+            </tr>
+        `).join('');
+        
+    } catch (error) {
+        console.error('Error loading IPs:', error);
+        document.getElementById('ipsTableBody').innerHTML = 
+            '<tr><td colspan="7" class="loading">❌ Errore caricamento</td></tr>';
+    }
+}
+
+// ============================================================
+// LOAD HOSTS
+// ============================================================
+async function loadHosts() {
+    try {
+        const response = await fetch('/auto-investigate/api/assets/hosts');
+        const result = await response.json();
+        
+        if (!result.success) throw new Error(result.error);
+        
+        const tbody = document.getElementById('hostsTableBody');
+        
+        if (result.data.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="4" class="loading">Nessun host investigato</td></tr>';
+            return;
+        }
+        
+        tbody.innerHTML = result.data.map(host => `
+            <tr data-hostname="${host.hostname}">
+                <td><strong>${host.hostname}</strong></td>
+                <td>${host.investigations.length}</td>
+                <td>${host.last_investigation || 'N/A'}</td>
+                <td>
+                    <button class="btn-view" onclick="viewHostDetail('${host.hostname}')">🔍 Dettaglio</button>
+                </td>
+            </tr>
+        `).join('');
+        
+    } catch (error) {
+        console.error('Error loading hosts:', error);
+        document.getElementById('hostsTableBody').innerHTML = 
+            '<tr><td colspan="4" class="loading">❌ Errore caricamento</td></tr>';
+    }
+}
+
+// ============================================================
+// LOAD USERS
+// ============================================================
+async function loadUsers() {
+    try {
+        const response = await fetch('/auto-investigate/api/assets/users');
+        const result = await response.json();
+        
+        if (!result.success) throw new Error(result.error);
+        
+        const tbody = document.getElementById('usersTableBody');
+        
+        if (result.data.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="4" class="loading">Nessun utente investigato</td></tr>';
+            return;
+        }
+        
+        tbody.innerHTML = result.data.map(user => `
+            <tr data-username="${user.username}">
+                <td><strong>${user.username}</strong></td>
+                <td>${user.investigations.length}</td>
+                <td>${user.last_investigation || 'N/A'}</td>
+                <td>
+                    <button class="btn-view" onclick="viewUserDetail('${user.username}')">🔍 Dettaglio</button>
+                </td>
+            </tr>
+        `).join('');
+        
+    } catch (error) {
+        console.error('Error loading users:', error);
+        document.getElementById('usersTableBody').innerHTML = 
+            '<tr><td colspan="4" class="loading">❌ Errore caricamento</td></tr>';
+    }
+}
+
+// ============================================================
+// FORMAT METRICS
+// ============================================================
+function formatMetric(value, type) {
+    if (value === null || value === undefined) return '<span style="color: #8b949e">N/A</span>';
+    
+    let badge = '';
+    
+    if (type === 'drift') {
+        // Drift: 0-100, più alto = più instabile
+        if (value >= 80) badge = 'high';
+        else if (value >= 50) badge = 'medium';
+        else badge = 'low';
+        return `<span class="metric-badge ${badge}">${value.toFixed(1)}</span>`;
+    }
+    
+    if (type === 'stability') {
+        // Stability (PSI): 0-100, più basso = più instabile
+        if (value <= 20) badge = 'high';
+        else if (value <= 50) badge = 'medium';
+        else badge = 'low';
+        return `<span class="metric-badge ${badge}">${value.toFixed(1)}</span>`;
+    }
+    
+    if (type === 'risk') {
+        // Risk: 0-100, più alto = più rischioso
+        if (value >= 70) badge = 'high';
+        else if (value >= 40) badge = 'medium';
+        else badge = 'low';
+        return `<span class="metric-badge ${badge}">${value.toFixed(1)}</span>`;
+    }
+    
+    return value;
+}
+
+// ============================================================
+// FILTER FUNCTIONS
+// ============================================================
+function filterIPs() {
+    const search = document.getElementById('ipSearch').value.toLowerCase();
+    const rows = document.querySelectorAll('#ipsTableBody tr[data-ip]');
+    
+    rows.forEach(row => {
+        const ip = row.getAttribute('data-ip').toLowerCase();
+        row.style.display = ip.includes(search) ? '' : 'none';
+    });
+}
+
+function filterHosts() {
+    const search = document.getElementById('hostSearch').value.toLowerCase();
+    const rows = document.querySelectorAll('#hostsTableBody tr[data-hostname]');
+    
+    rows.forEach(row => {
+        const hostname = row.getAttribute('data-hostname').toLowerCase();
+        row.style.display = hostname.includes(search) ? '' : 'none';
+    });
+}
+
+function filterUsers() {
+    const search = document.getElementById('userSearch').value.toLowerCase();
+    const rows = document.querySelectorAll('#usersTableBody tr[data-username]');
+    
+    rows.forEach(row => {
+        const username = row.getAttribute('data-username').toLowerCase();
+        row.style.display = username.includes(search) ? '' : 'none';
+    });
+}
+
+// ============================================================
+// VIEW DETAIL (IP)
+// ============================================================
+async function viewIPDetail(ip) {
+    const modal = document.getElementById('detailModal');
+    const modalTitle = document.getElementById('modalTitle');
+    const modalBody = document.getElementById('modalBody');
+    
+    modal.style.display = 'block';
+    modalTitle.textContent = `🌍 Dettaglio IP: ${ip}`;
+    modalBody.innerHTML = '<div class="loading">Caricamento...</div>';
+    
+    try {
+        const response = await fetch(`/auto-investigate/api/assets/ips/${ip}`);
+        const result = await response.json();
+        
+        if (!result.success) throw new Error(result.error);
+        
+        const detail = result.data;
+        
+        let html = `
+            <div class="detail-section">
+                <h3>📊 Metriche Comportamentali</h3>
+                <p><strong>Drift:</strong> ${formatMetric(detail.drift, 'drift')}</p>
+                <p><strong>Stability (PSI):</strong> ${formatMetric(detail.stability, 'stability')}</p>
+                <p><strong>Risk Score:</strong> ${formatMetric(detail.risk, 'risk')}</p>
+            </div>
+        `;
+        
+        if (detail.baseline && detail.baseline.length > 0) {
+            html += `
+                <div class="detail-section">
+                    <h3>📈 Baseline (Top Protocolli)</h3>
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Protocollo</th>
+                                <th>Eventi</th>
+                                <th>Media Oraria</th>
+                                <th>Ultimo Update</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            ${detail.baseline.map(b => `
+                                <tr>
+                                    <td>${b.proto}</td>
+                                    <td>${b.event_count}</td>
+                                    <td>${b.avg_hourly.toFixed(2)}</td>
+                                    <td>${b.last_update}</td>
+                                </tr>
+                            `).join('')}
+                        </tbody>
+                    </table>
+                </div>
+            `;
+        }
+        
+        if (detail.investigations && detail.investigations.length > 0) {
+            html += `
+                <div class="detail-section">
+                    <h3>🔍 Investigazioni (${detail.investigations.length})</h3>
+                    ${detail.investigations.map(inv => `
+                        <div class="investigation-card">
+                            <div class="meta">
+                                <strong>${inv.type.toUpperCase()}</strong> | ${inv.date} | ${inv.file}
+                            </div>
+                            <div class="preview">${inv.preview}</div>
+                        </div>
+                    `).join('')}
+                </div>
+            `;
+        }
+        
+        modalBody.innerHTML = html;
+        
+    } catch (error) {
+        modalBody.innerHTML = `<div class="loading">❌ Errore: ${error.message}</div>`;
+    }
+}
+
+// ============================================================
+// VIEW DETAIL (HOST)
+// ============================================================
+async function viewHostDetail(hostname) {
+    const modal = document.getElementById('detailModal');
+    const modalTitle = document.getElementById('modalTitle');
+    const modalBody = document.getElementById('modalBody');
+    
+    modal.style.display = 'block';
+    modalTitle.textContent = `🖥️ Dettaglio Host: ${hostname}`;
+    modalBody.innerHTML = '<div class="loading">Caricamento...</div>';
+    
+    try {
+        const response = await fetch(`/auto-investigate/api/assets/hosts/${hostname}`);
+        const result = await response.json();
+        
+        if (!result.success) throw new Error(result.error);
+        
+        const detail = result.data;
+        
+        let html = '';
+        
+        if (detail.investigations && detail.investigations.length > 0) {
+            html += `
+                <div class="detail-section">
+                    <h3>🔍 Investigazioni (${detail.investigations.length})</h3>
+                    ${detail.investigations.map(inv => `
+                        <div class="investigation-card">
+                            <div class="meta">
+                                <strong>${inv.type.toUpperCase()}</strong> | ${inv.date} | ${inv.file}
+                            </div>
+                            <div class="preview">${inv.preview}</div>
+                        </div>
+                    `).join('')}
+                </div>
+            `;
+        } else {
+            html = '<div class="loading">Nessuna investigazione trovata</div>';
+        }
+        
+        modalBody.innerHTML = html;
+        
+    } catch (error) {
+        modalBody.innerHTML = `<div class="loading">❌ Errore: ${error.message}</div>`;
+    }
+}
+
+// ============================================================
+// VIEW DETAIL (USER)
+// ============================================================
+async function viewUserDetail(username) {
+    const modal = document.getElementById('detailModal');
+    const modalTitle = document.getElementById('modalTitle');
+    const modalBody = document.getElementById('modalBody');
+    
+    modal.style.display = 'block';
+    modalTitle.textContent = `👤 Dettaglio Utente: ${username}`;
+    modalBody.innerHTML = '<div class="loading">Caricamento...</div>';
+    
+    try {
+        const response = await fetch(`/auto-investigate/api/assets/users/${username}`);
+        const result = await response.json();
+        
+        if (!result.success) throw new Error(result.error);
+        
+        const detail = result.data;
+        
+        let html = '';
+        
+        if (detail.investigations && detail.investigations.length > 0) {
+            html += `
+                <div class="detail-section">
+                    <h3>🔍 Investigazioni (${detail.investigations.length})</h3>
+                    ${detail.investigations.map(inv => `
+                        <div class="investigation-card">
+                            <div class="meta">
+                                <strong>${inv.type.toUpperCase()}</strong> | ${inv.date} | ${inv.file}
+                            </div>
+                            <div class="preview">${inv.preview}</div>
+                        </div>
+                    `).join('')}
+                </div>
+            `;
+        } else {
+            html = '<div class="loading">Nessuna investigazione trovata</div>';
+        }
+        
+        modalBody.innerHTML = html;
+        
+    } catch (error) {
+        modalBody.innerHTML = `<div class="loading">❌ Errore: ${error.message}</div>`;
+    }
+}
+
+// ============================================================
+// CLOSE MODAL
+// ============================================================
+function closeModal() {
+    document.getElementById('detailModal').style.display = 'none';
+}
+
+// Chiudi modal cliccando fuori
+window.onclick = function(event) {
+    const modal = document.getElementById('detailModal');
+    if (event.target === modal) {
+        modal.style.display = 'none';
+    }
+}
+
+// ============================================================
+// INIT
+// ============================================================
+loadIPs();
+</script>
+{% endblock %}

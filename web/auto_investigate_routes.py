@@ -784,3 +784,347 @@ async def update_settings(request: Request):
     
     except Exception as e:
         return {"success": False, "error": str(e)}
+
+# ============================================================
+# ASSET INTELLIGENCE ENDPOINTS (Fase 10.2a)
+# ============================================================
+
+@router.get("/auto-investigate/assets")
+async def assets_dashboard(request: Request):
+    """Dashboard Asset Intelligence"""
+    return templates.TemplateResponse(
+        "auto_investigate_assets.html",
+        {"request": request}
+    )
+
+
+@router.get("/auto-investigate/api/assets/ips")
+async def get_asset_ips():
+    """Lista tutti gli IP investigati con metriche"""
+    try:
+        import json
+        import re
+        
+        ips_data = {}
+        
+        # 1. Estrai IP dai report salvati
+        if os.path.exists(REPORTS_DIR):
+            for filename in os.listdir(REPORTS_DIR):
+                if not filename.endswith(".txt"):
+                    continue
+                
+                # Estrai IP dal nome file (formato: full_192.168.1.54_20260811.txt)
+                match = re.match(r'(full|baseline|host|user|campaign)_(.+?)_(\d{8})', filename)
+                if match:
+                    pipeline_type = match.group(1)
+                    target = match.group(2)
+                    date_str = match.group(3)
+                    
+                    # Solo IP (non hostname/username)
+                    if re.match(r'^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$', target):
+                        if target not in ips_data:
+                            ips_data[target] = {
+                                "ip": target,
+                                "investigations": [],
+                                "last_investigation": None,
+                                "drift": None,
+                                "stability": None,
+                                "risk": None
+                            }
+                        
+                        ips_data[target]["investigations"].append({
+                            "type": pipeline_type,
+                            "date": date_str,
+                            "file": filename
+                        })
+                        
+                        if not ips_data[target]["last_investigation"] or date_str > ips_data[target]["last_investigation"]:
+                            ips_data[target]["last_investigation"] = date_str
+        
+        # 2. Aggiungi drift/stability/risk da persona_drift.json
+        drift_file = "/opt/nanobot/data/persona_drift.json"
+        if os.path.exists(drift_file):
+            try:
+                with open(drift_file, 'r') as f:
+                    drift_data = json.load(f)
+                
+                for ip, entries in drift_data.items():
+                    if ip in ips_data and entries:
+                        latest = entries[-1]
+                        ips_data[ip]["drift"] = latest.get("instability_score")
+                        ips_data[ip]["stability"] = latest.get("psi")
+                        ips_data[ip]["risk"] = latest.get("risk_score")
+            except Exception:
+                pass
+        
+        # Converti in lista ordinata per ultima investigazione
+        result = sorted(
+            ips_data.values(),
+            key=lambda x: x.get("last_investigation") or "00000000",
+            reverse=True
+        )
+        
+        return {"success": True, "data": result}
+    
+    except Exception as e:
+        import traceback
+        return {"success": False, "error": str(e), "traceback": traceback.format_exc()}
+
+
+@router.get("/auto-investigate/api/assets/hosts")
+async def get_asset_hosts():
+    """Lista tutti gli host investigati"""
+    try:
+        import re
+        
+        hosts_data = {}
+        
+        # Estrai host dai report salvati
+        if os.path.exists(REPORTS_DIR):
+            for filename in os.listdir(REPORTS_DIR):
+                if not filename.endswith(".txt"):
+                    continue
+                
+                # Estrai target dal nome file
+                match = re.match(r'(full|baseline|host|user|campaign)_(.+?)_(\d{8})', filename)
+                if match:
+                    pipeline_type = match.group(1)
+                    target = match.group(2)
+                    date_str = match.group(3)
+                    
+                    # Solo hostname (non IP, non username Unix)
+                    if not re.match(r'^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$', target) and not target.startswith("/"):
+                        if target not in hosts_data:
+                            hosts_data[target] = {
+                                "hostname": target,
+                                "investigations": [],
+                                "last_investigation": None
+                            }
+                        
+                        hosts_data[target]["investigations"].append({
+                            "type": pipeline_type,
+                            "date": date_str,
+                            "file": filename
+                        })
+                        
+                        if not hosts_data[target]["last_investigation"] or date_str > hosts_data[target]["last_investigation"]:
+                            hosts_data[target]["last_investigation"] = date_str
+        
+        # Converti in lista ordinata
+        result = sorted(
+            hosts_data.values(),
+            key=lambda x: x.get("last_investigation") or "00000000",
+            reverse=True
+        )
+        
+        return {"success": True, "data": result}
+    
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+@router.get("/auto-investigate/api/assets/users")
+async def get_asset_users():
+    """Lista tutti gli utenti investigati"""
+    try:
+        import re
+        
+        users_data = {}
+        
+        # Estrai username dai report salvati
+        if os.path.exists(REPORTS_DIR):
+            for filename in os.listdir(REPORTS_DIR):
+                if not filename.endswith(".txt"):
+                    continue
+                
+                # Cerca file user_ o cerca username nei report
+                if filename.startswith("user_"):
+                    match = re.match(r'user_(.+?)_(\d{8})', filename)
+                    if match:
+                        username = match.group(1)
+                        date_str = match.group(2)
+                        
+                        if username not in users_data:
+                            users_data[username] = {
+                                "username": username,
+                                "investigations": [],
+                                "last_investigation": None
+                            }
+                        
+                        users_data[username]["investigations"].append({
+                            "type": "user",
+                            "date": date_str,
+                            "file": filename
+                        })
+                        
+                        if not users_data[username]["last_investigation"] or date_str > users_data[username]["last_investigation"]:
+                            users_data[username]["last_investigation"] = date_str
+        
+        # Converti in lista ordinata
+        result = sorted(
+            users_data.values(),
+            key=lambda x: x.get("last_investigation") or "00000000",
+            reverse=True
+        )
+        
+        return {"success": True, "data": result}
+    
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+@router.get("/auto-investigate/api/assets/ips/{ip}")
+async def get_asset_ip_detail(ip: str):
+    """Dettaglio completo di un IP"""
+    try:
+        import json
+        import re
+        
+        detail = {
+            "ip": ip,
+            "investigations": [],
+            "drift": None,
+            "stability": None,
+            "risk": None,
+            "baseline": None,
+            "osint": None
+        }
+        
+        # 1. Lista investigazioni
+        if os.path.exists(REPORTS_DIR):
+            for filename in os.listdir(REPORTS_DIR):
+                if ip in filename and filename.endswith(".txt"):
+                    filepath = os.path.join(REPORTS_DIR, filename)
+                    try:
+                        with open(filepath, 'r', encoding='utf-8') as f:
+                            content = f.read()
+                        
+                        # Estrai tipo e data
+                        match = re.match(r'(full|baseline|host|user|campaign)_(.+?)_(\d{8})_(\d{6})', filename)
+                        if match:
+                            detail["investigations"].append({
+                                "type": match.group(1),
+                                "date": f"{match.group(3)}_{match.group(4)}",
+                                "file": filename,
+                                "preview": content[:500]  # Prime 500 chars
+                            })
+                    except Exception:
+                        pass
+        
+        # 2. Drift/Stability/Risk da persona_drift.json
+        drift_file = "/opt/nanobot/data/persona_drift.json"
+        if os.path.exists(drift_file):
+            try:
+                with open(drift_file, 'r') as f:
+                    drift_data = json.load(f)
+                
+                if ip in drift_data and drift_data[ip]:
+                    latest = drift_data[ip][-1]
+                    detail["drift"] = latest.get("instability_score")
+                    detail["stability"] = latest.get("psi")
+                    detail["risk"] = latest.get("risk_score")
+                    detail["drift_history"] = drift_data[ip][-10:]  # Ultimi 10 record
+            except Exception:
+                pass
+        
+        # 3. Baseline da baseline.db
+        baseline_db = "/opt/nanobot/data/baseline.db"
+        if os.path.exists(baseline_db):
+            try:
+                conn = sqlite3.connect(baseline_db)
+                cur = conn.cursor()
+                cur.execute(
+                    "SELECT proto, avg_hourly, event_count, last_update FROM ip_stats WHERE ip = ? ORDER BY event_count DESC LIMIT 10",
+                    (ip,)
+                )
+                detail["baseline"] = [
+                    {
+                        "proto": row[0],
+                        "avg_hourly": row[1],
+                        "event_count": row[2],
+                        "last_update": row[3]
+                    }
+                    for row in cur.fetchall()
+                ]
+                conn.close()
+            except Exception:
+                pass
+        
+        return {"success": True, "data": detail}
+    
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+@router.get("/auto-investigate/api/assets/hosts/{hostname}")
+async def get_asset_host_detail(hostname: str):
+    """Dettaglio completo di un host"""
+    try:
+        import re
+        
+        detail = {
+            "hostname": hostname,
+            "investigations": []
+        }
+        
+        # Lista investigazioni
+        if os.path.exists(REPORTS_DIR):
+            for filename in os.listdir(REPORTS_DIR):
+                if hostname in filename and filename.endswith(".txt"):
+                    filepath = os.path.join(REPORTS_DIR, filename)
+                    try:
+                        with open(filepath, 'r', encoding='utf-8') as f:
+                            content = f.read()
+                        
+                        match = re.match(r'(full|baseline|host|user|campaign)_(.+?)_(\d{8})_(\d{6})', filename)
+                        if match:
+                            detail["investigations"].append({
+                                "type": match.group(1),
+                                "date": f"{match.group(3)}_{match.group(4)}",
+                                "file": filename,
+                                "preview": content[:500]
+                            })
+                    except Exception:
+                        pass
+        
+        return {"success": True, "data": detail}
+    
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+@router.get("/auto-investigate/api/assets/users/{username}")
+async def get_asset_user_detail(username: str):
+    """Dettaglio completo di un utente"""
+    try:
+        import re
+        
+        detail = {
+            "username": username,
+            "investigations": []
+        }
+        
+        # Lista investigazioni
+        if os.path.exists(REPORTS_DIR):
+            for filename in os.listdir(REPORTS_DIR):
+                if username in filename and filename.endswith(".txt"):
+                    filepath = os.path.join(REPORTS_DIR, filename)
+                    try:
+                        with open(filepath, 'r', encoding='utf-8') as f:
+                            content = f.read()
+                        
+                        match = re.match(r'user_(.+?)_(\d{8})_(\d{6})', filename)
+                        if match:
+                            detail["investigations"].append({
+                                "type": "user",
+                                "date": f"{match.group(2)}_{match.group(3)}",
+                                "file": filename,
+                                "preview": content[:500]
+                            })
+                    except Exception:
+                        pass
+        
+        return {"success": True, "data": detail}
+    
+    except Exception as e:
+        return {"success": False, "error": str(e)}
