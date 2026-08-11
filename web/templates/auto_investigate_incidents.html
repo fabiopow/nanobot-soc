@@ -91,7 +91,39 @@
             </div>
             
             <div id="tab-graph" class="tab-content">
-                <div id="incidentGraph" style="height: 400px;"></div>
+                <!-- Controlli grafo -->
+                <div class="graph-controls">
+                    <button class="btn-control" onclick="resetIncidentGraph()">🔄 Reset View</button>
+                    <button class="btn-control" onclick="stabilizeIncidentGraph()">⚖️ Stabilize</button>
+                    <button class="btn-control" onclick="fitIncidentGraph()">🎯 Fit</button>
+                    <button class="btn-control" onclick="toggleIncidentPhysics()">⚡ Physics: <span id="incidentPhysicsStatus">ON</span></button>
+                </div>
+                
+                <!-- Timeline slider -->
+                <div class="timeline-slider" id="timelineSliderContainer" style="display: none;">
+                    <label>📅 Timeline Filter:</label>
+                    <input type="range" id="timelineSlider" min="0" max="100" value="100" onchange="filterByTimeline(this.value)">
+                    <span id="timelineLabel">Tutti gli eventi</span>
+                </div>
+                
+                <!-- Legenda -->
+                <div class="graph-legend">
+                    <div class="legend-item">
+                        <div class="legend-shape" style="background: #f85149; border-radius: 50%;"></div>
+                        <span>IP</span>
+                    </div>
+                    <div class="legend-item">
+                        <div class="legend-shape" style="background: #58a6ff; border-radius: 50%;"></div>
+                        <span>Alert</span>
+                    </div>
+                    <div class="legend-item">
+                        <div class="legend-shape" style="background: #f85149; clip-path: polygon(50% 0%, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%);"></div>
+                        <span>Root Cause</span>
+                    </div>
+                </div>
+                
+                <!-- Grafo -->
+                <div id="incidentGraph" style="height: 500px;"></div>
             </div>
             
             <div id="tab-report" class="tab-content">
@@ -486,6 +518,90 @@ h1 {
     margin-top: 5px;
 }
 
+.graph-controls {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 15px;
+    flex-wrap: wrap;
+}
+
+.btn-control {
+    padding: 8px 16px;
+    background: #21262d;
+    border: 1px solid #30363d;
+    color: #c9d1d9;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 0.9em;
+    transition: all 0.2s;
+}
+
+.btn-control:hover {
+    background: #30363d;
+    color: #58a6ff;
+}
+
+.timeline-slider {
+    background: #21262d;
+    padding: 15px;
+    border-radius: 6px;
+    margin-bottom: 15px;
+    display: flex;
+    align-items: center;
+    gap: 15px;
+}
+
+.timeline-slider label {
+    color: #c9d1d9;
+    font-weight: bold;
+    white-space: nowrap;
+}
+
+.timeline-slider input[type="range"] {
+    flex: 1;
+    height: 6px;
+    background: #30363d;
+    border-radius: 3px;
+    outline: none;
+}
+
+.timeline-slider input[type="range"]::-webkit-slider-thumb {
+    appearance: none;
+    width: 18px;
+    height: 18px;
+    background: #58a6ff;
+    border-radius: 50%;
+    cursor: pointer;
+}
+
+#timelineLabel {
+    color: #8b949e;
+    font-size: 0.9em;
+    min-width: 150px;
+}
+
+.graph-legend {
+    display: flex;
+    gap: 20px;
+    margin-bottom: 15px;
+    padding: 10px;
+    background: #21262d;
+    border-radius: 6px;
+}
+
+.legend-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: #c9d1d9;
+    font-size: 0.9em;
+}
+
+.legend-shape {
+    width: 16px;
+    height: 16px;
+}
+
 .breakdown-grid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
@@ -839,3 +955,167 @@ function closeDetail() {
 loadIncidents();
 </script>
 {% endblock %}
+
+// ============================================================
+// INCIDENT GRAPH CONTROLS
+// ============================================================
+let incidentPhysicsEnabled = true;
+let incidentTimelineData = null;
+
+function resetIncidentGraph() {
+    if (incidentNetwork) {
+        incidentNetwork.fit();
+    }
+}
+
+function stabilizeIncidentGraph() {
+    if (incidentNetwork) {
+        incidentNetwork.stabilize();
+    }
+}
+
+function fitIncidentGraph() {
+    if (incidentNetwork) {
+        incidentNetwork.fit({
+            animation: {
+                duration: 500,
+                easingFunction: 'easeInOutQuad'
+            }
+        });
+    }
+}
+
+function toggleIncidentPhysics() {
+    incidentPhysicsEnabled = !incidentPhysicsEnabled;
+    document.getElementById('incidentPhysicsStatus').textContent = incidentPhysicsEnabled ? 'ON' : 'OFF';
+    
+    if (incidentNetwork) {
+        incidentNetwork.setOptions({
+            physics: {
+                enabled: incidentPhysicsEnabled
+            }
+        });
+    }
+}
+
+function filterByTimeline(value) {
+    if (!incidentTimelineData || !incidentNetwork) return;
+    
+    const percentage = parseInt(value);
+    const label = document.getElementById('timelineLabel');
+    
+    if (percentage === 100) {
+        label.textContent = 'Tutti gli eventi';
+        // Mostra tutti i nodi
+        incidentNetwork.body.data.nodes.forEach(node => {
+            incidentNetwork.body.data.nodes.update({id: node.id, hidden: false});
+        });
+        incidentNetwork.body.data.edges.forEach(edge => {
+            incidentNetwork.body.data.edges.update({id: edge.id, hidden: false});
+        });
+    } else {
+        // Filtra per timestamp
+        const timeline = incidentTimelineData.timeline || [];
+        if (timeline.length === 0) return;
+        
+        const startTime = new Date(timeline[0].timestamp).getTime();
+        const endTime = new Date(timeline[timeline.length - 1].timestamp).getTime();
+        const currentTime = startTime + (endTime - startTime) * (percentage / 100);
+        
+        label.textContent = `Fino a: ${new Date(currentTime).toLocaleString()}`;
+        
+        // Nascondi nodi dopo currentTime
+        incidentNetwork.body.data.nodes.forEach(node => {
+            if (node.timestamp) {
+                const nodeTime = new Date(node.timestamp).getTime();
+                incidentNetwork.body.data.nodes.update({
+                    id: node.id,
+                    hidden: nodeTime > currentTime
+                });
+            }
+        });
+    }
+}
+
+// ============================================================
+// AGGIORNA loadIncidentGraph per supportare timeline
+// ============================================================
+const originalLoadIncidentGraph = loadIncidentGraph;
+
+loadIncidentGraph = async function(incidentId) {
+    try {
+        const response = await fetch(`/auto-investigate/api/incidents/${incidentId}/graph`);
+        const result = await response.json();
+        
+        if (!result.success) {
+            throw new Error(result.error);
+        }
+        
+        const data = result.data;
+        incidentTimelineData = data.incident;
+        
+        const container = document.getElementById('incidentGraph');
+        
+        // Pulisci grafo precedente
+        if (incidentNetwork) {
+            incidentNetwork.destroy();
+        }
+        
+        // Crea nuovo grafo
+        const nodesDataSet = new vis.DataSet(data.nodes);
+        const edgesDataSet = new vis.DataSet(data.edges);
+        
+        const graphData = {
+            nodes: nodesDataSet,
+            edges: edgesDataSet
+        };
+        
+        const options = {
+            nodes: {
+                font: { color: '#c9d1d9', size: 14 },
+                borderWidth: 2,
+                shadow: true
+            },
+            edges: {
+                width: 2,
+                shadow: true,
+                smooth: { enabled: true, type: 'continuous' }
+            },
+            physics: {
+                enabled: incidentPhysicsEnabled,
+                barnesHut: {
+                    gravitationalConstant: -2000,
+                    springLength: 120,
+                    springConstant: 0.04
+                }
+            },
+            interaction: {
+                hover: true,
+                zoomView: true,
+                dragView: true,
+                navigationButtons: false,
+                keyboard: true
+            }
+        };
+        
+        incidentNetwork = new vis.Network(container, graphData, options);
+        
+        // Mostra timeline slider se ci sono eventi
+        const timelineSlider = document.getElementById('timelineSliderContainer');
+        if (data.timeline_range && data.timeline_range.start) {
+            timelineSlider.style.display = 'flex';
+        } else {
+            timelineSlider.style.display = 'none';
+        }
+        
+        // Auto-fit dopo stabilizzazione
+        incidentNetwork.once('stabilizationIterationsDone', function() {
+            incidentNetwork.fit();
+        });
+        
+    } catch (error) {
+        console.error('Error loading incident graph:', error);
+        document.getElementById('incidentGraph').innerHTML = 
+            '<div class="loading" style="color: #f85149;">❌ Errore caricamento grafo</div>';
+    }
+};

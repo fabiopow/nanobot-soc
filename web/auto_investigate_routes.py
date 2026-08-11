@@ -2290,12 +2290,61 @@ async def get_incident_graph(incident_id: str):
                         "dashes": True
                     })
         
+        # Aggiungi nodo root cause evidenziato
+        nodes.append({
+            "id": "root_cause",
+            "label": "ROOT CAUSE",
+            "type": "root_cause",
+            "value": 30,
+            "color": "#f85149",
+            "shape": "star",
+            "font": {"color": "#ffffff", "size": 16, "bold": True},
+            "title": incident.get("root_cause", "Unknown")
+        })
+        
+        # Collega root cause al target principale
+        target = incident["target"]
+        if re.match(r'^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$', target):
+            edges.append({
+                "from": "root_cause",
+                "to": f"ip_{target}",
+                "color": {"color": "#f85149", "opacity": 0.8},
+                "width": 3,
+                "arrows": "to"
+            })
+        else:
+            edges.append({
+                "from": "root_cause",
+                "to": f"host_{target}",
+                "color": {"color": "#f85149", "opacity": 0.8},
+                "width": 3,
+                "arrows": "to"
+            })
+        
+        # Aggiungi timeline ai nodi per filtering
+        for node in nodes:
+            if node["type"] == "alert":
+                # Estrai timestamp dal filename alert
+                alert_file = node["id"].replace("alert_", "")
+                for alert in incident.get("alerts", []):
+                    if alert == alert_file:
+                        # Trova timestamp corrispondente nella timeline
+                        for event in incident.get("timeline", []):
+                            if event.get("event") == alert.replace("_", " ").split()[0].upper():
+                                node["timestamp"] = event.get("timestamp")
+                                break
+                        break
+        
         return {
             "success": True,
             "data": {
                 "nodes": nodes,
                 "edges": edges,
-                "incident": incident
+                "incident": incident,
+                "timeline_range": {
+                    "start": min([e["timestamp"] for e in incident.get("timeline", [])]) if incident.get("timeline") else None,
+                    "end": max([e["timestamp"] for e in incident.get("timeline", [])]) if incident.get("timeline") else None
+                }
             }
         }
     
