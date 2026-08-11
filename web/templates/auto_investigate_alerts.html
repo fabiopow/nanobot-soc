@@ -1,0 +1,661 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="alerts-container">
+    <h1>🚨 Alert Intelligence</h1>
+    <p class="subtitle">Monitoraggio alert e correlazione con investigazioni</p>
+
+    <!-- TAB NAVIGATION -->
+    <div class="tabs">
+        <button class="tab-btn active" onclick="showTab('recent')">🚨 Alert Recenti</button>
+        <button class="tab-btn" onclick="showTab('mapping')">🔗 Alert → Investigation</button>
+        <button class="tab-btn" onclick="showTab('stats')">📊 Statistiche</button>
+    </div>
+
+    <!-- TAB 1: ALERT RECENTI -->
+    <div id="tab-recent" class="tab-content active">
+        <div class="section">
+            <h2>🚨 Alert Recenti</h2>
+            <div class="filter-row">
+                <select id="severityFilter" onchange="filterAlerts()">
+                    <option value="">Tutte le severity</option>
+                    <option value="critical">Critical</option>
+                    <option value="high">High</option>
+                    <option value="medium">Medium</option>
+                    <option value="low">Low</option>
+                </select>
+                <input type="text" id="alertSearch" placeholder="Cerca target..." onkeyup="filterAlerts()" />
+            </div>
+            <div class="table-container">
+                <table id="alertsTable">
+                    <thead>
+                        <tr>
+                            <th>Timestamp</th>
+                            <th>Severity</th>
+                            <th>Trigger</th>
+                            <th>Target</th>
+                            <th>Investigazione</th>
+                            <th>Azioni</th>
+                        </tr>
+                    </thead>
+                    <tbody id="alertsTableBody">
+                        <tr><td colspan="6" class="loading">Caricamento...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- TAB 2: MAPPING -->
+    <div id="tab-mapping" class="tab-content">
+        <div class="section">
+            <h2>🔗 Alert → Investigation Mapping</h2>
+            <div class="table-container">
+                <table id="mappingTable">
+                    <thead>
+                        <tr>
+                            <th>Timestamp</th>
+                            <th>Target</th>
+                            <th>Severity</th>
+                            <th>Trigger</th>
+                            <th>Outcome</th>
+                            <th>Tempo Risposta</th>
+                            <th>Report</th>
+                        </tr>
+                    </thead>
+                    <tbody id="mappingTableBody">
+                        <tr><td colspan="7" class="loading">Caricamento...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- TAB 3: STATISTICHE -->
+    <div id="tab-stats" class="tab-content">
+        <div class="kpi-row">
+            <div class="kpi-card">
+                <div class="kpi-label">Totale Alert</div>
+                <div class="kpi-value" id="totalAlerts">-</div>
+            </div>
+            <div class="kpi-card">
+                <div class="kpi-label">Critical</div>
+                <div class="kpi-value critical" id="criticalAlerts">-</div>
+            </div>
+            <div class="kpi-card">
+                <div class="kpi-label">High</div>
+                <div class="kpi-value high" id="highAlerts">-</div>
+            </div>
+        </div>
+
+        <div class="section">
+            <h2>📊 Distribuzione per Severity</h2>
+            <canvas id="severityChart" height="100"></canvas>
+        </div>
+
+        <div class="section">
+            <h2>🎯 Top 10 Target Più Alertati</h2>
+            <div class="table-container">
+                <table id="topTargetsTable">
+                    <thead>
+                        <tr>
+                            <th>#</th>
+                            <th>Target</th>
+                            <th>Alert Count</th>
+                        </tr>
+                    </thead>
+                    <tbody id="topTargetsTableBody">
+                        <tr><td colspan="3" class="loading">Caricamento...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL DETTAGLIO -->
+<div id="alertModal" class="modal">
+    <div class="modal-content">
+        <span class="close" onclick="closeModal()">&times;</span>
+        <h2 id="modalTitle">Dettaglio Alert</h2>
+        <div id="modalBody"></div>
+    </div>
+</div>
+
+<style>
+.alerts-container {
+    max-width: 1400px;
+    margin: 0 auto;
+    padding: 20px;
+}
+
+h1 {
+    color: #58a6ff;
+    margin-bottom: 5px;
+}
+
+.subtitle {
+    color: #8b949e;
+    margin-bottom: 30px;
+}
+
+.tabs {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 30px;
+    border-bottom: 2px solid #30363d;
+}
+
+.tab-btn {
+    padding: 12px 24px;
+    background: #161b22;
+    border: 1px solid #30363d;
+    border-bottom: none;
+    color: #c9d1d9;
+    cursor: pointer;
+    font-size: 1em;
+    transition: all 0.2s;
+}
+
+.tab-btn:hover {
+    background: #21262d;
+    color: #58a6ff;
+}
+
+.tab-btn.active {
+    background: #0d1117;
+    color: #58a6ff;
+    border-color: #58a6ff;
+    border-bottom: 2px solid #0d1117;
+    margin-bottom: -2px;
+}
+
+.tab-content {
+    display: none;
+}
+
+.tab-content.active {
+    display: block;
+}
+
+.section {
+    background: #161b22;
+    padding: 25px;
+    border-radius: 8px;
+    margin-bottom: 25px;
+    border: 1px solid #30363d;
+}
+
+.section h2 {
+    color: #58a6ff;
+    margin-top: 0;
+    margin-bottom: 20px;
+}
+
+.filter-row {
+    display: flex;
+    gap: 15px;
+    margin-bottom: 20px;
+}
+
+.filter-row select,
+.filter-row input {
+    padding: 10px 15px;
+    background: #0d1117;
+    border: 1px solid #30363d;
+    color: #c9d1d9;
+    border-radius: 6px;
+    font-size: 1em;
+}
+
+.filter-row input {
+    flex: 1;
+}
+
+.table-container {
+    overflow-x: auto;
+}
+
+table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+thead {
+    background: #0d1117;
+}
+
+th {
+    padding: 12px;
+    text-align: left;
+    color: #8b949e;
+    font-weight: 600;
+    border-bottom: 2px solid #30363d;
+}
+
+td {
+    padding: 12px;
+    border-bottom: 1px solid #30363d;
+    color: #c9d1d9;
+}
+
+tr:hover {
+    background: #21262d;
+}
+
+.loading {
+    text-align: center;
+    color: #8b949e;
+    padding: 40px !important;
+}
+
+.severity-badge {
+    display: inline-block;
+    padding: 4px 10px;
+    border-radius: 4px;
+    font-size: 0.85em;
+    font-weight: bold;
+    text-transform: uppercase;
+}
+
+.severity-badge.critical {
+    background: #f85149;
+    color: white;
+}
+
+.severity-badge.high {
+    background: #f0883e;
+    color: white;
+}
+
+.severity-badge.medium {
+    background: #d29922;
+    color: white;
+}
+
+.severity-badge.low {
+    background: #3fb950;
+    color: white;
+}
+
+.outcome-badge {
+    display: inline-block;
+    padding: 4px 10px;
+    border-radius: 4px;
+    font-size: 0.85em;
+    font-weight: bold;
+}
+
+.outcome-badge.success {
+    background: #3fb950;
+    color: white;
+}
+
+.outcome-badge.error {
+    background: #f85149;
+    color: white;
+}
+
+.outcome-badge.unknown {
+    background: #8b949e;
+    color: white;
+}
+
+.btn-view {
+    padding: 6px 12px;
+    background: #238636;
+    border: none;
+    color: white;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 0.9em;
+}
+
+.btn-view:hover {
+    background: #2ea043;
+}
+
+.kpi-row {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 15px;
+    margin-bottom: 30px;
+}
+
+.kpi-card {
+    background: #161b22;
+    padding: 20px;
+    border-radius: 8px;
+    border: 1px solid #30363d;
+    text-align: center;
+}
+
+.kpi-label {
+    color: #8b949e;
+    font-size: 0.9em;
+    margin-bottom: 10px;
+}
+
+.kpi-value {
+    font-size: 2.5em;
+    font-weight: bold;
+    color: #58a6ff;
+}
+
+.kpi-value.critical {
+    color: #f85149;
+}
+
+.kpi-value.high {
+    color: #f0883e;
+}
+
+.modal {
+    display: none;
+    position: fixed;
+    z-index: 1000;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
+    overflow: auto;
+    background-color: rgba(0,0,0,0.8);
+}
+
+.modal-content {
+    background-color: #161b22;
+    margin: 5% auto;
+    padding: 30px;
+    border: 1px solid #30363d;
+    border-radius: 8px;
+    width: 80%;
+    max-width: 1000px;
+    max-height: 80vh;
+    overflow-y: auto;
+}
+
+.close {
+    color: #8b949e;
+    float: right;
+    font-size: 28px;
+    font-weight: bold;
+    cursor: pointer;
+}
+
+.close:hover {
+    color: #c9d1d9;
+}
+
+.content-preview {
+    background: #0d1117;
+    padding: 15px;
+    border-radius: 6px;
+    font-family: monospace;
+    font-size: 0.85em;
+    white-space: pre-wrap;
+    max-height: 400px;
+    overflow-y: auto;
+    border: 1px solid #30363d;
+}
+</style>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+// ============================================================
+// TAB NAVIGATION
+// ============================================================
+function showTab(tabName) {
+    document.querySelectorAll('.tab-content').forEach(tab => {
+        tab.classList.remove('active');
+    });
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.classList.remove('active');
+    });
+    
+    document.getElementById('tab-' + tabName).classList.add('active');
+    event.target.classList.add('active');
+    
+    // Carica dati per il tab
+    if (tabName === 'recent') loadRecentAlerts();
+    if (tabName === 'mapping') loadMapping();
+    if (tabName === 'stats') loadStats();
+}
+
+// ============================================================
+// LOAD RECENT ALERTS
+// ============================================================
+async function loadRecentAlerts() {
+    try {
+        const response = await fetch('/auto-investigate/api/alerts/recent?limit=50');
+        const result = await response.json();
+        
+        if (!result.success) throw new Error(result.error);
+        
+        const tbody = document.getElementById('alertsTableBody');
+        
+        if (result.data.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="6" class="loading">Nessun alert trovato</td></tr>';
+            return;
+        }
+        
+        tbody.innerHTML = result.data.map(alert => `
+            <tr data-severity="${alert.severity.toLowerCase()}" data-target="${alert.target.toLowerCase()}">
+                <td>${alert.timestamp}</td>
+                <td><span class="severity-badge ${alert.severity.toLowerCase()}">${alert.severity}</span></td>
+                <td>${alert.trigger_type}</td>
+                <td><strong>${alert.target}</strong></td>
+                <td>${alert.has_investigation ? '✅ Sì' : '❌ No'}</td>
+                <td>
+                    <button class="btn-view" onclick="viewAlertDetail('${alert.id}')">🔍 Dettaglio</button>
+                </td>
+            </tr>
+        `).join('');
+        
+    } catch (error) {
+        console.error('Error loading alerts:', error);
+        document.getElementById('alertsTableBody').innerHTML = 
+            '<tr><td colspan="6" class="loading">❌ Errore caricamento</td></tr>';
+    }
+}
+
+// ============================================================
+// LOAD MAPPING
+// ============================================================
+async function loadMapping() {
+    try {
+        const response = await fetch('/auto-investigate/api/alerts/mapping');
+        const result = await response.json();
+        
+        if (!result.success) throw new Error(result.error);
+        
+        const tbody = document.getElementById('mappingTableBody');
+        
+        if (result.data.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="7" class="loading">Nessun mapping trovato</td></tr>';
+            return;
+        }
+        
+        tbody.innerHTML = result.data.map(mapping => `
+            <tr>
+                <td>${mapping.timestamp}</td>
+                <td><strong>${mapping.target}</strong></td>
+                <td><span class="severity-badge ${mapping.severity.toLowerCase()}">${mapping.severity}</span></td>
+                <td>${mapping.trigger_type}</td>
+                <td><span class="outcome-badge ${mapping.outcome}">${mapping.outcome.toUpperCase()}</span></td>
+                <td>${mapping.response_time_ms ? mapping.response_time_ms + 'ms' : 'N/A'}</td>
+                <td>
+                    <button class="btn-view" onclick="viewAlertDetail('${mapping.alert_id}')">📄 Report</button>
+                </td>
+            </tr>
+        `).join('');
+        
+    } catch (error) {
+        console.error('Error loading mapping:', error);
+        document.getElementById('mappingTableBody').innerHTML = 
+            '<tr><td colspan="7" class="loading">❌ Errore caricamento</td></tr>';
+    }
+}
+
+// ============================================================
+// LOAD STATS
+// ============================================================
+async function loadStats() {
+    try {
+        const response = await fetch('/auto-investigate/api/alerts/stats');
+        const result = await response.json();
+        
+        if (!result.success) throw new Error(result.error);
+        
+        const stats = result.data;
+        
+        // Aggiorna KPI cards
+        document.getElementById('totalAlerts').textContent = stats.total;
+        document.getElementById('criticalAlerts').textContent = stats.by_severity.critical || 0;
+        document.getElementById('highAlerts').textContent = stats.by_severity.high || 0;
+        
+        // Crea grafico severity
+        createSeverityChart(stats.by_severity);
+        
+        // Popola tabella top targets
+        const tbody = document.getElementById('topTargetsTableBody');
+        if (stats.top_targets.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="3" class="loading">Nessun target</td></tr>';
+        } else {
+            tbody.innerHTML = stats.top_targets.map((item, index) => `
+                <tr>
+                    <td>${index + 1}</td>
+                    <td><strong>${item.target}</strong></td>
+                    <td>${item.count}</td>
+                </tr>
+            `).join('');
+        }
+        
+    } catch (error) {
+        console.error('Error loading stats:', error);
+    }
+}
+
+// ============================================================
+// CREATE SEVERITY CHART
+// ============================================================
+function createSeverityChart(severityData) {
+    const ctx = document.getElementById('severityChart').getContext('2d');
+    
+    const labels = Object.keys(severityData);
+    const data = Object.values(severityData);
+    const colors = labels.map(s => {
+        if (s === 'critical') return '#f85149';
+        if (s === 'high') return '#f0883e';
+        if (s === 'medium') return '#d29922';
+        if (s === 'low') return '#3fb950';
+        return '#8b949e';
+    });
+    
+    new Chart(ctx, {
+        type: 'doughnut',
+        data: {
+            labels: labels.map(l => l.toUpperCase()),
+            datasets: [{
+                data: data,
+                backgroundColor: colors,
+                borderColor: '#0d1117',
+                borderWidth: 2
+            }]
+        },
+        options: {
+            responsive: true,
+            plugins: {
+                legend: {
+                    position: 'right',
+                    labels: {
+                        color: '#c9d1d9',
+                        font: { size: 14 }
+                    }
+                }
+            }
+        }
+    });
+}
+
+// ============================================================
+// FILTER ALERTS
+// ============================================================
+function filterAlerts() {
+    const severityFilter = document.getElementById('severityFilter').value.toLowerCase();
+    const searchFilter = document.getElementById('alertSearch').value.toLowerCase();
+    const rows = document.querySelectorAll('#alertsTableBody tr[data-severity]');
+    
+    rows.forEach(row => {
+        const severity = row.getAttribute('data-severity');
+        const target = row.getAttribute('data-target');
+        
+        const severityMatch = !severityFilter || severity === severityFilter;
+        const searchMatch = !searchFilter || target.includes(searchFilter);
+        
+        row.style.display = (severityMatch && searchMatch) ? '' : 'none';
+    });
+}
+
+// ============================================================
+// VIEW ALERT DETAIL
+// ============================================================
+async function viewAlertDetail(alertId) {
+    const modal = document.getElementById('alertModal');
+    const modalTitle = document.getElementById('modalTitle');
+    const modalBody = document.getElementById('modalBody');
+    
+    modal.style.display = 'block';
+    modalTitle.textContent = `🚨 Dettaglio Alert: ${alertId}`;
+    modalBody.innerHTML = '<div class="loading">Caricamento...</div>';
+    
+    try {
+        const response = await fetch(`/auto-investigate/api/alerts/${alertId}`);
+        const result = await response.json();
+        
+        if (!result.success) throw new Error(result.error);
+        
+        const detail = result.data;
+        
+        modalBody.innerHTML = `
+            <div class="detail-section">
+                <h3>📋 Metadata</h3>
+                <p><strong>Timestamp:</strong> ${detail.timestamp}</p>
+                <p><strong>Severity:</strong> <span class="severity-badge ${detail.severity.toLowerCase()}">${detail.severity}</span></p>
+                <p><strong>Trigger Type:</strong> ${detail.trigger_type}</p>
+                <p><strong>Target:</strong> ${detail.target}</p>
+                <p><strong>Report File:</strong> ${detail.report_file}</p>
+                <p><strong>Content Length:</strong> ${detail.content_length} bytes</p>
+            </div>
+            
+            <div class="detail-section">
+                <h3>📄 Report Preview</h3>
+                <div class="content-preview">${detail.content_preview}</div>
+            </div>
+        `;
+        
+    } catch (error) {
+        modalBody.innerHTML = `<div class="loading">❌ Errore: ${error.message}</div>`;
+    }
+}
+
+// ============================================================
+// CLOSE MODAL
+// ============================================================
+function closeModal() {
+    document.getElementById('alertModal').style.display = 'none';
+}
+
+// Chiudi modal cliccando fuori
+window.onclick = function(event) {
+    const modal = document.getElementById('alertModal');
+    if (event.target === modal) {
+        modal.style.display = 'none';
+    }
+}
+
+// ============================================================
+// INIT
+// ============================================================
+loadRecentAlerts();
+</script>
+{% endblock %}

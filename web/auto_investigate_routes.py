@@ -1128,3 +1128,236 @@ async def get_asset_user_detail(username: str):
     
     except Exception as e:
         return {"success": False, "error": str(e)}
+
+# ============================================================
+# ALERT INTELLIGENCE ENDPOINTS (Fase 10.2b)
+# ============================================================
+
+@router.get("/auto-investigate/alerts")
+async def alerts_dashboard(request: Request):
+    """Dashboard Alert Intelligence"""
+    return templates.TemplateResponse(
+        "auto_investigate_alerts.html",
+        {"request": request}
+    )
+
+
+@router.get("/auto-investigate/api/alerts/recent")
+async def get_alerts_recent(limit: int = 50):
+    """Lista alert recenti estratti dai report"""
+    try:
+        import re
+        
+        alerts = []
+        
+        if not os.path.exists(REPORTS_DIR):
+            return {"success": True, "data": []}
+        
+        # Estrai alert dai report salvati
+        for filename in os.listdir(REPORTS_DIR):
+            if not filename.endswith(".txt"):
+                continue
+            
+            filepath = os.path.join(REPORTS_DIR, filename)
+            
+            try:
+                with open(filepath, 'r', encoding='utf-8') as f:
+                    content = f.read()
+                
+                # Cerca pattern trigger nel report
+                trigger_match = re.search(r'\*\*Trigger\*\*:\s*([A-Z_]+)', content)
+                severity_match = re.search(r'\*\*Severity\*\*:\s*(\w+)', content)
+                date_match = re.search(r'\*\*Data\*\*:\s*(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2})', content)
+                target_match = re.search(r'\*\*Target\*\*:\s*`?([^`]+)`?', content)
+                
+                if trigger_match:
+                    alert = {
+                        "id": filename,
+                        "timestamp": date_match.group(1) if date_match else "unknown",
+                        "trigger_type": trigger_match.group(1),
+                        "severity": severity_match.group(1) if severity_match else "unknown",
+                        "target": target_match.group(1) if target_match else "unknown",
+                        "report_file": filename,
+                        "has_investigation": True  # Se c'è il report, c'è stata investigazione
+                    }
+                    alerts.append(alert)
+            except Exception:
+                continue
+        
+        # Ordina per timestamp decrescente
+        alerts.sort(key=lambda x: x["timestamp"], reverse=True)
+        
+        # Limita risultati
+        alerts = alerts[:limit]
+        
+        return {"success": True, "data": alerts}
+    
+    except Exception as e:
+        import traceback
+        return {"success": False, "error": str(e), "traceback": traceback.format_exc()}
+
+
+@router.get("/auto-investigate/api/alerts/mapping")
+async def get_alerts_mapping():
+    """Mapping Alert → Investigation con tempo risposta"""
+    try:
+        import re
+        
+        mappings = []
+        
+        if not os.path.exists(REPORTS_DIR):
+            return {"success": True, "data": []}
+        
+        for filename in os.listdir(REPORTS_DIR):
+            if not filename.endswith(".txt"):
+                continue
+            
+            filepath = os.path.join(REPORTS_DIR, filename)
+            
+            try:
+                with open(filepath, 'r', encoding='utf-8') as f:
+                    content = f.read()
+                
+                # Estrai metadata
+                trigger_match = re.search(r'\*\*Trigger\*\*:\s*([A-Z_]+)', content)
+                date_match = re.search(r'\*\*Data\*\*:\s*(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2})', content)
+                target_match = re.search(r'\*\*Target\*\*:\s*`?([^`]+)`?', content)
+                severity_match = re.search(r'\*\*Severity\*\*:\s*(\w+)', content)
+                
+                # Verifica outcome
+                has_success = "completata" in content.lower() or "terminata" in content.lower()
+                has_error = "errore" in content.lower()
+                
+                if trigger_match and date_match:
+                    mapping = {
+                        "alert_id": filename,
+                        "timestamp": date_match.group(1),
+                        "trigger_type": trigger_match.group(1),
+                        "target": target_match.group(1) if target_match else "unknown",
+                        "severity": severity_match.group(1) if severity_match else "unknown",
+                        "investigation_file": filename,
+                        "outcome": "success" if has_success and not has_error else ("error" if has_error else "unknown"),
+                        "response_time_ms": None  # Non abbiamo timing reale, placeholder
+                    }
+                    mappings.append(mapping)
+            except Exception:
+                continue
+        
+        # Ordina per timestamp decrescente
+        mappings.sort(key=lambda x: x["timestamp"], reverse=True)
+        
+        return {"success": True, "data": mappings}
+    
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+@router.get("/auto-investigate/api/alerts/stats")
+async def get_alerts_stats():
+    """Statistiche aggregate alert"""
+    try:
+        import re
+        from collections import Counter
+        
+        if not os.path.exists(REPORTS_DIR):
+            return {
+                "success": True,
+                "data": {
+                    "total": 0,
+                    "by_severity": {},
+                    "by_trigger": {},
+                    "top_targets": [],
+                    "timeline": []
+                }
+            }
+        
+        severities = []
+        triggers = []
+        targets = []
+        timeline = []
+        
+        for filename in os.listdir(REPORTS_DIR):
+            if not filename.endswith(".txt"):
+                continue
+            
+            filepath = os.path.join(REPORTS_DIR, filename)
+            
+            try:
+                with open(filepath, 'r', encoding='utf-8') as f:
+                    content = f.read()
+                
+                # Estrai metadata
+                trigger_match = re.search(r'\*\*Trigger\*\*:\s*([A-Z_]+)', content)
+                severity_match = re.search(r'\*\*Severity\*\*:\s*(\w+)', content)
+                date_match = re.search(r'\*\*Data\*\*:\s*(\d{4}-\d{2}-\d{2})', content)
+                target_match = re.search(r'\*\*Target\*\*:\s*`?([^`]+)`?', content)
+                
+                if trigger_match:
+                    triggers.append(trigger_match.group(1))
+                
+                if severity_match:
+                    severities.append(severity_match.group(1))
+                
+                if target_match:
+                    targets.append(target_match.group(1))
+                
+                if date_match:
+                    timeline.append(date_match.group(1))
+            except Exception:
+                continue
+        
+        # Calcola statistiche
+        severity_counts = dict(Counter(severities))
+        trigger_counts = dict(Counter(triggers))
+        target_counts = Counter(targets).most_common(10)
+        timeline_counts = dict(Counter(timeline))
+        
+        stats = {
+            "total": len(severities),
+            "by_severity": severity_counts,
+            "by_trigger": trigger_counts,
+            "top_targets": [{"target": t, "count": c} for t, c in target_counts],
+            "timeline": [{"date": d, "count": c} for d, c in sorted(timeline_counts.items())]
+        }
+        
+        return {"success": True, "data": stats}
+    
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+@router.get("/auto-investigate/api/alerts/{alert_id}")
+async def get_alert_detail(alert_id: str):
+    """Dettaglio completo di un alert"""
+    try:
+        import re
+        
+        filepath = os.path.join(REPORTS_DIR, alert_id)
+        
+        if not os.path.exists(filepath):
+            return {"success": False, "error": "Alert non trovato"}
+        
+        with open(filepath, 'r', encoding='utf-8') as f:
+            content = f.read()
+        
+        # Estrai tutti i metadata
+        trigger_match = re.search(r'\*\*Trigger\*\*:\s*([A-Z_]+)', content)
+        severity_match = re.search(r'\*\*Severity\*\*:\s*(\w+)', content)
+        date_match = re.search(r'\*\*Data\*\*:\s*(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2})', content)
+        target_match = re.search(r'\*\*Target\*\*:\s*`?([^`]+)`?', content)
+        
+        detail = {
+            "id": alert_id,
+            "timestamp": date_match.group(1) if date_match else "unknown",
+            "trigger_type": trigger_match.group(1) if trigger_match else "unknown",
+            "severity": severity_match.group(1) if severity_match else "unknown",
+            "target": target_match.group(1) if target_match else "unknown",
+            "report_file": alert_id,
+            "content_preview": content[:1000],  # Prime 1000 chars
+            "content_length": len(content)
+        }
+        
+        return {"success": True, "data": detail}
+    
+    except Exception as e:
+        return {"success": False, "error": str(e)}
