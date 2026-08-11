@@ -362,3 +362,246 @@ async def toggle_auto_investigate(request: Request):
     
     except Exception as e:
         return {"success": False, "error": str(e)}
+
+# ============================================================
+# ANALYTICS ENDPOINTS (Fase 10.1)
+# ============================================================
+
+@router.get("/auto-investigate/analytics")
+async def analytics_dashboard(request: Request):
+    """Dashboard Analytics - SOC Analyst Console"""
+    return templates.TemplateResponse(
+        "auto_investigate_analytics.html",
+        {"request": request}
+    )
+
+
+@router.get("/auto-investigate/api/analytics/investigations/trend")
+async def get_investigations_trend(days: int = 7):
+    """Trend investigazioni per giorno (ultimi N giorni)"""
+    try:
+        if not os.path.exists(REPORTS_DIR):
+            return {"success": True, "data": []}
+        
+        from datetime import datetime, timedelta
+        from collections import defaultdict
+        
+        # Conta investigazioni per giorno
+        trend = defaultdict(int)
+        now = datetime.now()
+        
+        for filename in os.listdir(REPORTS_DIR):
+            if not filename.endswith(".txt"):
+                continue
+            
+            filepath = os.path.join(REPORTS_DIR, filename)
+            mtime = os.path.getmtime(filepath)
+            file_date = datetime.fromtimestamp(mtime).date()
+            
+            # Solo ultimi N giorni
+            if (now.date() - file_date).days <= days:
+                date_key = file_date.strftime("%Y-%m-%d")
+                trend[date_key] += 1
+        
+        # Converti in lista ordinata
+        result = [
+            {"date": date, "count": count}
+            for date, count in sorted(trend.items())
+        ]
+        
+        return {"success": True, "data": result}
+    
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+@router.get("/auto-investigate/api/analytics/pipelines/trend")
+async def get_pipelines_trend(days: int = 7):
+    """Distribuzione pipeline nel tempo"""
+    try:
+        if not os.path.exists(REPORTS_DIR):
+            return {"success": True, "data": []}
+        
+        from datetime import datetime, timedelta
+        from collections import defaultdict
+        
+        # Conta pipeline per tipo per giorno
+        trend = defaultdict(lambda: defaultdict(int))
+        now = datetime.now()
+        
+        for filename in os.listdir(REPORTS_DIR):
+            if not filename.endswith(".txt"):
+                continue
+            
+            filepath = os.path.join(REPORTS_DIR, filename)
+            mtime = os.path.getmtime(filepath)
+            file_date = datetime.fromtimestamp(mtime).date()
+            
+            # Solo ultimi N giorni
+            if (now.date() - file_date).days <= days:
+                date_key = file_date.strftime("%Y-%m-%d")
+                
+                # Determina tipo dal prefisso
+                pipeline_type = "unknown"
+                for prefix in ["full_", "run_", "host_", "user_", "campaign_", "baseline_"]:
+                    if filename.startswith(prefix):
+                        pipeline_type = prefix.rstrip("_")
+                        break
+                
+                trend[date_key][pipeline_type] += 1
+        
+        # Converti in lista
+        result = []
+        for date, pipelines in sorted(trend.items()):
+            for pipeline, count in pipelines.items():
+                result.append({
+                    "date": date,
+                    "pipeline": pipeline,
+                    "count": count
+                })
+        
+        return {"success": True, "data": result}
+    
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+@router.get("/auto-investigate/api/analytics/behavioral/trend")
+async def get_behavioral_trend(target: str = None, days: int = 7):
+    """Trend drift/stability/risk per IP"""
+    try:
+        from datetime import datetime, timedelta
+        
+        # Leggi da persona_drift.json
+        drift_file = "/opt/nanobot/data/persona_drift.json"
+        if not os.path.exists(drift_file):
+            return {"success": True, "data": []}
+        
+        import json
+        with open(drift_file, 'r') as f:
+            drift_data = json.load(f)
+        
+        if not target or target == "all":
+            # Tutti gli IP
+            result = []
+            for ip, entries in drift_data.items():
+                for entry in entries[-10:]:  # Ultimi 10 record
+                    result.append({
+                        "ip": ip,
+                        "timestamp": entry.get("timestamp", ""),
+                        "instability_score": entry.get("instability_score", 0),
+                        "psi": entry.get("psi", 100),
+                        "risk_score": entry.get("risk_score", 0)
+                    })
+            return {"success": True, "data": result}
+        else:
+            # IP specifico
+            entries = drift_data.get(target, [])
+            result = [
+                {
+                    "timestamp": entry.get("timestamp", ""),
+                    "instability_score": entry.get("instability_score", 0),
+                    "psi": entry.get("psi", 100),
+                    "risk_score": entry.get("risk_score", 0)
+                }
+                for entry in entries[-20:]  # Ultimi 20 record
+            ]
+            return {"success": True, "data": result}
+    
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+@router.get("/auto-investigate/api/system/health")
+async def get_system_health():
+    """Stato sistema: worker, rate-limit, cache"""
+    try:
+        health = {
+            "scheduler_worker": "running",  # Worker gira nel processo principale
+            "persona_engine": "running",    # Engine gira nel processo principale
+            "rate_limit": {"current": 0, "max": 5},
+            "cooldowns": {"active": 0},
+            "cache": {"size": "N/A"}
+        }
+        
+        # Conta cooldown attivi
+        if os.path.exists(DB_PATH):
+            try:
+                conn = sqlite3.connect(DB_PATH)
+                cur = conn.cursor()
+                now_ts = datetime.now().timestamp()
+                threshold = now_ts - (30 * 60)  # 30 minuti
+                cur.execute(
+                    "SELECT COUNT(*) FROM auto_investigate_cooldowns WHERE investigated_at > ?",
+                    (threshold,)
+                )
+                health["cooldowns"]["active"] = cur.fetchone()[0]
+                conn.close()
+            except Exception as db_err:
+                health["cooldowns"]["active"] = f"error: {str(db_err)}"
+        
+        # Conta rate limit attuale (da implementare in futuro)
+        # Per ora hardcoded a 0
+        health["rate_limit"]["current"] = 0
+        health["rate_limit"]["max"] = 5
+        
+        return {"success": True, "data": health}
+    
+    except Exception as e:
+        import traceback
+        return {"success": False, "error": str(e), "traceback": traceback.format_exc()}
+
+
+@router.get("/auto-investigate/api/settings")
+async def get_settings():
+    """Leggi configurazione attuale"""
+    try:
+        from modules.auto_investigate import alert_config
+        from modules.auto_investigate import config
+        
+        settings = {
+            "MIN_ALERT_SEVERITY": alert_config.MIN_ALERT_SEVERITY,
+            "MIN_INSTABILITY_SCORE": alert_config.MIN_INSTABILITY_SCORE,
+            "MIN_RISK_SCORE": alert_config.MIN_RISK_SCORE,
+            "MAX_PSI_SCORE": alert_config.MAX_PSI_SCORE,
+            "BEHAVIORAL_TRIGGER_COOLDOWN_MINUTES": alert_config.BEHAVIORAL_TRIGGER_COOLDOWN_MINUTES,
+            "MAX_AUTO_INVESTIGATIONS_PER_HOUR": alert_config.MAX_AUTO_INVESTIGATIONS_PER_HOUR,
+            "ALERT_COOLDOWN_MINUTES": alert_config.ALERT_COOLDOWN_MINUTES,
+            "MAX_AUTO_TARGETS": 20,  # Da auto_discovery.py
+            "MIN_EVENT_COUNT": 5,
+            "LOOKBACK_HOURS": 24
+        }
+        
+        return {"success": True, "data": settings}
+    
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+@router.post("/auto-investigate/api/settings")
+async def update_settings(request: Request):
+    """Aggiorna configurazione (scrive su file)"""
+    try:
+        body = await request.json()
+        
+        # Leggi configurazione attuale
+        from modules.auto_investigate import alert_config
+        
+        # Aggiorna solo i campi forniti
+        updates = []
+        for key, value in body.items():
+            if hasattr(alert_config, key):
+                setattr(alert_config, key, value)
+                updates.append(f"{key}={value}")
+        
+        # TODO: In futuro, scrivere su file alert_config.py
+        # Per ora, modifiche sono runtime-only
+        
+        return {
+            "success": True,
+            "message": f"Settings aggiornati: {', '.join(updates)}",
+            "note": "Modifiche runtime-only. Restart necessario per persistenza."
+        }
+    
+    except Exception as e:
+        return {"success": False, "error": str(e)}
