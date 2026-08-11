@@ -486,7 +486,7 @@ I/O wait             0-0.1%
 │     ├─ DGA Detection (entropia Shannon)                     │
 │     └─ ASN/CDN-aware filtering                              │
 ├─────────────────────────────────────────────────────────────┤
-│  🔧 Kernel Runtime (Falco + Sysmon/eBPF)                    │
+│  🔧 Kernel Runtime (Falco + Sysmon/eBPF)                    │ 
 │     ├─ Process monitoring                                   │
 │     └─ MITRE ATT&CK mapping                                 │
 ├─────────────────────────────────────────────────────────────┤
@@ -502,7 +502,7 @@ I/O wait             0-0.1%
 │     ├─ Temporal / Wide / Detail clustering                  │
 │     └─ Story Mode SOC-grade                                 │
 ├─────────────────────────────────────────────────────────────┤
-│  🤖 Auto-Investigate Engine (v14.10.142) ⭐                 │
+│  🤖 Auto-Investigate Engine (v14.10.142) ⭐                │
 │     ├─ 7 pipeline (run, host, user, campaign, baseline,     │
 │     │   full, schedule)                                     │
 │     ├─ Alert-driven (severity + multi-metrica)              │
@@ -511,7 +511,7 @@ I/O wait             0-0.1%
 │     ├─ Schedulazioni (daily/weekly/monthly)                 │
 │     └─ Dashboard web dedicata                               │
 ├─────────────────────────────────────────────────────────────┤
-│  🛡️ Defense & Deception (CrowdSec + Honeyports)              │
+│  🛡️ Defense & Deception (CrowdSec + Honeyports)             │
 │     └─ Active Response Engine (ARE) con conferma umana      │
 └─────────────────────────────────────────────────────────────┘
 
