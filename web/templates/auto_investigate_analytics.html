@@ -38,24 +38,9 @@
     <!-- TAB 2: SYSTEM HEALTH -->
     <div id="tab-health" class="tab-content">
         <div class="section">
-            <h2>🟢 Stato Worker</h2>
+            <h2>🟢 Stato Sistema</h2>
             <div class="health-grid" id="healthGrid">
                 <div class="health-card loading">Caricamento...</div>
-            </div>
-        </div>
-
-        <div class="section">
-            <h2>⏱️ Rate Limit</h2>
-            <div class="kpi-row">
-                <div class="kpi-card">
-                    <div class="kpi-label">Investigazioni/Ora</div>
-                    <div class="kpi-value" id="rateLimitCurrent">-</div>
-                    <div class="kpi-subtitle">Max: <span id="rateLimitMax">5</span></div>
-                </div>
-                <div class="kpi-card">
-                    <div class="kpi-label">Cooldown Attivi</div>
-                    <div class="kpi-value" id="cooldownsActive">-</div>
-                </div>
             </div>
         </div>
     </div>
@@ -495,32 +480,103 @@ async function loadHealth() {
         const grid = document.getElementById('healthGrid');
         
         grid.innerHTML = `
+            <!-- UPTIME -->
             <div class="health-card">
-                <div class="label">Scheduler Worker</div>
-                <div class="value ${health.scheduler_worker}">${health.scheduler_worker}</div>
+                <div class="label">⏱️ Uptime Container</div>
+                <div class="value running">${health.uptime.formatted}</div>
+                <div class="subtitle">${health.uptime.seconds} secondi</div>
             </div>
+            
+            <!-- SCHEDULER WORKER -->
             <div class="health-card">
-                <div class="label">Persona Engine</div>
-                <div class="value ${health.persona_engine}">${health.persona_engine}</div>
+                <div class="label">🔄 Scheduler Worker</div>
+                <div class="value ${health.scheduler_worker.status}">${health.scheduler_worker.status}</div>
+                <div class="subtitle">
+                    Schedulazioni: <strong>${health.scheduler_worker.active_schedules}</strong><br>
+                    Prossima: ${health.scheduler_worker.next_execution !== 'N/A' ? health.scheduler_worker.next_execution : 'Nessuna'}<br>
+                    Heartbeat: ${health.scheduler_worker.last_heartbeat}
+                </div>
             </div>
+            
+            <!-- PERSONA ENGINE -->
             <div class="health-card">
-                <div class="label">Cooldown Attivi</div>
+                <div class="label">🧠 Persona Engine</div>
+                <div class="value ${health.persona_engine.status}">${health.persona_engine.status}</div>
+                <div class="subtitle">
+                    Cache: <strong>${health.persona_engine.cache_size}</strong> IP<br>
+                    Ultimo update: ${health.persona_engine.last_update}
+                </div>
+            </div>
+            
+            <!-- DSR CACHE -->
+            <div class="health-card">
+                <div class="label">📊 DSR Cache</div>
+                <div class="value">${health.dsr_cache.ip_count} IP</div>
+                <div class="subtitle">
+                    Ultimo update: ${health.dsr_cache.last_update}<br>
+                    Drift: ${health.dsr_cache.drift_available ? '✅' : '❌'} | 
+                    Stability: ${health.dsr_cache.stability_available ? '✅' : '❌'} | 
+                    Risk: ${health.dsr_cache.risk_available ? '✅' : '❌'}
+                </div>
+            </div>
+            
+            <!-- ALERT-DRIVEN -->
+            <div class="health-card">
+                <div class="label">🚨 Alert-Driven</div>
+                <div class="value">${health.alert_driven.processed}</div>
+                <div class="subtitle">
+                    Processati: <strong>${health.alert_driven.processed}</strong><br>
+                    Triggerati: <strong>${health.alert_driven.triggered}</strong><br>
+                    Ignorati: <strong>${health.alert_driven.ignored}</strong>
+                </div>
+            </div>
+            
+            <!-- AUTO-DISCOVERY -->
+            <div class="health-card">
+                <div class="label">🔍 Auto-Discovery</div>
+                <div class="value">${health.auto_discovery.active_24h}</div>
+                <div class="subtitle">
+                    Attivi 24h: <strong>${health.auto_discovery.active_24h}</strong><br>
+                    Attivi 7d: <strong>${health.auto_discovery.active_7d}</strong><br>
+                    Totale DB: <strong>${health.auto_discovery.total_ips}</strong>
+                </div>
+            </div>
+            
+            <!-- PIPELINE ENGINE -->
+            <div class="health-card">
+                <div class="label">⚙️ Pipeline Engine</div>
+                <div class="value">${health.pipeline_engine.active}</div>
+                <div class="subtitle">
+                    Attive: <strong>${health.pipeline_engine.active}</strong><br>
+                    Fallite: <strong>${health.pipeline_engine.failed}</strong><br>
+                    In coda: <strong>${health.pipeline_engine.queued}</strong>
+                </div>
+            </div>
+            
+            <!-- RATE LIMIT -->
+            <div class="health-card">
+                <div class="label">⏱️ Rate Limit</div>
+                <div class="value">${health.rate_limit.current}/${health.rate_limit.max}</div>
+                <div class="subtitle">
+                    Investigazioni/ora: <strong>${health.rate_limit.current}</strong><br>
+                    Max: <strong>${health.rate_limit.max}</strong>
+                </div>
+            </div>
+            
+            <!-- COOLDOWN -->
+            <div class="health-card">
+                <div class="label">⏸️ Cooldown</div>
                 <div class="value">${health.cooldowns.active}</div>
-            </div>
-            <div class="health-card">
-                <div class="label">DSR Cache</div>
-                <div class="value">${health.cache.size}</div>
+                <div class="subtitle">
+                    Cooldown attivi: <strong>${health.cooldowns.active}</strong><br>
+                    Durata: 30 minuti
+                </div>
             </div>
         `;
         
-        // Update KPIs
-        document.getElementById('rateLimitCurrent').textContent = health.rate_limit.current;
-        document.getElementById('rateLimitMax').textContent = health.rate_limit.max;
-        document.getElementById('cooldownsActive').textContent = health.cooldowns.active;
-        
     } catch (error) {
         console.error('Error loading health:', error);
-        document.getElementById('healthGrid').innerHTML = '<div class="health-card">❌ Errore caricamento</div>';
+        document.getElementById('healthGrid').innerHTML = '<div class="health-card">❌ Errore caricamento: ' + error.message + '</div>';
     }
 }
 

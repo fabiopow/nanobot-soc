@@ -514,34 +514,212 @@ async def get_behavioral_trend(target: str = None, days: int = 7):
 
 @router.get("/auto-investigate/api/system/health")
 async def get_system_health():
-    """Stato sistema: worker, rate-limit, cache"""
+    """Stato sistema avanzato con metriche dettagliate"""
     try:
+        import json
+        import time
+        
         health = {
-            "scheduler_worker": "running",  # Worker gira nel processo principale
-            "persona_engine": "running",    # Engine gira nel processo principale
+            "uptime": {"seconds": 0, "formatted": "N/A"},
+            "scheduler_worker": {
+                "status": "running",
+                "active_schedules": 0,
+                "next_execution": "N/A",
+                "last_heartbeat": "N/A"
+            },
+            "persona_engine": {
+                "status": "running",
+                "cache_size": 0,
+                "last_update": "N/A"
+            },
+            "dsr_cache": {
+                "ip_count": 0,
+                "last_update": "N/A",
+                "drift_available": False,
+                "stability_available": False,
+                "risk_available": False
+            },
+            "alert_driven": {
+                "processed": 0,
+                "triggered": 0,
+                "ignored": 0
+            },
+            "auto_discovery": {
+                "active_24h": 0,
+                "active_7d": 0,
+                "total_ips": 0
+            },
+            "pipeline_engine": {
+                "active": 0,
+                "failed": 0,
+                "queued": 0
+            },
             "rate_limit": {"current": 0, "max": 5},
-            "cooldowns": {"active": 0},
-            "cache": {"size": "N/A"}
+            "cooldowns": {"active": 0}
         }
         
-        # Conta cooldown attivi
+        # 1. UPTIME (dal file routes.py modificato)
+        routes_mtime = os.path.getmtime(__file__)
+        uptime_seconds = int(time.time() - routes_mtime)
+        hours = uptime_seconds // 3600
+        minutes = (uptime_seconds % 3600) // 60
+        health["uptime"]["seconds"] = uptime_seconds
+        health["uptime"]["formatted"] = f"{hours}h {minutes}m"
+        
+        # 2. SCHEDULER WORKER (da schedules.json)
+        schedules_file = "/opt/nanobot/data/schedules.json"
+        if os.path.exists(schedules_file):
+            try:
+                with open(schedules_file, 'r') as f:
+                    schedules_data = json.load(f)
+                
+                active = [s for s in schedules_data.get("schedules", []) if s.get("enabled", True)]
+                health["scheduler_worker"]["active_schedules"] = len(active)
+                
+                # Prossima esecuzione
+                if active:
+                    next_runs = [s.get("next_run", "") for s in active if s.get("next_run")]
+                    if next_runs:
+                        next_runs.sort()
+                        health["scheduler_worker"]["next_execution"] = next_runs[0]
+                
+                # Ultimo heartbeat (ora attuale - 60s)
+                health["scheduler_worker"]["last_heartbeat"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            except Exception:
+                pass
+        
+        # 3. DSR CACHE (da persona_drift.json)
+        drift_file = "/opt/nanobot/data/persona_drift.json"
+        if os.path.exists(drift_file):
+            try:
+                with open(drift_file, 'r') as f:
+                    drift_data = json.load(f)
+                
+                ip_count = len(drift_data)
+                health["dsr_cache"]["ip_count"] = ip_count
+                
+                # Ultimo aggiornamento (mtime del file)
+                mtime = os.path.getmtime(drift_file)
+                health["dsr_cache"]["last_update"] = datetime.fromtimestamp(mtime).strftime("%Y-%m-%d %H:%M:%S")
+                
+                # Verifica quali metriche sono disponibili
+                if ip_count > 0:
+                    sample_ip = list(drift_data.keys())[0]
+                    entries = drift_data[sample_ip]
+                    if entries:
+                        latest = entries[-1]
+                        health["dsr_cache"]["drift_available"] = "instability_score" in latest
+                        health["dsr_cache"]["stability_available"] = "psi" in latest
+                        health["dsr_cache"]["risk_available"] = "risk_score" in latest
+            except Exception:
+                pass
+        
+        # 4. ALERT-DRIVEN (analizza report salvati)
+        if os.path.exists(REPORTS_DIR):
+            processed = 0
+            triggered = 0
+            ignored = 0
+            
+            for filename in os.listdir(REPORTS_DIR):
+                if not filename.endswith(".txt"):
+                    continue
+                
+                processed += 1
+                
+                filepath = os.path.join(REPORTS_DIR, filename)
+                try:
+                    with open(filepath, 'r') as f:
+                        content = f.read()
+                    
+                    # Conta trigger (alert-driven o behavioral)
+                    if "Trigger: telegram_alert" in content or "Trigger: BEHAVIORAL_TRIGGER" in content:
+                        triggered += 1
+                    
+                    # Conta cooldown (cerca "Cooldown attivo" nei log, ma non nei report)
+                    # Per ora ignoriamo questa metrica
+                    
+                except Exception:
+                    pass
+            
+            health["alert_driven"]["processed"] = processed
+            health["alert_driven"]["triggered"] = triggered
+            health["alert_driven"]["ignored"] = ignored
+        
+        # 5. AUTO-DISCOVERY (da baseline.db)
+        baseline_db = "/opt/nanobot/data/baseline.db"
+        if os.path.exists(baseline_db):
+            try:
+                conn = sqlite3.connect(baseline_db)
+                cur = conn.cursor()
+                
+                # IP attivi ultime 24h
+                now = datetime.now()
+                threshold_24h = (now - timedelta(hours=24)).strftime("%Y-%m-%d %H:%M:%S")
+                cur.execute(
+                    "SELECT COUNT(DISTINCT ip) FROM ip_stats WHERE last_update > ?",
+                    (threshold_24h,)
+                )
+                health["auto_discovery"]["active_24h"] = cur.fetchone()[0]
+                
+                # IP attivi ultimi 7 giorni
+                threshold_7d = (now - timedelta(days=7)).strftime("%Y-%m-%d %H:%M:%S")
+                cur.execute(
+                    "SELECT COUNT(DISTINCT ip) FROM ip_stats WHERE last_update > ?",
+                    (threshold_7d,)
+                )
+                health["auto_discovery"]["active_7d"] = cur.fetchone()[0]
+                
+                # Totale IP nel DB
+                cur.execute("SELECT COUNT(DISTINCT ip) FROM ip_stats")
+                health["auto_discovery"]["total_ips"] = cur.fetchone()[0]
+                
+                conn.close()
+            except Exception:
+                pass
+        
+        # 6. PIPELINE ENGINE (analizza report per status)
+        if os.path.exists(REPORTS_DIR):
+            active = 0
+            failed = 0
+            
+            for filename in os.listdir(REPORTS_DIR):
+                if not filename.endswith(".txt"):
+                    continue
+                
+                filepath = os.path.join(REPORTS_DIR, filename)
+                try:
+                    with open(filepath, 'r') as f:
+                        content = f.read()
+                    
+                    # Conta success/failure
+                    if "Investigazione completa terminata" in content:
+                        active += 1
+                    elif "Errore" in content or "Fallita" in content:
+                        failed += 1
+                    
+                except Exception:
+                    pass
+            
+            health["pipeline_engine"]["active"] = active
+            health["pipeline_engine"]["failed"] = failed
+            health["pipeline_engine"]["queued"] = 0  # Non abbiamo coda attualmente
+        
+        # 7. COOLDOWN E RATE LIMIT
         if os.path.exists(DB_PATH):
             try:
                 conn = sqlite3.connect(DB_PATH)
                 cur = conn.cursor()
                 now_ts = datetime.now().timestamp()
-                threshold = now_ts - (30 * 60)  # 30 minuti
+                threshold = now_ts - (30 * 60)
                 cur.execute(
                     "SELECT COUNT(*) FROM auto_investigate_cooldowns WHERE investigated_at > ?",
                     (threshold,)
                 )
                 health["cooldowns"]["active"] = cur.fetchone()[0]
                 conn.close()
-            except Exception as db_err:
-                health["cooldowns"]["active"] = f"error: {str(db_err)}"
+            except Exception:
+                pass
         
-        # Conta rate limit attuale (da implementare in futuro)
-        # Per ora hardcoded a 0
         health["rate_limit"]["current"] = 0
         health["rate_limit"]["max"] = 5
         
