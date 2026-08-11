@@ -1857,10 +1857,151 @@ async def get_graph_data(hours: int = 24, max_nodes: int = 100):
 # INCIDENT CONSOLE ENDPOINTS (Fase 10.4)
 # ============================================================
 
+def calculate_incident_score(incident_data, drift_data):
+    """
+    Calcola score avanzato per classificazione incidente.
+    
+    Scoring multi-fattore:
+    - Severity alert (max 30 punti)
+    - Risk score da persona_drift (max 25 punti)
+    - Instability (max 20 punti)
+    - PSI stability (max 15 punti)
+    - UBA risk (max 10 punti)
+    - JA3 sospetti (bonus +10)
+    - DNS anomaly (bonus +5)
+    - Correlazioni (bonus +5)
+    - Tempo risposta (bonus +5)
+    
+    Output: 6 livelli (CRITICAL/HIGH/MEDIUM/LOW/BENIGN/FALSE_POSITIVE)
+    """
+    score = 0
+    breakdown = {}
+    
+    # 1. Severity alert (max 30 punti)
+    severity_order = {"critical": 30, "high": 20, "medium": 10, "low": 5, "manual": 0, "analysis": 0}
+    max_severity_score = max(severity_order.get(s, 0) for s in incident_data["severities"])
+    score += max_severity_score
+    breakdown["severity"] = max_severity_score
+    
+    # 2. Risk score da persona_drift (max 25 punti)
+    target = incident_data["target"]
+    risk_score = 0
+    instability_score = 0
+    psi_score = 100  # default alto (stabile)
+    
+    if target in drift_data and drift_data[target]:
+        latest = drift_data[target][-1]
+        risk = latest.get("risk_score", 0) or 0
+        instability = latest.get("instability_score", 0) or 0
+        psi = latest.get("psi", 100) or 100
+        
+        # Risk score (max 25)
+        if risk >= 80:
+            risk_score = 25
+        elif risk >= 60:
+            risk_score = 15
+        elif risk >= 40:
+            risk_score = 8
+        
+        # Instability (max 20)
+        if instability >= 90:
+            instability_score = 20
+        elif instability >= 70:
+            instability_score = 15
+        elif instability >= 50:
+            instability_score = 8
+        
+        # PSI - più basso = più instabile (max 15)
+        if psi <= 20:
+            psi_score = 15
+        elif psi <= 40:
+            psi_score = 10
+        elif psi <= 60:
+            psi_score = 5
+        else:
+            psi_score = 0
+    
+    score += risk_score
+    score += instability_score
+    score += psi_score
+    breakdown["risk"] = risk_score
+    breakdown["instability"] = instability_score
+    breakdown["psi"] = psi_score
+    
+    # 3. UBA risk (max 10 punti)
+    uba_score = 0
+    for report in incident_data["reports"]:
+        uba_match = re.search(r'UBA.*?risk.*?(\d+)', report["content"], re.IGNORECASE)
+        if uba_match:
+            uba_risk = int(uba_match.group(1))
+            if uba_risk >= 60:
+                uba_score = 10
+                break
+            elif uba_risk >= 40:
+                uba_score = 5
+    score += uba_score
+    breakdown["uba"] = uba_score
+    
+    # 4. JA3 sospetti (bonus +10)
+    ja3_bonus = 0
+    for report in incident_data["reports"]:
+        if re.search(r'JA3.*?(?:sospetto|malicious|known\s*bad)', report["content"], re.IGNORECASE):
+            ja3_bonus = 10
+            break
+    score += ja3_bonus
+    breakdown["ja3"] = ja3_bonus
+    
+    # 5. DNS anomaly (bonus +5)
+    dns_bonus = 0
+    for report in incident_data["reports"]:
+        if re.search(r'DNS.*?(?:anomaly|tunnel|exfiltration)', report["content"], re.IGNORECASE):
+            dns_bonus = 5
+            break
+    score += dns_bonus
+    breakdown["dns"] = dns_bonus
+    
+    # 6. Correlazioni (bonus +5)
+    correlation_bonus = 5 if len(incident_data["assets"]) > 1 else 0
+    score += correlation_bonus
+    breakdown["correlations"] = correlation_bonus
+    
+    # 7. Tempo risposta (bonus +5)
+    response_bonus = 0
+    if len(incident_data["timeline"]) >= 2:
+        first_event = min(incident_data["timeline"], key=lambda x: x["timestamp"])
+        last_event = max(incident_data["timeline"], key=lambda x: x["timestamp"])
+        time_diff = (last_event["timestamp"] - first_event["timestamp"]).total_seconds() / 60
+        if time_diff <= 10:  # risposta rapida
+            response_bonus = 5
+    score += response_bonus
+    breakdown["response_time"] = response_bonus
+    
+    # Classificazione finale
+    if score >= 80:
+        classification = "CRITICAL"
+    elif score >= 60:
+        classification = "HIGH"
+    elif score >= 40:
+        classification = "MEDIUM"
+    elif score >= 20:
+        classification = "LOW"
+    elif score >= 5:
+        classification = "BENIGN"
+    else:
+        classification = "FALSE_POSITIVE"
+    
+    return {
+        "score": score,
+        "classification": classification,
+        "breakdown": breakdown
+    }
+
+
 def detect_incidents():
     """
     Rileva incidenti aggregando alert/asset/investigazioni correlate.
     Strategia: raggruppa per target + finestra temporale 1h
+    Classificazione avanzata con scoring multi-fattore
     """
     import re
     import json
@@ -1868,6 +2009,16 @@ def detect_incidents():
     from collections import defaultdict
     
     incidents = []
+    
+    # Leggi persona_drift.json per scoring avanzato
+    drift_data = {}
+    drift_file = "/opt/nanobot/data/persona_drift.json"
+    if os.path.exists(drift_file):
+        try:
+            with open(drift_file, 'r') as f:
+                drift_data = json.load(f)
+        except Exception:
+            pass
     
     # Leggi tutti i report
     reports_data = []
@@ -1935,12 +2086,28 @@ def detect_incidents():
             severity_order = {"critical": 4, "high": 3, "medium": 2, "low": 1, "manual": 0, "analysis": 0}
             max_severity = max(window, key=lambda x: severity_order.get(x["severity"], 0))["severity"]
             
-            # Auto-classificazione basata su drift/risk
-            classification = "BENIGN"
-            if max_severity in ["critical", "high"]:
-                classification = "CRITICAL"
-            elif len(window) >= 3 or max_severity == "medium":
-                classification = "HIGH"
+            # Preparare dati per scoring avanzato
+            incident_data = {
+                "target": target,
+                "severities": [r["severity"] for r in window],
+                "reports": window,
+                "assets": [target],  # semplificato, potremmo espandere
+                "timeline": [
+                    {
+                        "timestamp": r["timestamp"],
+                        "event": r["trigger"],
+                        "target": r["target"],
+                        "severity": r["severity"]
+                    }
+                    for r in window
+                ]
+            }
+            
+            # Calcola score avanzato
+            scoring_result = calculate_incident_score(incident_data, drift_data)
+            classification = scoring_result["classification"]
+            score = scoring_result["score"]
+            breakdown = scoring_result["breakdown"]
             
             # Crea timeline
             timeline = [
@@ -1970,6 +2137,8 @@ def detect_incidents():
                 "created": window[0]["timestamp"].strftime("%Y-%m-%d %H:%M:%S"),
                 "severity": max_severity,
                 "classification": classification,
+                "score": score,
+                "breakdown": breakdown,
                 "target": target,
                 "assets": [target],
                 "alerts": [r["filename"] for r in window],

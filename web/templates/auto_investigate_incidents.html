@@ -249,8 +249,23 @@ h1 {
     color: white;
 }
 
+.classification-badge.MEDIUM {
+    background: #d29922;
+    color: white;
+}
+
+.classification-badge.LOW {
+    background: #58a6ff;
+    color: white;
+}
+
 .classification-badge.BENIGN {
     background: #3fb950;
+    color: white;
+}
+
+.classification-badge.FALSE_POSITIVE {
+    background: #8b949e;
     color: white;
 }
 
@@ -414,6 +429,54 @@ h1 {
     text-align: center;
     color: #8b949e;
 }
+
+.score-display {
+    text-align: center;
+    padding: 20px;
+    background: #21262d;
+    border-radius: 8px;
+    margin-bottom: 20px;
+}
+
+.score-value {
+    font-size: 3em;
+    font-weight: bold;
+    color: #58a6ff;
+}
+
+.score-label {
+    color: #8b949e;
+    font-size: 0.9em;
+    margin-top: 5px;
+}
+
+.breakdown-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 10px;
+    margin-top: 15px;
+}
+
+.breakdown-item {
+    background: #0d1117;
+    padding: 12px;
+    border-radius: 6px;
+    border: 1px solid #30363d;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.breakdown-label {
+    color: #8b949e;
+    font-size: 0.9em;
+}
+
+.breakdown-value {
+    color: #58a6ff;
+    font-weight: bold;
+    font-size: 1.1em;
+}
 </style>
 
 <script src="https://unpkg.com/vis-network/standalone/umd/vis-network.min.js"></script>
@@ -459,6 +522,7 @@ async function loadIncidents() {
                 <div class="incident-card-body">
                     <div><strong>Target:</strong> ${incident.target}</div>
                     <div><strong>Report:</strong> ${incident.report_count} investigazioni</div>
+                    <div><strong>Score:</strong> ${incident.score} punti</div>
                     <div><strong>Classificazione:</strong> ${incident.classification}</div>
                     <div><strong>Data:</strong> ${incident.created}</div>
                 </div>
@@ -629,6 +693,52 @@ function renderReport() {
     const reportContent = document.getElementById('reportContent');
     
     reportContent.innerHTML = `
+        <div class="report-section">
+            <h4>🎯 Classificazione Avanzata</h4>
+            <div class="score-display">
+                <div class="score-value">${currentIncident.score}</div>
+                <div class="score-label">punti totali</div>
+            </div>
+            <div class="breakdown-grid">
+                <div class="breakdown-item">
+                    <span class="breakdown-label">Severity:</span>
+                    <span class="breakdown-value">${currentIncident.breakdown.severity}/30</span>
+                </div>
+                <div class="breakdown-item">
+                    <span class="breakdown-label">Risk:</span>
+                    <span class="breakdown-value">${currentIncident.breakdown.risk}/25</span>
+                </div>
+                <div class="breakdown-item">
+                    <span class="breakdown-label">Instability:</span>
+                    <span class="breakdown-value">${currentIncident.breakdown.instability}/20</span>
+                </div>
+                <div class="breakdown-item">
+                    <span class="breakdown-label">PSI:</span>
+                    <span class="breakdown-value">${currentIncident.breakdown.psi}/15</span>
+                </div>
+                <div class="breakdown-item">
+                    <span class="breakdown-label">UBA:</span>
+                    <span class="breakdown-value">${currentIncident.breakdown.uba}/10</span>
+                </div>
+                <div class="breakdown-item">
+                    <span class="breakdown-label">JA3:</span>
+                    <span class="breakdown-value">+${currentIncident.breakdown.ja3}</span>
+                </div>
+                <div class="breakdown-item">
+                    <span class="breakdown-label">DNS:</span>
+                    <span class="breakdown-value">+${currentIncident.breakdown.dns}</span>
+                </div>
+                <div class="breakdown-item">
+                    <span class="breakdown-label">Correlazioni:</span>
+                    <span class="breakdown-value">+${currentIncident.breakdown.correlations}</span>
+                </div>
+                <div class="breakdown-item">
+                    <span class="breakdown-label">Response:</span>
+                    <span class="breakdown-value">+${currentIncident.breakdown.response_time}</span>
+                </div>
+            </div>
+        </div>
+        
         <div class="report-section">
             <h4>📊 Summary</h4>
             <p>${currentIncident.summary}</p>
