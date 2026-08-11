@@ -632,8 +632,16 @@ async def get_system_health():
                         content = f.read()
                     
                     # Conta trigger (alert-driven o behavioral)
-                    if "Trigger: telegram_alert" in content or "Trigger: BEHAVIORAL_TRIGGER" in content:
+                    if any(pattern in content for pattern in [
+                        "Trigger: telegram_alert",
+                        "Trigger: BEHAVIORAL_TRIGGER",
+                        "Trigger: ALERT"
+                    ]):
                         triggered += 1
+                    
+                    # Conta ignorati (cooldown)
+                    if "Cooldown attivo" in content:
+                        ignored += 1
                     
                     # Conta cooldown (cerca "Cooldown attivo" nei log, ma non nei report)
                     # Per ora ignoriamo questa metrica
