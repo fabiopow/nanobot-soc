@@ -1,0 +1,692 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="incidents-container">
+    <h1>🚨 Incident Console</h1>
+    <p class="subtitle">Aggregazione automatica di asset, alert e investigazioni correlate</p>
+
+    <!-- KPI STATS -->
+    <div class="kpi-row">
+        <div class="kpi-card">
+            <div class="kpi-label">Totale Incidenti</div>
+            <div class="kpi-value" id="totalIncidents">-</div>
+        </div>
+        <div class="kpi-card critical">
+            <div class="kpi-label">Critical</div>
+            <div class="kpi-value" id="criticalIncidents">-</div>
+        </div>
+        <div class="kpi-card high">
+            <div class="kpi-label">High</div>
+            <div class="kpi-value" id="highIncidents">-</div>
+        </div>
+        <div class="kpi-card medium">
+            <div class="kpi-label">Medium</div>
+            <div class="kpi-value" id="mediumIncidents">-</div>
+        </div>
+    </div>
+
+    <!-- MAIN CONTENT -->
+    <div class="main-content">
+        <!-- LISTA INCIDENTI -->
+        <div class="incidents-list">
+            <h2>📋 Incidenti Rilevati</h2>
+            <div id="incidentsList">
+                <div class="loading">Caricamento...</div>
+            </div>
+        </div>
+
+        <!-- DETTAGLIO INCIDENTE -->
+        <div class="incident-detail" id="incidentDetail" style="display: none;">
+            <div class="detail-header">
+                <h2 id="incidentTitle">Dettaglio Incidente</h2>
+                <button class="btn-close" onclick="closeDetail()">× Chiudi</button>
+            </div>
+            
+            <!-- CLASSIFICATION BADGE -->
+            <div class="classification-row">
+                <span class="classification-label">Classificazione:</span>
+                <span class="classification-badge" id="classificationBadge">-</span>
+            </div>
+            
+            <!-- TABS -->
+            <div class="tabs">
+                <button class="tab-btn active" onclick="showDetailTab('overview')">📊 Overview</button>
+                <button class="tab-btn" onclick="showDetailTab('timeline')">📅 Timeline</button>
+                <button class="tab-btn" onclick="showDetailTab('graph')">🕸️ Grafo</button>
+                <button class="tab-btn" onclick="showDetailTab('report')">📄 Report</button>
+            </div>
+            
+            <!-- TAB CONTENT -->
+            <div id="tab-overview" class="tab-content active">
+                <div class="overview-grid">
+                    <div class="overview-card">
+                        <h3>🎯 Asset Coinvolti</h3>
+                        <div id="assetsList"></div>
+                    </div>
+                    <div class="overview-card">
+                        <h3>🚨 Alert Correlati</h3>
+                        <div id="alertsList"></div>
+                    </div>
+                    <div class="overview-card">
+                        <h3>🔍 Investigazioni</h3>
+                        <div id="investigationsList"></div>
+                    </div>
+                </div>
+            </div>
+            
+            <div id="tab-timeline" class="tab-content">
+                <div id="timelineContent"></div>
+            </div>
+            
+            <div id="tab-graph" class="tab-content">
+                <div id="incidentGraph" style="height: 400px;"></div>
+            </div>
+            
+            <div id="tab-report" class="tab-content">
+                <div class="report-content" id="reportContent"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+.incidents-container {
+    max-width: 1600px;
+    margin: 0 auto;
+    padding: 20px;
+}
+
+h1 {
+    color: #58a6ff;
+    margin-bottom: 5px;
+}
+
+.subtitle {
+    color: #8b949e;
+    margin-bottom: 30px;
+}
+
+.kpi-row {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 15px;
+    margin-bottom: 30px;
+}
+
+.kpi-card {
+    background: #161b22;
+    padding: 20px;
+    border-radius: 8px;
+    border: 1px solid #30363d;
+    text-align: center;
+}
+
+.kpi-card.critical {
+    border-color: #f85149;
+}
+
+.kpi-card.high {
+    border-color: #f0883e;
+}
+
+.kpi-card.medium {
+    border-color: #d29922;
+}
+
+.kpi-label {
+    color: #8b949e;
+    font-size: 0.9em;
+    margin-bottom: 10px;
+}
+
+.kpi-value {
+    font-size: 2.5em;
+    font-weight: bold;
+    color: #58a6ff;
+}
+
+.kpi-card.critical .kpi-value {
+    color: #f85149;
+}
+
+.kpi-card.high .kpi-value {
+    color: #f0883e;
+}
+
+.kpi-card.medium .kpi-value {
+    color: #d29922;
+}
+
+.main-content {
+    display: flex;
+    gap: 20px;
+}
+
+.incidents-list {
+    flex: 1;
+    min-width: 350px;
+    background: #161b22;
+    padding: 20px;
+    border-radius: 8px;
+    border: 1px solid #30363d;
+}
+
+.incidents-list h2 {
+    color: #58a6ff;
+    margin-top: 0;
+}
+
+.incident-card {
+    background: #0d1117;
+    padding: 15px;
+    border-radius: 6px;
+    margin-bottom: 10px;
+    border: 1px solid #30363d;
+    cursor: pointer;
+    transition: all 0.2s;
+}
+
+.incident-card:hover {
+    border-color: #58a6ff;
+    background: #21262d;
+}
+
+.incident-card-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 10px;
+}
+
+.incident-id {
+    font-weight: bold;
+    color: #58a6ff;
+}
+
+.severity-badge {
+    display: inline-block;
+    padding: 4px 10px;
+    border-radius: 4px;
+    font-size: 0.8em;
+    font-weight: bold;
+    text-transform: uppercase;
+}
+
+.severity-badge.critical {
+    background: #f85149;
+    color: white;
+}
+
+.severity-badge.high {
+    background: #f0883e;
+    color: white;
+}
+
+.severity-badge.medium {
+    background: #d29922;
+    color: white;
+}
+
+.severity-badge.low {
+    background: #3fb950;
+    color: white;
+}
+
+.classification-badge {
+    display: inline-block;
+    padding: 6px 12px;
+    border-radius: 4px;
+    font-weight: bold;
+}
+
+.classification-badge.CRITICAL {
+    background: #f85149;
+    color: white;
+}
+
+.classification-badge.HIGH {
+    background: #f0883e;
+    color: white;
+}
+
+.classification-badge.BENIGN {
+    background: #3fb950;
+    color: white;
+}
+
+.incident-card-body {
+    color: #8b949e;
+    font-size: 0.9em;
+}
+
+.incident-detail {
+    flex: 2;
+    background: #161b22;
+    padding: 20px;
+    border-radius: 8px;
+    border: 1px solid #58a6ff;
+}
+
+.detail-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 20px;
+}
+
+.detail-header h2 {
+    color: #58a6ff;
+    margin: 0;
+}
+
+.btn-close {
+    padding: 8px 16px;
+    background: #21262d;
+    border: 1px solid #30363d;
+    color: #c9d1d9;
+    border-radius: 6px;
+    cursor: pointer;
+}
+
+.classification-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 20px;
+}
+
+.classification-label {
+    color: #8b949e;
+    font-weight: bold;
+}
+
+.tabs {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 20px;
+    border-bottom: 2px solid #30363d;
+}
+
+.tab-btn {
+    padding: 10px 20px;
+    background: #161b22;
+    border: 1px solid #30363d;
+    border-bottom: none;
+    color: #c9d1d9;
+    cursor: pointer;
+    font-size: 0.95em;
+}
+
+.tab-btn.active {
+    background: #0d1117;
+    color: #58a6ff;
+    border-color: #58a6ff;
+    border-bottom: 2px solid #0d1117;
+    margin-bottom: -2px;
+}
+
+.tab-content {
+    display: none;
+}
+
+.tab-content.active {
+    display: block;
+}
+
+.overview-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+    gap: 15px;
+}
+
+.overview-card {
+    background: #0d1117;
+    padding: 15px;
+    border-radius: 6px;
+    border: 1px solid #30363d;
+}
+
+.overview-card h3 {
+    color: #58a6ff;
+    margin-top: 0;
+    margin-bottom: 12px;
+    font-size: 1em;
+}
+
+.asset-item,
+.alert-item,
+.investigation-item {
+    padding: 8px;
+    background: #161b22;
+    border-radius: 4px;
+    margin-bottom: 6px;
+    color: #c9d1d9;
+    font-size: 0.9em;
+}
+
+.timeline-item {
+    padding: 12px;
+    border-left: 3px solid #58a6ff;
+    margin-bottom: 15px;
+    background: #0d1117;
+    border-radius: 0 6px 6px 0;
+}
+
+.timeline-item.critical {
+    border-left-color: #f85149;
+}
+
+.timeline-item.high {
+    border-left-color: #f0883e;
+}
+
+.timeline-timestamp {
+    color: #8b949e;
+    font-size: 0.85em;
+    margin-bottom: 5px;
+}
+
+.timeline-event {
+    color: #c9d1d9;
+    font-weight: bold;
+}
+
+.report-content {
+    background: #0d1117;
+    padding: 20px;
+    border-radius: 6px;
+    border: 1px solid #30363d;
+    line-height: 1.6;
+}
+
+.report-section {
+    margin-bottom: 20px;
+}
+
+.report-section h4 {
+    color: #58a6ff;
+    margin-top: 0;
+    margin-bottom: 8px;
+}
+
+.loading {
+    padding: 40px;
+    text-align: center;
+    color: #8b949e;
+}
+</style>
+
+<script src="https://unpkg.com/vis-network/standalone/umd/vis-network.min.js"></script>
+<script>
+let currentIncident = null;
+let incidentNetwork = null;
+
+// ============================================================
+// LOAD INCIDENTS
+// ============================================================
+async function loadIncidents() {
+    try {
+        const response = await fetch('/auto-investigate/api/incidents');
+        const result = await response.json();
+        
+        if (!result.success) {
+            throw new Error(result.error);
+        }
+        
+        const incidents = result.data;
+        const stats = result.stats;
+        
+        // Aggiorna KPI
+        document.getElementById('totalIncidents').textContent = stats.total;
+        document.getElementById('criticalIncidents').textContent = stats.critical;
+        document.getElementById('highIncidents').textContent = stats.high;
+        document.getElementById('mediumIncidents').textContent = stats.medium;
+        
+        // Render lista incidenti
+        const listContainer = document.getElementById('incidentsList');
+        
+        if (incidents.length === 0) {
+            listContainer.innerHTML = '<div class="loading">Nessun incidente rilevato</div>';
+            return;
+        }
+        
+        listContainer.innerHTML = incidents.map(incident => `
+            <div class="incident-card" onclick="showIncidentDetail('${incident.id}')">
+                <div class="incident-card-header">
+                    <span class="incident-id">${incident.id}</span>
+                    <span class="severity-badge ${incident.severity}">${incident.severity}</span>
+                </div>
+                <div class="incident-card-body">
+                    <div><strong>Target:</strong> ${incident.target}</div>
+                    <div><strong>Report:</strong> ${incident.report_count} investigazioni</div>
+                    <div><strong>Classificazione:</strong> ${incident.classification}</div>
+                    <div><strong>Data:</strong> ${incident.created}</div>
+                </div>
+            </div>
+        `).join('');
+        
+    } catch (error) {
+        console.error('Error loading incidents:', error);
+        document.getElementById('incidentsList').innerHTML = 
+            '<div class="loading" style="color: #f85149;">❌ Errore caricamento incidenti</div>';
+    }
+}
+
+// ============================================================
+// SHOW INCIDENT DETAIL
+// ============================================================
+async function showIncidentDetail(incidentId) {
+    try {
+        const response = await fetch(`/auto-investigate/api/incidents/${incidentId}`);
+        const result = await response.json();
+        
+        if (!result.success) {
+            throw new Error(result.error);
+        }
+        
+        currentIncident = result.data;
+        
+        // Mostra pannello dettaglio
+        const detailPanel = document.getElementById('incidentDetail');
+        detailPanel.style.display = 'block';
+        
+        // Aggiorna titolo e badge
+        document.getElementById('incidentTitle').textContent = `🚨 ${incidentId}`;
+        
+        const classBadge = document.getElementById('classificationBadge');
+        classBadge.textContent = currentIncident.classification;
+        classBadge.className = `classification-badge ${currentIncident.classification}`;
+        
+        // Carica overview
+        renderOverview();
+        
+        // Carica timeline
+        renderTimeline();
+        
+        // Carica grafo
+        loadIncidentGraph(incidentId);
+        
+        // Carica report
+        renderReport();
+        
+        // Mostra tab overview di default
+        showDetailTab('overview');
+        
+    } catch (error) {
+        console.error('Error loading incident detail:', error);
+        alert('Errore caricamento dettaglio incidente: ' + error.message);
+    }
+}
+
+// ============================================================
+// RENDER OVERVIEW
+// ============================================================
+function renderOverview() {
+    if (!currentIncident) return;
+    
+    // Assets
+    const assetsList = document.getElementById('assetsList');
+    assetsList.innerHTML = currentIncident.assets.map(asset => 
+        `<div class="asset-item">🎯 ${asset}</div>`
+    ).join('');
+    
+    // Alerts
+    const alertsList = document.getElementById('alertsList');
+    alertsList.innerHTML = currentIncident.alerts.map(alert => 
+        `<div class="alert-item">🚨 ${alert}</div>`
+    ).join('');
+    
+    // Investigations
+    const investigationsList = document.getElementById('investigationsList');
+    investigationsList.innerHTML = currentIncident.investigations.map(inv => 
+        `<div class="investigation-item">🔍 ${inv}</div>`
+    ).join('');
+}
+
+// ============================================================
+// RENDER TIMELINE
+// ============================================================
+function renderTimeline() {
+    if (!currentIncident) return;
+    
+    const timelineContent = document.getElementById('timelineContent');
+    
+    timelineContent.innerHTML = currentIncident.timeline.map(event => `
+        <div class="timeline-item ${event.severity}">
+            <div class="timeline-timestamp">${event.timestamp}</div>
+            <div class="timeline-event">${event.event} → ${event.target}</div>
+        </div>
+    `).join('');
+}
+
+// ============================================================
+// LOAD INCIDENT GRAPH
+// ============================================================
+async function loadIncidentGraph(incidentId) {
+    try {
+        const response = await fetch(`/auto-investigate/api/incidents/${incidentId}/graph`);
+        const result = await response.json();
+        
+        if (!result.success) {
+            throw new Error(result.error);
+        }
+        
+        const data = result.data;
+        const container = document.getElementById('incidentGraph');
+        
+        // Pulisci grafo precedente
+        if (incidentNetwork) {
+            incidentNetwork.destroy();
+        }
+        
+        // Crea nuovo grafo
+        const nodesDataSet = new vis.DataSet(data.nodes);
+        const edgesDataSet = new vis.DataSet(data.edges);
+        
+        const graphData = {
+            nodes: nodesDataSet,
+            edges: edgesDataSet
+        };
+        
+        const options = {
+            nodes: {
+                font: { color: '#c9d1d9', size: 14 },
+                borderWidth: 2
+            },
+            edges: {
+                width: 2,
+                smooth: { enabled: true, type: 'continuous' }
+            },
+            physics: {
+                enabled: true,
+                barnesHut: {
+                    gravitationalConstant: -2000,
+                    springLength: 100
+                }
+            },
+            interaction: {
+                hover: true,
+                zoomView: true,
+                dragView: true
+            }
+        };
+        
+        incidentNetwork = new vis.Network(container, graphData, options);
+        
+    } catch (error) {
+        console.error('Error loading incident graph:', error);
+        document.getElementById('incidentGraph').innerHTML = 
+            '<div class="loading" style="color: #f85149;">❌ Errore caricamento grafo</div>';
+    }
+}
+
+// ============================================================
+// RENDER REPORT
+// ============================================================
+function renderReport() {
+    if (!currentIncident) return;
+    
+    const reportContent = document.getElementById('reportContent');
+    
+    reportContent.innerHTML = `
+        <div class="report-section">
+            <h4>📊 Summary</h4>
+            <p>${currentIncident.summary}</p>
+        </div>
+        
+        <div class="report-section">
+            <h4>🔍 Root Cause</h4>
+            <p>${currentIncident.root_cause}</p>
+        </div>
+        
+        <div class="report-section">
+            <h4>🛠️ Remediation</h4>
+            <p>${currentIncident.remediation}</p>
+        </div>
+        
+        <div class="report-section">
+            <h4>📈 Statistiche</h4>
+            <p><strong>Severity:</strong> ${currentIncident.severity.toUpperCase()}</p>
+            <p><strong>Classificazione:</strong> ${currentIncident.classification}</p>
+            <p><strong>Target:</strong> ${currentIncident.target}</p>
+            <p><strong>Report Correlati:</strong> ${currentIncident.report_count}</p>
+        </div>
+    `;
+}
+
+// ============================================================
+// TAB NAVIGATION
+// ============================================================
+function showDetailTab(tabName) {
+    // Hide all tabs
+    document.querySelectorAll('.tab-content').forEach(tab => {
+        tab.classList.remove('active');
+    });
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.classList.remove('active');
+    });
+    
+    // Show selected tab
+    document.getElementById('tab-' + tabName).classList.add('active');
+    event.target.classList.add('active');
+}
+
+// ============================================================
+// CLOSE DETAIL
+// ============================================================
+function closeDetail() {
+    document.getElementById('incidentDetail').style.display = 'none';
+    currentIncident = null;
+    
+    if (incidentNetwork) {
+        incidentNetwork.destroy();
+        incidentNetwork = null;
+    }
+}
+
+// ============================================================
+// INIT
+// ============================================================
+loadIncidents();
+</script>
+{% endblock %}

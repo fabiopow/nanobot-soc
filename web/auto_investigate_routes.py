@@ -1852,3 +1852,279 @@ async def get_graph_data(hours: int = 24, max_nodes: int = 100):
     except Exception as e:
         import traceback
         return {"success": False, "error": str(e), "traceback": traceback.format_exc()}
+
+# ============================================================
+# INCIDENT CONSOLE ENDPOINTS (Fase 10.4)
+# ============================================================
+
+def detect_incidents():
+    """
+    Rileva incidenti aggregando alert/asset/investigazioni correlate.
+    Strategia: raggruppa per target + finestra temporale 1h
+    """
+    import re
+    import json
+    from datetime import datetime, timedelta
+    from collections import defaultdict
+    
+    incidents = []
+    
+    # Leggi tutti i report
+    reports_data = []
+    if os.path.exists(REPORTS_DIR):
+        for filename in os.listdir(REPORTS_DIR):
+            if not filename.endswith(".txt"):
+                continue
+            
+            filepath = os.path.join(REPORTS_DIR, filename)
+            try:
+                with open(filepath, 'r', encoding='utf-8') as f:
+                    content = f.read()
+                
+                # Estrai metadata
+                trigger_match = re.search(r'\*\*Trigger\*\*:\s*([A-Z_]+)', content)
+                severity_match = re.search(r'\*\*Severity\*\*:\s*(\w+)', content)
+                target_match = re.search(r'\*\*Target\*\*:\s*`?([^`\n]+)`?', content)
+                date_match = re.search(r'\*\*Data\*\*:\s*(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2})', content)
+                
+                if trigger_match and target_match and date_match:
+                    reports_data.append({
+                        "filename": filename,
+                        "trigger": trigger_match.group(1),
+                        "severity": severity_match.group(1).lower() if severity_match else "manual",
+                        "target": target_match.group(1).strip(),
+                        "timestamp": datetime.strptime(date_match.group(1), "%Y-%m-%d %H:%M:%S"),
+                        "content": content
+                    })
+            except Exception:
+                continue
+    
+    # Raggruppa per target + finestra temporale 1h
+    target_groups = defaultdict(list)
+    for report in reports_data:
+        target_groups[report["target"]].append(report)
+    
+    # Crea incidenti da gruppi
+    incident_id = 1
+    for target, reports in target_groups.items():
+        if len(reports) < 2:  # Serve almeno 2 report per creare incidente
+            continue
+        
+        # Ordina per timestamp
+        reports.sort(key=lambda x: x["timestamp"])
+        
+        # Raggruppa in finestre 1h
+        windows = []
+        current_window = [reports[0]]
+        
+        for i in range(1, len(reports)):
+            time_diff = reports[i]["timestamp"] - current_window[0]["timestamp"]
+            if time_diff <= timedelta(hours=1):
+                current_window.append(reports[i])
+            else:
+                if len(current_window) >= 2:
+                    windows.append(current_window)
+                current_window = [reports[i]]
+        
+        if len(current_window) >= 2:
+            windows.append(current_window)
+        
+        # Crea incidente per ogni finestra
+        for window in windows:
+            # Calcola severity aggregata (max)
+            severity_order = {"critical": 4, "high": 3, "medium": 2, "low": 1, "manual": 0, "analysis": 0}
+            max_severity = max(window, key=lambda x: severity_order.get(x["severity"], 0))["severity"]
+            
+            # Auto-classificazione basata su drift/risk
+            classification = "BENIGN"
+            if max_severity in ["critical", "high"]:
+                classification = "CRITICAL"
+            elif len(window) >= 3 or max_severity == "medium":
+                classification = "HIGH"
+            
+            # Crea timeline
+            timeline = [
+                {
+                    "timestamp": r["timestamp"].strftime("%Y-%m-%d %H:%M:%S"),
+                    "event": r["trigger"],
+                    "target": r["target"],
+                    "severity": r["severity"]
+                }
+                for r in window
+            ]
+            
+            # Genera summary automatico
+            summary = f"Incidente su {target}: {len(window)} investigazioni correlate in finestra temporale"
+            
+            # Root cause euristica
+            if max_severity in ["critical", "high"]:
+                root_cause = f"Attività ad alto rischio persistente su {target}"
+            else:
+                root_cause = f"Attività anomala multipla su {target}"
+            
+            # Remediation suggerita
+            remediation = f"Investigare {target}, verificare log di sistema, controllare processi attivi"
+            
+            incident = {
+                "id": f"INC-{window[0]['timestamp'].strftime('%Y%m%d')}-{incident_id:03d}",
+                "created": window[0]["timestamp"].strftime("%Y-%m-%d %H:%M:%S"),
+                "severity": max_severity,
+                "classification": classification,
+                "target": target,
+                "assets": [target],
+                "alerts": [r["filename"] for r in window],
+                "investigations": [r["filename"] for r in window],
+                "timeline": timeline,
+                "summary": summary,
+                "root_cause": root_cause,
+                "remediation": remediation,
+                "report_count": len(window)
+            }
+            
+            incidents.append(incident)
+            incident_id += 1
+    
+    # Ordina per severity (critical prima) e data
+    incidents.sort(key=lambda x: (severity_order.get(x["severity"], 0), x["created"]), reverse=True)
+    
+    return incidents
+
+
+@router.get("/auto-investigate/incidents")
+async def incidents_console(request: Request):
+    """Dashboard Incident Console"""
+    return templates.TemplateResponse(
+        "auto_investigate_incidents.html",
+        {"request": request}
+    )
+
+
+@router.get("/auto-investigate/api/incidents")
+async def get_incidents():
+    """Lista tutti gli incidenti rilevati"""
+    try:
+        incidents = detect_incidents()
+        return {
+            "success": True,
+            "data": incidents,
+            "stats": {
+                "total": len(incidents),
+                "critical": len([i for i in incidents if i["severity"] == "critical"]),
+                "high": len([i for i in incidents if i["severity"] == "high"]),
+                "medium": len([i for i in incidents if i["severity"] == "medium"])
+            }
+        }
+    except Exception as e:
+        import traceback
+        return {"success": False, "error": str(e), "traceback": traceback.format_exc()}
+
+
+@router.get("/auto-investigate/api/incidents/{incident_id}")
+async def get_incident_detail(incident_id: str):
+    """Dettaglio completo di un incidente"""
+    try:
+        incidents = detect_incidents()
+        incident = next((i for i in incidents if i["id"] == incident_id), None)
+        
+        if not incident:
+            return {"success": False, "error": "Incidente non trovato"}
+        
+        return {"success": True, "data": incident}
+    
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+@router.get("/auto-investigate/api/incidents/{incident_id}/graph")
+async def get_incident_graph(incident_id: str):
+    """Grafo filtrato per incidente specifico"""
+    try:
+        import re
+        import json
+        
+        incidents = detect_incidents()
+        incident = next((i for i in incidents if i["id"] == incident_id), None)
+        
+        if not incident:
+            return {"success": False, "error": "Incidente non trovato"}
+        
+        nodes = []
+        edges = []
+        node_ids = set()
+        
+        severity_colors = {
+            "critical": "#f85149",
+            "high": "#f0883e",
+            "medium": "#d29922",
+            "low": "#3fb950"
+        }
+        
+        # Aggiungi nodi per tutti gli asset nell'incidente
+        for target in incident["assets"]:
+            # Verifica se è IP
+            if re.match(r'^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$', target):
+                nodes.append({
+                    "id": f"ip_{target}",
+                    "label": target,
+                    "type": "ip",
+                    "value": 20,
+                    "color": severity_colors.get(incident["severity"], "#3fb950")
+                })
+                node_ids.add(f"ip_{target}")
+            else:
+                nodes.append({
+                    "id": f"host_{target}",
+                    "label": target,
+                    "type": "host",
+                    "value": 20,
+                    "color": "#58a6ff"
+                })
+                node_ids.add(f"host_{target}")
+        
+        # Aggiungi nodi alert e archi
+        for alert_file in incident["alerts"]:
+            # Estrai trigger dal filename
+            match = re.match(r'(full|baseline|host|user|campaign)_(.+?)_(\d{8})', alert_file)
+            if match:
+                pipeline = match.group(1)
+                alert_id = f"alert_{alert_file}"
+                alert_color = severity_colors.get(incident["severity"], "#8b949e")
+                
+                nodes.append({
+                    "id": alert_id,
+                    "label": pipeline.upper(),
+                    "type": "alert",
+                    "value": 15,
+                    "color": alert_color,
+                    "shape": "diamond"
+                })
+                
+                # Arco alert→target
+                target = incident["target"]
+                if re.match(r'^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$', target):
+                    edges.append({
+                        "from": alert_id,
+                        "to": f"ip_{target}",
+                        "color": {"color": alert_color, "opacity": 0.6},
+                        "dashes": True
+                    })
+                else:
+                    edges.append({
+                        "from": alert_id,
+                        "to": f"host_{target}",
+                        "color": {"color": alert_color, "opacity": 0.6},
+                        "dashes": True
+                    })
+        
+        return {
+            "success": True,
+            "data": {
+                "nodes": nodes,
+                "edges": edges,
+                "incident": incident
+            }
+        }
+    
+    except Exception as e:
+        import traceback
+        return {"success": False, "error": str(e), "traceback": traceback.format_exc()}
