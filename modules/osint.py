@@ -9,6 +9,7 @@
 import socket
 import subprocess
 from typing import Dict, Any, List, Optional
+from modules.osint_cache_manager import get_cached, set_cached
 
 try:
     import requests
@@ -575,11 +576,38 @@ def osint_lookup(ip: str, data: dict = None) -> dict:
     scan = _safe_get(data, "scan", {}) or {}
     whois_internal = _safe_get(data, "whois", {}) or {}
 
-    # 2. Arricchimento OSINT Esterno (Live Lookup)
-    geo_ext = _external_geo(ip)
-    asn_ext = _external_asn_from_geo(geo_ext) if geo_ext else {}
-    rdns_ext = _external_rdns(ip)
-    whois_ext = _external_whois(ip)
+    # 2. Arricchimento OSINT Esterno (Cached + Live Lookup)
+    # Check cache prima di chiamate esterne per ridurre API calls
+    
+    # GeoIP
+    geo_ext = get_cached(ip, "geoip")
+    if geo_ext is None:
+        geo_ext = _external_geo(ip)
+        if geo_ext:
+            set_cached(ip, "geoip", geo_ext)
+    
+    # ASN
+    asn_ext = get_cached(ip, "asn")
+    if asn_ext is None:
+        asn_ext = _external_asn_from_geo(geo_ext) if geo_ext else {}
+        if asn_ext:
+            set_cached(ip, "asn", asn_ext)
+    
+    # RDNS
+    rdns_cached = get_cached(ip, "rdns")
+    if rdns_cached is None:
+        rdns_ext = _external_rdns(ip)
+        if rdns_ext:
+            set_cached(ip, "rdns", {"rdns": rdns_ext})
+    else:
+        rdns_ext = rdns_cached.get("rdns", "")
+    
+    # WHOIS
+    whois_ext = get_cached(ip, "whois")
+    if whois_ext is None:
+        whois_ext = _external_whois(ip)
+        if whois_ext:
+            set_cached(ip, "whois", whois_ext)
 
     # 3. Merge Intelligente (Priorità al dato fresco esterno)
     geo = _merge_dict(geo_internal, geo_ext)
