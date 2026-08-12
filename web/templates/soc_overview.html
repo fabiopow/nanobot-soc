@@ -76,7 +76,7 @@
                 <h5 class="chart-title">
                     <i class="fas fa-chart-line"></i> Trend Incidenti Giornaliero
                 </h5>
-                <div class="chart-wrapper"><canvas id="dailyTrendChart"></canvas></div>
+                <canvas id="dailyTrendChart" height="280"></canvas>
             </div>
         </div>
         <div class="col-md-4">
@@ -84,7 +84,7 @@
                 <h5 class="chart-title">
                     <i class="fas fa-chart-pie"></i> Distribuzione Severity
                 </h5>
-                <div class="chart-wrapper"><canvas id="severityChart"></canvas></div>
+                <canvas id="severityChart" height="280"></canvas>
             </div>
         </div>
     </div>
@@ -96,7 +96,7 @@
                 <h5 class="chart-title">
                     <i class="fas fa-crosshairs"></i> Top 10 IP Malevoli
                 </h5>
-                <div class="chart-wrapper"><canvas id="topIPsChart"></canvas></div>
+                <canvas id="topIPsChart" height="280"></canvas>
             </div>
         </div>
         <div class="col-md-6">
@@ -104,7 +104,7 @@
                 <h5 class="chart-title">
                     <i class="fas fa-tools"></i> Remediation Status
                 </h5>
-                <div id="remediationChartArea"><div class="chart-wrapper"><canvas id="remediationChart"></canvas></div></div>
+                <div id="remediationChartArea"><canvas id="remediationChart" height="280"></canvas></div>
             </div>
         </div>
     </div>
@@ -182,7 +182,7 @@
 .kpi-score { border-top: 3px solid #58a6ff; }
 .kpi-score .kpi-value { color: #58a6ff; }
 
-/* CHART CONTAINERS - ALTEZZA FISSA */
+/* CHART CONTAINERS */
 .chart-container {
     background: #161b22;
     border-radius: 12px;
@@ -190,7 +190,6 @@
     border: 1px solid #30363d;
     box-shadow: 0 4px 6px rgba(0,0,0,0.3);
     margin-bottom: 20px;
-    position: relative;
 }
 .chart-title {
     color: #58a6ff;
@@ -204,20 +203,15 @@
     border-bottom: 1px solid #30363d;
 }
 
-/* Canvas wrapper con altezza fissa */
-.chart-wrapper {
-    position: relative;
-    height: 320px;
-    width: 100%;
-}
-.chart-wrapper canvas {
-    width: 100% !important;
-    height: 100% !important;
+/* Canvas con dimensioni fisse */
+canvas {
+    display: block;
+    max-width: 100%;
 }
 
-/* Messaggio "no data" per grafici vuoti */
+/* Messaggio "no data" */
 .chart-empty {
-    height: 320px;
+    height: 280px;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -331,15 +325,9 @@
 }
 .btn-pdf:hover { transform: translateY(-2px); box-shadow: 0 5px 15px rgba(245, 87, 108, 0.6); }
 
-/* RESPONSIVE */
-@media (max-width: 768px) {
-    .kpi-value { font-size: 1.5em; }
-    .chart-wrapper { height: 250px; }
-    .chart-empty { height: 250px; }
-}
-
 /* Scrollbar */
 .table-responsive::-webkit-scrollbar { width: 8px; height: 8px; }
+.table-responsive::-webkit-scrollbar-track { background: #0d1117; }
 .table-responsive::-webkit-scrollbar-track { background: #0d1117; }
 .table-responsive::-webkit-scrollbar-thumb { background: #30363d; border-radius: 4px; }
 .table-responsive::-webkit-scrollbar-thumb:hover { background: #58a6ff; }
@@ -385,6 +373,17 @@ function renderKPIs(totals) {
 }
 
 function renderDailyTrendChart(dailyData) {
+        // Distruggi canvas esistente per evitare sovrapposizioni
+    const oldCanvas = document.getElementById('dailyTrendChart');
+    if (oldCanvas) {
+        if (charts.dailytrend) {
+            charts.dailytrend.destroy();
+        }
+        const newCanvas = document.createElement('canvas');
+        newCanvas.id = 'dailyTrendChart';
+        newCanvas.height = 280;
+        oldCanvas.parentNode.replaceChild(newCanvas, oldCanvas);
+    }
     const ctx = document.getElementById('dailyTrendChart').getContext('2d');
     
     if (charts.daily) charts.daily.destroy();
@@ -430,7 +429,7 @@ function renderDailyTrendChart(dailyData) {
         },
         options: {
             responsive: true,
-            maintainAspectRatio: false,
+            aspectRatio: 1.5,
             plugins: {
                 legend: { 
                     position: 'top',
@@ -452,6 +451,17 @@ function renderDailyTrendChart(dailyData) {
 }
 
 function renderSeverityChart(totals) {
+        // Distruggi canvas esistente per evitare sovrapposizioni
+    const oldCanvas = document.getElementById('severityChart');
+    if (oldCanvas) {
+        if (charts.severity) {
+            charts.severity.destroy();
+        }
+        const newCanvas = document.createElement('canvas');
+        newCanvas.id = 'severityChart';
+        newCanvas.height = 280;
+        oldCanvas.parentNode.replaceChild(newCanvas, oldCanvas);
+    }
     const ctx = document.getElementById('severityChart').getContext('2d');
     
     if (charts.severity) charts.severity.destroy();
@@ -469,7 +479,7 @@ function renderSeverityChart(totals) {
         },
         options: {
             responsive: true,
-            maintainAspectRatio: false,
+            aspectRatio: 1.5,
             plugins: {
                 legend: { 
                     position: 'bottom',
@@ -485,6 +495,17 @@ function renderSeverityChart(totals) {
 }
 
 function renderTopIPsChart(topIPs) {
+        // Distruggi canvas esistente per evitare sovrapposizioni
+    const oldCanvas = document.getElementById('topIPsChart');
+    if (oldCanvas) {
+        if (charts.topips) {
+            charts.topips.destroy();
+        }
+        const newCanvas = document.createElement('canvas');
+        newCanvas.id = 'topIPsChart';
+        newCanvas.height = 280;
+        oldCanvas.parentNode.replaceChild(newCanvas, oldCanvas);
+    }
     const ctx = document.getElementById('topIPsChart').getContext('2d');
     
     if (charts.topIPs) charts.topIPs.destroy();
@@ -510,7 +531,7 @@ function renderTopIPsChart(topIPs) {
         options: {
             indexAxis: 'y',
             responsive: true,
-            maintainAspectRatio: false,
+            aspectRatio: 1.5,
             plugins: {
                 legend: { display: false }
             },
@@ -549,7 +570,7 @@ function renderRemediationChart(remediation) {
     }
     
     // Altrimenti mostra il grafico
-    area.innerHTML = '<div class="chart-wrapper"><canvas id="remediationChart"></canvas></div>';
+    area.innerHTML = '<canvas id="remediationChart" height="280"></canvas>';
     const ctx = document.getElementById('remediationChart').getContext('2d');
     
     if (charts.remediation) charts.remediation.destroy();
@@ -567,7 +588,7 @@ function renderRemediationChart(remediation) {
         },
         options: {
             responsive: true,
-            maintainAspectRatio: false,
+            aspectRatio: 1.5,
             plugins: {
                 legend: { 
                     position: 'bottom',
