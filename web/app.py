@@ -684,7 +684,7 @@ USA GLI STRUMENTI DISPONIBILI invece di rispondere solo teoricamente.
 
 # Cartelle corrette (assicurati che esistano su disco!)
 app.mount("/static", StaticFiles(directory="/opt/nanobot/web/static"), name="static")
-templates = Jinja2Templates(directory="/opt/nanobot/web/templates")
+templates = Jinja2Templates(directory="/opt/nanobot/web/templates", auto_reload=True)
 
 # Auto-Investigate Dashboard Router
 app.include_router(auto_investigate_router)
