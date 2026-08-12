@@ -11,9 +11,9 @@ MAX_INVESTIGATIONS_PER_HOUR = 5
 
 # === IP PIPELINE ===
 IP_PIPELINE_COMMANDS = [
-    {"cmd": "/osintip", "timeout": 30},
+    {"cmd": "/osintip", "timeout": 90},       # Aumentato: lookup multipli OSINT
     {"cmd": "/huntip", "timeout": 60},
-    {"cmd": "/incident", "timeout": 30},
+    {"cmd": "/incident", "timeout": 90},      # Aumentato: analisi incidenti
     {"cmd": "/statsanalyst", "timeout": 30},
     {"cmd": "/map", "timeout": 30},
     {"cmd": "/incident ai", "timeout": 60},
@@ -59,3 +59,7 @@ BASELINE_Z_THRESHOLD_CRITICAL = 3.0
 # === REPORT ===
 REPORT_DIR = "/opt/nanobot/data/investigations"
 TIMESTAMP_FORMAT = "%Y%m%d_%H%M%S"
+
+# === PARALLEL EXECUTION ===
+ENABLE_PARALLEL_EXECUTION = True  # Esegui comandi pipeline in parallelo
+MAX_CONCURRENT_COMMANDS = 5       # Max comandi paralleli (evita overload)

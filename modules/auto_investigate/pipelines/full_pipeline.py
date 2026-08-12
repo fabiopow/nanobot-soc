@@ -94,21 +94,33 @@ async def run_full_pipeline(target: str, force: bool = False, enable_fallback: b
             ("user", run_user_pipeline, target),
         ]
 
-    # Esegui ogni pipeline
-    for pipeline_name, pipeline_func, pipeline_target in pipelines_to_run:
-        logger.info(f"[FullPipeline] Eseguo pipeline: {pipeline_name}")
+    # Esegui pipeline in PARALLELO (speedup 2x)
+    logger.info(f"[FullPipeline] Eseguo {len(pipelines_to_run)} pipeline in parallelo")
+    
+    async def run_single_pipeline(pipeline_name, pipeline_func, pipeline_target):
+        logger.info(f"[FullPipeline] Avvio pipeline: {pipeline_name}")
         try:
             pipeline_result = await pipeline_func(pipeline_target)
-            results["pipelines"][pipeline_name] = {
+            logger.info(f"[FullPipeline] Completata pipeline: {pipeline_name}")
+            return pipeline_name, {
                 "status": "success",
                 "data": pipeline_result
             }
         except Exception as e:
             logger.error(f"[FullPipeline] Errore pipeline {pipeline_name}: {e}", exc_info=True)
-            results["pipelines"][pipeline_name] = {
+            return pipeline_name, {
                 "status": "error",
                 "error": str(e)
             }
+    
+    # Esegui tutte le pipeline in parallelo
+    gathered = await asyncio.gather(
+        *[run_single_pipeline(name, func, target) for name, func, target in pipelines_to_run]
+    )
+    
+    # Popola results
+    for pipeline_name, pipeline_result in gathered:
+        results["pipelines"][pipeline_name] = pipeline_result
 
     # FALLBACK: se tutte le pipeline falliscono, prova approccio base
     if enable_fallback:
