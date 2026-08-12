@@ -333,11 +333,12 @@ def generate_ciso_pdf(totals: dict, top_ips: list, incidents_details: list = Non
                     
                     # Info base
                     target = str(inc.get('target', 'N/A'))
-                    score = str(inc.get('score', 0))
+                    score_int = inc.get('score', 0)
+                    score_str = str(score_int)
                     date = str(inc.get('created', 'N/A'))[:16]
                     pdf.set_x(10)
                     pdf.set_font('Arial', '', 9)
-                    pdf.multi_cell(0, 5, f'Target: {target}  |  Score: {score}  |  Data: {date}')
+                    pdf.multi_cell(0, 5, f'Target: {target}  |  Score: {score_str}  |  Data: {date}')
                     pdf.ln(2)
                     pdf.set_x(10)
                     
@@ -402,11 +403,11 @@ def generate_ciso_pdf(totals: dict, top_ips: list, incidents_details: list = Non
                     
                     # Evidenze basate su score e classification
                     evidences = []
-                    if score >= 100:
-                        evidences.append(f'Target {target} ha score critico ({score})')
+                    if score_int >= 100:
+                        evidences.append(f'Target {target} ha score critico ({score_str})')
                         evidences.append('Multiple investigation reports correlati')
                         evidences.append('Possibile C2 communication o data exfiltration')
-                    elif score >= 50:
+                    elif score_int >= 50:
                         evidences.append(f'Target {target} mostra attivita anomala')
                         evidences.append('Pattern comportamentali sospetti rilevati')
                     else:
