@@ -599,10 +599,10 @@ function renderRemediation() {
                 <div class="command-box">${suggestion.command}</div>
                 <div style="font-size:.85em;opacity:.7;font-style:italic">${suggestion.description}</div>
                 <div class="mt-3">
-                    <button class="btn btn-success btn-sm me-2" onclick="executeRemediation('${suggestion.id}', '${suggestion.action}', '${suggestion.target}')">
+                    <button class="btn-execute btn-sm me-2" onclick="executeRemediation('${suggestion.id}', '${suggestion.action}', '${suggestion.target}')">
                         <i class="fas fa-play"></i> Esegui
                     </button>
-                    <button class="btn btn-outline-secondary btn-sm" onclick="skipRemediation('${suggestion.id}')">
+                    <button class="btn-skip btn-sm" onclick="skipRemediation('${suggestion.id}')">
                         <i class="fas fa-forward"></i> Skip
                     </button>
                 </div>
