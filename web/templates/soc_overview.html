@@ -135,36 +135,45 @@
 </div>
 
 <style>
-/* KPI CARDS */
+/* KPI CARDS - PIÙ SPAZIO E LEGGIBILITÀ */
 .kpi-card {
     background: linear-gradient(135deg, #161b22 0%, #0d1117 100%);
     border-radius: 12px;
-    padding: 20px;
+    padding: 25px 15px;
     text-align: center;
     border: 1px solid #30363d;
     transition: all 0.3s ease;
     box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+    min-height: 140px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
 }
 .kpi-card:hover {
     transform: translateY(-4px);
     box-shadow: 0 8px 16px rgba(0,0,0,0.4);
+    border-color: #58a6ff;
 }
 .kpi-value {
-    font-size: 2.5em;
+    font-size: 3em;
     font-weight: bold;
     line-height: 1;
-    margin-bottom: 8px;
+    margin-bottom: 10px;
 }
 .kpi-label {
-    font-size: 0.9em;
+    font-size: 0.85em;
     text-transform: uppercase;
     letter-spacing: 1px;
     color: #8b949e;
-    margin-bottom: 4px;
+    margin-bottom: 6px;
+    font-weight: 600;
 }
 .kpi-trend {
-    font-size: 0.8em;
+    font-size: 0.75em;
     font-weight: 600;
+    padding: 3px 8px;
+    border-radius: 4px;
+    display: inline-block;
 }
 .kpi-critical { border-top: 4px solid #ef4444; }
 .kpi-critical .kpi-value { color: #ef4444; }
@@ -177,31 +186,42 @@
 .kpi-score { border-top: 4px solid #58a6ff; }
 .kpi-score .kpi-value { color: #58a6ff; }
 
-/* CHART CONTAINERS */
+/* CHART CONTAINERS - PIÙ ALTEZZA E SPAZIO */
 .chart-container {
     background: #161b22;
     border-radius: 12px;
-    padding: 20px;
+    padding: 25px;
     border: 1px solid #30363d;
     box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+    margin-bottom: 20px;
+    min-height: 400px;
 }
 .chart-title {
     color: #58a6ff;
-    margin-bottom: 20px;
+    margin-bottom: 25px;
     font-size: 1.1em;
     font-weight: 600;
     display: flex;
     align-items: center;
     gap: 10px;
+    padding-bottom: 15px;
+    border-bottom: 1px solid #30363d;
 }
 
-/* TABLE */
+/* Canvas responsivo */
+canvas {
+    max-width: 100%;
+    height: auto !important;
+}
+
+/* TABLE - SCROLLING E OVERFLOW */
 .table-container {
     background: #161b22;
     border-radius: 12px;
-    padding: 20px;
+    padding: 25px;
     border: 1px solid #30363d;
     box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+    margin-bottom: 20px;
 }
 .table-title {
     color: #58a6ff;
@@ -211,18 +231,60 @@
     display: flex;
     align-items: center;
     gap: 10px;
+    padding-bottom: 15px;
+    border-bottom: 1px solid #30363d;
+}
+.table-responsive {
+    max-height: 500px;
+    overflow-y: auto;
+    overflow-x: auto;
 }
 .table-dark {
     background: #0d1117 !important;
+    color: #fff !important;
 }
 .table-dark thead {
     background: #21262d !important;
+    position: sticky;
+    top: 0;
+    z-index: 10;
+}
+.table-dark tbody tr {
+    border-bottom: 1px solid #30363d;
 }
 .table-dark tbody tr:hover {
     background: #1c2333 !important;
 }
+.table-dark td {
+    padding: 12px 8px;
+    vertical-align: middle;
+}
 
-/* BUTTONS (stessi di incidents) */
+/* IP addresses con ellipsis */
+.ip-cell {
+    max-width: 200px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-family: monospace;
+    color: #58a6ff;
+}
+
+/* Badges severity */
+.badge-severity {
+    display: inline-block;
+    padding: 4px 10px;
+    border-radius: 4px;
+    font-weight: bold;
+    font-size: 0.8em;
+    text-transform: uppercase;
+}
+.badge-CRITICAL { background: #ef4444; color: #fff; }
+.badge-HIGH { background: #f97316; color: #fff; }
+.badge-MEDIUM { background: #eab308; color: #000; }
+.badge-LOW { background: #3b82f6; color: #fff; }
+
+/* BUTTONS */
 .btn-refresh {
     background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
     color: white;
@@ -234,6 +296,7 @@
     transition: all 0.3s ease;
     text-transform: uppercase;
     letter-spacing: 0.5px;
+    font-size: 0.9em;
 }
 .btn-refresh:hover {
     transform: translateY(-2px);
@@ -251,10 +314,34 @@
     transition: all 0.3s ease;
     text-transform: uppercase;
     letter-spacing: 0.5px;
+    font-size: 0.9em;
 }
 .btn-pdf:hover {
     transform: translateY(-2px);
     box-shadow: 0 6px 20px rgba(245, 87, 108, 0.6);
+}
+
+/* RESPONSIVE */
+@media (max-width: 768px) {
+    .kpi-value { font-size: 2em; }
+    .chart-container { min-height: 300px; padding: 15px; }
+    .btn-refresh, .btn-pdf { padding: 8px 16px; font-size: 0.8em; }
+}
+
+/* Scrollbar custom */
+.table-responsive::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+}
+.table-responsive::-webkit-scrollbar-track {
+    background: #0d1117;
+}
+.table-responsive::-webkit-scrollbar-thumb {
+    background: #30363d;
+    border-radius: 4px;
+}
+.table-responsive::-webkit-scrollbar-thumb:hover {
+    background: #58a6ff;
 }
 </style>
 
@@ -483,7 +570,7 @@ function renderTopIPsTable(topIPs) {
     tbody.innerHTML = topIPs.map((ip, idx) => `
         <tr>
             <td><strong>${idx + 1}</strong></td>
-            <td><code style="color:#58a6ff">${ip.target}</code></td>
+            <td><div class="ip-cell" title="${ip.target}">${ip.target}</div></td>
             <td><span class="badge bg-primary">${ip.count}</span></td>
             <td><strong>${ip.max_score}</strong></td>
             <td><span class="badge-severity badge-${ip.severity}">${ip.severity || 'N/A'}</span></td>
