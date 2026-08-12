@@ -125,75 +125,70 @@ async def get_stats():
 async def get_ciso_overview():
     """
     Dati aggregati per CISO Dashboard - ultimi 7 giorni
+    Usa detect_incidents() per ottenere dati reali
     """
     try:
         from datetime import datetime, timedelta
-        import sqlite3
         
-        db_path = "/opt/nanobot/data/auto_investigate.db"
-        conn = sqlite3.connect(db_path)
-        conn.row_factory = sqlite3.Row
-        cur = conn.cursor()
+        # Ottieni tutti gli incidenti usando la stessa logica della Incident Console
+        incidents = detect_incidents()
         
-        seven_days_ago = (datetime.now() - timedelta(days=7)).strftime("%Y-%m-%d %H:%M:%S")
+        # Filtra ultimi 7 giorni
+        seven_days_ago = datetime.now() - timedelta(days=7)
+        recent_incidents = []
         
-        # 1. Incidenti ultimi 7 giorni (per giorno)
-        cur.execute("""
-            SELECT DATE(created_at) as date, COUNT(*) as count,
-                   SUM(CASE WHEN classification='CRITICAL' THEN 1 ELSE 0 END) as critical,
-                   SUM(CASE WHEN classification='HIGH' THEN 1 ELSE 0 END) as high,
-                   SUM(CASE WHEN classification='MEDIUM' THEN 1 ELSE 0 END) as medium,
-                   SUM(CASE WHEN classification='LOW' THEN 1 ELSE 0 END) as low
-            FROM incidents 
-            WHERE created_at >= ?
-            GROUP BY DATE(created_at)
-            ORDER BY date
-        """, (seven_days_ago,))
+        for inc in incidents:
+            try:
+                created = datetime.fromisoformat(inc.get('created', '').replace('Z', '+00:00'))
+                if created >= seven_days_ago:
+                    recent_incidents.append(inc)
+            except:
+                # Se non riesce a parsare la data, includi comunque
+                recent_incidents.append(inc)
         
-        daily_incidents = [dict(row) for row in cur.fetchall()]
+        # Aggrega per giorno
+        daily_data = {}
+        for inc in recent_incidents:
+            try:
+                date_str = inc.get('created', '')[:10]  # YYYY-MM-DD
+                if date_str not in daily_data:
+                    daily_data[date_str] = {'date': date_str, 'count': 0, 'critical': 0, 'high': 0, 'medium': 0, 'low': 0}
+                daily_data[date_str]['count'] += 1
+                
+                sev = inc.get('classification', '').upper()
+                if sev == 'CRITICAL':
+                    daily_data[date_str]['critical'] += 1
+                elif sev == 'HIGH':
+                    daily_data[date_str]['high'] += 1
+                elif sev == 'MEDIUM':
+                    daily_data[date_str]['medium'] += 1
+                elif sev == 'LOW':
+                    daily_data[date_str]['low'] += 1
+            except:
+                pass
         
-        # 2. Top 10 IP malevoli
-        cur.execute("""
-            SELECT target, COUNT(*) as count, MAX(score) as max_score,
-                   MAX(classification) as severity
-            FROM incidents 
-            WHERE created_at >= ?
-            GROUP BY target
-            ORDER BY count DESC
-            LIMIT 10
-        """, (seven_days_ago,))
+        daily_incidents = sorted(daily_data.values(), key=lambda x: x['date'])
         
-        top_ips = [dict(row) for row in cur.fetchall()]
+        # Top IP
+        ip_counts = {}
+        for inc in recent_incidents:
+            target = inc.get('target', 'Unknown')
+            if target not in ip_counts:
+                ip_counts[target] = {'target': target, 'count': 0, 'max_score': 0, 'severity': inc.get('classification', 'LOW')}
+            ip_counts[target]['count'] += 1
+            ip_counts[target]['max_score'] = max(ip_counts[target]['max_score'], inc.get('score', 0))
         
-        # 3. Totale incidenti e breakdown
-        cur.execute("""
-            SELECT COUNT(*) as total,
-                   SUM(CASE WHEN classification='CRITICAL' THEN 1 ELSE 0 END) as critical,
-                   SUM(CASE WHEN classification='HIGH' THEN 1 ELSE 0 END) as high,
-                   SUM(CASE WHEN classification='MEDIUM' THEN 1 ELSE 0 END) as medium,
-                   SUM(CASE WHEN classification='LOW' THEN 1 ELSE 0 END) as low,
-                   AVG(score) as avg_score
-            FROM incidents 
-            WHERE created_at >= ?
-        """, (seven_days_ago,))
+        top_ips = sorted(ip_counts.values(), key=lambda x: x['count'], reverse=True)[:10]
         
-        totals = dict(cur.fetchone())
-        
-        # 4. Remediation stats (se tabella esiste)
-        remediation_stats = {"executed": 0, "pending": 0, "failed": 0}
-        try:
-            cur.execute("""
-                SELECT status, COUNT(*) as count
-                FROM remediation_actions
-                WHERE executed_at >= ?
-                GROUP BY status
-            """, (seven_days_ago,))
-            for row in cur.fetchall():
-                remediation_stats[row['status']] = row['count']
-        except:
-            pass  # Tabella non esiste
-        
-        conn.close()
+        # Totals
+        totals = {
+            'total': len(recent_incidents),
+            'critical': sum(1 for i in recent_incidents if i.get('classification') == 'CRITICAL'),
+            'high': sum(1 for i in recent_incidents if i.get('classification') == 'HIGH'),
+            'medium': sum(1 for i in recent_incidents if i.get('classification') == 'MEDIUM'),
+            'low': sum(1 for i in recent_incidents if i.get('classification') == 'LOW'),
+            'avg_score': sum(i.get('score', 0) for i in recent_incidents) / max(len(recent_incidents), 1)
+        }
         
         return {
             "success": True,
@@ -202,13 +197,14 @@ async def get_ciso_overview():
                 "daily_incidents": daily_incidents,
                 "top_ips": top_ips,
                 "totals": totals,
-                "remediation": remediation_stats,
+                "remediation": {"executed": 0, "pending": 0, "failed": 0},
                 "generated_at": datetime.now().isoformat()
             }
         }
         
     except Exception as e:
-        return {"success": False, "error": str(e)}
+        import traceback
+        return {"success": False, "error": str(e), "traceback": traceback.format_exc()}
 
 
 @router.get("/auto-investigate/api/schedules")
