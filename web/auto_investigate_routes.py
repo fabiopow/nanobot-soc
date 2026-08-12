@@ -28,6 +28,14 @@ DB_PATH = "/opt/nanobot/data/nanobot_soc.db"
 # ============================================================
 @router.get("/auto-investigate", response_class=HTMLResponse)
 async def auto_investigate_dashboard(request: Request):
+    response = templates.TemplateResponse("auto_investigate_dashboard.html", {"request": request})
+    response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
+    response.headers["Pragma"] = "no-cache"
+    response.headers["Expires"] = "0"
+    return response
+
+@router.get("/auto-investigate-disabled")
+async def disabled():
     """Pagina principale della dashboard Auto-Investigate"""
     return templates.TemplateResponse(
         "auto_investigate_dashboard.html",
