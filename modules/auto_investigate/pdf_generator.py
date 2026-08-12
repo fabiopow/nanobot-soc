@@ -1,6 +1,6 @@
 """
 PDF Generator: genera report professionali in formato PDF
-Usa fpdf2 (più leggero e affidabile di weasyprint)
+Usa fpdf2 per generazione PDF affidabile
 """
 import logging
 from datetime import datetime

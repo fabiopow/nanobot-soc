@@ -1,0 +1,14 @@
+🔍 **AUTO-INVESTIGAZIONE BASELINE**
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+🎯 **Target**: `66.132.195.89`
+📅 **Data**: 2026-08-12 01:27:26
+⚡ **Trigger**: BASELINE_ANALYSIS
+🔴 **Severity**: analysis
+
+**📊 ANALISI BASELINE**
+⚠️ Nessun evento recente per `66.132.195.89` nelle ultime 2 ore.
+
+Impossibile calcolare deviazione dalla baseline.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+✅ **Investigazione baseline completata**

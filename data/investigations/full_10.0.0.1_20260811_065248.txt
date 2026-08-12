@@ -1,0 +1,24 @@
+# 🚨 Report Investigazione
+
+**Data**: 2026-08-11 06:52:48
+**Target**: `10.0.0.1`
+**Trigger**: FULL_INVESTIGATION
+**Severity**: CRITICAL
+
+## 📊 OSINT
+
+- IP reputation: MALICIOUS
+- Known C2 server
+- Multiple threat feeds
+
+## 🎯 Hunting
+
+- JA3 fingerprint sospetto rilevato
+- DNS tunneling detected
+- Beaconing pattern identificato
+
+## 📈 UBA
+
+- Risk score: 95/100
+- Anomaly detection: HIGH
+- Behavioral drift: CRITICAL

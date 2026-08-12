@@ -7,10 +7,11 @@
       "time": "03:00",
       "pipeline": "full",
       "auto_discovery": false,
-      "next_run": "2026-08-11T03:00:00",
+      "next_run": "2026-08-12T03:00:00",
       "created": "2026-08-10T04:25:24.913424",
-      "last_run": null,
-      "enabled": true
+      "last_run": "2026-08-11T03:02:17.839967",
+      "enabled": true,
+      "last_error": null
     },
     {
       "id": "sched_5070c8b0",
@@ -32,9 +33,9 @@
       "time": "05:00",
       "pipeline": "baseline",
       "auto_discovery": true,
-      "next_run": "2026-08-11T05:00:00",
+      "next_run": "2026-08-13T05:00:00",
       "created": "2026-08-10T23:48:42.811144",
-      "last_run": null,
+      "last_run": "2026-08-12T01:27:26.818751",
       "last_error": null,
       "enabled": true
     }

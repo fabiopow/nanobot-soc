@@ -213,6 +213,16 @@ function skipS(id){var c=document.getElementById("sc-"+id);if(c){c.style.opacity
 function closeDet(){CI=null;if(IN){IN.destroy();IN=null;}}
 
 loadInc();
+
+function downloadPDF() {
+    if (!currentIncident) {
+        alert("Nessun incidente selezionato");
+        return;
+    }
+    const url = "/auto-investigate/api/incidents/" + currentIncident.id + "/pdf";
+    window.open(url, "_blank");
+}
+
 </script>
 {% endblock %}
 

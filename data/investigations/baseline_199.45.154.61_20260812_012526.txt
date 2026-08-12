@@ -1,0 +1,14 @@
+🔍 **AUTO-INVESTIGAZIONE BASELINE**
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+🎯 **Target**: `199.45.154.61`
+📅 **Data**: 2026-08-12 01:25:26
+⚡ **Trigger**: BASELINE_ANALYSIS
+🔴 **Severity**: analysis
+
+**📊 ANALISI BASELINE**
+⚠️ Nessun evento recente per `199.45.154.61` nelle ultime 2 ore.
+
+Impossibile calcolare deviazione dalla baseline.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+✅ **Investigazione baseline completata**
