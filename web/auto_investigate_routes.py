@@ -254,8 +254,8 @@ async def export_ciso_pdf():
         
         top_ips = sorted(ip_counts.values(), key=lambda x: x['count'], reverse=True)[:10]
         
-        # Genera PDF
-        pdf_bytes = generate_ciso_pdf(totals, top_ips)
+        # Genera PDF con dettagli completi
+        pdf_bytes = generate_ciso_pdf(totals, top_ips, recent_incidents)
         
         return Response(
             content=pdf_bytes,
