@@ -69,3 +69,7 @@ ENABLE_ADAPTIVE_TIMEOUT = True
 TIMEOUT_MIN = 30          # Timeout minimo (secondi)
 TIMEOUT_MAX = 180         # Timeout massimo (secondi)
 TIMEOUT_BASE_MULTIPLIER = 1.0  # Moltiplicatore base
+
+# === SMART SKIPPING ===
+ENABLE_SMART_SKIPPING = True      # Evita esecuzioni duplicate
+SMART_CACHE_TTL_MINUTES = 5       # Cache risultati per 5 minuti

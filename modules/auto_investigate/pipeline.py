@@ -9,6 +9,7 @@ from typing import Dict, List, Optional
 from .config import IP_PIPELINE_COMMANDS, ENABLE_PARALLEL_EXECUTION, MAX_CONCURRENT_COMMANDS
 from .cooldown import set_cooldown
 from .adaptive_timeout import get_timeout_manager
+from .smart_cache import get_smart_cache
 
 logger = logging.getLogger(__name__)
 
