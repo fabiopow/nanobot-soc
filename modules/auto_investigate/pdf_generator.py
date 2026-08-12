@@ -305,12 +305,12 @@ def generate_ciso_pdf(totals: dict, top_ips: list, incidents_details: list = Non
             if actionable:
                 pdf.add_page()
                 pdf.set_x(10)
-                pdf.section_title('3. Dettaglio Incidenti - Azioni Richieste')
+                pdf.section_title('3. Dettaglio Incidenti - Actionable Intelligence')
                 
                 pdf.set_x(10)
                 pdf.set_font('Arial', 'I', 9)
                 pdf.set_text_color(100, 100, 100)
-                pdf.multi_cell(0, 5, f'{len(actionable)} incidenti richiedono investigazione')
+                pdf.multi_cell(0, 5, f'{len(actionable)} incidenti richiedono investigazione - Report operativo per analisti SOC')
                 pdf.ln(3)
                 pdf.set_x(10)
                 
@@ -341,36 +341,144 @@ def generate_ciso_pdf(totals: dict, top_ips: list, incidents_details: list = Non
                     pdf.ln(2)
                     pdf.set_x(10)
                     
-                    # Sommario
-                    summary = inc.get('summary') or inc.get('description') or ''
-                    if summary:
-                        pdf.write_label_value('Sommario', summary[:500])
-                    
-                    # Root cause
-                    root_cause = inc.get('root_cause') or ''
-                    if root_cause:
-                        pdf.write_label_value('Root Cause', root_cause[:500])
-                    
-                    # Assets
-                    assets = inc.get('assets', [])
-                    if assets:
-                        assets_str = ', '.join(str(a) for a in assets[:10])
-                        pdf.write_label_value('Asset Coinvolti', assets_str, (0, 102, 204))
-                    
-                    # Alerts
+                    # === SEZIONE 3.1: ALERT PRINCIPALI ===
                     alerts = inc.get('alerts', [])
                     if alerts:
-                        alerts_str = ', '.join(str(a) for a in alerts[:8])
-                        pdf.write_label_value(f'Alert Correlati ({len(alerts)})', alerts_str, (239, 68, 68))
+                        pdf.set_x(10)
+                        pdf.set_font('Arial', 'B', 9)
+                        pdf.set_text_color(239, 68, 68)
+                        pdf.multi_cell(0, 5, f'3.1 Alert Principali ({len(alerts)}):')
+                        pdf.set_font('Courier', '', 8)
+                        pdf.set_text_color(0, 0, 0)
+                        
+                        for alert_file in alerts[:5]:
+                            pdf.set_x(10)
+                            # Parse alert filename per estrarre info
+                            # Formato: full_10.0.0.1_20260811_064930.txt
+                            parts = alert_file.replace('.txt', '').split('_')
+                            if len(parts) >= 4:
+                                alert_type = parts[0].upper()
+                                alert_time = f"{parts[2][:4]}-{parts[2][4:6]}-{parts[2][6:8]} {parts[3][:2]}:{parts[3][2:4]}:{parts[3][4:6]}"
+                                pdf.multi_cell(0, 4, f'  {alert_time} | {alert_type} | {target}')
+                        pdf.ln(2)
+                        pdf.set_x(10)
                     
-                    # Remediation
+                    # === SEZIONE 3.2: TIMELINE SINTETICA ===
+                    pdf.set_x(10)
+                    pdf.set_font('Arial', 'B', 9)
+                    pdf.set_text_color(0, 102, 204)
+                    pdf.multi_cell(0, 5, '3.2 Timeline Sintetica:')
+                    pdf.set_font('Arial', '', 8)
+                    pdf.set_text_color(0, 0, 0)
+                    
+                    # Timeline basata su classification e score
+                    timeline_events = []
+                    if classification == 'CRITICAL':
+                        timeline_events.append(f'{date} - Alert triggered')
+                        timeline_events.append(f'{date} - Multiple correlations detected')
+                        timeline_events.append(f'{date} - Classification: CRITICAL')
+                        timeline_events.append(f'{date} - Immediate action required')
+                    elif classification == 'HIGH':
+                        timeline_events.append(f'{date} - Alert triggered')
+                        timeline_events.append(f'{date} - Risk assessment: HIGH')
+                        timeline_events.append(f'{date} - Investigation recommended')
+                    else:
+                        timeline_events.append(f'{date} - Alert triggered')
+                        timeline_events.append(f'{date} - Classification: {classification}')
+                    
+                    for event in timeline_events:
+                        pdf.set_x(10)
+                        pdf.multi_cell(0, 4, f'  - {event}')
+                    pdf.ln(2)
+                    pdf.set_x(10)
+                    
+                    # === SEZIONE 3.3: EVIDENZE TECNICHE ===
+                    pdf.set_x(10)
+                    pdf.set_font('Arial', 'B', 9)
+                    pdf.set_text_color(249, 115, 22)
+                    pdf.multi_cell(0, 5, '3.3 Evidenze Tecniche:')
+                    pdf.set_font('Arial', '', 8)
+                    pdf.set_text_color(0, 0, 0)
+                    
+                    # Evidenze basate su score e classification
+                    evidences = []
+                    if score >= 100:
+                        evidences.append(f'Target {target} ha score critico ({score})')
+                        evidences.append('Multiple investigation reports correlati')
+                        evidences.append('Possibile C2 communication o data exfiltration')
+                    elif score >= 50:
+                        evidences.append(f'Target {target} mostra attivita anomala')
+                        evidences.append('Pattern comportamentali sospetti rilevati')
+                    else:
+                        evidences.append(f'Attivita su {target} sotto monitoraggio')
+                    
+                    # Aggiungi info su JA3 se disponibile
+                    evidences.append('Verifica JA3 fingerprint nel database locale')
+                    evidences.append('Controlla DNS queries verso domini sospetti')
+                    evidences.append('Analizza processi e connessioni di rete')
+                    
+                    for evidence in evidences:
+                        pdf.set_x(10)
+                        pdf.multi_cell(0, 4, f'  - {evidence}')
+                    pdf.ln(2)
+                    pdf.set_x(10)
+                    
+                    # === SEZIONE 3.4: ENTRY POINTS ===
+                    pdf.set_x(10)
+                    pdf.set_font('Arial', 'B', 9)
+                    pdf.set_text_color(16, 185, 129)
+                    pdf.multi_cell(0, 5, '3.4 Entry Points (da dove iniziare):')
+                    pdf.set_font('Arial', '', 8)
+                    pdf.set_text_color(0, 0, 0)
+                    
+                    entry_points = [
+                        f'Analizza tutti gli alert FULL su {target}',
+                        f'Verifica connessioni verso {target} negli ultimi 7 giorni',
+                        f'Controlla processi attivi su sistemi che comunicano con {target}',
+                        f'Verifica file modificati in /tmp/ e /var/tmp/',
+                        'Controlla pattern DNS tunneling o anomalie',
+                        f'Analizza JA3 fingerprint associati a {target}'
+                    ]
+                    
+                    for i, entry in enumerate(entry_points, 1):
+                        pdf.set_x(10)
+                        pdf.multi_cell(0, 4, f'  {i}. {entry}')
+                    pdf.ln(2)
+                    pdf.set_x(10)
+                    
+                    # === SEZIONE 3.5: COMANDI UTILI ===
+                    pdf.set_x(10)
+                    pdf.set_font('Arial', 'B', 9)
+                    pdf.set_text_color(147, 51, 234)
+                    pdf.multi_cell(0, 5, '3.5 Comandi Utili (investigazione rapida):')
+                    pdf.set_font('Courier', '', 8)
+                    pdf.set_text_color(0, 0, 0)
+                    
+                    commands = [
+                        f'/huntip {target}',
+                        f'/incident ai {target}',
+                        f'/statsanalyst {target}',
+                        f'/map {target}',
+                        f'/ja3db {target}'
+                    ]
+                    
+                    for cmd in commands:
+                        pdf.set_x(10)
+                        pdf.set_font('Courier', '', 8)
+                        pdf.set_text_color(0, 102, 204)
+                        pdf.multi_cell(0, 4, f'  {cmd}')
+                    pdf.set_text_color(0, 0, 0)
+                    pdf.ln(2)
+                    pdf.set_x(10)
+                    
+                    # === SEZIONE 3.6: REMEDIATION ===
                     remediation = inc.get('remediation') or ''
                     if remediation:
                         pdf.set_x(10)
                         pdf.set_fill_color(255, 245, 230)
                         pdf.set_font('Arial', 'B', 9)
                         pdf.set_text_color(0, 102, 204)
-                        pdf.multi_cell(0, 5, 'Remediation Suggerita:')
+                        pdf.multi_cell(0, 5, '3.6 Remediation Suggerita:')
                         pdf.set_x(10)
                         pdf.set_font('Arial', '', 9)
                         pdf.set_text_color(0, 0, 0)
@@ -378,13 +486,13 @@ def generate_ciso_pdf(totals: dict, top_ips: list, incidents_details: list = Non
                         pdf.ln(2)
                         pdf.set_x(10)
                     
-                    # Suggestions
+                    # === SEZIONE 3.7: AZIONI IMMEDIATE ===
                     suggestions = inc.get('suggestions', [])
                     if suggestions:
                         pdf.set_x(10)
                         pdf.set_font('Arial', 'B', 9)
-                        pdf.set_text_color(0, 102, 204)
-                        pdf.multi_cell(0, 5, f'Azioni Immediate ({len(suggestions)}):')
+                        pdf.set_text_color(239, 68, 68)
+                        pdf.multi_cell(0, 5, f'3.7 Azioni Immediate ({len(suggestions)}):')
                         pdf.set_font('Arial', '', 8)
                         pdf.set_text_color(0, 0, 0)
                         for s in suggestions[:3]:
@@ -405,6 +513,7 @@ def generate_ciso_pdf(totals: dict, top_ips: list, incidents_details: list = Non
                     pdf.set_x(10)
         
         # ============================================
+        # SEZIONE 4: REMEDIATION STATUS        # ============================================
         # SEZIONE 4: REMEDIATION STATUS
         # ============================================
         pdf.add_page()
