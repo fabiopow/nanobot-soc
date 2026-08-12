@@ -7,9 +7,9 @@
       "time": "03:00",
       "pipeline": "full",
       "auto_discovery": false,
-      "next_run": "2026-08-12T03:00:00",
+      "next_run": "2026-08-13T03:00:00",
       "created": "2026-08-10T04:25:24.913424",
-      "last_run": "2026-08-11T03:02:17.839967",
+      "last_run": "2026-08-12T21:17:05.201620",
       "enabled": true,
       "last_error": null
     },

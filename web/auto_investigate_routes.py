@@ -120,6 +120,97 @@ async def get_stats():
 # ============================================================
 # API: SCHEDULAZIONI
 # ============================================================
+
+@router.get("/auto-investigate/api/ciso-overview")
+async def get_ciso_overview():
+    """
+    Dati aggregati per CISO Dashboard - ultimi 7 giorni
+    """
+    try:
+        from datetime import datetime, timedelta
+        import sqlite3
+        
+        db_path = "/opt/nanobot/data/auto_investigate.db"
+        conn = sqlite3.connect(db_path)
+        conn.row_factory = sqlite3.Row
+        cur = conn.cursor()
+        
+        seven_days_ago = (datetime.now() - timedelta(days=7)).strftime("%Y-%m-%d %H:%M:%S")
+        
+        # 1. Incidenti ultimi 7 giorni (per giorno)
+        cur.execute("""
+            SELECT DATE(created_at) as date, COUNT(*) as count,
+                   SUM(CASE WHEN classification='CRITICAL' THEN 1 ELSE 0 END) as critical,
+                   SUM(CASE WHEN classification='HIGH' THEN 1 ELSE 0 END) as high,
+                   SUM(CASE WHEN classification='MEDIUM' THEN 1 ELSE 0 END) as medium,
+                   SUM(CASE WHEN classification='LOW' THEN 1 ELSE 0 END) as low
+            FROM incidents 
+            WHERE created_at >= ?
+            GROUP BY DATE(created_at)
+            ORDER BY date
+        """, (seven_days_ago,))
+        
+        daily_incidents = [dict(row) for row in cur.fetchall()]
+        
+        # 2. Top 10 IP malevoli
+        cur.execute("""
+            SELECT target, COUNT(*) as count, MAX(score) as max_score,
+                   MAX(classification) as severity
+            FROM incidents 
+            WHERE created_at >= ?
+            GROUP BY target
+            ORDER BY count DESC
+            LIMIT 10
+        """, (seven_days_ago,))
+        
+        top_ips = [dict(row) for row in cur.fetchall()]
+        
+        # 3. Totale incidenti e breakdown
+        cur.execute("""
+            SELECT COUNT(*) as total,
+                   SUM(CASE WHEN classification='CRITICAL' THEN 1 ELSE 0 END) as critical,
+                   SUM(CASE WHEN classification='HIGH' THEN 1 ELSE 0 END) as high,
+                   SUM(CASE WHEN classification='MEDIUM' THEN 1 ELSE 0 END) as medium,
+                   SUM(CASE WHEN classification='LOW' THEN 1 ELSE 0 END) as low,
+                   AVG(score) as avg_score
+            FROM incidents 
+            WHERE created_at >= ?
+        """, (seven_days_ago,))
+        
+        totals = dict(cur.fetchone())
+        
+        # 4. Remediation stats (se tabella esiste)
+        remediation_stats = {"executed": 0, "pending": 0, "failed": 0}
+        try:
+            cur.execute("""
+                SELECT status, COUNT(*) as count
+                FROM remediation_actions
+                WHERE executed_at >= ?
+                GROUP BY status
+            """, (seven_days_ago,))
+            for row in cur.fetchall():
+                remediation_stats[row['status']] = row['count']
+        except:
+            pass  # Tabella non esiste
+        
+        conn.close()
+        
+        return {
+            "success": True,
+            "data": {
+                "period": "7_days",
+                "daily_incidents": daily_incidents,
+                "top_ips": top_ips,
+                "totals": totals,
+                "remediation": remediation_stats,
+                "generated_at": datetime.now().isoformat()
+            }
+        }
+        
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
 @router.get("/auto-investigate/api/schedules")
 async def get_schedules():
     """Ritorna tutte le schedulazioni attive"""
@@ -2509,3 +2600,11 @@ async def get_incident_pdf(incident_id: str):
     except Exception as e:
         logger.error(f"[PDF Endpoint] Errore: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=f"Errore: {str(e)}")
+
+@router.get("/soc-overview", response_class=HTMLResponse)
+async def soc_overview(request: Request):
+    """SOC Overview - CISO Dashboard"""
+    response = templates.TemplateResponse("soc_overview.html", {"request": request})
+    response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
+    return response
+
