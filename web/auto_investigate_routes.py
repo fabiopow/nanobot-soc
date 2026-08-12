@@ -207,6 +207,70 @@ async def get_ciso_overview():
         return {"success": False, "error": str(e), "traceback": traceback.format_exc()}
 
 
+
+@router.get("/auto-investigate/api/ciso-overview/pdf")
+async def export_ciso_pdf():
+    """
+    Genera PDF executive report della SOC Overview
+    """
+    try:
+        from datetime import datetime, timedelta
+        from modules.auto_investigate.pdf_generator import generate_ciso_pdf
+        
+        # Ottieni dati usando stessa logica della dashboard
+        incidents = detect_incidents()
+        
+        # Filtra ultimi 7 giorni
+        seven_days_ago = datetime.now() - timedelta(days=7)
+        recent_incidents = []
+        
+        for inc in incidents:
+            try:
+                created = datetime.fromisoformat(inc.get('created', '').replace('Z', '+00:00'))
+                if created >= seven_days_ago:
+                    recent_incidents.append(inc)
+            except:
+                recent_incidents.append(inc)
+        
+        # Aggrega dati per PDF
+        totals = {
+            'total': len(recent_incidents),
+            'critical': sum(1 for i in recent_incidents if i.get('classification') == 'CRITICAL'),
+            'high': sum(1 for i in recent_incidents if i.get('classification') == 'HIGH'),
+            'medium': sum(1 for i in recent_incidents if i.get('classification') == 'MEDIUM'),
+            'low': sum(1 for i in recent_incidents if i.get('classification') == 'LOW'),
+            'benign': sum(1 for i in recent_incidents if i.get('classification') == 'BENIGN'),
+            'avg_score': sum(i.get('score', 0) for i in recent_incidents) / max(len(recent_incidents), 1)
+        }
+        
+        # Top 10 IP
+        ip_counts = {}
+        for inc in recent_incidents:
+            target = inc.get('target', 'Unknown')
+            if target not in ip_counts:
+                ip_counts[target] = {'target': target, 'count': 0, 'max_score': 0, 'severity': inc.get('classification', 'LOW')}
+            ip_counts[target]['count'] += 1
+            ip_counts[target]['max_score'] = max(ip_counts[target]['max_score'], inc.get('score', 0))
+        
+        top_ips = sorted(ip_counts.values(), key=lambda x: x['count'], reverse=True)[:10]
+        
+        # Genera PDF
+        pdf_bytes = generate_ciso_pdf(totals, top_ips)
+        
+        return Response(
+            content=pdf_bytes,
+            media_type="application/pdf",
+            headers={
+                "Content-Disposition": f"attachment; filename=SOC_Overview_{datetime.now().strftime('%Y%m%d')}.pdf"
+            }
+        )
+        
+    except Exception as e:
+        import traceback
+        logger.error(f"[CISO PDF] Errore: {e}", exc_info=True)
+        return {"success": False, "error": str(e), "traceback": traceback.format_exc()}
+
+
 @router.get("/auto-investigate/api/schedules")
 async def get_schedules():
     """Ritorna tutte le schedulazioni attive"""
