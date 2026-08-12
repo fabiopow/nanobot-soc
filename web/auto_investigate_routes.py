@@ -2,14 +2,17 @@
 Auto-Investigate Dashboard Routes
 FastAPI router per la dashboard di auto-investigation
 """
-from fastapi import APIRouter, Request
-from fastapi.responses import JSONResponse, HTMLResponse
+from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import JSONResponse, HTMLResponse, Response
 from fastapi.templating import Jinja2Templates
+import logging
 import os
 import json
 import sqlite3
 from datetime import datetime
 from typing import List, Dict
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter()
 templates = Jinja2Templates(directory="/opt/nanobot/web/templates")
@@ -2459,19 +2462,23 @@ async def get_incident_graph(incident_id: str):
         return {"success": False, "error": str(e), "traceback": traceback.format_exc()}
 
 
-@router.get("/api/incidents/{incident_id}/pdf")
+@router.get("/auto-investigate/api/incidents/{incident_id}/pdf")
 async def get_incident_pdf(incident_id: str):
     """
     Genera e scarica report PDF per un incidente.
     """
     try:
-        from modules.auto_investigate.incident_manager import load_incident
         from modules.auto_investigate.pdf_generator import generate_pdf_report
         
-        # Carica incidente
-        incident = load_incident(incident_id)
+        # Carica incidente usando detect_incidents (come altri endpoint)
+        incidents = detect_incidents()
+        incident = next((i for i in incidents if i["id"] == incident_id), None)
+        
         if not incident:
             raise HTTPException(status_code=404, detail="Incidente non trovato")
+        
+        # Genera suggerimenti remediation per il PDF
+        incident["suggestions"] = generate_remediation_suggestions(incident)
         
         # Genera PDF
         pdf_bytes = generate_pdf_report(incident)
