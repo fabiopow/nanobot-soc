@@ -123,6 +123,7 @@ def generate_pdf_report(incident: dict) -> bytes:
 
 
 
+
 def generate_ciso_pdf(totals: dict, top_ips: list, incidents_details: list = None) -> bytes:
     """
     Genera PDF executive report SOC Overview per CISO + dettagli operativi per analisti
@@ -134,9 +135,11 @@ def generate_ciso_pdf(totals: dict, top_ips: list, incidents_details: list = Non
     
     class CISOPDF(FPDF):
         def header(self):
+            self.set_x(10)
             self.set_font('Arial', 'B', 18)
             self.set_text_color(0, 102, 204)
             self.cell(0, 12, 'SOC Overview - Executive Report', 0, 1, 'C')
+            self.set_x(10)
             self.set_font('Arial', '', 10)
             self.set_text_color(100, 100, 100)
             self.cell(0, 6, 'CISO Dashboard - Ultimi 7 giorni', 0, 1, 'C')
@@ -149,12 +152,14 @@ def generate_ciso_pdf(totals: dict, top_ips: list, incidents_details: list = Non
             self.cell(0, 10, f'Nanobot SOC - Pagina {self.page_no()}', 0, 0, 'C')
         
         def section_title(self, title):
+            self.set_x(10)
             self.set_font('Arial', 'B', 13)
             self.set_text_color(0, 102, 204)
             self.cell(0, 10, title, 0, 1)
             self.set_draw_color(0, 102, 204)
             self.line(10, self.get_y(), 200, self.get_y())
             self.ln(3)
+            self.set_x(10)
         
         def severity_color(self, severity):
             sev = (severity or '').upper()
@@ -165,24 +170,28 @@ def generate_ciso_pdf(totals: dict, top_ips: list, incidents_details: list = Non
             if sev == 'BENIGN': return (16, 185, 129)
             return (107, 114, 128)
         
-        def label_value(self, label, value, label_color=None):
-            """Scrive label e valore usando solo multi_cell per evitare troncamenti"""
+        def write_label_value(self, label, value, label_color=None):
+            """Scrive label e valore con reset posizione per evitare errori"""
+            self.set_x(10)
             self.set_font('Arial', 'B', 9)
             if label_color:
                 self.set_text_color(*label_color)
             else:
                 self.set_text_color(0, 102, 204)
             self.multi_cell(0, 5, f'{label}:')
+            self.set_x(10)
             self.set_font('Arial', '', 9)
             self.set_text_color(0, 0, 0)
             self.multi_cell(0, 5, str(value))
             self.ln(2)
+            self.set_x(10)
     
     try:
         pdf = CISOPDF()
         pdf.add_page()
         
         # Data generazione
+        pdf.set_x(10)
         pdf.set_font('Arial', 'I', 9)
         pdf.set_text_color(100, 100, 100)
         pdf.multi_cell(0, 5, f"Generato il: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
@@ -204,6 +213,7 @@ def generate_ciso_pdf(totals: dict, top_ips: list, incidents_details: list = Non
         ]
         
         for label, value, color in kpi_items:
+            pdf.set_x(10)
             pdf.set_font('Arial', 'B', 10)
             if color:
                 pdf.set_text_color(*color)
@@ -212,6 +222,7 @@ def generate_ciso_pdf(totals: dict, top_ips: list, incidents_details: list = Non
             pdf.multi_cell(0, 6, f'{label}: {value}')
         
         pdf.ln(3)
+        pdf.set_x(10)
         
         # Raccomandazioni
         recommendations = []
@@ -223,19 +234,23 @@ def generate_ciso_pdf(totals: dict, top_ips: list, incidents_details: list = Non
             recommendations.append(f"- Score medio elevato ({totals['avg_score']:.1f}): valutare rafforzamento difese")
         
         if recommendations:
+            pdf.set_x(10)
             pdf.set_font('Arial', 'B', 10)
             pdf.set_text_color(0, 102, 204)
             pdf.multi_cell(0, 6, 'Raccomandazioni:')
             pdf.set_font('Arial', '', 9)
             pdf.set_text_color(0, 0, 0)
             for rec in recommendations:
+                pdf.set_x(10)
                 pdf.multi_cell(0, 5, rec)
         else:
+            pdf.set_x(10)
             pdf.set_font('Arial', 'I', 10)
             pdf.set_text_color(16, 185, 129)
             pdf.multi_cell(0, 6, '[OK] Situazione sotto controllo')
         
         pdf.ln(5)
+        pdf.set_x(10)
         
         # ============================================
         # SEZIONE 2: TOP 10 MINACCE
@@ -243,6 +258,7 @@ def generate_ciso_pdf(totals: dict, top_ips: list, incidents_details: list = Non
         pdf.section_title('2. Top 10 Minacce')
         
         if top_ips:
+            pdf.set_x(10)
             pdf.set_font('Arial', 'B', 9)
             pdf.set_fill_color(230, 230, 230)
             pdf.cell(10, 7, '#', 1, 0, 'C', True)
@@ -251,8 +267,9 @@ def generate_ciso_pdf(totals: dict, top_ips: list, incidents_details: list = Non
             pdf.cell(25, 7, 'Score', 1, 0, 'C', True)
             pdf.cell(55, 7, 'Severity', 1, 1, 'C', True)
             
-            pdf.set_font('Arial', '', 9)
             for i, ip in enumerate(top_ips[:10], 1):
+                pdf.set_x(10)
+                pdf.set_font('Arial', '', 9)
                 pdf.cell(10, 6, str(i), 1, 0, 'C')
                 pdf.set_font('Courier', '', 8)
                 pdf.cell(75, 6, str(ip['target'])[:40], 1, 0, 'L')
@@ -262,10 +279,16 @@ def generate_ciso_pdf(totals: dict, top_ips: list, incidents_details: list = Non
                 pdf.set_text_color(*pdf.severity_color(ip.get('severity', '')))
                 pdf.cell(55, 6, str(ip.get('severity', 'N/A')), 1, 1, 'C')
                 pdf.set_text_color(0, 0, 0)
+            
+            pdf.set_x(10)
         else:
+            pdf.set_x(10)
             pdf.set_font('Arial', 'I', 10)
             pdf.set_text_color(128, 128, 128)
             pdf.multi_cell(0, 10, 'Nessuna minaccia rilevata')
+        
+        pdf.ln(5)
+        pdf.set_x(10)
         
         # ============================================
         # SEZIONE 3: DETTAGLIO INCIDENTI
@@ -281,72 +304,84 @@ def generate_ciso_pdf(totals: dict, top_ips: list, incidents_details: list = Non
             
             if actionable:
                 pdf.add_page()
+                pdf.set_x(10)
                 pdf.section_title('3. Dettaglio Incidenti - Azioni Richieste')
                 
+                pdf.set_x(10)
                 pdf.set_font('Arial', 'I', 9)
                 pdf.set_text_color(100, 100, 100)
                 pdf.multi_cell(0, 5, f'{len(actionable)} incidenti richiedono investigazione')
                 pdf.ln(3)
+                pdf.set_x(10)
                 
                 for inc in actionable:
                     if pdf.get_y() > 220:
                         pdf.add_page()
+                        pdf.set_x(10)
                     
                     classification = inc.get('classification', 'N/A').upper()
                     
                     # Header colorato
+                    pdf.set_x(10)
                     pdf.set_fill_color(*pdf.severity_color(classification))
                     pdf.set_text_color(255, 255, 255)
                     pdf.set_font('Arial', 'B', 11)
                     pdf.cell(0, 8, f"  [{classification}] {inc.get('id', 'N/A')}", 1, 1, 'L', True)
                     pdf.set_text_color(0, 0, 0)
                     pdf.ln(2)
+                    pdf.set_x(10)
                     
                     # Info base
                     target = str(inc.get('target', 'N/A'))
                     score = str(inc.get('score', 0))
                     date = str(inc.get('created', 'N/A'))[:16]
+                    pdf.set_x(10)
                     pdf.set_font('Arial', '', 9)
                     pdf.multi_cell(0, 5, f'Target: {target}  |  Score: {score}  |  Data: {date}')
                     pdf.ln(2)
+                    pdf.set_x(10)
                     
                     # Sommario
                     summary = inc.get('summary') or inc.get('description') or ''
                     if summary:
-                        pdf.label_value('Sommario', summary[:500])
+                        pdf.write_label_value('Sommario', summary[:500])
                     
                     # Root cause
                     root_cause = inc.get('root_cause') or ''
                     if root_cause:
-                        pdf.label_value('Root Cause', root_cause[:500])
+                        pdf.write_label_value('Root Cause', root_cause[:500])
                     
                     # Assets
                     assets = inc.get('assets', [])
                     if assets:
                         assets_str = ', '.join(str(a) for a in assets[:10])
-                        pdf.label_value('Asset Coinvolti', assets_str, (0, 102, 204))
+                        pdf.write_label_value('Asset Coinvolti', assets_str, (0, 102, 204))
                     
                     # Alerts
                     alerts = inc.get('alerts', [])
                     if alerts:
                         alerts_str = ', '.join(str(a) for a in alerts[:8])
-                        pdf.label_value(f'Alert Correlati ({len(alerts)})', alerts_str, (239, 68, 68))
+                        pdf.write_label_value(f'Alert Correlati ({len(alerts)})', alerts_str, (239, 68, 68))
                     
                     # Remediation
                     remediation = inc.get('remediation') or ''
                     if remediation:
+                        pdf.set_x(10)
                         pdf.set_fill_color(255, 245, 230)
                         pdf.set_font('Arial', 'B', 9)
                         pdf.set_text_color(0, 102, 204)
                         pdf.multi_cell(0, 5, 'Remediation Suggerita:')
+                        pdf.set_x(10)
                         pdf.set_font('Arial', '', 9)
                         pdf.set_text_color(0, 0, 0)
                         pdf.multi_cell(0, 5, remediation[:600])
                         pdf.ln(2)
+                        pdf.set_x(10)
                     
                     # Suggestions
                     suggestions = inc.get('suggestions', [])
                     if suggestions:
+                        pdf.set_x(10)
                         pdf.set_font('Arial', 'B', 9)
                         pdf.set_text_color(0, 102, 204)
                         pdf.multi_cell(0, 5, f'Azioni Immediate ({len(suggestions)}):')
@@ -356,20 +391,26 @@ def generate_ciso_pdf(totals: dict, top_ips: list, incidents_details: list = Non
                             action = s.get('action', 'N/A')
                             tgt = s.get('target', 'N/A')
                             reason = s.get('reason', '')[:200]
+                            pdf.set_x(10)
                             pdf.multi_cell(0, 4, f'  > {action} su {tgt}: {reason}')
                         pdf.ln(2)
+                        pdf.set_x(10)
                     
                     # Separatore
                     pdf.ln(2)
+                    pdf.set_x(10)
                     pdf.set_draw_color(200, 200, 200)
                     pdf.line(10, pdf.get_y(), 200, pdf.get_y())
                     pdf.ln(4)
+                    pdf.set_x(10)
         
         # ============================================
         # SEZIONE 4: REMEDIATION STATUS
         # ============================================
         pdf.add_page()
+        pdf.set_x(10)
         pdf.section_title('4. Remediation Status')
+        pdf.set_x(10)
         pdf.set_font('Arial', '', 10)
         pdf.set_text_color(0, 0, 0)
         pdf.multi_cell(0, 6, 
@@ -379,6 +420,7 @@ def generate_ciso_pdf(totals: dict, top_ips: list, incidents_details: list = Non
         
         # Footer
         pdf.ln(10)
+        pdf.set_x(10)
         pdf.set_font('Arial', 'I', 8)
         pdf.set_text_color(100, 100, 100)
         footer = "Questo report e generato automaticamente dal sistema Nanobot SOC. "
