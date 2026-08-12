@@ -215,11 +215,11 @@ function closeDet(){CI=null;if(IN){IN.destroy();IN=null;}}
 loadInc();
 
 function downloadPDF() {
-    if (!currentIncident) {
+    if (!CI) {
         alert("Nessun incidente selezionato");
         return;
     }
-    const url = "/auto-investigate/api/incidents/" + currentIncident.id + "/pdf";
+    const url = "/auto-investigate/api/incidents/" + CI.id + "/pdf";
     window.open(url, "_blank");
 }
 
@@ -227,11 +227,11 @@ function downloadPDF() {
 {% endblock %}
 
 function downloadPDF() {
-    if (!currentIncident) {
+    if (!CI) {
         alert("Nessun incidente selezionato");
         return;
     }
     
-    const url = "/auto-investigate/api/incidents/" + currentIncident.id + "/pdf";
+    const url = "/auto-investigate/api/incidents/" + CI.id + "/pdf";
     window.open(url, "_blank");
 }

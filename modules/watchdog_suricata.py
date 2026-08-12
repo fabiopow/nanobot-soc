@@ -266,6 +266,11 @@ def watchdog_decision_cycle():
 def _restart_suricata() -> dict:
     """Riavvia Suricata e verifica successo"""
     try:
+        # Verifica se siamo in container (systemctl non disponibile)
+        if os.path.exists('/.dockerenv') or 'container' in os.environ:
+            logger.warning("[Watchdog] Skip restart Suricata: esecuzione in container, systemctl non disponibile")
+            return {"success": False, "details": "Skip: container environment (systemctl non disponibile)"}
+        
         # Tenta systemctl (sistema standard)
         ret = os.system("systemctl restart suricata > /dev/null 2>&1")
         if ret == 0:
