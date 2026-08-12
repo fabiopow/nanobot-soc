@@ -2457,3 +2457,40 @@ async def get_incident_graph(incident_id: str):
     except Exception as e:
         import traceback
         return {"success": False, "error": str(e), "traceback": traceback.format_exc()}
+
+
+@router.get("/api/incidents/{incident_id}/pdf")
+async def get_incident_pdf(incident_id: str):
+    """
+    Genera e scarica report PDF per un incidente.
+    """
+    try:
+        from modules.auto_investigate.incident_manager import load_incident
+        from modules.auto_investigate.pdf_generator import generate_pdf_report
+        
+        # Carica incidente
+        incident = load_incident(incident_id)
+        if not incident:
+            raise HTTPException(status_code=404, detail="Incidente non trovato")
+        
+        # Genera PDF
+        pdf_bytes = generate_pdf_report(incident)
+        if pdf_bytes is None:
+            raise HTTPException(status_code=500, detail="Errore generazione PDF")
+        
+        # Ritorna PDF come download
+        filename = f"incident_{incident_id}_{datetime.now().strftime('%Y%m%d_%H%M%S')}.pdf"
+        
+        return Response(
+            content=pdf_bytes,
+            media_type="application/pdf",
+            headers={
+                "Content-Disposition": f'attachment; filename="{filename}"'
+            }
+        )
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"[PDF Endpoint] Errore: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=f"Errore: {str(e)}")
