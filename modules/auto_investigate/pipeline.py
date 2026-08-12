@@ -8,6 +8,7 @@ from datetime import datetime
 from typing import Dict, List, Optional
 from .config import IP_PIPELINE_COMMANDS, ENABLE_PARALLEL_EXECUTION, MAX_CONCURRENT_COMMANDS
 from .cooldown import set_cooldown
+from .adaptive_timeout import get_timeout_manager
 
 logger = logging.getLogger(__name__)
 
@@ -16,18 +17,23 @@ async def execute_command(cmd: str, target_ip: str, timeout: int) -> Optional[st
     """
     Esegue un comando del dispatcher nanobot e ritorna il risultato.
     Importa dinamicamente per evitare circular imports.
+    Usa adaptive timeout se abilitato.
     """
     try:
         # Importa il dispatcher principale (assumiamo si chiami process_command o simile)
         from nanobot import handle_command
+        
+        # Calcola timeout adattivo
+        timeout_manager = get_timeout_manager()
+        adaptive_timeout = timeout_manager.calculate_timeout(timeout)
 
         # Costruisci il comando completo
         full_command = f"{cmd} {target_ip}"
 
-        # Esegui con timeout
+        # Esegui con timeout adattivo
         result = await asyncio.wait_for(
             asyncio.to_thread(handle_command, full_command),
-            timeout=timeout
+            timeout=adaptive_timeout
         )
 
         return result if result else "⚠️ Nessun risultato"
@@ -66,6 +72,10 @@ async def run_pipeline_parallel(target_ip: str) -> Dict[str, str]:
     """
     logger.info(f"[Pipeline] Avvio investigazione PARALLELA su {target_ip} ({len(IP_PIPELINE_COMMANDS)} comandi)")
     
+    # Registra task attivi per adaptive timeout
+    timeout_manager = get_timeout_manager()
+    timeout_manager.register_task_start()
+    
     # Crea lista di task
     tasks = []
     for step in IP_PIPELINE_COMMANDS:
@@ -90,6 +100,9 @@ async def run_pipeline_parallel(target_ip: str) -> Dict[str, str]:
     
     # Costruisci dizionario risultati
     results = {cmd: result for cmd, result in gathered}
+    
+    # Deregistra task attivi
+    timeout_manager.register_task_end()
     
     return results
 

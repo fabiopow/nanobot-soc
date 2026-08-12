@@ -63,3 +63,9 @@ TIMESTAMP_FORMAT = "%Y%m%d_%H%M%S"
 # === PARALLEL EXECUTION ===
 ENABLE_PARALLEL_EXECUTION = True  # Esegui comandi pipeline in parallelo
 MAX_CONCURRENT_COMMANDS = 5       # Max comandi paralleli (evita overload)
+
+# === ADAPTIVE TIMEOUT ===
+ENABLE_ADAPTIVE_TIMEOUT = True
+TIMEOUT_MIN = 30          # Timeout minimo (secondi)
+TIMEOUT_MAX = 180         # Timeout massimo (secondi)
+TIMEOUT_BASE_MULTIPLIER = 1.0  # Moltiplicatore base
