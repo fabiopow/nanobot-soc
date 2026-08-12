@@ -254,11 +254,11 @@ def generate_ciso_pdf(totals: dict, top_ips: list) -> bytes:
         
         recommendations = []
         if totals.get('critical', 0) > 0:
-            recommendations.append(f"• PRIORITÀ ALTA: {totals['critical']} incidenti CRITICAL richiedono attenzione immediata")
+            recommendations.append(f"- PRIORITA ALTA: {totals['critical']} incidenti CRITICAL richiedono attenzione immediata")
         if totals.get('high', 0) > 5:
-            recommendations.append(f"• Investigare trend elevato di incidenti HIGH ({totals['high']} casi)")
+            recommendations.append(f"- Investigare trend elevato di incidenti HIGH ({totals['high']} casi)")
         if totals.get('avg_score', 0) > 70:
-            recommendations.append(f"• Score medio elevato ({totals['avg_score']:.1f}): valutare rafforzamento difese")
+            recommendations.append(f"- Score medio elevato ({totals['avg_score']:.1f}): valutare rafforzamento difese")
         
         if recommendations:
             pdf.set_font('Arial', '', 10)
@@ -268,7 +268,7 @@ def generate_ciso_pdf(totals: dict, top_ips: list) -> bytes:
         else:
             pdf.set_font('Arial', 'I', 10)
             pdf.set_text_color(16, 185, 129)
-            pdf.cell(0, 8, '✓ Situazione sotto controllo - Nessuna azione urgente richiesta', 0, 1)
+            pdf.cell(0, 8, '[OK] Situazione sotto controllo - Nessuna azione urgente richiesta', 0, 1)
         
         # Footer informativo
         pdf.ln(10)
