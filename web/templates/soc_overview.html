@@ -76,7 +76,7 @@
                 <h5 class="chart-title">
                     <i class="fas fa-chart-line"></i> Trend Incidenti Giornaliero
                 </h5>
-                <canvas id="dailyTrendChart"></canvas>
+                <div class="chart-wrapper"><canvas id="dailyTrendChart"></canvas></div>
             </div>
         </div>
         <div class="col-md-4">
@@ -84,7 +84,7 @@
                 <h5 class="chart-title">
                     <i class="fas fa-chart-pie"></i> Distribuzione Severity
                 </h5>
-                <canvas id="severityChart"></canvas>
+                <div class="chart-wrapper"><canvas id="severityChart"></canvas></div>
             </div>
         </div>
     </div>
@@ -96,7 +96,7 @@
                 <h5 class="chart-title">
                     <i class="fas fa-crosshairs"></i> Top 10 IP Malevoli
                 </h5>
-                <canvas id="topIPsChart"></canvas>
+                <div class="chart-wrapper"><canvas id="topIPsChart"></canvas></div>
             </div>
         </div>
         <div class="col-md-6">
@@ -104,7 +104,7 @@
                 <h5 class="chart-title">
                     <i class="fas fa-tools"></i> Remediation Status
                 </h5>
-                <canvas id="remediationChart"></canvas>
+                <div id="remediationChartArea"><div class="chart-wrapper"><canvas id="remediationChart"></canvas></div></div>
             </div>
         </div>
     </div>
@@ -135,113 +135,140 @@
 </div>
 
 <style>
-/* KPI CARDS - PIÙ SPAZIO E LEGGIBILITÀ */
+/* KPI CARDS - COMPATTE */
 .kpi-card {
     background: linear-gradient(135deg, #161b22 0%, #0d1117 100%);
-    border-radius: 12px;
-    padding: 25px 15px;
+    border-radius: 8px;
+    padding: 12px 8px;
     text-align: center;
     border: 1px solid #30363d;
-    transition: all 0.3s ease;
-    box-shadow: 0 4px 6px rgba(0,0,0,0.3);
-    min-height: 140px;
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
+    transition: all 0.2s ease;
+    box-shadow: 0 2px 4px rgba(0,0,0,0.3);
 }
 .kpi-card:hover {
-    transform: translateY(-4px);
-    box-shadow: 0 8px 16px rgba(0,0,0,0.4);
+    transform: translateY(-2px);
+    box-shadow: 0 4px 8px rgba(0,0,0,0.4);
     border-color: #58a6ff;
 }
 .kpi-value {
-    font-size: 3em;
+    font-size: 1.8em;
     font-weight: bold;
     line-height: 1;
-    margin-bottom: 10px;
+    margin-bottom: 4px;
 }
 .kpi-label {
-    font-size: 0.85em;
+    font-size: 0.7em;
     text-transform: uppercase;
-    letter-spacing: 1px;
+    letter-spacing: 0.5px;
     color: #8b949e;
-    margin-bottom: 6px;
+    margin-bottom: 2px;
     font-weight: 600;
 }
 .kpi-trend {
-    font-size: 0.75em;
+    font-size: 0.65em;
     font-weight: 600;
-    padding: 3px 8px;
-    border-radius: 4px;
+    padding: 2px 6px;
+    border-radius: 3px;
     display: inline-block;
 }
-.kpi-critical { border-top: 4px solid #ef4444; }
+.kpi-critical { border-top: 3px solid #ef4444; }
 .kpi-critical .kpi-value { color: #ef4444; }
-.kpi-high { border-top: 4px solid #f97316; }
+.kpi-high { border-top: 3px solid #f97316; }
 .kpi-high .kpi-value { color: #f97316; }
-.kpi-medium { border-top: 4px solid #eab308; }
+.kpi-medium { border-top: 3px solid #eab308; }
 .kpi-medium .kpi-value { color: #eab308; }
-.kpi-low { border-top: 4px solid #3b82f6; }
+.kpi-low { border-top: 3px solid #3b82f6; }
 .kpi-low .kpi-value { color: #3b82f6; }
-.kpi-score { border-top: 4px solid #58a6ff; }
+.kpi-score { border-top: 3px solid #58a6ff; }
 .kpi-score .kpi-value { color: #58a6ff; }
 
-/* CHART CONTAINERS - PIÙ ALTEZZA E SPAZIO */
+/* CHART CONTAINERS - ALTEZZA FISSA */
 .chart-container {
     background: #161b22;
     border-radius: 12px;
-    padding: 25px;
+    padding: 20px;
     border: 1px solid #30363d;
     box-shadow: 0 4px 6px rgba(0,0,0,0.3);
     margin-bottom: 20px;
-    min-height: 400px;
+    position: relative;
 }
 .chart-title {
     color: #58a6ff;
-    margin-bottom: 25px;
-    font-size: 1.1em;
+    margin-bottom: 15px;
+    font-size: 1em;
     font-weight: 600;
     display: flex;
     align-items: center;
     gap: 10px;
-    padding-bottom: 15px;
+    padding-bottom: 10px;
     border-bottom: 1px solid #30363d;
 }
 
-/* Canvas responsivo */
-canvas {
-    max-width: 100%;
-    height: auto !important;
+/* Canvas wrapper con altezza fissa */
+.chart-wrapper {
+    position: relative;
+    height: 320px;
+    width: 100%;
+}
+.chart-wrapper canvas {
+    width: 100% !important;
+    height: 100% !important;
 }
 
-/* TABLE - SCROLLING E OVERFLOW */
+/* Messaggio "no data" per grafici vuoti */
+.chart-empty {
+    height: 320px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    color: #8b949e;
+    text-align: center;
+}
+.chart-empty i {
+    font-size: 3em;
+    margin-bottom: 15px;
+    opacity: 0.5;
+}
+.chart-empty p {
+    font-size: 1em;
+    margin: 0;
+}
+.chart-empty .sub {
+    font-size: 0.85em;
+    opacity: 0.7;
+    margin-top: 5px;
+}
+
+/* TABLE */
 .table-container {
     background: #161b22;
     border-radius: 12px;
-    padding: 25px;
+    padding: 20px;
     border: 1px solid #30363d;
     box-shadow: 0 4px 6px rgba(0,0,0,0.3);
     margin-bottom: 20px;
 }
 .table-title {
     color: #58a6ff;
-    margin-bottom: 20px;
-    font-size: 1.1em;
+    margin-bottom: 15px;
+    font-size: 1em;
     font-weight: 600;
     display: flex;
     align-items: center;
     gap: 10px;
-    padding-bottom: 15px;
+    padding-bottom: 10px;
     border-bottom: 1px solid #30363d;
 }
 .table-responsive {
-    max-height: 500px;
+    max-height: 400px;
     overflow-y: auto;
     overflow-x: auto;
 }
 .table-dark {
     background: #0d1117 !important;
     color: #fff !important;
+    margin-bottom: 0;
 }
 .table-dark thead {
     background: #21262d !important;
@@ -255,12 +282,11 @@ canvas {
 .table-dark tbody tr:hover {
     background: #1c2333 !important;
 }
-.table-dark td {
-    padding: 12px 8px;
+.table-dark td, .table-dark th {
+    padding: 10px 8px;
     vertical-align: middle;
+    font-size: 0.9em;
 }
-
-/* IP addresses con ellipsis */
 .ip-cell {
     max-width: 200px;
     overflow: hidden;
@@ -269,14 +295,12 @@ canvas {
     font-family: monospace;
     color: #58a6ff;
 }
-
-/* Badges severity */
 .badge-severity {
     display: inline-block;
-    padding: 4px 10px;
+    padding: 3px 8px;
     border-radius: 4px;
     font-weight: bold;
-    font-size: 0.8em;
+    font-size: 0.75em;
     text-transform: uppercase;
 }
 .badge-CRITICAL { background: #ef4444; color: #fff; }
@@ -285,64 +309,40 @@ canvas {
 .badge-LOW { background: #3b82f6; color: #fff; }
 
 /* BUTTONS */
+.btn-refresh, .btn-pdf {
+    color: white;
+    border: none;
+    padding: 8px 18px;
+    border-radius: 20px;
+    font-weight: 600;
+    transition: all 0.3s ease;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    font-size: 0.8em;
+}
 .btn-refresh {
     background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-    color: white;
-    border: none;
-    padding: 10px 24px;
-    border-radius: 25px;
-    font-weight: 600;
-    box-shadow: 0 4px 15px rgba(102, 126, 234, 0.4);
-    transition: all 0.3s ease;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
-    font-size: 0.9em;
+    box-shadow: 0 3px 10px rgba(102, 126, 234, 0.4);
 }
-.btn-refresh:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 6px 20px rgba(102, 126, 234, 0.6);
-}
-
+.btn-refresh:hover { transform: translateY(-2px); box-shadow: 0 5px 15px rgba(102, 126, 234, 0.6); }
 .btn-pdf {
     background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
-    color: white;
-    border: none;
-    padding: 10px 24px;
-    border-radius: 25px;
-    font-weight: 600;
-    box-shadow: 0 4px 15px rgba(245, 87, 108, 0.4);
-    transition: all 0.3s ease;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
-    font-size: 0.9em;
+    box-shadow: 0 3px 10px rgba(245, 87, 108, 0.4);
 }
-.btn-pdf:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 6px 20px rgba(245, 87, 108, 0.6);
-}
+.btn-pdf:hover { transform: translateY(-2px); box-shadow: 0 5px 15px rgba(245, 87, 108, 0.6); }
 
 /* RESPONSIVE */
 @media (max-width: 768px) {
-    .kpi-value { font-size: 2em; }
-    .chart-container { min-height: 300px; padding: 15px; }
-    .btn-refresh, .btn-pdf { padding: 8px 16px; font-size: 0.8em; }
+    .kpi-value { font-size: 1.5em; }
+    .chart-wrapper { height: 250px; }
+    .chart-empty { height: 250px; }
 }
 
-/* Scrollbar custom */
-.table-responsive::-webkit-scrollbar {
-    width: 8px;
-    height: 8px;
-}
-.table-responsive::-webkit-scrollbar-track {
-    background: #0d1117;
-}
-.table-responsive::-webkit-scrollbar-thumb {
-    background: #30363d;
-    border-radius: 4px;
-}
-.table-responsive::-webkit-scrollbar-thumb:hover {
-    background: #58a6ff;
-}
+/* Scrollbar */
+.table-responsive::-webkit-scrollbar { width: 8px; height: 8px; }
+.table-responsive::-webkit-scrollbar-track { background: #0d1117; }
+.table-responsive::-webkit-scrollbar-thumb { background: #30363d; border-radius: 4px; }
+.table-responsive::-webkit-scrollbar-thumb:hover { background: #58a6ff; }
 </style>
 
 <script>
@@ -375,11 +375,13 @@ function renderKPIs(totals) {
     document.getElementById('kpiLow').textContent = totals.low || 0;
     document.getElementById('kpiAvgScore').textContent = Math.round(totals.avg_score || 0);
     
-    // Trends (placeholder - calcolati su dati storici)
-    document.getElementById('kpiCriticalTrend').textContent = totals.critical > 0 ? '⚠️ ATTIVO' : '✅ OK';
-    document.getElementById('kpiHighTrend').textContent = totals.high > 5 ? '⚠️ ALTO' : '✅ OK';
-    document.getElementById('kpiMediumTrend').textContent = totals.medium > 10 ? '⚠️ ALTO' : '✅ OK';
-    document.getElementById('kpiLowTrend').textContent = '✅ OK';
+    // Trends compatti
+    const crit = totals.critical || 0;
+    const high = totals.high || 0;
+    document.getElementById('kpiCriticalTrend').innerHTML = crit > 0 ? `<span style="color:#ef4444">⚠ ${crit} attivi</span>` : '<span style="color:#10b981">✓ ok</span>';
+    document.getElementById('kpiHighTrend').innerHTML = high > 0 ? `<span style="color:#f97316">⚠ ${high} attivi</span>` : '<span style="color:#10b981">✓ ok</span>';
+    document.getElementById('kpiMediumTrend').innerHTML = '<span style="color:#8b949e">7 gg</span>';
+    document.getElementById('kpiLowTrend').innerHTML = '<span style="color:#8b949e">7 gg</span>';
 }
 
 function renderDailyTrendChart(dailyData) {
@@ -428,7 +430,7 @@ function renderDailyTrendChart(dailyData) {
         },
         options: {
             responsive: true,
-            maintainAspectRatio: true,
+            maintainAspectRatio: false,
             plugins: {
                 legend: { 
                     position: 'top',
@@ -467,7 +469,7 @@ function renderSeverityChart(totals) {
         },
         options: {
             responsive: true,
-            maintainAspectRatio: true,
+            maintainAspectRatio: false,
             plugins: {
                 legend: { 
                     position: 'bottom',
@@ -508,7 +510,7 @@ function renderTopIPsChart(topIPs) {
         options: {
             indexAxis: 'y',
             responsive: true,
-            maintainAspectRatio: true,
+            maintainAspectRatio: false,
             plugins: {
                 legend: { display: false }
             },
@@ -527,6 +529,27 @@ function renderTopIPsChart(topIPs) {
 }
 
 function renderRemediationChart(remediation) {
+    const executed = remediation.executed || 0;
+    const pending = remediation.pending || 0;
+    const failed = remediation.failed || 0;
+    const total = executed + pending + failed;
+    
+    const area = document.getElementById('remediationChartArea');
+    
+    // Se non ci sono dati, mostra messaggio
+    if (total === 0) {
+        area.innerHTML = `
+            <div class="chart-empty">
+                <i class="fas fa-inbox"></i>
+                <p>Nessuna remediation eseguita</p>
+                <p class="sub">Negli ultimi 7 giorni non sono state registrate azioni di remediation</p>
+            </div>
+        `;
+        return;
+    }
+    
+    // Altrimenti mostra il grafico
+    area.innerHTML = '<div class="chart-wrapper"><canvas id="remediationChart"></canvas></div>';
     const ctx = document.getElementById('remediationChart').getContext('2d');
     
     if (charts.remediation) charts.remediation.destroy();
@@ -536,7 +559,7 @@ function renderRemediationChart(remediation) {
         data: {
             labels: ['Eseguite', 'In Attesa', 'Fallite'],
             datasets: [{
-                data: [remediation.executed || 0, remediation.pending || 0, remediation.failed || 0],
+                data: [executed, pending, failed],
                 backgroundColor: ['#10b981', '#eab308', '#ef4444'],
                 borderColor: '#161b22',
                 borderWidth: 3
@@ -544,7 +567,7 @@ function renderRemediationChart(remediation) {
         },
         options: {
             responsive: true,
-            maintainAspectRatio: true,
+            maintainAspectRatio: false,
             plugins: {
                 legend: { 
                     position: 'bottom',
