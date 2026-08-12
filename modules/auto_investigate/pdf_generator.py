@@ -409,13 +409,8 @@ def generate_ciso_pdf(totals: dict, top_ips: list, incidents_details: list = Non
         pdf.ln(10)
         pdf.set_font('Arial', 'I', 8)
         pdf.set_text_color(100, 100, 100)
-        pdf.multi_cell(0, 5,
-            "Questo report e generato automaticamente dal sistema Nanobot SOC.
-"
-            "Per analisi dettagliate e azioni di remediation, accedere alla dashboard interattiva:
-"
-            "http://localhost:8000/auto-investigate/incidents"
-        )
+        footer_text = "Questo report e generato automaticamente dal sistema Nanobot SOC. Per analisi dettagliate e azioni di remediation, accedere alla dashboard interattiva: http://localhost:8000/auto-investigate/incidents"
+        pdf.multi_cell(0, 5, footer_text)
         
         # Genera PDF bytes
         logger.info("[CISO PDF] Conversione completata")
