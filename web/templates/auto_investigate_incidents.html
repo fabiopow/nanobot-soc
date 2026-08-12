@@ -512,6 +512,8 @@
 <script>
 let currentIncident = null;
 let networkInstance = null;
+let timelineInstance = null;
+let timelineItems = null;
 
 const ACTION_LABELS = {
     "block_ip": "Blocca IP",
@@ -624,21 +626,132 @@ function renderOverview() {
 }
 
 function renderTimeline() {
-    const timeline = currentIncident.timeline.map(event => `
-        <div class="timeline-item">
-            <div class="timeline-time">${event.timestamp}</div>
-            <div class="timeline-event">${event.event}</div>
-            <div style="font-size:.85em">${event.target} - ${event.severity}</div>
-        </div>
-    `).join("");
+    const events = currentIncident.timeline || [];
     
-    document.getElementById("tab-timeline").innerHTML = `
-        <div class="info-box">
-            <h6>Timeline Eventi</h6>
-            ${timeline || '<span class="text-muted">Nessun evento</span>'}
+    if (!events.length) {
+        document.getElementById("tab-timeline").innerHTML = 
+            '<div class="info-box text-muted">Nessun evento nella timeline</div>';
+        return;
+    }
+    
+    // Converti eventi in formato vis-timeline
+    const items = events.map((event, idx) => {
+        const severity = (event.severity || 'info').toLowerCase();
+        const typeIcon = {
+            'alert': '🚨',
+            'investigation': '🔍',
+            'remediation': '🛡️',
+            'detection': '📡',
+            'analysis': '📊'
+        }[event.type] || '📌';
+        
+        return {
+            id: idx,
+            content: `<div style="padding:4px 8px"><strong>${typeIcon} ${event.event}</strong><br><small>${event.target || ''}</small></div>`,
+            start: event.timestamp,
+            className: `severity-${severity}`,
+            title: `${event.event}\n${event.target || ''}\nSeverity: ${severity.toUpperCase()}`
+        };
+    });
+    
+    // Crea HTML con controlli e timeline
+    const html = `
+        <div class="timeline-legend">
+            <div class="legend-item"><div class="legend-color" style="background:#ef4444"></div>Critical</div>
+            <div class="legend-item"><div class="legend-color" style="background:#f97316"></div>High</div>
+            <div class="legend-item"><div class="legend-color" style="background:#eab308"></div>Medium</div>
+            <div class="legend-item"><div class="legend-color" style="background:#3b82f6"></div>Low</div>
+            <div class="legend-item"><div class="legend-color" style="background:#6b7280"></div>Info</div>
         </div>
+        
+        <div class="timeline-controls">
+            <button class="timeline-btn" onclick="timelineZoom('in')"><i class="fas fa-search-plus"></i> Zoom In</button>
+            <button class="timeline-btn" onclick="timelineZoom('out')"><i class="fas fa-search-minus"></i> Zoom Out</button>
+            <button class="timeline-btn" onclick="timelineFit()"><i class="fas fa-expand"></i> Fit All</button>
+            <button class="timeline-btn" onclick="exportTimelinePNG()"><i class="fas fa-camera"></i> Export PNG</button>
+        </div>
+        
+        <div id="timelineVisual"></div>
     `;
+    
+    document.getElementById("tab-timeline").innerHTML = html;
+    
+    // Inizializza vis-timeline
+    if (timelineItems) timelineItems.clear();
+    timelineItems = new vis.DataSet(items);
+    
+    const options = {
+        height: '500px',
+        orientation: 'top',
+        stack: true,
+        zoomable: true,
+        moveable: true,
+        selectable: true,
+        margin: { item: 10, axis: 5 },
+        format: {
+            minorLabels: {
+                minute: 'HH:mm',
+                hour: 'HH:mm'
+            }
+        }
+    };
+    
+    if (timelineInstance) timelineInstance.destroy();
+    timelineInstance = new vis.Timeline(
+        document.getElementById('timelineVisual'),
+        timelineItems,
+        options
+    );
+    
+    // Fit automatico dopo render
+    setTimeout(() => timelineInstance.fit(), 100);
 }
+
+function timelineZoom(direction) {
+    if (!timelineInstance) return;
+    const range = timelineInstance.getWindow();
+    const interval = range.end - range.start;
+    const factor = direction === 'in' ? 0.5 : 2;
+    timelineInstance.setWindow({
+        start: range.start.valueOf() + interval * (1 - factor) / 2,
+        end: range.end.valueOf() - interval * (1 - factor) / 2
+    });
+}
+
+function timelineFit() {
+    if (timelineInstance) timelineInstance.fit();
+}
+
+function exportTimelinePNG() {
+    if (!timelineInstance) {
+        alert('Timeline non disponibile');
+        return;
+    }
+    
+    const element = document.getElementById('timelineVisual');
+    
+    if (typeof html2canvas === 'undefined') {
+        const script = document.createElement('script');
+        script.src = 'https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js';
+        script.onload = () => captureTimeline();
+        document.head.appendChild(script);
+    } else {
+        captureTimeline();
+    }
+}
+
+function captureTimeline() {
+    html2canvas(document.getElementById('timelineVisual'), {
+        backgroundColor: '#0d1117',
+        scale: 2
+    }).then(canvas => {
+        const link = document.createElement('a');
+        link.download = `timeline_${currentIncident.id}_${Date.now()}.png`;
+        link.href = canvas.toDataURL();
+        link.click();
+    });
+}
+
 
 function renderGraph(incidentId) {
     fetch(`/auto-investigate/api/incidents/${incidentId}/graph`)
