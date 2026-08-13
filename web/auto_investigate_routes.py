@@ -2668,3 +2668,169 @@ async def soc_overview(request: Request):
     response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
     return response
 
+
+
+# ============================================================
+# THREAT TRACKING MODULE - API ENDPOINTS
+# ============================================================
+THREAT_TRACKING_DB = "/opt/nanobot/data/threat_tracking.db"
+
+@router.get("/auto-investigate/threat-tracking", response_class=HTMLResponse)
+async def threat_tracking_dashboard(request: Request):
+    """Dashboard Threat Tracking - Visualizza threat actors e infrastrutture"""
+    response = templates.TemplateResponse("threat_tracking_dashboard.html", {"request": request})
+    response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
+    response.headers["Pragma"] = "no-cache"
+    response.headers["Expires"] = "0"
+    return response
+
+
+@router.get("/auto-investigate/api/threat-tracking/stats")
+async def get_threat_tracking_stats():
+    """Statistiche globali Threat Tracking"""
+    try:
+        if not os.path.exists(THREAT_TRACKING_DB):
+            return JSONResponse({
+                "total_actors": 0,
+                "total_sessions": 0,
+                "total_asns": 0,
+                "total_providers": 0,
+                "top_providers": [],
+                "top_actors": []
+            })
+        
+        conn = sqlite3.connect(THREAT_TRACKING_DB)
+        conn.row_factory = sqlite3.Row
+        cur = conn.cursor()
+        
+        # Counts
+        cur.execute("SELECT COUNT(*) FROM threat_actors")
+        total_actors = cur.fetchone()[0]
+        
+        cur.execute("SELECT COUNT(*) FROM attack_sessions")
+        total_sessions = cur.fetchone()[0]
+        
+        cur.execute("SELECT COUNT(DISTINCT asn) FROM infrastructure WHERE asn != 'UNKNOWN'")
+        total_asns = cur.fetchone()[0]
+        
+        cur.execute("SELECT COUNT(DISTINCT provider) FROM infrastructure WHERE provider != 'Unknown Provider'")
+        total_providers = cur.fetchone()[0]
+        
+        # Top providers
+        cur.execute("""
+            SELECT provider, COUNT(DISTINCT actor_id) as actors 
+            FROM infrastructure 
+            WHERE provider != 'Unknown Provider'
+            GROUP BY provider 
+            ORDER BY actors DESC 
+            LIMIT 5
+        """)
+        top_providers = [{"provider": row["provider"], "actors": row["actors"]} for row in cur.fetchall()]
+        
+        # Top actors
+        cur.execute("""
+            SELECT actor_id, total_sessions, last_seen, confidence
+            FROM threat_actors 
+            ORDER BY total_sessions DESC 
+            LIMIT 5
+        """)
+        top_actors = [dict(row) for row in cur.fetchall()]
+        
+        conn.close()
+        
+        return JSONResponse({
+            "total_actors": total_actors,
+            "total_sessions": total_sessions,
+            "total_asns": total_asns,
+            "total_providers": total_providers,
+            "top_providers": top_providers,
+            "top_actors": top_actors
+        })
+        
+    except Exception as e:
+        logger.error(f"[THREAT-TRACKING] Error stats: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.get("/auto-investigate/api/threat-tracking/actors")
+async def get_threat_actors(limit: int = 50):
+    """Lista threat actors"""
+    try:
+        if not os.path.exists(THREAT_TRACKING_DB):
+            return JSONResponse([])
+        
+        conn = sqlite3.connect(THREAT_TRACKING_DB)
+        conn.row_factory = sqlite3.Row
+        cur = conn.cursor()
+        
+        cur.execute("""
+            SELECT actor_id, fingerprint_hash, first_seen, last_seen, 
+                   total_sessions, confidence, attribution
+            FROM threat_actors 
+            ORDER BY last_seen DESC 
+            LIMIT ?
+        """, (min(limit, 100),))
+        
+        actors = [dict(row) for row in cur.fetchall()]
+        conn.close()
+        
+        return JSONResponse(actors)
+        
+    except Exception as e:
+        logger.error(f"[THREAT-TRACKING] Error actors: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.get("/auto-investigate/api/threat-tracking/actor/{actor_id}")
+async def get_threat_actor_profile(actor_id: str):
+    """Profilo completo threat actor"""
+    try:
+        if not os.path.exists(THREAT_TRACKING_DB):
+            raise HTTPException(status_code=404, detail="Attore non trovato")
+        
+        sys.path.insert(0, "/opt/nanobot")
+        from modules.threat_tracking import ThreatTracker
+        
+        tracker = ThreatTracker(THREAT_TRACKING_DB)
+        profile = tracker.get_actor_profile(actor_id)
+        tracker.close()
+        
+        if not profile:
+            raise HTTPException(status_code=404, detail="Attore non trovato")
+        
+        return JSONResponse(profile)
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"[THREAT-TRACKING] Error actor profile: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.get("/auto-investigate/api/threat-tracking/infrastructure/{ip}")
+async def get_infrastructure(ip: str):
+    """Infrastructure mapping per IP"""
+    try:
+        sys.path.insert(0, "/opt/nanobot")
+        from modules.threat_tracking import InfrastructureMapper
+        
+        mapper = InfrastructureMapper(THREAT_TRACKING_DB)
+        infra = mapper.map_infrastructure(ip, "dashboard_query")
+        
+        # Correlazioni
+        same_asn = mapper.find_same_infrastructure(asn=infra['asn'])
+        same_provider = mapper.find_same_infrastructure(provider=infra['provider'])
+        
+        mapper.close()
+        
+        return JSONResponse({
+            "infrastructure": infra,
+            "correlations": {
+                "same_asn": same_asn,
+                "same_provider": same_provider
+            }
+        })
+        
+    except Exception as e:
+        logger.error(f"[THREAT-TRACKING] Error infrastructure: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(e))

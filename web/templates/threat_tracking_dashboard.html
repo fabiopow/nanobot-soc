@@ -1,0 +1,232 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div style="max-width: 1400px; margin: 0 auto; padding: 20px;">
+    <h1 style="color: #58a6ff; margin-bottom: 10px;">🎯 Threat Tracking — Behavioral Intelligence</h1>
+    <p style="color: #8b949e; margin-bottom: 30px;">Monitoraggio threat actors e infrastrutture nemiche</p>
+
+    <!-- KPI CARDS -->
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px; margin-bottom: 30px;">
+        <div class="kpi-card">
+            <div class="kpi-icon">🎯</div>
+            <div class="kpi-label">Threat Actors</div>
+            <div class="kpi-value" id="kpi-actors">—</div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-icon">⚡</div>
+            <div class="kpi-label">Sessioni Attacco</div>
+            <div class="kpi-value" id="kpi-sessions">—</div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-icon">🗺️</div>
+            <div class="kpi-label">ASN Unici</div>
+            <div class="kpi-value" id="kpi-asns">—</div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-icon">🏢</div>
+            <div class="kpi-label">Providers</div>
+            <div class="kpi-value" id="kpi-providers">—</div>
+        </div>
+    </div>
+
+    <!-- TOP ACTORS -->
+    <div style="background: #161b22; padding: 20px; border-radius: 8px; margin-bottom: 30px; border: 1px solid #30363d;">
+        <h3 style="color: #58a6ff; margin-top: 0;">🏆 Top Threat Actors (per sessioni)</h3>
+        <table style="width: 100%; border-collapse: collapse; margin-top: 15px;">
+            <thead>
+                <tr style="border-bottom: 1px solid #30363d;">
+                    <th style="padding: 10px; text-align: left; color: #8b949e;">Actor ID</th>
+                    <th style="padding: 10px; text-align: left; color: #8b949e;">Sessioni</th>
+                    <th style="padding: 10px; text-align: left; color: #8b949e;">Confidence</th>
+                    <th style="padding: 10px; text-align: left; color: #8b949e;">Ultima Attività</th>
+                    <th style="padding: 10px; text-align: left; color: #8b949e;">Azioni</th>
+                </tr>
+            </thead>
+            <tbody id="top-actors-table">
+                <tr><td colspan="5" style="padding: 20px; text-align: center; color: #8b949e;">Caricamento...</td></tr>
+            </tbody>
+        </table>
+    </div>
+
+    <!-- TOP PROVIDERS -->
+    <div style="background: #161b22; padding: 20px; border-radius: 8px; margin-bottom: 30px; border: 1px solid #30363d;">
+        <h3 style="color: #58a6ff; margin-top: 0;">🏢 Top Infrastructure Providers</h3>
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-top: 15px;" id="top-providers-grid">
+            <div style="color: #8b949e;">Caricamento...</div>
+        </div>
+    </div>
+
+    <!-- ACTORS LIST -->
+    <div style="background: #161b22; padding: 20px; border-radius: 8px; margin-bottom: 30px; border: 1px solid #30363d;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
+            <h3 style="color: #58a6ff; margin: 0;">📋 Tutti i Threat Actors</h3>
+            <button onclick="loadActors()" style="padding: 6px 12px; background: #21262d; border: 1px solid #30363d; color: #58a6ff; border-radius: 6px; cursor: pointer;">
+                🔄 Aggiorna
+            </button>
+        </div>
+        <table style="width: 100%; border-collapse: collapse;">
+            <thead>
+                <tr style="border-bottom: 1px solid #30363d;">
+                    <th style="padding: 10px; text-align: left; color: #8b949e;">Actor ID</th>
+                    <th style="padding: 10px; text-align: left; color: #8b949e;">Fingerprint</th>
+                    <th style="padding: 10px; text-align: left; color: #8b949e;">Sessioni</th>
+                    <th style="padding: 10px; text-align: left; color: #8b949e;">Prima Visto</th>
+                    <th style="padding: 10px; text-align: left; color: #8b949e;">Ultima Attività</th>
+                    <th style="padding: 10px; text-align: left; color: #8b949e;">Azioni</th>
+                </tr>
+            </thead>
+            <tbody id="actors-table">
+                <tr><td colspan="6" style="padding: 20px; text-align: center; color: #8b949e;">Caricamento...</td></tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<script>
+async function loadStats() {
+    try {
+        const response = await fetch('/auto-investigate/api/threat-tracking/stats');
+        const stats = await response.json();
+        
+        document.getElementById('kpi-actors').textContent = stats.total_actors;
+        document.getElementById('kpi-sessions').textContent = stats.total_sessions;
+        document.getElementById('kpi-asns').textContent = stats.total_asns;
+        document.getElementById('kpi-providers').textContent = stats.total_providers;
+        
+        // Top actors table
+        const tbody = document.getElementById('top-actors-table');
+        if (stats.top_actors && stats.top_actors.length > 0) {
+            tbody.innerHTML = stats.top_actors.map(actor => `
+                <tr style="border-bottom: 1px solid #30363d;">
+                    <td style="padding: 10px;"><code>${actor.actor_id}</code></td>
+                    <td style="padding: 10px;"><strong>${actor.total_sessions}</strong></td>
+                    <td style="padding: 10px;">${(actor.confidence * 100).toFixed(0)}%</td>
+                    <td style="padding: 10px;">${actor.last_seen.substring(0, 16)}</td>
+                    <td style="padding: 10px;">
+                        <button onclick="viewActor('${actor.actor_id}')" style="padding: 4px 12px; background: #21262d; border: 1px solid #30363d; color: #58a6ff; border-radius: 4px; cursor: pointer;">
+                            👁️ Dettagli
+                        </button>
+                    </td>
+                </tr>
+            `).join('');
+        } else {
+            tbody.innerHTML = '<tr><td colspan="5" style="padding: 20px; text-align: center; color: #8b949e;">Nessun attore tracciato</td></tr>';
+        }
+        
+        // Top providers grid
+        const grid = document.getElementById('top-providers-grid');
+        if (stats.top_providers && stats.top_providers.length > 0) {
+            grid.innerHTML = stats.top_providers.map(p => `
+                <div style="background: #21262d; padding: 15px; border-radius: 6px; border: 1px solid #30363d;">
+                    <div style="color: #58a6ff; font-weight: bold;">${p.provider}</div>
+                    <div style="color: #c9d1d9; font-size: 1.2em; margin-top: 5px;">${p.actors} attori</div>
+                </div>
+            `).join('');
+        } else {
+            grid.innerHTML = '<div style="color: #8b949e;">Nessun provider rilevato</div>';
+        }
+        
+    } catch (error) {
+        console.error('Error loading stats:', error);
+    }
+}
+
+async function loadActors() {
+    try {
+        const response = await fetch('/auto-investigate/api/threat-tracking/actors?limit=50');
+        const actors = await response.json();
+        
+        const tbody = document.getElementById('actors-table');
+        if (actors.length > 0) {
+            tbody.innerHTML = actors.map(actor => `
+                <tr style="border-bottom: 1px solid #30363d;">
+                    <td style="padding: 10px;"><code>${actor.actor_id}</code></td>
+                    <td style="padding: 10px;"><code style="font-size: 0.85em;">${actor.fingerprint_hash.substring(0, 16)}...</code></td>
+                    <td style="padding: 10px;"><strong>${actor.total_sessions}</strong></td>
+                    <td style="padding: 10px;">${actor.first_seen.substring(0, 16)}</td>
+                    <td style="padding: 10px;">${actor.last_seen.substring(0, 16)}</td>
+                    <td style="padding: 10px;">
+                        <button onclick="viewActor('${actor.actor_id}')" style="padding: 4px 12px; background: #21262d; border: 1px solid #30363d; color: #58a6ff; border-radius: 4px; cursor: pointer;">
+                            👁️ Dettagli
+                        </button>
+                    </td>
+                </tr>
+            `).join('');
+        } else {
+            tbody.innerHTML = '<tr><td colspan="6" style="padding: 20px; text-align: center; color: #8b949e;">Nessun attore tracciato</td></tr>';
+        }
+        
+    } catch (error) {
+        console.error('Error loading actors:', error);
+    }
+}
+
+async function viewActor(actorId) {
+    try {
+        const response = await fetch(`/auto-investigate/api/threat-tracking/actor/${actorId}`);
+        const profile = await response.json();
+        
+        let html = `
+            <h2>🎯 Profilo Threat Actor</h2>
+            <p><strong>ID:</strong> <code>${profile.actor.actor_id}</code></p>
+            <p><strong>Sessioni Totali:</strong> ${profile.actor.total_sessions}</p>
+            <p><strong>Confidence:</strong> ${(profile.actor.confidence * 100).toFixed(0)}%</p>
+            <p><strong>Prima Visto:</strong> ${profile.actor.first_seen}</p>
+            <p><strong>Ultima Attività:</strong> ${profile.actor.last_seen}</p>
+            
+            <h3>🗺️ Infrastrutture (${profile.infrastructure.length})</h3>
+            <ul>
+        `;
+        
+        profile.infrastructure.forEach(infra => {
+            html += `<li><strong>${infra.asn}</strong> (${infra.country}) - ${infra.provider} - ${infra.subnet}</li>`;
+        });
+        
+        html += `
+            </ul>
+            <h3>⏱️ Ultime Sessioni (${profile.sessions.length})</h3>
+            <ul>
+        `;
+        
+        profile.sessions.slice(0, 10).forEach(session => {
+            html += `<li><code>${session.session_id.substring(0, 30)}...</code> - ${session.source_ip} (${session.severity_max})</li>`;
+        });
+        
+        html += `
+            </ul>
+            <button onclick="closeModal()" style="padding: 8px 20px; background: #58a6ff; border: none; color: white; border-radius: 6px; cursor: pointer;">
+                Chiudi
+            </button>
+        `;
+        
+        showModal(html);
+        
+    } catch (error) {
+        console.error('Error viewing actor:', error);
+        alert('Errore nel caricamento del profilo');
+    }
+}
+
+function showModal(content) {
+    const modal = document.createElement('div');
+    modal.id = 'actor-modal';
+    modal.style.cssText = 'position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); display: flex; align-items: center; justify-content: center; z-index: 1000;';
+    
+    const modalContent = document.createElement('div');
+    modalContent.style.cssText = 'background: #161b22; padding: 30px; border-radius: 8px; max-width: 800px; max-height: 80vh; overflow-y: auto; border: 1px solid #30363d;';
+    modalContent.innerHTML = content;
+    
+    modal.appendChild(modalContent);
+    document.body.appendChild(modal);
+}
+
+function closeModal() {
+    const modal = document.getElementById('actor-modal');
+    if (modal) modal.remove();
+}
+
+// Carica dati all'avvio
+loadStats();
+loadActors();
+</script>
+{% endblock %}
