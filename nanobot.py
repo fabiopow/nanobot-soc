@@ -1540,8 +1540,14 @@ def cmd_help():
         " `/auto_investigate schedule daily/weekly HH:MM <target>` ⏰ — Schedula investigazioni\n"
         " `/auto_investigate schedule list` 📋 — Lista schedulazioni attive\n"
         " `/auto_investigate schedule status` 🤖 — Stato scheduler worker\n"
+        " `/auto_investigate track stats` 📊 — Statistiche threat tracking\n"
+        " `/auto_investigate track list [limit]` 🎯 — Lista threat actors tracciati\n"
+        " `/auto_investigate track actor <id>` 🔍 — Profilo completo threat actor\n"
+        " `/auto_investigate track ip <ip>` 🌐 — Traccia IP manualmente\n"
+        " `/auto_investigate track infra <ip>` 🗺️ — Mappa infrastruttura IP\n"
+        " `/auto_investigate track sessions <id>` ⏱️ — Sessioni attore\n\n"
 
-      "📦 *Totale comandi disponibili:* 302\n"
+      "📦 *Totale comandi disponibili:* 308\n"
     )
 
 def build_campaigns_message(result):
