@@ -2839,3 +2839,112 @@ async def get_infrastructure(ip: str):
     except Exception as e:
         logger.error(f"[THREAT-TRACKING] Error infrastructure: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=str(e))
+
+
+# ============================================================
+# CAMPAIGN INTELLIGENCE - API ENDPOINTS (FASE 4b)
+# ============================================================
+
+@router.get("/auto-investigate/campaign-intelligence", response_class=HTMLResponse)
+async def campaign_intelligence_dashboard(request: Request):
+    """Dashboard Campaign Intelligence - Visualizza campagne e correlazioni"""
+    response = templates.TemplateResponse("campaign_intelligence_dashboard.html", {"request": request})
+    response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
+    response.headers["Pragma"] = "no-cache"
+    response.headers["Expires"] = "0"
+    return response
+
+
+@router.get("/auto-investigate/api/threat-tracking/campaigns")
+async def get_campaigns(status: str = None, limit: int = 50):
+    """Lista tutte le campagne con filtri opzionali"""
+    try:
+        sys.path.insert(0, "/opt/nanobot")
+        from modules.threat_tracking import CampaignTracker
+        
+        tracker = CampaignTracker(THREAT_TRACKING_DB)
+        campaigns = tracker.get_all_campaigns(limit=limit, status=status)
+        tracker.close()
+        
+        return JSONResponse(campaigns)
+        
+    except Exception as e:
+        logger.error(f"[CAMPAIGN-INTEL] Error campaigns: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.get("/auto-investigate/api/threat-tracking/campaign/{campaign_id}")
+async def get_campaign_profile(campaign_id: str):
+    """Profilo completo campagna con IOCs, infrastrutture, attori"""
+    try:
+        sys.path.insert(0, "/opt/nanobot")
+        from modules.threat_tracking import CampaignTracker
+        
+        tracker = CampaignTracker(THREAT_TRACKING_DB)
+        details = tracker.get_campaign_details(campaign_id)
+        tracker.close()
+        
+        if not details:
+            raise HTTPException(status_code=404, detail="Campagna non trovata")
+        
+        return JSONResponse(details)
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"[CAMPAIGN-INTEL] Error campaign profile: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.get("/auto-investigate/api/threat-tracking/campaigns/by-actor/{actor_id}")
+async def get_campaigns_by_actor(actor_id: str):
+    """Campagne associate a un attore specifico"""
+    try:
+        sys.path.insert(0, "/opt/nanobot")
+        from modules.threat_tracking import CampaignTracker
+        
+        tracker = CampaignTracker(THREAT_TRACKING_DB)
+        campaigns = tracker.get_campaigns_by_actor(actor_id)
+        tracker.close()
+        
+        return JSONResponse(campaigns)
+        
+    except Exception as e:
+        logger.error(f"[CAMPAIGN-INTEL] Error campaigns by actor: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.get("/auto-investigate/api/threat-tracking/campaigns/by-asn/{asn}")
+async def get_campaigns_by_asn(asn: str):
+    """Campagne che usano un ASN specifico"""
+    try:
+        sys.path.insert(0, "/opt/nanobot")
+        from modules.threat_tracking import CampaignTracker
+        
+        tracker = CampaignTracker(THREAT_TRACKING_DB)
+        campaigns = tracker.get_campaigns_by_asn(asn)
+        tracker.close()
+        
+        return JSONResponse(campaigns)
+        
+    except Exception as e:
+        logger.error(f"[CAMPAIGN-INTEL] Error campaigns by ASN: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.get("/auto-investigate/api/threat-tracking/campaign-families")
+async def get_campaign_families():
+    """Campaign families (campagne con infrastruttura condivisa)"""
+    try:
+        sys.path.insert(0, "/opt/nanobot")
+        from modules.threat_tracking import CampaignTracker
+        
+        tracker = CampaignTracker(THREAT_TRACKING_DB)
+        families = tracker.detect_campaign_families()
+        tracker.close()
+        
+        return JSONResponse(families)
+        
+    except Exception as e:
+        logger.error(f"[CAMPAIGN-INTEL] Error campaign families: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(e))

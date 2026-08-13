@@ -1,0 +1,289 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div style="max-width: 1600px; margin: 0 auto; padding: 20px;">
+    <h1 style="color: #58a6ff; margin-bottom: 10px;">🏴‍☠️ Campaign Intelligence</h1>
+    <p style="color: #8b949e; margin-bottom: 30px;">Correlazione campagne ↔ threat actors ↔ infrastrutture</p>
+
+    <!-- KPI CARDS -->
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px; margin-bottom: 30px;">
+        <div class="kpi-card">
+            <div class="kpi-icon">🏴‍☠️</div>
+            <div class="kpi-label">Campagne Totali</div>
+            <div class="kpi-value" id="kpi-total">—</div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-icon">🔥</div>
+            <div class="kpi-label">Campagne Attive</div>
+            <div class="kpi-value" id="kpi-active">—</div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-icon">👥</div>
+            <div class="kpi-label">Campagne Correlate</div>
+            <div class="kpi-value" id="kpi-linked">—</div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-icon">🗺️</div>
+            <div class="kpi-label">Campaign Families</div>
+            <div class="kpi-value" id="kpi-families">—</div>
+        </div>
+    </div>
+
+    <!-- CAMPAIGN FAMILIES -->
+    <div style="background: #161b22; padding: 20px; border-radius: 8px; margin-bottom: 30px; border: 1px solid #30363d;">
+        <h3 style="color: #58a6ff; margin-top: 0;">🔗 Campaign Families (Infrastruttura Condivisa)</h3>
+        <p style="color: #8b949e; font-size: 0.9em; margin-top: 5px;">Campagne che condividono lo stesso ASN - possibile stessa origine</p>
+        <div id="families-container" style="margin-top: 15px;">
+            <div style="color: #8b949e;">Caricamento...</div>
+        </div>
+    </div>
+
+    <!-- CAMPAGNE TOP RISK -->
+    <div style="background: #161b22; padding: 20px; border-radius: 8px; margin-bottom: 30px; border: 1px solid #30363d;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
+            <h3 style="color: #58a6ff; margin: 0;">🔥 Campagne Top Risk</h3>
+            <button onclick="loadCampaigns()" style="padding: 6px 12px; background: #21262d; border: 1px solid #30363d; color: #58a6ff; border-radius: 6px; cursor: pointer;">
+                🔄 Aggiorna
+            </button>
+        </div>
+        <table style="width: 100%; border-collapse: collapse;">
+            <thead>
+                <tr style="border-bottom: 1px solid #30363d;">
+                    <th style="padding: 10px; text-align: left; color: #8b949e;">Campaign ID</th>
+                    <th style="padding: 10px; text-align: left; color: #8b949e;">Family</th>
+                    <th style="padding: 10px; text-align: left; color: #8b949e;">Tipo</th>
+                    <th style="padding: 10px; text-align: left; color: #8b949e;">Risk</th>
+                    <th style="padding: 10px; text-align: left; color: #8b949e;">IOCs</th>
+                    <th style="padding: 10px; text-align: left; color: #8b949e;">Ultima Attività</th>
+                    <th style="padding: 10px; text-align: left; color: #8b949e;">Azioni</th>
+                </tr>
+            </thead>
+            <tbody id="campaigns-table">
+                <tr><td colspan="7" style="padding: 20px; text-align: center; color: #8b949e;">Caricamento...</td></tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<script>
+async function loadStats() {
+    try {
+        const [campaignsRes, familiesRes] = await Promise.all([
+            fetch('/auto-investigate/api/threat-tracking/campaigns'),
+            fetch('/auto-investigate/api/threat-tracking/campaign-families')
+        ]);
+        
+        const campaigns = await campaignsRes.json();
+        const families = await familiesRes.json();
+        
+        document.getElementById('kpi-total').textContent = campaigns.length;
+        document.getElementById('kpi-active').textContent = campaigns.filter(c => c.status === 'ACTIVE').length;
+        
+        // Conta campagne con almeno un attore collegato
+        let linkedCount = 0;
+        for (const c of campaigns.slice(0, 20)) {
+            try {
+                const profileRes = await fetch(`/auto-investigate/api/threat-tracking/campaign/${c.campaign_id}`);
+                const profile = await profileRes.json();
+                if (profile.actors && profile.actors.length > 0) linkedCount++;
+            } catch(e) {}
+        }
+        document.getElementById('kpi-linked').textContent = linkedCount;
+        document.getElementById('kpi-families').textContent = families.length;
+        
+    } catch (error) {
+        console.error('Error loading stats:', error);
+    }
+}
+
+async function loadCampaigns() {
+    try {
+        const response = await fetch('/auto-investigate/api/threat-tracking/campaigns');
+        const campaigns = await response.json();
+        
+        const tbody = document.getElementById('campaigns-table');
+        
+        // Ordina per risk_score
+        campaigns.sort((a, b) => (b.risk_score || 0) - (a.risk_score || 0));
+        
+        if (campaigns.length > 0) {
+            tbody.innerHTML = campaigns.map(c => `
+                <tr style="border-bottom: 1px solid #30363d;">
+                    <td style="padding: 10px;"><code style="font-size: 0.85em;">${c.campaign_id.substring(0, 20)}...</code></td>
+                    <td style="padding: 10px; max-width: 300px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${c.family}">
+                        ${c.family.substring(0, 50)}${c.family.length > 50 ? '...' : ''}
+                    </td>
+                    <td style="padding: 10px;">
+                        <span style="padding: 3px 8px; background: ${getClusterColor(c.cluster_type)}; border-radius: 4px; font-size: 0.85em;">
+                            ${c.cluster_type || 'UNKNOWN'}
+                        </span>
+                    </td>
+                    <td style="padding: 10px;"><strong style="color: ${getRiskColor(c.risk_score)}">${(c.risk_score || 0).toFixed(0)}</strong></td>
+                    <td style="padding: 10px;">${c.ioc_count || 0}</td>
+                    <td style="padding: 10px;">${(c.last_seen || '').substring(0, 16)}</td>
+                    <td style="padding: 10px;">
+                        <button onclick="viewCampaign('${c.campaign_id}')" style="padding: 4px 12px; background: #21262d; border: 1px solid #30363d; color: #58a6ff; border-radius: 4px; cursor: pointer;">
+                            👁️ Dettagli
+                        </button>
+                    </td>
+                </tr>
+            `).join('');
+        } else {
+            tbody.innerHTML = '<tr><td colspan="7" style="padding: 20px; text-align: center; color: #8b949e;">Nessuna campagna rilevata</td></tr>';
+        }
+        
+    } catch (error) {
+        console.error('Error loading campaigns:', error);
+    }
+}
+
+async function loadFamilies() {
+    try {
+        const response = await fetch('/auto-investigate/api/threat-tracking/campaign-families');
+        const families = await response.json();
+        
+        const container = document.getElementById('families-container');
+        
+        if (families.length > 0) {
+            container.innerHTML = families.map(f => `
+                <div style="background: #21262d; padding: 15px; border-radius: 6px; border: 1px solid #30363d; margin-bottom: 10px;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+                        <div>
+                            <strong style="color: #58a6ff;">ASN: ${f.asn}</strong>
+                            <span style="color: #8b949e; margin-left: 10px;">${f.campaign_count} campagne correlate</span>
+                        </div>
+                    </div>
+                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px;">
+                        ${f.campaigns.map(c => `
+                            <div style="background: #161b22; padding: 8px; border-radius: 4px; border: 1px solid #30363d; cursor: pointer;" onclick="viewCampaign('${c.campaign_id}')">
+                                <div style="font-size: 0.85em; color: #c9d1d9;">${c.family.substring(0, 40)}...</div>
+                                <div style="font-size: 0.75em; color: #8b949e; margin-top: 3px;">Risk: ${c.risk_score || 0}</div>
+                            </div>
+                        `).join('')}
+                    </div>
+                </div>
+            `).join('');
+        } else {
+            container.innerHTML = '<div style="color: #8b949e; padding: 15px; text-align: center;">Nessuna campaign family rilevata (serve infrastruttura condivisa tra campagne)</div>';
+        }
+        
+    } catch (error) {
+        console.error('Error loading families:', error);
+    }
+}
+
+async function viewCampaign(campaignId) {
+    try {
+        const response = await fetch(`/auto-investigate/api/threat-tracking/campaign/${campaignId}`);
+        const profile = await response.json();
+        
+        const c = profile.campaign;
+        
+        let html = `
+            <h2 style="color: #58a6ff; margin-top: 0;">🏴‍☠️ Profilo Campagna</h2>
+            <p><strong>ID:</strong> <code>${c.campaign_id}</code></p>
+            <p><strong>Family:</strong> ${c.family}</p>
+            <p><strong>Tipo:</strong> <span style="padding: 3px 8px; background: ${getClusterColor(c.cluster_type)}; border-radius: 4px;">${c.cluster_type}</span></p>
+            <p><strong>Risk Score:</strong> <strong style="color: ${getRiskColor(c.risk_score)}">${c.risk_score}</strong></p>
+            <p><strong>Status:</strong> ${c.status}</p>
+            <p><strong>Prima vista:</strong> ${c.start_date}</p>
+            <p><strong>Ultima attività:</strong> ${c.last_seen}</p>
+            
+            <h3 style="color: #58a6ff;">🎯 Threat Actors Collegati (${profile.actors.length})</h3>
+        `;
+        
+        if (profile.actors.length > 0) {
+            html += '<ul>';
+            profile.actors.forEach(a => {
+                html += `<li><code>${a.actor_id}</code> - Score: ${(a.correlation_score * 100).toFixed(0)}% - Sessioni: ${a.total_sessions}</li>`;
+            });
+            html += '</ul>';
+        } else {
+            html += '<p style="color: #8b949e;">Nessun attore collegato</p>';
+        }
+        
+        html += `<h3 style="color: #58a6ff;">🗺️ Infrastrutture (${profile.infrastructure.length})</h3>`;
+        
+        if (profile.infrastructure.length > 0) {
+            html += '<table style="width: 100%; border-collapse: collapse; font-size: 0.9em;">';
+            html += '<tr style="border-bottom: 1px solid #30363d;"><th style="padding: 8px; text-align: left;">IP</th><th style="padding: 8px; text-align: left;">ASN</th><th style="padding: 8px; text-align: left;">Provider</th><th style="padding: 8px; text-align: left;">Country</th><th style="padding: 8px; text-align: left;">Occorrenze</th></tr>';
+            profile.infrastructure.forEach(i => {
+                html += `<tr style="border-bottom: 1px solid #30363d;"><td style="padding: 8px;"><code>${i.ip}</code></td><td style="padding: 8px;">${i.asn}</td><td style="padding: 8px;">${i.provider}</td><td style="padding: 8px;">${i.country}</td><td style="padding: 8px;">${i.occurrence_count}</td></tr>`;
+            });
+            html += '</table>';
+        } else {
+            html += '<p style="color: #8b949e;">Nessuna infrastruttura</p>';
+        }
+        
+        html += `<h3 style="color: #58a6ff;">🎯 IOCs (${profile.iocs.length})</h3>`;
+        
+        if (profile.iocs.length > 0) {
+            html += '<ul>';
+            profile.iocs.slice(0, 15).forEach(i => {
+                html += `<li><code>${i.ioc_value}</code> (${i.ioc_type}) - Confidence: ${(i.confidence * 100).toFixed(0)}%</li>`;
+            });
+            if (profile.iocs.length > 15) {
+                html += `<li style="color: #8b949e;">...e altri ${profile.iocs.length - 15} IOCs</li>`;
+            }
+            html += '</ul>';
+        } else {
+            html += '<p style="color: #8b949e;">Nessun IOC</p>';
+        }
+        
+        html += `
+            <button onclick="closeModal()" style="padding: 8px 20px; background: #58a6ff; border: none; color: white; border-radius: 6px; cursor: pointer; margin-top: 15px;">
+                Chiudi
+            </button>
+        `;
+        
+        showModal(html);
+        
+    } catch (error) {
+        console.error('Error viewing campaign:', error);
+        alert('Errore nel caricamento della campagna');
+    }
+}
+
+function getClusterColor(type) {
+    const colors = {
+        'BOTNET': '#f85149',
+        'SCANNER': '#d29922',
+        'BRUTEFORCE': '#db61a2',
+        'C2': '#a371f7',
+        'APT': '#f0883e',
+        'UNKNOWN': '#8b949e'
+    };
+    return colors[type] || colors.UNKNOWN;
+}
+
+function getRiskColor(score) {
+    if (score >= 80) return '#f85149';
+    if (score >= 60) return '#d29922';
+    if (score >= 40) return '#58a6ff';
+    return '#8b949e';
+}
+
+function showModal(content) {
+    const modal = document.createElement('div');
+    modal.id = 'campaign-modal';
+    modal.style.cssText = 'position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); display: flex; align-items: center; justify-content: center; z-index: 1000;';
+    
+    const modalContent = document.createElement('div');
+    modalContent.style.cssText = 'background: #161b22; padding: 30px; border-radius: 8px; max-width: 900px; max-height: 85vh; overflow-y: auto; border: 1px solid #30363d;';
+    modalContent.innerHTML = content;
+    
+    modal.appendChild(modalContent);
+    document.body.appendChild(modal);
+}
+
+function closeModal() {
+    const modal = document.getElementById('campaign-modal');
+    if (modal) modal.remove();
+}
+
+// Carica dati all'avvio
+loadStats();
+loadCampaigns();
+loadFamilies();
+</script>
+{% endblock %}
