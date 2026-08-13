@@ -62,7 +62,6 @@ services:
     container_name: nanobot-sniffer
     network_mode: "host"
     restart: unless-stopped
-    # CRUCIALE: Scapy ha bisogno di questi privilegi per catturare pacchetti
     cap_add:
       - NET_RAW
       - NET_ADMIN
@@ -73,7 +72,20 @@ services:
     env_file: .env
     command: python3 modules/ja3_sniffer.py
 
-  # 6. CRON JOBS MANAGER (Raggruppa tutti gli script schedulati)
+  # 6. JA3 ENRICHER (Servizio continuo)
+  nanobot-ja3-enricher:
+    build: .
+    container_name: nanobot-ja3-enricher
+    network_mode: "host"
+    restart: unless-stopped
+    volumes:
+      - .:/opt/nanobot
+      - /opt/nanobot/data:/opt/nanobot/data
+      - /opt/nanobot/logs:/opt/nanobot/logs
+    env_file: .env
+    command: python3 modules/ja3_enricher.py
+
+  # 7. CRON JOBS MANAGER (Auto-hunter, UBA, Baseline, Daily Report)
   nanobot-cron:
     build: .
     container_name: nanobot-cron
@@ -81,14 +93,14 @@ services:
     restart: unless-stopped
     volumes:
       - .:/opt/nanobot
+      - ./crontab:/etc/cron.d/nanobot:ro
       - /var/log/suricata:/var/log/suricata:ro
       - /opt/nanobot/data:/opt/nanobot/data
       - /opt/nanobot/logs:/opt/nanobot/logs
     env_file: .env
-    # Mantiene il container attivo ed esegue cron in foreground
-    command: bash -c "cron && tail -f /dev/null"
+    command: bash -c "chmod 0644 /etc/cron.d/nanobot && crontab /etc/cron.d/nanobot && cron -f"
 
-  # 7. WEBHOOK LISTENER (Servizio mancante aggiunto)
+  # 8. WEBHOOK LISTENER
   nanobot-webhook:
     build: .
     container_name: nanobot-webhook
@@ -100,3 +112,4 @@ services:
       - /opt/nanobot/logs:/opt/nanobot/logs
     env_file: .env
     command: python3 webhook_listener.py
+

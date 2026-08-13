@@ -1,0 +1,17 @@
+# Nanobot Cron Jobs
+# Formato: minuto ora giorno mese giorno_settimana comando
+
+# Auto-Hunting ogni 30 minuti (come nanobot-auto-hunter.timer)
+*/30 * * * * cd /opt/nanobot && /usr/bin/python3 -m modules.auto_hunter >> /var/log/nanobot/auto_hunter.log 2>&1
+
+# UBA Engine ogni 5 minuti (come nanobot-uba.timer)
+*/5 * * * * cd /opt/nanobot && /opt/nanobot/scripts/run_uba_engine.sh >> /var/log/nanobot/uba_engine.log 2>&1
+
+# JA3 Enricher ogni minuto (alternativa al timer 30s, più gestibile in cron)
+* * * * * cd /opt/nanobot && /usr/bin/python3 /opt/nanobot/modules/ja3_enricher.py >> /var/log/nanobot/ja3_enricher.log 2>&1
+
+# Baseline cron (esistente)
+0 */6 * * * cd /opt/nanobot && /usr/bin/python3 /opt/nanobot/scripts/cron_baseline.py >> /var/log/nanobot/baseline.log 2>&1
+
+# Daily report (esistente)
+0 8 * * * cd /opt/nanobot && /usr/bin/python3 /opt/nanobot/scripts/cron_daily_report.py >> /var/log/nanobot/daily_report.log 2>&1
