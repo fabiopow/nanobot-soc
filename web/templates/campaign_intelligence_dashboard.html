@@ -1,6 +1,27 @@
 {% extends "base.html" %}
 
 {% block content %}
+
+<style>
+/* Forza sfondo scuro sulla mappa */
+#geomap {
+    background: #0d1117 !important;
+}
+
+#geomap .leaflet-container {
+    background: #0d1117 !important;
+}
+
+#geomap .leaflet-tile-pane {
+    background: #0d1117 !important;
+}
+</style>
+
+<style>
+@keyframes dashFlow { from { stroke-dashoffset: 0; } to { stroke-dashoffset: -28; } }
+.animated-dash path { animation: dashFlow 1.5s linear infinite; }
+</style>
+
 <div style="max-width: 1600px; margin: 0 auto; padding: 20px;">
     <h1 style="color: #58a6ff; margin-bottom: 10px;">🏴‍☠️ Campaign Intelligence</h1>
     <p style="color: #8b949e; margin-bottom: 30px;">Correlazione campagne ↔ threat actors ↔ infrastrutture</p>
@@ -26,6 +47,42 @@
             <div class="kpi-icon">🗺️</div>
             <div class="kpi-label">Campaign Families</div>
             <div class="kpi-value" id="kpi-families">—</div>
+        </div>
+    </div>
+
+    <!-- GEOSPATIAL THREAT MAP -->
+    <div style="background: #161b22; padding: 20px; border-radius: 8px; margin-bottom: 30px; border: 1px solid #30363d;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; flex-wrap: wrap; gap: 10px;">
+            <div>
+                <h3 style="color: #58a6ff; margin: 0;">🗺️ Geospatial Threat Intelligence</h3>
+                <p style="color: #8b949e; font-size: 0.9em; margin: 5px 0 0 0;">Distribuzione geografica infrastrutture</p>
+            </div>
+            <div style="display: flex; gap: 10px;">
+                <button onclick="toggleHeatmap()" id="heatmap-toggle" style="padding: 6px 12px; background: #21262d; border: 1px solid #30363d; color: #58a6ff; border-radius: 6px; cursor: pointer;">🔥 Heatmap: ON</button>
+                <button onclick="loadGeoMap()" style="padding: 6px 12px; background: #21262d; border: 1px solid #30363d; color: #58a6ff; border-radius: 6px; cursor: pointer;">🔄 Aggiorna</button>
+            </div>
+        </div>
+        <div id="geomap" style="height: 600px; border-radius: 6px; border: 1px solid #30363d;"></div>
+        <div style="margin-top: 15px; display: flex; gap: 20px; flex-wrap: wrap; font-size: 0.9em;">
+            <div><span style="display:inline-block;width:12px;height:12px;background:#f85149;border-radius:50%;margin-right:5px;"></span>BOTNET</div>
+            <div><span style="display:inline-block;width:12px;height:12px;background:#d29922;border-radius:50%;margin-right:5px;"></span>SCANNER</div>
+            <div><span style="display:inline-block;width:12px;height:12px;background:#db61a2;border-radius:50%;margin-right:5px;"></span>BRUTEFORCE</div>
+            <div><span style="display:inline-block;width:12px;height:12px;background:#a371f7;border-radius:50%;margin-right:5px;"></span>C2</div>
+            <div><span style="display:inline-block;width:12px;height:12px;background:#f0883e;border-radius:50%;margin-right:5px;"></span>APT</div>
+        </div>
+        <div style="margin-top: 20px; display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 15px;">
+            <div style="background: #21262d; padding: 15px; border-radius: 6px;">
+                <h4 style="color: #58a6ff; margin: 0 0 10px 0;">🌍 Top Countries</h4>
+                <div id="top-countries" style="font-size: 0.9em;">Caricamento...</div>
+            </div>
+            <div style="background: #21262d; padding: 15px; border-radius: 6px;">
+                <h4 style="color: #58a6ff; margin: 0 0 10px 0;">🏢 Top ASNs</h4>
+                <div id="top-asns" style="font-size: 0.9em;">Caricamento...</div>
+            </div>
+            <div style="background: #21262d; padding: 15px; border-radius: 6px;">
+                <h4 style="color: #58a6ff; margin: 0 0 10px 0;">☁️ Top Providers</h4>
+                <div id="top-providers" style="font-size: 0.9em;">Caricamento...</div>
+            </div>
         </div>
     </div>
 
@@ -281,9 +338,157 @@ function closeModal() {
     if (modal) modal.remove();
 }
 
+
+// ═══ GEOMAP ═══
+let geomap = null;
+let markers = [];
+let routeLines = [];
+let heatLayer = null;
+let allNodes = [];
+let heatmapVisible = true;
+
+function getClusterColor(type) {
+    const colors = { 'BOTNET': '#f85149', 'SCANNER': '#d29922', 'BRUTEFORCE': '#db61a2', 'C2': '#a371f7', 'APT': '#f0883e' };
+    return colors[type] || '#8b949e';
+}
+
+async function loadGeoMap() {
+    try {
+        const response = await fetch('/auto-investigate/api/threat-tracking/geomap');
+        const data = await response.json();
+        allNodes = data.nodes;
+        
+        if (typeof L === 'undefined') { console.error('Leaflet not loaded'); return; }
+        
+        if (!geomap) {
+            geomap = L.map('geomap', { zoomControl: false }).setView([25, 0], 3);
+            L.control.zoom({ position: 'topright' }).addTo(geomap);
+            L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+                attribution: '&copy; OpenStreetMap &copy; CARTO',
+                subdomains: 'abcd',
+                maxZoom: 19
+            }).addTo(geomap);
+        }
+        
+        setTimeout(() => { if (geomap) geomap.invalidateSize(); }, 200);
+        setTimeout(() => { if (geomap) geomap.invalidateSize(); }, 600);
+        
+        if (markers && markers.length > 0) markers.forEach(m => geomap.removeLayer(m));
+        markers = [];
+        if (routeLines && routeLines.length > 0) routeLines.forEach(l => geomap.removeLayer(l));
+        routeLines = [];
+        if (heatLayer) { geomap.removeLayer(heatLayer); heatLayer = null; }
+        
+        allNodes.forEach(node => {
+            const color = getClusterColor(node.cluster_type);
+            const size = Math.max(8, Math.min(20, (node.risk_score || 50) / 5));
+            
+            const marker = L.circleMarker([node.lat, node.lon], {
+                radius: size,
+                fillColor: color,
+                color: '#fff',
+                weight: 2,
+                opacity: 0.9,
+                fillOpacity: 0.8
+            }).addTo(geomap);
+            
+            marker.bindPopup(`
+                <div style="min-width: 220px;">
+                    <h4 style="margin: 0 0 10px 0; color: #58a6ff;">${node.cluster_type || 'UNKNOWN'}</h4>
+                    <p style="margin: 5px 0;"><strong>IP:</strong> <code>${node.ip}</code></p>
+                    <p style="margin: 5px 0;"><strong>Country:</strong> ${node.country}</p>
+                    <p style="margin: 5px 0;"><strong>ASN:</strong> ${node.asn}</p>
+                    <p style="margin: 5px 0;"><strong>Provider:</strong> ${node.provider}</p>
+                    <p style="margin: 5px 0;"><strong>Risk:</strong> ${node.risk_score}</p>
+                    <button onclick="viewCampaign('${node.campaign_id}')" style="margin-top: 10px; padding: 5px 10px; background: #58a6ff; border: none; color: white; border-radius: 4px; cursor: pointer; width:100%;">View Campaign</button>
+                </div>
+            `);
+            marker.node = node;
+            markers.push(marker);
+        });
+        
+        drawCampaignRoutes();
+        
+        if (allNodes.length > 0 && typeof L.heatLayer !== 'undefined' && heatmapVisible) {
+            heatLayer = L.heatLayer(
+                allNodes.map(n => [n.lat, n.lon, (n.risk_score || 50) / 100]),
+                { radius: 25, blur: 15, maxZoom: 10 }
+            ).addTo(geomap);
+        }
+        
+        const renderStats = (items) => items.map(([n, c]) => `<div>${n}: <strong>${c}</strong></div>`).join('');
+        document.getElementById('top-countries').innerHTML = renderStats(data.stats.top_countries || []) || '<div style="color:#8b949e;">N/A</div>';
+        document.getElementById('top-asns').innerHTML = renderStats(data.stats.top_asns || []) || '<div style="color:#8b949e;">N/A</div>';
+        document.getElementById('top-providers').innerHTML = renderStats(data.stats.top_providers || []) || '<div style="color:#8b949e;">N/A</div>';
+        
+        if (allNodes.length > 0) {
+            // Calcola bounds reali
+            const bounds = L.latLngBounds(allNodes.map(n => [n.lat, n.lon]));
+            const southWest = bounds.getSouthWest();
+            const northEast = bounds.getNorthEast();
+            
+            // Calcola distanza tra estremi (in gradi)
+            const latDiff = Math.abs(northEast.lat - southWest.lat);
+            const lonDiff = Math.abs(northEast.lng - southWest.lng);
+            const maxDiff = Math.max(latDiff, lonDiff);
+            
+            // Se tutti i punti sono vicini (stessa zona), usa zoom fisso
+            if (maxDiff < 2) {
+                // Punti vicini: centra sulla media e usa zoom 4
+                const avgLat = allNodes.reduce((sum, n) => sum + n.lat, 0) / allNodes.length;
+                const avgLon = allNodes.reduce((sum, n) => sum + n.lon, 0) / allNodes.length;
+                geomap.setView([avgLat, avgLon], 4);
+            } else {
+                // Punti sparsi: usa fitBounds con padding e maxZoom
+                geomap.fitBounds(bounds, { 
+                    padding: [80, 80],
+                    maxZoom: 6
+                });
+            }
+            
+            // Forza ricalcolo dimensioni dopo zoom
+            setTimeout(() => { if (geomap) geomap.invalidateSize(); }, 300);
+        }
+        
+    } catch (e) { console.error('Geomap error:', e); }
+}
+
+function drawCampaignRoutes() {
+    if (!geomap) return;
+    const byCampaign = {};
+    allNodes.forEach(n => {
+        if (!byCampaign[n.campaign_id]) byCampaign[n.campaign_id] = [];
+        byCampaign[n.campaign_id].push(n);
+    });
+    Object.entries(byCampaign).forEach(([cid, nodes]) => {
+        if (nodes.length < 2) return;
+        const color = getClusterColor(nodes[0].cluster_type);
+        for (let i = 0; i < nodes.length - 1; i++) {
+            routeLines.push(L.polyline(
+                [[nodes[i].lat, nodes[i].lon], [nodes[i+1].lat, nodes[i+1].lon]],
+                { color: color, weight: 2, opacity: 0.7, dashArray: '8, 6', className: 'animated-dash' }
+            ).addTo(geomap));
+        }
+    });
+}
+
+function toggleHeatmap() {
+    heatmapVisible = !heatmapVisible;
+    const btn = document.getElementById('heatmap-toggle');
+    if (heatmapVisible) {
+        btn.innerHTML = '🔥 Heatmap: ON';
+        if (heatLayer && geomap) geomap.addLayer(heatLayer);
+    } else {
+        btn.innerHTML = '🔥 Heatmap: OFF';
+        if (heatLayer && geomap) geomap.removeLayer(heatLayer);
+    }
+}
+
+
 // Carica dati all'avvio
 loadStats();
 loadCampaigns();
 loadFamilies();
+loadGeoMap();
 </script>
 {% endblock %}

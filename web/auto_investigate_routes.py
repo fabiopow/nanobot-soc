@@ -2948,3 +2948,104 @@ async def get_campaign_families():
     except Exception as e:
         logger.error(f"[CAMPAIGN-INTEL] Error campaign families: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=str(e))
+
+
+# ============================================================
+# GEOSPATIAL THREAT INTELLIGENCE - API (FASE 4c)
+# ============================================================
+
+@router.get("/auto-investigate/api/threat-tracking/geomap")
+async def get_geomap_data():
+    """
+    Dati geospaziali per mappa threat intelligence
+    Restituisce tutti i nodi (IP) con coordinate, cluster type, risk score
+    """
+    try:
+        sys.path.insert(0, "/opt/nanobot")
+        from modules.threat_tracking import CampaignTracker
+        
+        tracker = CampaignTracker(THREAT_TRACKING_DB)
+        
+        # Recupera tutte le infrastrutture con coordinate GeoIP
+        cur = tracker.conn.cursor()
+        cur.execute("""
+            SELECT 
+                ci.campaign_id,
+                ci.ip,
+                ci.asn,
+                ci.provider,
+                ci.country,
+                ci.occurrence_count,
+                c.family,
+                c.cluster_type,
+                c.risk_score,
+                c.status as campaign_status
+            FROM campaign_infrastructure ci
+            JOIN campaigns c ON ci.campaign_id = c.campaign_id
+        """)
+        
+        nodes = []
+        for row in cur.fetchall():
+            # Ottieni coordinate GeoIP per l'IP
+            try:
+                from modules.correlation_engine import enrich_ip_with_geoip
+                geo = enrich_ip_with_geoip(row['ip'])
+                
+                if geo and geo.get('lat') and geo.get('lon'):
+                    node = {
+                        'lat': geo['lat'],
+                        'lon': geo['lon'],
+                        'ip': row['ip'],
+                        'asn': row['asn'],
+                        'provider': row['provider'],
+                        'country': row['country'] or geo.get('country'),
+                        'city': geo.get('city'),
+                        'isp': geo.get('isp'),
+                        'campaign_id': row['campaign_id'],
+                        'family': row['family'],
+                        'cluster_type': row['cluster_type'],
+                        'risk_score': row['risk_score'],
+                        'campaign_status': row['campaign_status'],
+                        'occurrence_count': row['occurrence_count']
+                    }
+                    nodes.append(node)
+            except Exception:
+                continue
+        
+        tracker.close()
+        
+        # Calcola statistiche geografiche
+        countries = {}
+        asns = {}
+        providers = {}
+        
+        for node in nodes:
+            country = node.get('country', 'Unknown')
+            asn = node.get('asn', 'Unknown')
+            provider = node.get('provider', 'Unknown')
+            
+            countries[country] = countries.get(country, 0) + 1
+            asns[asn] = asns.get(asn, 0) + 1
+            providers[provider] = providers.get(provider, 0) + 1
+        
+        # Top 10 per categoria
+        top_countries = sorted(countries.items(), key=lambda x: x[1], reverse=True)[:10]
+        top_asns = sorted(asns.items(), key=lambda x: x[1], reverse=True)[:10]
+        top_providers = sorted(providers.items(), key=lambda x: x[1], reverse=True)[:10]
+        
+        return JSONResponse({
+            'nodes': nodes,
+            'stats': {
+                'total_nodes': len(nodes),
+                'unique_countries': len(countries),
+                'unique_asns': len(asns),
+                'unique_providers': len(providers),
+                'top_countries': top_countries,
+                'top_asns': top_asns,
+                'top_providers': top_providers
+            }
+        })
+        
+    except Exception as e:
+        logger.error(f"[GEOMAP] Error: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(e))

@@ -102,7 +102,7 @@ class CampaignTracker:
                  status, risk_score, cluster_type, infrastructure_asns, 
                  infrastructure_providers, ioc_count, created_at)
                 VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP,
-                        'ACTIVE', ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+                        'ACTIVE', ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
             """, (
                 campaign_id, family, family, 
                 f"Campaign with {len(members)} members, {len(fingerprints)} fingerprints",
