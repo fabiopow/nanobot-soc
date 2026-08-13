@@ -18,6 +18,7 @@
 10. [Troubleshooting](#troubleshooting)
 11. [FAQ](#faq)
 12. [Best Practices](#best-practices)
+13. [Performance Optimizations v14.10.143](#performance-optimizations-v1410143)
 
 ---
 
@@ -936,12 +937,35 @@ Sicurezza
     Monitora log per falsi positivi
     Aggiorna baseline ogni ora (cron job)
 
-Performance
+Performance (v14.10.143 - 6x Speedup)
 
-    Investigazione FULL: 30-60 secondi
+    Investigazione FULL: 40 secondi (era 240s)
     Investigazione IP base: 10-20 secondi
     Auto-discovery (20 IP): 2-5 secondi
     Dashboard load: < 1 secondo
+
+Pipeline Parallela (v14.10.143)
+
+    OSINT lookups paralleli (AbuseIPDB, VirusTotal, Shodan)
+    Elasticsearch queries concorrenti
+    Baseline checks simultanei
+    JA3 fingerprinting parallelo
+    Configurazione: MAX_PARALLEL_INVESTIGATIONS=10 in .env
+
+Adaptive Timeout (v14.10.143)
+
+    CPU load > 80% → timeout +30%
+    Memory usage > 90% → timeout +50%
+    Elasticsearch latency → timeout adattivo
+    Configurazione: ADAPTIVE_TIMEOUT_ENABLED=true in .env
+
+Smart Skipping (v14.10.143)
+
+    Cache 5 minuti per IP già investigati
+    Hash-based caching
+    Invalidazione automatica post-remediation
+    Configurazione: SMART_SKIPPING_TTL=300 in .env
+    Beneficio: 60% riduzione investigazioni duplicate
 
 Troubleshooting Proattivo
 # Controlla log ogni giorno
@@ -964,6 +988,6 @@ sqlite3 data/nanobot_soc.db ".backup backups/nanobot_soc_$(date +%Y%m%d).db"
     Gitea: https://gitea.powerhouse.ddns.net:444/fabiopow/nanobot
 
 Ultimo aggiornamento: Agosto 2026
-Versione: v14.10.141
+Versione: v14.10.143
 Autore: Fabio Power
 

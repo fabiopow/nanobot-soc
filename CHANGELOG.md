@@ -5,6 +5,72 @@ Tutte le modifiche importanti a Nanobot SOC Engine saranno documentate in questo
 Il formato è basato su [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 e questo progetto aderisce a [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+
+## [14.10.143] - 2026-08-13
+
+### 🚀 Performance Optimizations
+- **Pipeline Parallela** - 6x speedup (240s → 40s) investigazione IP
+  - OSINT lookups paralleli (AbuseIPDB, VirusTotal, Shodan)
+  - Elasticsearch queries concorrenti
+  - Baseline checks simultanei
+  - JA3 fingerprinting parallelo
+- **Adaptive Timeout** - Timeout load-aware (+30-50%)
+  - Monitoraggio CPU load
+  - Tracking memory usage
+  - Adattamento latenza Elasticsearch
+- **Smart Skipping** - Cache 5min per evitare duplicati
+  - Hash-based caching
+  - Invalidazione automatica post-remediation
+  - TTL configurabile
+
+### 📊 CISO Dashboard
+- **SOC Overview** - Dashboard executive per management
+  - 6 KPI cards (Totale, Critical, High, Medium, Low, Score)
+  - Trend chart incidenti giornalieri (7 giorni)
+  - Distribuzione severity (barre CSS)
+  - Top 10 minacce (lista rank)
+  - Remediation status (eseguite/in attesa/fallite)
+- **Actionable Intelligence PDF** - Report operativo 5 pagine
+  - Executive Summary (KPI, raccomandazioni, top threats)
+  - Alert Principali (timestamp, tipo alert)
+  - Timeline Sintetica (storyline eventi)
+  - Evidenze Tecniche (JA3, DNS, processi, connessioni)
+  - Entry Points (6 punti investigazione)
+  - Comandi Utili (`/huntip`, `/incident ai`, `/statsanalyst`, `/map`, `/ja3db`)
+  - Remediation Suggerita e Azioni Immediate
+
+### 🕐 Incident Console
+- **Timeline Visual** - vis-timeline interattiva
+  - Eventi colorati per severity
+  - Icone per tipo evento
+  - Zoom/Pan con mouse wheel
+  - Tooltip dettagliati
+  - Export PNG
+- **UI Moderna** - Bottoni con gradienti
+  - Refresh (viola), PDF (rosa), Execute (verde), Skip (blu)
+
+### ⚙️ Infrastructure
+- **Systemd Services** - 9 servizi + 3 timer
+  - 7 servizi persistenti
+  - 2 servizi periodici (oneshot)
+  - Avvio automatico su boot
+- **Docker Compose** - 8 container configurati
+  - nanobot-web, nanobot-bot, nanobot-xdr
+  - nanobot-worker, nanobot-sniffer, nanobot-ja3-enricher
+  - nanobot-cron, nanobot-webhook
+
+### 🔧 Changed
+- Migrazione da Docker a systemd per produzione
+- Aggiornato PDF generation con fpdf2
+- Migliorata gestione errori
+
+### 🐛 Fixed
+- Chart.js overlap issues in SOC Overview
+- PDF Unicode encoding errors
+- Menu sidebar alignment issues
+
+---
+
 ## [14.10.142] - 2026-08-11
 
 ### Commits

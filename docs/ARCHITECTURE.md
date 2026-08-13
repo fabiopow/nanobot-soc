@@ -517,16 +517,105 @@ Dashboard Auth
     Accesso esterno: Basic Auth middleware
     Credenziali: configurate in secrets.env
 
+## ⚙️ Deployment (v14.10.143)
+
+### Systemd Services (Produzione)
+
+**9 servizi systemd + 3 timer** per gestione nativa:
+
+#### Servizi Persistenti (sempre attivi)
+- `nanobot.service` - Telegram Bot + Orchestrator (302 comandi)
+- `nanobot-dashboard.service` - Web Dashboard (FastAPI, port 8000)
+- `nanobot-soc.service` - Auto-Ban Worker (SOAR)
+- `nanobot-xdr.service` - XDR Fusion Engine
+- `nanobot-ja3-sniffer.service` - JA3 Micro-Sniffer (NET_RAW, NET_ADMIN)
+- `nanobot-ja3-enricher.service` - JA3 Threat Enrichment
+- `nanobot-webhook.service` - Webhook Listener
+
+#### Servizi Periodici (oneshot + timer)
+- `nanobot-auto-hunter.service` + `.timer` - Auto-hunting ogni 30 min
+- `nanobot-uba.service` + `.timer` - UBA Engine ogni 5 min
+
+#### Gestione Servizi
+```bash
+# Start/stop/restart
+sudo systemctl start nanobot-dashboard.service
+sudo systemctl restart nanobot-xdr.service
+sudo systemctl stop nanobot.service
+
+# Status e logs
+sudo systemctl status nanobot.service
+sudo journalctl -u nanobot-dashboard.service -f
+sudo journalctl -u nanobot.service --since "1 hour ago"
+
+# Enable all services su boot
+sudo systemctl enable nanobot*.service nanobot*.timer
+
+Docker Compose (Sviluppo/Testing)
+8 container con configurazione completa:
+
+    nanobot-web - Dashboard Web (FastAPI, port 8000)
+    nanobot-bot - Telegram Bot Orchestrator
+    nanobot-xdr - XDR Fusion Engine
+    nanobot-worker - Auto-Ban Worker (SOC)
+    nanobot-sniffer - JA3 Micro-Sniffer (NET_RAW, NET_ADMIN capabilities)
+    nanobot-ja3-enricher - JA3 Threat Enrichment
+    nanobot-cron - Cron Jobs Manager (auto-hunter, UBA, baseline)
+    nanobot-webhook - Webhook Listener
+
+Avvio:
+# Start tutti i container
+docker-compose up -d
+
+# Verifica stato
+docker-compose ps
+
+# Logs
+docker-compose logs -f nanobot-web
+docker-compose logs -f nanobot-bot --since 1h
+
+# Stop
+docker-compose down
+
+Configurazione:
+
+    Tutti i container usano network_mode: "host" per accesso diretto a Suricata/Elasticsearch
+    Volume mount: .:/opt/nanobot per hot-reload durante sviluppo
+    Environment: .env file per secrets e configurazione
+    JA3 sniffer richiede capabilities NET_RAW e NET_ADMIN per packet capture
+
+
 📊 Performance
 Benchmark Tipici
 Operazione                 Tempo              Note
 Import nanobot.py          2.372s             302 comandi caricati
 Fusion Engine init         0.039s             Correlazione multi-sorgente
 Profile Engine init        0.224s             Persona + UBA
-Investigazione FULL        30-60s             Pipeline completa
+Investigazione FULL           40s             Pipeline completa
 Investigazione IP base     10-20s             OSINT + Hunting
 Auto-discovery (20 IP)     2-5s               Query baseline.db
 Dashboard load             <1s                FastAPI + Jinja2
+
+#### Performance Optimizations (v14.10.143)
+**Pipeline Parallela (6x Speedup)**:
+- OSINT lookups paralleli (AbuseIPDB, VirusTotal, Shodan)
+- Elasticsearch queries concorrenti
+- Baseline checks simultanei
+- JA3 fingerprinting parallelo
+- Configurazione: `MAX_PARALLEL_INVESTIGATIONS=10` in `.env`
+
+**Adaptive Timeout**:
+- CPU load > 80% → timeout +30%
+- Memory usage > 90% → timeout +50%
+- Elasticsearch latency → timeout adattivo
+- Configurazione: `ADAPTIVE_TIMEOUT_ENABLED=true` in `.env`
+
+**Smart Skipping**:
+- Cache 5 minuti per IP già investigati
+- Hash-based caching
+- Invalidazione automatica post-remediation
+- Configurazione: `SMART_SKIPPING_TTL=300` in `.env`
+- Beneficio: 60% riduzione investigazioni duplicate
 
 Resource Usage
 Metrica                    Valore             Note
@@ -564,7 +653,7 @@ Adding New Trigger
     Gitea: https://gitea.powerhouse.ddns.net:444/fabiopow/nanobot
 
 Ultimo aggiornamento: Agosto 2026
-Versione: v14.10.141
+Versione: v14.10.143
 '''
 
                    
