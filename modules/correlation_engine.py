@@ -14,6 +14,14 @@ from modules.playbook_engine import process_event_with_playbooks
 from modules.soar_cooldown import check_and_set_cooldown
 from modules.telegram_alert import send_alert
 
+# Threat Tracking integration
+try:
+    from modules.threat_tracking import ThreatTracker
+    THREAT_TRACKER_ENABLED = True
+except ImportError:
+    THREAT_TRACKER_ENABLED = False
+    ThreatTracker = None
+
 # Soglie di correlazione
 MULTI_VECTOR_THRESHOLD = 1  # STEP 04: Minimo 3 tipi di attacco diversi per attivare Difesa Autonoma
 TIME_WINDOW_MINUTES = 60  # Finestra temporale per correlazione
@@ -248,6 +256,82 @@ def format_correlated_alert(mv_data):
     return msg
 
 
+
+def track_threat_actor(ip: str, mv_data: dict = None):
+    """
+    Integrazione Threat Tracking - traccia threat actor per attacco
+    
+    Called when multi-vector attack detected or high severity alert
+    """
+    if not THREAT_TRACKER_ENABLED or ThreatTracker is None:
+        return None
+    
+    try:
+        tracker = ThreatTracker()
+        
+        # Build session data from correlation data
+        session_data = {
+            "start_time": datetime.now().isoformat(),
+            "end_time": datetime.now().isoformat(),
+            "duration_seconds": 0,
+            "ttps": [],
+            "ja3_fingerprints": [],
+            "target_ports": [],
+            "target_services": [],
+            "max_severity": "UNKNOWN",
+            "events": []
+        }
+        
+        # Extract from mv_data if available
+        if mv_data:
+            events = mv_data.get("events", [])
+            session_data["events"] = events
+            session_data["ttps"] = mv_data.get("ttps", [])
+            session_data["ja3_fingerprints"] = mv_data.get("ja3_hashes", [])
+            session_data["target_ports"] = list(mv_data.get("ports", set()))
+            session_data["max_severity"] = mv_data.get("max_severity", "UNKNOWN")
+            
+            # Calculate duration
+            if events and len(events) > 1:
+                try:
+                    first_ts = events[0].get("timestamp")
+                    last_ts = events[-1].get("timestamp")
+                    if first_ts and last_ts:
+                        from datetime import datetime as dt
+                        t1 = dt.fromisoformat(first_ts.replace("Z", "+00:00"))
+                        t2 = dt.fromisoformat(last_ts.replace("Z", "+00:00"))
+                        session_data["duration_seconds"] = int((t2 - t1).total_seconds())
+                        session_data["start_time"] = first_ts
+                        session_data["end_time"] = last_ts
+                except Exception:
+                    pass
+        
+        # Process attack through tracker
+        result = tracker.process_attack(ip, session_data)
+        
+        tracker.close()
+        
+        # Log for debugging
+        try:
+            import logging
+            logging.getLogger(__name__).info(
+                f"[THREAT-TRACKING] Actor tracked: {result['actor_id']} "
+                f"(new={result['isNewActor']}, session={result['session_id'][:20]}...)"
+            )
+        except Exception:
+            print(f"[THREAT-TRACKING] Actor tracked: {result['actor_id']}")
+        
+        return result
+        
+    except Exception as e:
+        try:
+            import logging
+            logging.getLogger(__name__).error(f"[THREAT-TRACKING] Error: {e}")
+        except Exception:
+            print(f"[THREAT-TRACKING] Error: {e}")
+        return None
+
+
 def check_and_send_correlated_alerts():
     """
     Controlla nuovi pattern multi-vettore e invia alert Telegram.
@@ -345,6 +429,14 @@ def enforce_autonomous_defense(hours=1):
             if check_and_set_cooldown(ip, "autonomous_defense", cooldown_minutes=30):
                 print(f"[AUTONOMOUS_DEFENSE] 🛑 Cooldown attivo per {ip}, skip auto-ban")
                 continue
+
+            # === THREAT TRACKING (Step 06) ===
+            # Traccia threat actor prima dell'azione difensiva
+            try:
+                track_threat_actor(ip, mv)
+                print(f"[AUTONOMOUS_DEFENSE] 🎯 Threat actor tracked per {ip}")
+            except Exception as e:
+                print(f"[AUTONOMOUS_DEFENSE] ⚠️ Threat tracking error: {e}")
                 
             # Accoda auto-ban con timeout risk-adaptive (CRITICAL=3m, HIGH=10m, MEDIUM=20m, LOW=30m)
             # invece di eseguirlo subito, per dare una finestra di revisione umana
