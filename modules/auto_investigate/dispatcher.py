@@ -55,8 +55,12 @@ def dispatch(parts):
     # elif action == "campaign": ...
     # elif action == "baseline": ...
     
+    elif action == "track":
+        from modules.threat_tracking.commands_tracking import handle_tracking_command
+        return handle_tracking_command(parts)
+
     else:
         return (
             f"❌ **Azione non valida**: `{action}`\n\n"
-            f"Usa: `on`, `off`, `status`, `config`, `run <IP>`, `host <hostname|IP>`, `user <username>`, `campaign <target>`, `baseline <IP>`, `full <target>`, `schedule`"
+            f"Usa: `on`, `off`, `status`, `config`, `run <IP>`, `host <hostname|IP>`, `user <username>`, `campaign <target>`, `baseline <IP>`, `full <target>`, `schedule`, `track <action>`"
         )
