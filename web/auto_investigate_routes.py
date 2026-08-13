@@ -9,6 +9,7 @@ import logging
 import os
 import json
 import sqlite3
+import sys
 from datetime import datetime
 from typing import List, Dict
 
@@ -2797,6 +2798,10 @@ async def get_threat_actor_profile(actor_id: str):
         
         if not profile:
             raise HTTPException(status_code=404, detail="Attore non trovato")
+        
+        # Assicurati che la struttura sia corretta
+        if "actor" not in profile:
+            raise HTTPException(status_code=500, detail="Struttura profilo non valida")
         
         return JSONResponse(profile)
         
