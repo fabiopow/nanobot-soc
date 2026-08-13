@@ -58,6 +58,49 @@ class ThreatTracker:
         # 6. Check se attore è nuovo o già visto
         is_new_actor = self._is_new_actor(actor_id)
         
+
+        # ═══ HOOK ALERTING: notifiche Telegram ═══
+        try:
+            from .threat_tracking_alerts import alert_new_actor, alert_recurring_actor
+            
+            if is_new_actor:
+                # Alert NUOVO attore
+                session_for_alert = {
+                    "source_ip": ip,
+                    "severity_max": session_data.get("max_severity", "UNKNOWN"),
+                    "ttps": session_data.get("ttps", []),
+                    "target_ports": session_data.get("target_ports", [])
+                }
+                alert_new_actor(actor_id, session_for_alert)
+            else:
+                # Alert ATTORE RECIDIVO (se ha molte sessioni)
+                cur = self.conn.cursor()
+                cur.execute("""
+                    SELECT total_sessions, first_seen 
+                    FROM threat_actors WHERE actor_id = ?
+                """, (actor_id,))
+                actor_info = cur.fetchone()
+                
+                if actor_info and actor_info["total_sessions"] >= 3:
+                    first_seen = actor_info["first_seen"]
+                    days_since = 0
+                    if first_seen:
+                        try:
+                            first_dt = datetime.fromisoformat(first_seen.replace(' ', 'T'))
+                            days_since = (datetime.now() - first_dt).days
+                        except:
+                            pass
+                    
+                    alert_recurring_actor(
+                        actor_id,
+                        actor_info["total_sessions"],
+                        days_since,
+                        ip
+                    )
+        except Exception as e:
+            import logging
+            logging.getLogger(__name__).debug(f"[Tracker] Hook alerting skipped: {e}")
+
         return {
             "actor_id": actor_id,
             "fingerprint_hash": fingerprint_hash,
