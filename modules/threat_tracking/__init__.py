@@ -46,6 +46,19 @@ from .ti_lookup import (
     get_ti_stats
 )
 
+# Reputation Score & Classification
+from .reputation_scorer import (
+    calculate_reputation_score,
+    update_actor_reputation,
+    calculate_all_reputations
+)
+
+from .actor_classifier import (
+    classify_actor,
+    update_actor_classification,
+    classify_all_actors
+)
+
 __all__ = [
     # Core
     'BehavioralFingerprinter',
@@ -80,5 +93,12 @@ __all__ = [
     'lookup_domain',
     'lookup_ja3',
     'lookup_asn',
-    'get_ti_stats'
+    'get_ti_stats',
+    # Reputation & Classification
+    'calculate_reputation_score',
+    'update_actor_reputation',
+    'calculate_all_reputations',
+    'classify_actor',
+    'update_actor_classification',
+    'classify_all_actors'
 ]
