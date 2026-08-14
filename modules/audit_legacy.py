@@ -8,7 +8,15 @@ import subprocess
 from datetime import datetime, timedelta
 
 # Analizziamo tutto il codice attivo
-TARGET_PATHS = ["/opt/nanobot/nanobot.py", "/opt/nanobot/modules", "/opt/nanobot/web", "/opt/nanobot/scripts", "/opt/nanobot/tests"]
+TARGET_PATHS = [
+    "/opt/nanobot/nanobot.py",
+    "/opt/nanobot/main_xdr.py",  # Script principale XDR
+    "/opt/nanobot/modules",       # Tutti i moduli
+    "/opt/nanobot/web",          # Dashboard e API
+    "/opt/nanobot/scripts",      # Script utility
+    "/opt/nanobot/tests",        # Test
+    "/opt/nanobot/config"        # File di configurazione
+]
 REPORT_DIR = "/opt/nanobot/audit_system"
 REPORT_FILE = os.path.join(REPORT_DIR, "legacy_report.txt")
 
@@ -146,6 +154,9 @@ def audit_systemd_services():
     """Verifica stato dei servizi systemd critici."""
     issues = []
     
+    # Servizi one-shot triggerati da timer (è normale che siano inactive)
+    ONESHOT_SERVICES = ["nanobot-auto-hunter.service"]
+    
     for service in SYSTEMD_SERVICES:
         try:
             result = subprocess.run(
@@ -154,8 +165,24 @@ def audit_systemd_services():
                 text=True,
                 timeout=5
             )
-            if result.stdout.strip() not in ["active", "waiting"]:
-                issues.append(f"systemd: {service} non attivo (stato: {result.stdout.strip()})")
+            status = result.stdout.strip()
+            
+            # Per servizi one-shot, verifica che il timer sia attivo invece
+            if service in ONESHOT_SERVICES:
+                timer_name = service.replace(".service", ".timer")
+                timer_result = subprocess.run(
+                    ["systemctl", "is-active", timer_name],
+                    capture_output=True,
+                    text=True,
+                    timeout=5
+                )
+                if timer_result.stdout.strip() == "active":
+                    # Timer attivo, servizio one-shot OK anche se inactive
+                    continue
+                else:
+                    issues.append(f"systemd: {timer_name} non attivo per servizio one-shot {service}")
+            elif status not in ["active", "waiting"]:
+                issues.append(f"systemd: {service} non attivo (stato: {status})")
         except subprocess.TimeoutExpired:
             issues.append(f"systemd: timeout controllo {service}")
         except Exception as e:

@@ -12,6 +12,7 @@ import sqlite3
 import sys
 from datetime import datetime
 from typing import List, Dict
+from fastapi import Request
 
 logger = logging.getLogger(__name__)
 
@@ -36,7 +37,7 @@ async def auto_investigate_dashboard(request: Request):
     return response
 
 @router.get("/auto-investigate-disabled")
-async def disabled():
+async def disabled(request: Request):
     """Pagina principale della dashboard Auto-Investigate"""
     return templates.TemplateResponse(
         "auto_investigate_dashboard.html",
