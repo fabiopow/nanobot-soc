@@ -585,35 +585,42 @@ def _apply_classification_rules(analysis: Dict, sessions: list = None) -> tuple:
 def update_actor_classification(actor_id: str) -> bool:
     """
     Classifica e aggiorna classificazione nel database.
-    
-    Args:
-        actor_id: ID dell'attore
-    
-    Returns:
-        True se successo, False altrimenti
+    Aggiorna anche ti_hits_count se la classificazione è TI-based.
     """
     try:
         result = classify_actor(actor_id)
-        
+
         if "error" in result:
             return False
-        
+
+        # Conta TI hits dal reasoning
+        reasoning = result.get("reasoning", [])
+        ti_hits = 0
+        for r in reasoning:
+            r_str = str(r)
+            if "[TI-based:" in r_str:
+                # Estrai numero da "[TI-based: X hits]"
+                import re as _re
+                match = _re.search(r'\[TI-based:\s*(\d+)\s*hits?\]', r_str)
+                if match:
+                    ti_hits = int(match.group(1))
+                break
+
         conn = sqlite3.connect(DB_PATH)
         cur = conn.cursor()
-        
+
         cur.execute("""
             UPDATE threat_actors
-            SET classification = ?
+            SET classification = ?, ti_hits_count = ?
             WHERE actor_id = ?
-        """, (result["classification"], actor_id))
-        
+        """, (result["classification"], ti_hits, actor_id))
+
         conn.commit()
         conn.close()
-        
-        logger.info(f"[Classifier] Updated {actor_id}: {result['classification']} (confidence: {result['confidence']})")
-        
+
+        logger.info(f"[Classifier] Updated {actor_id}: {result['classification']} (conf: {result['confidence']}, TI hits: {ti_hits})")
         return True
-        
+
     except Exception as e:
         logger.error(f"[Classifier] Error updating {actor_id}: {e}")
         return False

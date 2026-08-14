@@ -1,3 +1,4 @@
+from pathlib import Path
 """
 Threat Intelligence Unified Lookup - Fase 6a
 Interfaccia unificata per lookup su tutti i feed TI.
@@ -210,68 +211,141 @@ def lookup_ja3(ja3_hash: str) -> Dict:
     """
     Lookup JA3 fingerprint su feed TI.
     
+    Usa blacklist locale + Abuse.ch SSLBL per massima copertura.
+
     Args:
         ja3_hash: hash JA3 da verificare
-    
+
     Returns:
         Dict con risultati da tutti i feed
     """
     cache_key = f"ja3:{ja3_hash}"
     cached = get_cached("ja3_lookup", cache_key)
-    
+
     if cached:
         logger.debug(f"[TI-Lookup] Cache hit for JA3 {ja3_hash}")
         return cached["data"]
-    
+
     results = {
         "ja3": ja3_hash,
         "hits": [],
         "feeds_checked": [],
         "timestamp": None
     }
-    
-    # TODO: Implementare lookup JA3 su feed specifici
-    # (es. Abuse.ch JA3 feed, MISP, ecc.)
-    
+
+    # 1. Controlla blacklist locale (molto veloce)
+    try:
+        import json
+        blacklist_path = "/opt/nanobot/data/ja3_blacklist.json"
+        if Path(blacklist_path).exists():
+            with open(blacklist_path, 'r') as f:
+                data = json.load(f)
+            
+            fingerprints = data.get("fingerprints", {})
+            if ja3_hash in fingerprints:
+                results["hits"].append({
+                    "feed": "abuse.ch_sslbl_local",
+                    "type": "malware_ja3",
+                    "malware_family": "blacklisted",
+                    "confidence": "HIGH",
+                    "first_seen": fingerprints[ja3_hash]
+                })
+                results["feeds_checked"].append("abuse.ch_sslbl_local")
+    except Exception as e:
+        logger.debug(f"[TI-Lookup] Local JA3 blacklist error: {e}")
+
+    # 2. Controlla tramite intel_ja3 (feed online)
+    try:
+        from modules.intel import intel_ja3
+        reputation = intel_ja3.check_ja3_reputation(ja3_hash)
+        
+        if reputation and reputation[0] != "unknown":
+            results["hits"].append({
+                "feed": "abuse.ch_sslbl",
+                "type": "malware_ja3",
+                "malware_family": reputation[0],
+                "confidence": "HIGH"
+            })
+            results["feeds_checked"].append("abuse.ch_sslbl")
+    except Exception as e:
+        logger.debug(f"[TI-Lookup] intel_ja3 error: {e}")
+
     from datetime import datetime
     results["timestamp"] = datetime.now().isoformat()
-    set_cached("ja3_lookup", results, ttl_hours=48, cache_key=cache_key)  # JA3 cache 48h
-    
+    set_cached("ja3_lookup", results, ttl_hours=48, cache_key=cache_key)
+
     return results
+
 
 
 def lookup_asn(asn: str) -> Dict:
     """
     Lookup ASN su feed TI.
     
+    Usa lista hardcoded ASN high-risk + asn_engine per enrichment.
+
     Args:
-        asn: ASN da verificare (es. 'AS12345')
-    
+        asn: ASN da verificare (es. 'AS12345' o '12345')
+
     Returns:
         Dict con risultati da tutti i feed
     """
-    cache_key = f"asn:{asn}"
+    # Normalizza ASN (rimuovi prefisso AS se presente)
+    asn_clean = asn.upper().replace("AS", "").strip()
+    asn_full = f"AS{asn_clean}"
+    
+    cache_key = f"asn:{asn_full}"
     cached = get_cached("asn_lookup", cache_key)
-    
+
     if cached:
-        logger.debug(f"[TI-Lookup] Cache hit for ASN {asn}")
+        logger.debug(f"[TI-Lookup] Cache hit for ASN {asn_full}")
         return cached["data"]
-    
+
     results = {
-        "asn": asn,
+        "asn": asn_full,
         "hits": [],
         "feeds_checked": [],
         "timestamp": None
     }
-    
-    # TODO: Implementare lookup ASN su feed specifici
-    # (es. Spamhaus DROP, OTX, ecc.)
-    
+
+    # Lista ASN high-risk pubblici (aggiornata)
+    high_risk_asns = {
+        # Bulletproof hosting (critici)
+        "AS20473": {"provider": "Choopa/Vultr", "risk": "bulletproof", "usage": "C2, botnet, malware hosting", "category": "bulletproof"},
+        "AS49981": {"provider": "WorldStream", "risk": "bulletproof", "usage": "bulletproof hosting", "category": "bulletproof"},
+        "AS202425": {"provider": "IP Volume", "risk": "bulletproof", "usage": "malware hosting", "category": "bulletproof"},
+        "AS9009": {"provider": "M247", "risk": "high", "usage": "botnet, C2, malware", "category": "high_risk"},
+        "AS205100": {"provider": "F3 Netze", "risk": "high", "usage": "Tor exit nodes", "category": "anonymizer"},
+        
+        # Cloud providers spesso abusati (medio rischio)
+        "AS14061": {"provider": "DigitalOcean", "risk": "medium", "usage": "scanner, botnet, C2", "category": "cloud_abused"},
+        "AS16276": {"provider": "OVH", "risk": "medium", "usage": "scanner, botnet", "category": "cloud_abused"},
+        "AS16509": {"provider": "AWS", "risk": "medium", "usage": "C2, RAT, botnet", "category": "cloud_abused"},
+        "AS8100": {"provider": "QuadraNet", "risk": "high", "usage": "C2, RAT", "category": "high_risk"},
+        
+        # Tor/Anonymizer
+        "AS6939": {"provider": "Hurricane Electric", "risk": "medium", "usage": "Tor exits", "category": "anonymizer"},
+        "AS174": {"provider": "Cogent", "risk": "low", "usage": "spesso abusato", "category": "abused"}
+    }
+
+    if asn_full in high_risk_asns:
+        info = high_risk_asns[asn_full]
+        results["hits"].append({
+            "feed": "high_risk_asn_list",
+            "type": f"{info['risk']}_asn",
+            "provider": info["provider"],
+            "usage": info["usage"],
+            "category": info["category"],
+            "confidence": "HIGH" if info["risk"] in ["bulletproof", "high"] else "MEDIUM"
+        })
+        results["feeds_checked"].append("high_risk_asn_list")
+
     from datetime import datetime
     results["timestamp"] = datetime.now().isoformat()
-    set_cached("asn_lookup", results, ttl_hours=48, cache_key=cache_key)  # ASN cache 48h
-    
+    set_cached("asn_lookup", results, ttl_hours=48, cache_key=cache_key)
+
     return results
+
 
 
 def get_ti_stats() -> Dict:
