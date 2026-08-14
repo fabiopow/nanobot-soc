@@ -47,7 +47,7 @@ def _apply_ti_classification(ti_signals: Dict, actor_data: Dict) -> Dict:
     confidence = 0.0
     reasoning = []
     
-    abuse_cats = ti_signals["abuseipdb_categories"]
+    abuse_cats = list(ti_signals["abuseipdb_categories"])  # Converti set in lista
     otx_pulses = ti_signals["otx_pulses"]
     ja3_threats = ti_signals["ja3_threats"]
     bulletproof_asns = ti_signals["bulletproof_asns"]
@@ -59,7 +59,7 @@ def _apply_ti_classification(ti_signals: Dict, actor_data: Dict) -> Dict:
         reasoning.append(f"ASN bulletproof ({len(bulletproof_asns)}) + JA3 threat ({len(ja3_threats)})")
         # Normalizza reasoning in lista
         reasoning = reasoning if isinstance(reasoning, list) else ([reasoning] if reasoning else [])
-        return {"classification": classification, "confidence": confidence, "reasoning": reasoning}
+        return {"classification": classification, "confidence": confidence, "reasoning": (reasoning if isinstance(reasoning, list) else ([reasoning] if reasoning else []))}
     
     # 2. BOTNET: JA3 noto come malware + AbuseIPDB "malware" category
     if ja3_threats and any("malware" in cat.lower() or "bot" in cat.lower() for cat in abuse_cats):
@@ -68,7 +68,7 @@ def _apply_ti_classification(ti_signals: Dict, actor_data: Dict) -> Dict:
         reasoning.append(f"JA3 malware + AbuseIPDB botnet/malware")
         # Normalizza reasoning in lista
         reasoning = reasoning if isinstance(reasoning, list) else ([reasoning] if reasoning else [])
-        return {"classification": classification, "confidence": confidence, "reasoning": reasoning}
+        return {"classification": classification, "confidence": confidence, "reasoning": (reasoning if isinstance(reasoning, list) else ([reasoning] if reasoning else []))}
     
     # 3. SCANNER: AbuseIPDB "scanner" category
     if any("scanner" in cat.lower() or "reconnaissance" in cat.lower() or "port scan" in cat.lower() for cat in abuse_cats):
@@ -77,7 +77,7 @@ def _apply_ti_classification(ti_signals: Dict, actor_data: Dict) -> Dict:
         reasoning.append(f"AbuseIPDB: scanner/reconnaissance activity")
         # Normalizza reasoning in lista
         reasoning = reasoning if isinstance(reasoning, list) else ([reasoning] if reasoning else [])
-        return {"classification": classification, "confidence": confidence, "reasoning": reasoning}
+        return {"classification": classification, "confidence": confidence, "reasoning": (reasoning if isinstance(reasoning, list) else ([reasoning] if reasoning else []))}
     
     # 4. BRUTEFORCE: AbuseIPDB "brute force" category
     if any("brute" in cat.lower() or "authentication" in cat.lower() for cat in abuse_cats):
@@ -86,7 +86,7 @@ def _apply_ti_classification(ti_signals: Dict, actor_data: Dict) -> Dict:
         reasoning.append(f"AbuseIPDB: brute force/authentication attacks")
         # Normalizza reasoning in lista
         reasoning = reasoning if isinstance(reasoning, list) else ([reasoning] if reasoning else [])
-        return {"classification": classification, "confidence": confidence, "reasoning": reasoning}
+        return {"classification": classification, "confidence": confidence, "reasoning": (reasoning if isinstance(reasoning, list) else ([reasoning] if reasoning else []))}
     
     # 5. APT-LIKE: OTX pulses con "APT" o "advanced"
     if any("apt" in pulse.lower() or "advanced" in pulse.lower() for pulse in otx_pulses):
@@ -95,7 +95,7 @@ def _apply_ti_classification(ti_signals: Dict, actor_data: Dict) -> Dict:
         reasoning.append(f"OTX pulses: advanced persistent threat")
         # Normalizza reasoning in lista
         reasoning = reasoning if isinstance(reasoning, list) else ([reasoning] if reasoning else [])
-        return {"classification": classification, "confidence": confidence, "reasoning": reasoning}
+        return {"classification": classification, "confidence": confidence, "reasoning": (reasoning if isinstance(reasoning, list) else ([reasoning] if reasoning else []))}
     
     # 6. BOTNET (fallback): solo JA3 threat o solo AbuseIPDB malware
     if ja3_threats or any("malware" in cat.lower() or "bot" in cat.lower() for cat in abuse_cats):
@@ -107,7 +107,7 @@ def _apply_ti_classification(ti_signals: Dict, actor_data: Dict) -> Dict:
             reasoning.append(f"AbuseIPDB: malware/botnet activity")
         # Normalizza reasoning in lista
         reasoning = reasoning if isinstance(reasoning, list) else ([reasoning] if reasoning else [])
-        return {"classification": classification, "confidence": confidence, "reasoning": reasoning}
+        return {"classification": classification, "confidence": confidence, "reasoning": (reasoning if isinstance(reasoning, list) else ([reasoning] if reasoning else []))}
     
     # 7. C2/RAT (fallback): solo ASN bulletproof
     if bulletproof_asns:
@@ -116,7 +116,7 @@ def _apply_ti_classification(ti_signals: Dict, actor_data: Dict) -> Dict:
         reasoning.append(f"ASN bulletproof: {', '.join(bulletproof_asns[:3])}")
         # Normalizza reasoning in lista
         reasoning = reasoning if isinstance(reasoning, list) else ([reasoning] if reasoning else [])
-        return {"classification": classification, "confidence": confidence, "reasoning": reasoning}
+        return {"classification": classification, "confidence": confidence, "reasoning": (reasoning if isinstance(reasoning, list) else ([reasoning] if reasoning else []))}
     
     # 8. CLOUD-NOISE: provider cloud + no TI hits significativi
     provider = actor_data.get("provider", "").lower()
@@ -125,7 +125,7 @@ def _apply_ti_classification(ti_signals: Dict, actor_data: Dict) -> Dict:
         classification = "CLOUD-NOISE"
         confidence = 0.6
         reasoning.append(f"Cloud provider ({provider}) + no significant TI hits")
-        return {"classification": classification, "confidence": confidence, "reasoning": reasoning}
+        return {"classification": classification, "confidence": confidence, "reasoning": (reasoning if isinstance(reasoning, list) else ([reasoning] if reasoning else []))}
     
     # 9. UNKNOWN: nessun segnale TI conclusivo
     return {"classification": "UNKNOWN", "confidence": 0.0, "reasoning": []}
@@ -179,7 +179,7 @@ def classify_actor(actor_id: str) -> Dict:
         analysis = _analyze_actor(actor, sessions)
         
         # Classifica basato su analisi
-        classification, confidence, reasoning = _apply_classification_rules(analysis)
+        classification, confidence, reasoning = _apply_classification_rules(analysis, sessions)
         
         conn.close()
         
@@ -289,7 +289,7 @@ def _analyze_actor(actor: Dict, sessions: List[Dict]) -> Dict:
 
 
 
-def _get_ti_signals(actor_data: Dict) -> Dict:
+def _get_ti_signals(actor_data: Dict, sessions: list = None) -> Dict:
     """
     Raccoglie segnali Threat Intelligence per l'attore.
     Usa lookup già cachati per performance.
@@ -310,41 +310,130 @@ def _get_ti_signals(actor_data: Dict) -> Dict:
         return signals
     
     try:
-        # 1. Lookup IPs dell'attore (max 10 per performance)
-        ip_list = actor_data.get("ips", [])[:10]
-        for ip in ip_list:
-            result = lookup_ip(ip)
-            if result.get("in_abuseipdb"):
-                categories = result.get("abuseipdb_categories", [])
-                signals["abuseipdb_categories"].update(categories)
-                signals["ti_hits_count"] += 1
-            
-            # Controlla OTX pulses
-            for hit in result.get("ti_hits", []):
-                if hit.get("source") == "otx":
-                    signals["otx_pulses"].append(hit.get("pulse_name", ""))
+        # 1. Estrai dati dalle sessions (se disponibili)
+        sessions = sessions or []
+        ip_list = list(set(s.get("source_ip") for s in sessions if s.get("source_ip")))[:10]
+        asn_list_extracted = list(set(s.get("source_asn") for s in sessions if s.get("source_asn")))[:5]
         
+        # Estrai JA3 dalle sessions
+        ja3_list_extracted = set()
+        for session in sessions:
+            try:
+                import json as _json
+                ja3s = _json.loads(session.get("ja3_fingerprints") or "[]")
+                if isinstance(ja3s, list):
+                    ja3_list_extracted.update(ja3s)
+            except:
+                pass
+        ja3_list_extracted = list(ja3_list_extracted)[:5]
+        
+        # Fallback su actor_data se sessions vuoto
+        if not ip_list:
+            ip_list = actor_data.get("ips", [])[:10]
+        if not asn_list_extracted:
+            asn_list_extracted = actor_data.get("asns", [])[:5]
+        if not ja3_list_extracted:
+            ja3_list_extracted = actor_data.get("ja3_list", [])[:5]
+        
+        # Lookup IPs
+        for ip in ip_list:
+            try:
+                result = lookup_ip(ip)
+                hits = result.get("hits", [])
+                
+                if hits:
+                    signals["ti_hits_count"] += len(hits)
+                    
+                    for hit in hits:
+                        feed = hit.get("feed", "")
+                        hit_type = hit.get("type", "")
+                        
+                        # AbuseIPDB categories
+                        if feed == "abuseipdb":
+                            # Mappa type a category
+                            category_map = {
+                                "abusive_ip": "Abusive",
+                                "scanner": "Scanner",
+                                "brute_force": "Brute Force",
+                                "malware": "Malware",
+                                "botnet": "Botnet",
+                                "spam": "Spam",
+                                "phishing": "Phishing",
+                                "ddos": "DDoS"
+                            }
+                            category = category_map.get(hit_type, hit_type.title())
+                            signals["abuseipdb_categories"].add(category)
+                        
+                        # OTX pulses
+                        elif feed == "otx":
+                            pulse_name = hit.get("pulse_name", hit.get("pulses", ""))
+                            if pulse_name:
+                                signals["otx_pulses"].append(str(pulse_name))
+                        
+                        # Generic TI hit
+                        elif feed in ["urlhaus", "phishtank", "spamhaus_drop", "emergingthreats", "misp", "opencti"]:
+                            signals["otx_pulses"].append(f"{feed}: {hit_type}")
+            except Exception as e:
+                import logging
+                logging.getLogger(__name__).debug(f"[TI] IP lookup error for {ip}: {e}")
+
         # 2. Lookup JA3 (max 5)
-        ja3_list = actor_data.get("ja3_list", [])[:5]
-        for ja3 in ja3_list:
-            result = lookup_ja3(ja3)
-            if result.get("in_feeds"):
-                signals["ja3_threats"].append({
-                    "ja3": ja3,
-                    "feeds": result.get("feed_names", [])
-                })
-                signals["ti_hits_count"] += 1
+        for ja3 in ja3_list_extracted:
+            try:
+                result = lookup_ja3(ja3)
+                hits = result.get("hits", [])
+                
+                if hits:
+                    signals["ti_hits_count"] += len(hits)
+                    feed_names = [h.get("feed", "unknown") for h in hits]
+                    signals["ja3_threats"].append({
+                        "ja3": ja3,
+                        "feeds": feed_names
+                    })
+            except Exception as e:
+                import logging
+                logging.getLogger(__name__).debug(f"[TI] JA3 lookup error: {e}")
         
         # 3. Lookup ASNs (max 5)
-        asn_list = actor_data.get("asns", [])[:5]
-        bulletproof_keywords = ["bulletproof", "hosting", "vpn", "proxy", "tor"]
-        for asn in asn_list:
-            result = lookup_asn(asn)
-            if result.get("is_bulletproof") or any(kw in result.get("description", "").lower() for kw in bulletproof_keywords):
-                signals["bulletproof_asns"].append(asn)
-                signals["ti_hits_count"] += 1
+        bulletproof_keywords = ["bulletproof", "hosting", "vpn", "proxy", "tor", "choopa", "vultr", "worldstream"]
+        # ASNs noti bulletproof (hardcoded per affidabilità)
+        known_bulletproof_asns = {
+            "AS20473": "Choopa/Vultr",  # Spesso usato per C2
+            "AS49981": "WorldStream",   # Bulletproof hosting
+            "AS202425": "IP Volume",    # Bulletproof
+            "AS9009": "M247",           # Usato in attacchi
+            "AS174": "Cogent",          # Spesso abusato
+            "AS6939": "Hurricane Electric",  # Tor exits
+            "AS205100": "F3 Netze",     # Tor exits
+        }
         
-        signals["has_ti_data"] = signals["ti_hits_count"] > 0
+        for asn in asn_list_extracted:
+            try:
+                # Check hardcoded bulletproof ASNs prima
+                if asn in known_bulletproof_asns:
+                    signals["bulletproof_asns"].append(asn)
+                    signals["ti_hits_count"] += 1
+                    continue
+                
+                # Poi lookup dinamico
+                result = lookup_asn(asn)
+                hits = result.get("hits", [])
+                description = str(result.get("description", "")).lower()
+                
+                if hits or any(kw in description for kw in bulletproof_keywords):
+                    signals["bulletproof_asns"].append(asn)
+                    signals["ti_hits_count"] += len(hits) if hits else 1
+            except Exception as e:
+                import logging
+                logging.getLogger(__name__).debug(f"[TI] ASN lookup error: {e}")
+        
+        signals["has_ti_data"] = (
+            signals["ti_hits_count"] > 0 or
+            len(signals["abuseipdb_categories"]) > 0 or
+            len(signals["otx_pulses"]) > 0 or
+            len(signals["ja3_threats"]) > 0 or
+            len(signals["bulletproof_asns"]) > 0
+        )
         
     except Exception as e:
         import logging
@@ -353,52 +442,103 @@ def _get_ti_signals(actor_data: Dict) -> Dict:
     return signals
 
 
-def _apply_classification_rules(analysis: Dict) -> tuple:
-    """Applica regole di classificazione"""
+def _apply_classification_rules(analysis: Dict, sessions: list = None) -> tuple:
+    """
+    Applica regole di classificazione:
+    1. Prima regole TI-based (priorità alta)
+    2. Poi regole comportamentali (fallback)
     
-    total_sessions = analysis["total_sessions"]
-    unique_ports = analysis["unique_ports_count"]
-    unique_ja3 = analysis["unique_ja3_count"]
-    severity_counts = analysis["severity_counts"]
-    provider_counts = analysis["provider_counts"]
+    Args:
+        analysis: dati aggregati dell'attore
+        sessions: lista di sessioni grezze per lookup TI
+    
+    Returns:
+        Tuple (classification, confidence, reasoning)
+    """
+    sessions = sessions or []
+    
+    # ═══════════════════════════════════════════
+    # FASE 1: REGOLE TI-BASED (priorità alta)
+    # ═══════════════════════════════════════════
+    try:
+        ti_signals = _get_ti_signals(analysis, sessions)
+        
+        if ti_signals.get("has_ti_data"):
+            ti_result = _apply_ti_classification(ti_signals, analysis)
+            ti_classification = ti_result.get("classification", "UNKNOWN")
+            ti_confidence = ti_result.get("confidence", 0.0)
+            ti_reasoning = ti_result.get("reasoning", [])
+            
+            if ti_classification != "UNKNOWN":
+                # Prepend indicatore TI-based
+                ti_reasoning.insert(0, f"[TI-based: {ti_signals['ti_hits_count']} hits]")
+                return ti_classification, ti_confidence, ti_reasoning
+                
+    except Exception as e:
+        import logging
+        logging.getLogger(__name__).warning(f"[Classifier] TI rules error, fallback behavioral: {e}")
+    
+    # ═══════════════════════════════════════════
+    # FASE 2: REGOLE COMPORTAMENTALI (fallback)
+    # ═══════════════════════════════════════════
+    total_sessions = analysis.get("total_sessions", 0)
+    unique_ports = analysis.get("unique_ports_count", 0)
+    unique_ja3 = analysis.get("unique_ja3_count", 0)
+    severity_counts = analysis.get("severity_counts", {})
+    provider_counts = analysis.get("provider_counts", {})
     
     high_severity = severity_counts.get("CRITICAL", 0) + severity_counts.get("HIGH", 0)
     
     # Regola 1: CLOUD NOISE
-    # Provider cloud + bassa severity + poche sessioni
-    cloud_providers = {"amazon", "aws", "azure", "microsoft", "google", "gcp", "cloudflare"}
+    cloud_providers = {"amazon", "aws", "azure", "microsoft", "google", "gcp", "cloudflare", "digitalocean"}
     is_cloud = any(any(cp in p.lower() for cp in cloud_providers) for p in provider_counts.keys())
     
     if is_cloud and high_severity == 0 and total_sessions < 5:
-        return "CLOUD_NOISE", 0.7, "Provider cloud, bassa severity, poche sessioni"
+        return "CLOUD_NOISE", 0.7, ["Provider cloud, bassa severity, poche sessioni"]
     
-    # Regola 2: SCANNER
-    # Molte porte diverse + pochi JA3 + bassa severity
+    # Regola 2: SCANNER (molte porte, pochi JA3, bassa severity)
     if unique_ports > 10 and unique_ja3 < 3 and high_severity < total_sessions * 0.3:
-        return "SCANNER", 0.8, f"Scanning su {unique_ports} porte diverse"
+        return "SCANNER", 0.8, [f"Scanning su {unique_ports} porte diverse"]
     
-    # Regola 3: BRUTEFORCE
-    # Poche porte (22, 3389, ecc.) + molte sessioni + stessa porta
-    common_bruteeforce_ports = {22, 3389, 21, 23, 3306, 5432, 1433}
-    if unique_ports <= 3 and total_sessions > 10:
-        port_list = list(analysis["unique_ports"])
-        if any(p in common_bruteforce_ports for p in port_list):
-            return "BRUTEFORCE", 0.85, f"Bruteforce su porta {port_list[0] if port_list else 'N/A'}"
+    # Regola 3: BRUTEFORCE (poca porte, molte sessioni, porta comune)
+    common_bruteforce_ports = {22, 3389, 21, 23, 3306, 5432, 1433, 6379, 27017}
+    if unique_ports <= 3 and total_sessions > 5:
+        # Controlla se ci sono porte comuni brute force
+        try:
+            port_list = list(analysis.get("unique_ports", []))
+            if any(p in common_bruteforce_ports for p in port_list):
+                return "BRUTEFORCE", 0.85, [f"Bruteforce su {len(port_list)} porta/e, {total_sessions} sessioni"]
+        except:
+            pass
     
-    # Regola 4: BOTNET
-    # Molte sessioni + JA3 consistente + pattern regolare
+    # Regola 4: BOTNET (molte sessioni, JA3 consistente)
     if total_sessions > 20 and unique_ja3 <= 5:
-        return "BOTNET", 0.8, f"Botnet: {total_sessions} sessioni, {unique_ja3} JA3 unici"
+        return "BOTNET", 0.8, [f"Botnet: {total_sessions} sessioni, {unique_ja3} JA3 unici"]
     
-    # Regola 5: C2/RAT
-    # JA3 sospetti + comunicazione periodica + alta severity
+    # Regola 5: C2/RAT (JA3 multipli, alta severity)
     if unique_ja3 > 3 and high_severity > total_sessions * 0.5:
-        return "C2_RAT", 0.75, "Comportamento C2/RAT: JA3 multipli, alta severity"
+        return "C2_RAT", 0.75, ["Comportamento C2/RAT: JA3 multipli, alta severity"]
     
-    # Regola 6: APT-LIKE
-    # Alta severity + infrastruttura sofisticata + lunga durata
-    if high_severity > 5 and analysis["time_span_days"] > 30:
-        return "APT_LIKE", 0.7, "Comportamento APT: alta persistenza, alta severity"
+    # Regola 6: APT-LIKE (alta severity, lunga durata)
+    if high_severity > 5 and analysis.get("time_span_days", 0) > 30:
+        return "APT_LIKE", 0.7, ["Comportamento APT: alta persistenza, alta severity"]
+    
+    # Regola 7: BRUTEFORCE leggero (meno sessioni ma pattern chiaro)
+    if unique_ports == 1 and total_sessions >= 3:
+        try:
+            port_list = list(analysis.get("unique_ports", []))
+            if port_list and port_list[0] in common_bruteforce_ports:
+                return "BRUTEFORCE", 0.7, [f"Bruteforce ripetuto su porta {port_list[0]}"]
+        except:
+            pass
+    
+    # Regola 8: BOTNET leggero
+    if total_sessions >= 10 and unique_ja3 <= 2:
+        return "BOTNET", 0.6, [f"Botnet probabile: {total_sessions} sessioni, {unique_ja3} JA3"]
+    
+    # Regola 9: SCANNER leggero
+    if unique_ports > 5:
+        return "SCANNER", 0.6, [f"Scanner probabile: {unique_ports} porte"]
     
     # Default: UNKNOWN
     return "UNKNOWN", 0.3, ["Pattern non riconosciuto o dati insufficienti"]
