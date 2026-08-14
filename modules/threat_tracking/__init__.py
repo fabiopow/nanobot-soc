@@ -1,6 +1,5 @@
 """
-Nanobot Threat Tracking Module
-Behavioral fingerprinting + Infrastructure correlation + Campaign detection
+Threat Tracking Module
 """
 
 from .fingerprinter import BehavioralFingerprinter
@@ -9,21 +8,7 @@ from .campaign import CampaignDetector
 from .campaign_tracker import CampaignTracker
 from .tracker import ThreatTracker
 
-__all__ = [
-    'BehavioralFingerprinter', 
-    'InfrastructureMapper', 
-    'CampaignDetector',
-    'CampaignTracker',
-    'ThreatTracker',
-    'alert_new_actor',
-    'alert_recurring_actor',
-    'alert_new_campaign',
-    'alert_shared_infrastructure',
-    'check_and_send_all_alerts',
-    'send_daily_summary'
-]
-
-# Import alerting functions
+# Alerting
 from .threat_tracking_alerts import (
     alert_new_actor,
     alert_recurring_actor,
@@ -32,3 +17,68 @@ from .threat_tracking_alerts import (
     check_and_send_all_alerts,
     send_daily_summary
 )
+
+# Threat Intelligence Integration
+from .ti_feeds import (
+    fetch_urlhaus,
+    fetch_phishtank,
+    fetch_spamhaus_drop,
+    fetch_emergingthreats,
+    fetch_abuseipdb,
+    fetch_otx_indicators,
+    fetch_misp_indicators,
+    fetch_opencti_indicators,
+    fetch_all_feeds
+)
+
+from .ti_cache import (
+    get_cached,
+    set_cached,
+    cleanup_expired,
+    get_cache_stats
+)
+
+from .ti_lookup import (
+    lookup_ip,
+    lookup_domain,
+    lookup_ja3,
+    lookup_asn,
+    get_ti_stats
+)
+
+__all__ = [
+    # Core
+    'BehavioralFingerprinter',
+    'InfrastructureMapper',
+    'CampaignDetector',
+    'CampaignTracker',
+    'ThreatTracker',
+    # Alerting
+    'alert_new_actor',
+    'alert_recurring_actor',
+    'alert_new_campaign',
+    'alert_shared_infrastructure',
+    'check_and_send_all_alerts',
+    'send_daily_summary',
+    # Threat Intelligence - Feeds
+    'fetch_urlhaus',
+    'fetch_phishtank',
+    'fetch_spamhaus_drop',
+    'fetch_emergingthreats',
+    'fetch_abuseipdb',
+    'fetch_otx_indicators',
+    'fetch_misp_indicators',
+    'fetch_opencti_indicators',
+    'fetch_all_feeds',
+    # Threat Intelligence - Cache
+    'get_cached',
+    'set_cached',
+    'cleanup_expired',
+    'get_cache_stats',
+    # Threat Intelligence - Lookup
+    'lookup_ip',
+    'lookup_domain',
+    'lookup_ja3',
+    'lookup_asn',
+    'get_ti_stats'
+]
