@@ -3412,3 +3412,167 @@ async def recalculate_all():
     except Exception as e:
         logger.error(f"[TI-Fusion] Recalculate error: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=str(e))
+
+
+# ============================================================
+# ACTOR INTELLIGENCE DETAIL PAGE - API ENDPOINTS (FASE 6g)
+# ============================================================
+
+@router.get("/auto-investigate/actor/{actor_id}", response_class=HTMLResponse)
+async def actor_intelligence_detail(request: Request, actor_id: str):
+    """Pagina dettaglio completa per threat actor"""
+    response = templates.TemplateResponse("actor_intelligence_detail.html", {
+        "request": request,
+        "actor_id": actor_id
+    })
+    response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
+    return response
+
+
+@router.get("/auto-investigate/api/actor/{actor_id}/full-dossier")
+async def get_actor_full_dossier(actor_id: str):
+    """Dati completi per dossier attore (per dashboard)"""
+    try:
+        import sqlite3
+        import json
+        
+        sys.path.insert(0, "/opt/nanobot")
+        from modules.threat_tracking import (
+            calculate_reputation_score, classify_actor,
+            generate_timeline, generate_story, lookup_ip, lookup_ja3, lookup_asn
+        )
+        
+        # Dati base attore
+        conn = sqlite3.connect("/opt/nanobot/data/threat_tracking.db")
+        conn.row_factory = sqlite3.Row
+        cur = conn.cursor()
+        
+        cur.execute("SELECT * FROM threat_actors WHERE actor_id = ?", (actor_id,))
+        actor = cur.fetchone()
+        
+        if not actor:
+            conn.close()
+            raise HTTPException(status_code=404, detail="Actor not found")
+        
+        actor_data = dict(actor)
+        
+        # Sessioni
+        cur.execute("""
+            SELECT * FROM attack_sessions
+            WHERE actor_id = ?
+            ORDER BY start_time DESC
+            LIMIT 100
+        """, (actor_id,))
+        sessions = [dict(row) for row in cur.fetchall()]
+        
+        # Infrastrutture uniche
+        cur.execute("""
+            SELECT 
+                source_ip, source_asn, source_country, source_provider,
+                COUNT(*) as session_count,
+                MAX(start_time) as last_seen
+            FROM attack_sessions
+            WHERE actor_id = ?
+            GROUP BY source_ip
+            ORDER BY session_count DESC
+        """, (actor_id,))
+        infrastructure = [dict(row) for row in cur.fetchall()]
+        
+        # JA3 unici
+        ja3_set = set()
+        for session in sessions:
+            try:
+                ja3s = json.loads(session["ja3_fingerprints"]) if session.get("ja3_fingerprints") else []
+                if isinstance(ja3s, list):
+                    ja3_set.update(ja3s)
+            except:
+                pass
+        
+        ja3_list = list(ja3_set)[:20]  # Limita a 20
+        
+        # Campagne correlate
+        try:
+            cur.execute("""
+                SELECT c.campaign_id, c.name, c.cluster_type, c.risk_score, c.start_date
+                FROM campaigns c
+                INNER JOIN campaign_actor_links cal ON c.campaign_id = cal.campaign_id
+                WHERE cal.actor_id = ?
+                ORDER BY c.start_date DESC
+            """, (actor_id,))
+            campaigns = [dict(row) for row in cur.fetchall()]
+        except:
+            cur.execute("""
+                SELECT campaign_id, name, cluster_type, risk_score, start_date
+                FROM campaigns
+                WHERE actor_ids LIKE ?
+                ORDER BY start_date DESC
+            """, (f'%{actor_id}%',))
+            campaigns = [dict(row) for row in cur.fetchall()]
+        
+        conn.close()
+        
+        # Genera tutti i dati TI
+        reputation = calculate_reputation_score(actor_id)
+        classification = classify_actor(actor_id)
+        timeline = generate_timeline(actor_id, limit=200)
+        story = generate_story(actor_id, language="IT")
+        
+        # TI lookups (limitati per performance)
+        ti_lookups = {
+            "ips": [],
+            "ja3s": [],
+            "asns": []
+        }
+        
+        # Lookup IP (primi 5)
+        for infra in infrastructure[:5]:
+            try:
+                ip_data = lookup_ip(infra["source_ip"])
+                ti_lookups["ips"].append({
+                    "ip": infra["source_ip"],
+                    "hits": ip_data.get("hits", [])
+                })
+            except:
+                pass
+        
+        # Lookup JA3 (primi 5)
+        for ja3_hash in ja3_list[:5]:
+            try:
+                ja3_data = lookup_ja3(ja3_hash)
+                ti_lookups["ja3s"].append({
+                    "ja3": ja3_hash,
+                    "hits": ja3_data.get("hits", [])
+                })
+            except:
+                pass
+        
+        # Lookup ASN (primi 3)
+        asn_set = set(i["source_asn"] for i in infrastructure if i.get("source_asn"))
+        for asn in list(asn_set)[:3]:
+            try:
+                asn_data = lookup_asn(asn)
+                ti_lookups["asns"].append({
+                    "asn": asn,
+                    "hits": asn_data.get("hits", [])
+                })
+            except:
+                pass
+        
+        return JSONResponse({
+            "actor": actor_data,
+            "sessions": sessions,
+            "infrastructure": infrastructure,
+            "ja3_fingerprints": ja3_list,
+            "campaigns": campaigns,
+            "reputation": reputation,
+            "classification": classification,
+            "timeline": timeline,
+            "story": story.get("story", ""),
+            "ti_lookups": ti_lookups
+        })
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"[Actor-Detail] Error for {actor_id}: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(e))

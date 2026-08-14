@@ -1,0 +1,439 @@
+{% extends "base.html" %}
+
+{% block content %}
+<style>
+.actor-detail-container { max-width: 1800px; margin: 0 auto; padding: 20px; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; }
+.actor-header { background: #161b22; padding: 25px; border-radius: 8px; margin-bottom: 20px; border: 1px solid #30363d; }
+.header-grid { display: grid; grid-template-columns: auto 1fr auto; gap: 25px; align-items: center; }
+.actor-id { font-size: 1.8em; font-weight: bold; color: #58a6ff; font-family: 'Courier New', monospace; }
+.actor-meta { display: flex; gap: 20px; flex-wrap: wrap; color: #8b949e; font-size: 0.9em; }
+.actor-meta-item { display: flex; align-items: center; gap: 5px; }
+.actor-meta-item strong { color: #c9d1d9; }
+
+.reputation-gauge { width: 140px; height: 140px; border-radius: 50%; display: flex; align-items: center; justify-content: center; flex-direction: column; font-weight: bold; border: 10px solid; }
+.reputation-gauge.high { border-color: #f85149; color: #f85149; box-shadow: 0 0 25px #f8514955; }
+.reputation-gauge.medium { border-color: #d29922; color: #d29922; box-shadow: 0 0 25px #d2992255; }
+.reputation-gauge.low { border-color: #3fb950; color: #3fb950; box-shadow: 0 0 25px #3fb95055; }
+.gauge-value { font-size: 2.5em; line-height: 1; }
+.gauge-label { font-size: 0.75em; color: #8b949e; margin-top: 5px; }
+
+.classification-badge { display: inline-block; padding: 6px 14px; border-radius: 16px; font-size: 0.85em; font-weight: bold; text-transform: uppercase; letter-spacing: 1px; }
+.classification-BOTNET { background: #f8514933; color: #f85149; border: 1px solid #f85149; }
+.classification-SCANNER { background: #d2992233; color: #d29922; border: 1px solid #d29922; }
+.classification-BRUTEFORCE { background: #a371f733; color: #a371f7; border: 1px solid #a371f7; }
+.classification-C2_RAT { background: #db61a233; color: #db61a2; border: 1px solid #db61a2; }
+.classification-APT_LIKE { background: #f7784933; color: #f77849; border: 1px solid #f77849; }
+.classification-CLOUD_NOISE { background: #388bfd33; color: #388bfd; border: 1px solid #388bfd; }
+.classification-UNKNOWN { background: #8b949e33; color: #8b949e; border: 1px solid #8b949e; }
+
+.section { background: #161b22; padding: 20px; border-radius: 8px; margin-bottom: 20px; border: 1px solid #30363d; }
+.section-title { color: #58a6ff; margin: 0 0 15px 0; font-size: 1.3em; display: flex; align-items: center; gap: 10px; }
+.section-title::before { content: ''; display: inline-block; width: 4px; height: 20px; background: #58a6ff; border-radius: 2px; }
+
+.two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+.three-col { display: grid; grid-template-columns: repeat(3, 1fr); gap: 15px; }
+@media (max-width: 1024px) { .two-col, .three-col { grid-template-columns: 1fr; } }
+
+.breakdown-item { padding: 12px; background: #0d1117; border-radius: 6px; border-left: 3px solid #30363d; margin-bottom: 10px; }
+.breakdown-item.high-impact { border-left-color: #f85149; }
+.breakdown-label { color: #8b949e; font-size: 0.85em; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 5px; }
+.breakdown-score { color: #c9d1d9; font-size: 1.4em; font-weight: bold; }
+.breakdown-detail { color: #8b949e; font-size: 0.8em; margin-top: 3px; }
+
+.data-table { width: 100%; border-collapse: collapse; font-size: 0.9em; }
+.data-table th { text-align: left; padding: 10px; background: #0d1117; color: #8b949e; font-size: 0.8em; text-transform: uppercase; letter-spacing: 0.5px; border-bottom: 2px solid #30363d; }
+.data-table td { padding: 10px; color: #c9d1d9; border-bottom: 1px solid #21262d; }
+.data-table tr:hover { background: rgba(88, 166, 255, 0.05); }
+
+.timeline-item { padding: 12px 15px; margin-bottom: 10px; background: #0d1117; border-left: 3px solid #30363d; border-radius: 4px; position: relative; }
+.timeline-item::before { content: ''; position: absolute; left: -8px; top: 18px; width: 13px; height: 13px; background: #161b22; border: 2px solid #58a6ff; border-radius: 50%; }
+.timeline-item.CRITICAL { border-left-color: #f85149; }
+.timeline-item.CRITICAL::before { border-color: #f85149; }
+.timeline-item.HIGH { border-left-color: #d29922; }
+.timeline-item.HIGH::before { border-color: #d29922; }
+.timeline-item.MEDIUM { border-left-color: #a371f7; }
+.timeline-item.MEDIUM::before { border-color: #a371f7; }
+
+.story-box { background: #0d1117; padding: 20px; border-radius: 6px; border-left: 4px solid #58a6ff; line-height: 1.7; color: #c9d1d9; max-height: 600px; overflow-y: auto; }
+.story-box h2 { color: #58a6ff; margin-top: 15px; }
+.story-box h3 { color: #79c0ff; }
+.story-box code { background: #21262d; padding: 2px 6px; border-radius: 3px; color: #ffa657; font-size: 0.9em; }
+
+.btn { padding: 8px 16px; border-radius: 6px; cursor: pointer; font-size: 0.9em; border: 1px solid #30363d; background: #21262d; color: #58a6ff; transition: all 0.2s; text-decoration: none; display: inline-block; }
+.btn:hover { background: #30363d; border-color: #58a6ff; }
+.btn-primary { background: #238636; color: white; border-color: #238636; }
+.btn-primary:hover { background: #2ea043; }
+
+.header-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+
+.loading { text-align: center; padding: 50px; color: #8b949e; }
+.spin { display: inline-block; animation: spin 1s linear infinite; }
+@keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+
+.empty-state { text-align: center; padding: 30px; color: #8b949e; font-style: italic; }
+</style>
+
+<div class="actor-detail-container">
+    <div class="actor-header">
+        <div class="header-grid">
+            <div>
+                <div class="actor-id" id="actor-id">Caricamento...</div>
+                <div class="actor-meta" id="actor-meta"></div>
+            </div>
+            <div style="text-align: center;">
+                <div class="reputation-gauge low" id="reputation-gauge">
+                    <div class="gauge-value">--</div>
+                    <div class="gauge-label">Reputation</div>
+                </div>
+            </div>
+            <div class="header-actions">
+                <button class="btn" onclick="downloadPDF()">📄 PDF Report</button>
+                <a href="/auto-investigate/threat-intel-fusion" class="btn">← Back</a>
+            </div>
+        </div>
+    </div>
+
+    <div id="loading" class="loading">
+        <div class="spin" style="font-size: 2em;">⏳</div>
+        <p>Caricamento dossier completo...</p>
+    </div>
+
+    <div id="content" style="display: none;">
+        <!-- REPUTATION + CLASSIFICATION -->
+        <div class="two-col">
+            <div class="section">
+                <h3 class="section-title">📊 Reputation Breakdown</h3>
+                <div id="breakdown-container"></div>
+            </div>
+            <div class="section">
+                <h3 class="section-title">🏷️ Classification</h3>
+                <div id="classification-container"></div>
+            </div>
+        </div>
+
+        <!-- RADAR CHART -->
+        <div class="section">
+            <h3 class="section-title">🎯 Reputation Radar</h3>
+            <div style="height: 400px; position: relative;">
+                <canvas id="radarChart"></canvas>
+            </div>
+        </div>
+
+        <!-- STORY -->
+        <div class="section">
+            <h3 class="section-title">📖 Threat Narrative</h3>
+            <div class="story-box" id="story-container"></div>
+        </div>
+
+        <!-- TIMELINE -->
+        <div class="section">
+            <h3 class="section-title">📅 Activity Timeline</h3>
+            <div id="timeline-container"></div>
+        </div>
+
+        <!-- TI FEED HITS -->
+        <div class="section">
+            <h3 class="section-title">🔍 Threat Intelligence Hits</h3>
+            <div class="three-col">
+                <div>
+                    <h4 style="color: #c9d1d9; margin-bottom: 10px;">🌐 IP Lookups</h4>
+                    <div id="ti-ips-container" class="empty-state">Nessun dato</div>
+                </div>
+                <div>
+                    <h4 style="color: #c9d1d9; margin-bottom: 10px;">🔐 JA3 Fingerprints</h4>
+                    <div id="ti-ja3s-container" class="empty-state">Nessun dato</div>
+                </div>
+                <div>
+                    <h4 style="color: #c9d1d9; margin-bottom: 10px;">🏢 ASN Lookups</h4>
+                    <div id="ti-asns-container" class="empty-state">Nessun dato</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- INFRASTRUCTURE -->
+        <div class="section">
+            <h3 class="section-title">🌍 Infrastructure</h3>
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>IP</th>
+                        <th>ASN</th>
+                        <th>Country</th>
+                        <th>Provider</th>
+                        <th>Sessions</th>
+                        <th>Last Seen</th>
+                    </tr>
+                </thead>
+                <tbody id="infra-tbody"></tbody>
+            </table>
+        </div>
+
+        <!-- CAMPAIGNS -->
+        <div class="section">
+            <h3 class="section-title">🏴‍☠️ Correlated Campaigns</h3>
+            <div id="campaigns-container"></div>
+        </div>
+
+        <!-- JA3 FINGERPRINTS -->
+        <div class="section">
+            <h3 class="section-title">🔐 JA3 Fingerprints</h3>
+            <div id="ja3-container"></div>
+        </div>
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+<script>
+let actorId = "{{ actor_id }}";
+let radarChart = null;
+
+async function loadDossier() {
+    try {
+        const res = await fetch(`/auto-investigate/api/actor/${actorId}/full-dossier`);
+        if (!res.ok) {
+            document.getElementById('loading').innerHTML = `<div style="color: #f85149;">❌ Errore caricamento: ${res.statusText}</div>`;
+            return;
+        }
+        const data = await res.json();
+        renderDossier(data);
+    } catch (e) {
+        document.getElementById('loading').innerHTML = `<div style="color: #f85149;">❌ Errore: ${e.message}</div>`;
+    }
+}
+
+function renderDossier(data) {
+    document.getElementById('loading').style.display = 'none';
+    document.getElementById('content').style.display = 'block';
+    
+    // Header
+    document.getElementById('actor-id').textContent = data.actor.actor_id;
+    
+    const meta = data.actor;
+    document.getElementById('actor-meta').innerHTML = `
+        <div class="actor-meta-item">📅 <strong>First seen:</strong> ${meta.first_seen || 'N/A'}</div>
+        <div class="actor-meta-item">⏱️ <strong>Last seen:</strong> ${meta.last_seen || 'N/A'}</div>
+        <div class="actor-meta-item">🔢 <strong>Sessions:</strong> ${meta.total_sessions}</div>
+        <div class="actor-meta-item">🎯 <strong>TI Hits:</strong> ${meta.ti_hits_count || 0}</div>
+    `;
+    
+    // Reputation gauge
+    const score = data.reputation?.score || 0;
+    const scoreClass = score >= 70 ? 'high' : score >= 40 ? 'medium' : 'low';
+    const gauge = document.getElementById('reputation-gauge');
+    gauge.className = `reputation-gauge ${scoreClass}`;
+    gauge.querySelector('.gauge-value').textContent = score.toFixed(0);
+    
+    // Breakdown
+    const breakdown = data.reputation?.breakdown || {};
+    const breakdownHtml = Object.entries(breakdown)
+        .sort((a, b) => b[1].weighted - a[1].weighted)
+        .map(([factor, d]) => `
+            <div class="breakdown-item ${d.weighted > 10 ? 'high-impact' : ''}">
+                <div class="breakdown-label">${factor.replace('_', ' ')}</div>
+                <div class="breakdown-score">${d.score.toFixed(1)} <span style="font-size: 0.6em; color: #8b949e;">(${d.details})</span></div>
+                <div class="breakdown-detail">Peso: ${(d.weight * 100).toFixed(0)}% → Contributo: ${d.weighted.toFixed(1)}</div>
+            </div>
+        `).join('');
+    document.getElementById('breakdown-container').innerHTML = breakdownHtml;
+    
+    // Classification
+    const cls = data.classification?.classification || 'UNKNOWN';
+    const confidence = data.classification?.confidence || 0;
+    const reasoning = data.classification?.reasoning || 'Nessun reasoning disponibile';
+    document.getElementById('classification-container').innerHTML = `
+        <div style="text-align: center; margin-bottom: 20px;">
+            <span class="classification-badge classification-${cls}" style="font-size: 1.1em; padding: 8px 18px;">
+                ${cls.replace('_', ' ')}
+            </span>
+        </div>
+        <div style="margin-bottom: 15px;">
+            <div style="color: #8b949e; font-size: 0.85em; margin-bottom: 5px;">Confidence</div>
+            <div style="display: flex; align-items: center; gap: 10px;">
+                <div style="flex: 1; height: 8px; background: #21262d; border-radius: 4px; overflow: hidden;">
+                    <div style="height: 100%; width: ${confidence * 100}%; background: #58a6ff;"></div>
+                </div>
+                <strong style="color: #c9d1d9;">${(confidence * 100).toFixed(0)}%</strong>
+            </div>
+        </div>
+        <div style="background: #0d1117; padding: 15px; border-radius: 6px; color: #c9d1d9; font-size: 0.95em;">
+            <strong style="color: #58a6ff;">Reasoning:</strong><br>
+            ${reasoning}
+        </div>
+    `;
+    
+    // Radar Chart
+    renderRadarChart(breakdown);
+    
+    // Story
+    const story = data.story || 'Nessuna narrativa disponibile';
+    if (typeof marked !== 'undefined') {
+        document.getElementById('story-container').innerHTML = marked.parse(story);
+    } else {
+        document.getElementById('story-container').innerHTML = story.replace(/\n/g, '<br>');
+    }
+    
+    // Timeline
+    const events = data.timeline?.events || [];
+    if (events.length === 0) {
+        document.getElementById('timeline-container').innerHTML = '<div class="empty-state">Nessun evento in timeline</div>';
+    } else {
+        document.getElementById('timeline-container').innerHTML = events.slice(0, 20).map(e => `
+            <div class="timeline-item ${e.severity || ''}">
+                <div style="display: flex; justify-content: space-between; margin-bottom: 5px;">
+                    <span class="event-type" style="font-weight: bold; color: #c9d1d9;">${e.type}</span>
+                    <span style="color: #8b949e; font-size: 0.85em;">[${e.severity}]</span>
+                </div>
+                <div style="color: #58a6ff; font-size: 0.85em; font-family: monospace;">${e.timestamp}</div>
+                <div style="color: #8b949e; font-size: 0.85em; margin-top: 3px;">
+                    ${e.details?.source_ip ? `IP: ${e.details.source_ip}` : ''}
+                    ${e.details?.source_asn ? ` | ASN: ${e.details.source_asn}` : ''}
+                </div>
+            </div>
+        `).join('');
+    }
+    
+    // TI Lookups
+    renderTILookups(data.ti_lookups || {});
+    
+    // Infrastructure
+    const infra = data.infrastructure || [];
+    document.getElementById('infra-tbody').innerHTML = infra.length === 0 
+        ? '<tr><td colspan="6" class="empty-state">Nessuna infrastruttura</td></tr>'
+        : infra.map(i => `
+            <tr>
+                <td><code style="color: #58a6ff;">${i.source_ip || 'N/A'}</code></td>
+                <td>${i.source_asn || 'N/A'}</td>
+                <td>${i.source_country || 'N/A'}</td>
+                <td>${i.source_provider || 'N/A'}</td>
+                <td>${i.session_count}</td>
+                <td style="font-size: 0.85em; color: #8b949e;">${i.last_seen || 'N/A'}</td>
+            </tr>
+        `).join('');
+    
+    // Campaigns
+    const campaigns = data.campaigns || [];
+    if (campaigns.length === 0) {
+        document.getElementById('campaigns-container').innerHTML = '<div class="empty-state">Nessuna campagna correlata</div>';
+    } else {
+        document.getElementById('campaigns-container').innerHTML = `
+            <table class="data-table">
+                <thead>
+                    <tr><th>Campaign ID</th><th>Name</th><th>Type</th><th>Risk</th><th>Start</th></tr>
+                </thead>
+                <tbody>
+                    ${campaigns.map(c => `
+                        <tr>
+                            <td><code style="color: #58a6ff;">${c.campaign_id.substring(0, 25)}...</code></td>
+                            <td>${c.name || 'N/A'}</td>
+                            <td><span class="classification-badge classification-${c.cluster_type || 'UNKNOWN'}">${c.cluster_type || 'N/A'}</span></td>
+                            <td><strong>${(c.risk_score || 0).toFixed(1)}</strong></td>
+                            <td style="font-size: 0.85em;">${c.start_date || 'N/A'}</td>
+                        </tr>
+                    `).join('')}
+                </tbody>
+            </table>
+        `;
+    }
+    
+    // JA3
+    const ja3s = data.ja3_fingerprints || [];
+    if (ja3s.length === 0) {
+        document.getElementById('ja3-container').innerHTML = '<div class="empty-state">Nessun JA3 fingerprint</div>';
+    } else {
+        document.getElementById('ja3-container').innerHTML = ja3s.map(j => `
+            <div style="background: #0d1117; padding: 10px; border-radius: 4px; margin-bottom: 5px; font-family: monospace; font-size: 0.85em; color: #ffa657;">
+                ${j}
+            </div>
+        `).join('');
+    }
+}
+
+function renderRadarChart(breakdown) {
+    if (radarChart) {
+        radarChart.destroy();
+        radarChart = null;
+    }
+    
+    const ctx = document.getElementById('radarChart').getContext('2d');
+    const labels = Object.keys(breakdown).map(k => k.replace('_', ' ').toUpperCase());
+    const scores = Object.values(breakdown).map(v => v.score);
+    
+    radarChart = new Chart(ctx, {
+        type: 'radar',
+        data: {
+            labels: labels,
+            datasets: [{
+                label: 'Reputation Score',
+                data: scores,
+                backgroundColor: 'rgba(88, 166, 255, 0.2)',
+                borderColor: '#58a6ff',
+                borderWidth: 2,
+                pointBackgroundColor: '#58a6ff',
+                pointBorderColor: '#fff',
+                pointHoverBackgroundColor: '#fff',
+                pointHoverBorderColor: '#58a6ff'
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            scales: {
+                r: {
+                    beginAtZero: true,
+                    max: 100,
+                    ticks: { color: '#8b949e', backdropColor: 'transparent' },
+                    grid: { color: '#30363d' },
+                    angleLines: { color: '#30363d' },
+                    pointLabels: { color: '#c9d1d9', font: { size: 11, weight: 'bold' } }
+                }
+            },
+            plugins: {
+                legend: { display: false }
+            }
+        }
+    });
+}
+
+function renderTILookups(lookups) {
+    // IPs
+    const ips = lookups.ips || [];
+    if (ips.length === 0 || ips.every(i => i.hits.length === 0)) {
+        document.getElementById('ti-ips-container').innerHTML = '<div class="empty-state">Nessun hit IP</div>';
+    } else {
+        document.getElementById('ti-ips-container').innerHTML = ips.map(i => {
+            if (i.hits.length === 0) return `<div style="padding: 8px; background: #0d1117; border-radius: 4px; margin-bottom: 5px;"><code>${i.ip}</code> <span style="color: #3fb950;">✓ clean</span></div>`;
+            return `<div style="padding: 8px; background: #0d1117; border-radius: 4px; margin-bottom: 5px; border-left: 3px solid #f85149;"><code>${i.ip}</code><br>${i.hits.map(h => `<span style="color: #f85149; font-size: 0.85em;">⚠ ${h.feed}</span>`).join(' ')}</div>`;
+        }).join('');
+    }
+    
+    // JA3s
+    const ja3s = lookups.ja3s || [];
+    if (ja3s.length === 0 || ja3s.every(j => j.hits.length === 0)) {
+        document.getElementById('ti-ja3s-container').innerHTML = '<div class="empty-state">Nessun hit JA3</div>';
+    } else {
+        document.getElementById('ti-ja3s-container').innerHTML = ja3s.map(j => {
+            if (j.hits.length === 0) return `<div style="padding: 8px; background: #0d1117; border-radius: 4px; margin-bottom: 5px; font-family: monospace; font-size: 0.8em;"><code>${j.ja3.substring(0, 20)}...</code> <span style="color: #3fb950;">✓ clean</span></div>`;
+            return `<div style="padding: 8px; background: #0d1117; border-radius: 4px; margin-bottom: 5px; border-left: 3px solid #d29922;"><code style="font-size: 0.8em;">${j.ja3.substring(0, 20)}...</code><br>${j.hits.map(h => `<span style="color: #d29922; font-size: 0.85em;">⚠ ${h.feed}</span>`).join(' ')}</div>`;
+        }).join('');
+    }
+    
+    // ASNs
+    const asns = lookups.asns || [];
+    if (asns.length === 0 || asns.every(a => a.hits.length === 0)) {
+        document.getElementById('ti-asns-container').innerHTML = '<div class="empty-state">Nessun hit ASN</div>';
+    } else {
+        document.getElementById('ti-asns-container').innerHTML = asns.map(a => {
+            if (a.hits.length === 0) return `<div style="padding: 8px; background: #0d1117; border-radius: 4px; margin-bottom: 5px;"><strong>${a.asn}</strong> <span style="color: #3fb950;">✓ clean</span></div>`;
+            return `<div style="padding: 8px; background: #0d1117; border-radius: 4px; margin-bottom: 5px; border-left: 3px solid #a371f7;"><strong>${a.asn}</strong><br>${a.hits.map(h => `<span style="color: #a371f7; font-size: 0.85em;">⚠ ${h.feed}</span>`).join(' ')}</div>`;
+        }).join('');
+    }
+}
+
+function downloadPDF() {
+    window.open(`/auto-investigate/api/ti-fusion/actor/${actorId}/pdf`, '_blank');
+}
+
+loadDossier();
+</script>
+{% endblock %}

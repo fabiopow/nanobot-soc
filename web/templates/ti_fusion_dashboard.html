@@ -471,7 +471,8 @@ async function showActorDetail(actorId) {
         html += `
                     </div>
                     <div style="margin-top: 15px; display: flex; gap: 10px;">
-                        <button class="btn btn-primary" onclick="downloadPDF('${actorId}')">📄 Scarica PDF</button>
+                        <a class="btn btn-primary" href="/auto-investigate/actor/${actorId}" style="text-decoration:none;">📋 Full Dossier</a>
+                        <button class="btn" onclick="downloadPDF('${actorId}')">📄 Scarica PDF</button>
                     </div>
                 </div>
             </div>
