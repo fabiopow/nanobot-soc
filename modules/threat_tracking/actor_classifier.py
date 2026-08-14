@@ -57,6 +57,8 @@ def _apply_ti_classification(ti_signals: Dict, actor_data: Dict) -> Dict:
         classification = "C2/RAT"
         confidence = 0.9
         reasoning.append(f"ASN bulletproof ({len(bulletproof_asns)}) + JA3 threat ({len(ja3_threats)})")
+        # Normalizza reasoning in lista
+        reasoning = reasoning if isinstance(reasoning, list) else ([reasoning] if reasoning else [])
         return {"classification": classification, "confidence": confidence, "reasoning": reasoning}
     
     # 2. BOTNET: JA3 noto come malware + AbuseIPDB "malware" category
@@ -64,6 +66,8 @@ def _apply_ti_classification(ti_signals: Dict, actor_data: Dict) -> Dict:
         classification = "BOTNET"
         confidence = 0.85
         reasoning.append(f"JA3 malware + AbuseIPDB botnet/malware")
+        # Normalizza reasoning in lista
+        reasoning = reasoning if isinstance(reasoning, list) else ([reasoning] if reasoning else [])
         return {"classification": classification, "confidence": confidence, "reasoning": reasoning}
     
     # 3. SCANNER: AbuseIPDB "scanner" category
@@ -71,6 +75,8 @@ def _apply_ti_classification(ti_signals: Dict, actor_data: Dict) -> Dict:
         classification = "SCANNER"
         confidence = 0.8
         reasoning.append(f"AbuseIPDB: scanner/reconnaissance activity")
+        # Normalizza reasoning in lista
+        reasoning = reasoning if isinstance(reasoning, list) else ([reasoning] if reasoning else [])
         return {"classification": classification, "confidence": confidence, "reasoning": reasoning}
     
     # 4. BRUTEFORCE: AbuseIPDB "brute force" category
@@ -78,6 +84,8 @@ def _apply_ti_classification(ti_signals: Dict, actor_data: Dict) -> Dict:
         classification = "BRUTEFORCE"
         confidence = 0.8
         reasoning.append(f"AbuseIPDB: brute force/authentication attacks")
+        # Normalizza reasoning in lista
+        reasoning = reasoning if isinstance(reasoning, list) else ([reasoning] if reasoning else [])
         return {"classification": classification, "confidence": confidence, "reasoning": reasoning}
     
     # 5. APT-LIKE: OTX pulses con "APT" o "advanced"
@@ -85,6 +93,8 @@ def _apply_ti_classification(ti_signals: Dict, actor_data: Dict) -> Dict:
         classification = "APT-LIKE"
         confidence = 0.75
         reasoning.append(f"OTX pulses: advanced persistent threat")
+        # Normalizza reasoning in lista
+        reasoning = reasoning if isinstance(reasoning, list) else ([reasoning] if reasoning else [])
         return {"classification": classification, "confidence": confidence, "reasoning": reasoning}
     
     # 6. BOTNET (fallback): solo JA3 threat o solo AbuseIPDB malware
@@ -95,6 +105,8 @@ def _apply_ti_classification(ti_signals: Dict, actor_data: Dict) -> Dict:
             reasoning.append(f"JA3 noto come malware ({len(ja3_threats)} fingerprints)")
         if any("malware" in cat.lower() or "bot" in cat.lower() for cat in abuse_cats):
             reasoning.append(f"AbuseIPDB: malware/botnet activity")
+        # Normalizza reasoning in lista
+        reasoning = reasoning if isinstance(reasoning, list) else ([reasoning] if reasoning else [])
         return {"classification": classification, "confidence": confidence, "reasoning": reasoning}
     
     # 7. C2/RAT (fallback): solo ASN bulletproof
@@ -102,6 +114,8 @@ def _apply_ti_classification(ti_signals: Dict, actor_data: Dict) -> Dict:
         classification = "C2/RAT"
         confidence = 0.65
         reasoning.append(f"ASN bulletproof: {', '.join(bulletproof_asns[:3])}")
+        # Normalizza reasoning in lista
+        reasoning = reasoning if isinstance(reasoning, list) else ([reasoning] if reasoning else [])
         return {"classification": classification, "confidence": confidence, "reasoning": reasoning}
     
     # 8. CLOUD-NOISE: provider cloud + no TI hits significativi
@@ -169,6 +183,8 @@ def classify_actor(actor_id: str) -> Dict:
         
         conn.close()
         
+        # Normalizza reasoning in lista
+        reasoning = reasoning if isinstance(reasoning, list) else ([reasoning] if reasoning else [])
         return {
             "actor_id": actor_id,
             "classification": classification,
@@ -385,7 +401,7 @@ def _apply_classification_rules(analysis: Dict) -> tuple:
         return "APT_LIKE", 0.7, "Comportamento APT: alta persistenza, alta severity"
     
     # Default: UNKNOWN
-    return "UNKNOWN", 0.3, "Pattern non riconosciuto o dati insufficienti"
+    return "UNKNOWN", 0.3, ["Pattern non riconosciuto o dati insufficienti"]
 
 
 def update_actor_classification(actor_id: str) -> bool:
