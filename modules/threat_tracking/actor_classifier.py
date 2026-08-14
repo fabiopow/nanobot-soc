@@ -157,7 +157,7 @@ def classify_actor(actor_id: str) -> Dict:
                 "actor_id": actor_id,
                 "classification": "UNKNOWN",
                 "confidence": 0.0,
-                "reasoning": "Nessuna sessione disponibile",
+                "reasoning": ["Nessuna sessione disponibile"],
                 "details": {}
             }
         
