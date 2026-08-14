@@ -1,0 +1,301 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div style="max-width: 1400px; margin: 0 auto; padding: 20px;">
+    <h1 style="color: #58a6ff; margin-bottom: 10px;">⚙️ Alert Settings Management</h1>
+    <p style="color: #8b949e; margin-bottom: 30px;">Configurazione alert Telegram Threat Tracking</p>
+
+    <!-- MASTER TOGGLE -->
+    <div style="background: #161b22; padding: 20px; border-radius: 8px; margin-bottom: 20px; border: 2px solid #58a6ff;">
+        <div style="display: flex; justify-content: space-between; align-items: center;">
+            <div>
+                <h2 style="color: #58a6ff; margin: 0;">🔔 Master Switch</h2>
+                <p style="color: #8b949e; margin: 5px 0 0 0;">Abilita/disabilita tutti gli alert Telegram</p>
+            </div>
+            <label style="position: relative; display: inline-block; width: 60px; height: 34px;">
+                <input type="checkbox" id="master-toggle" style="opacity: 0; width: 0; height: 0;">
+                <span style="position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0; background-color: #ccc; transition: .4s; border-radius: 34px;" onclick="toggleMaster()"></span>
+                <span style="position: absolute; height: 26px; width: 26px; left: 4px; bottom: 4px; background-color: white; transition: .4s; border-radius: 50%;" id="master-slider"></span>
+            </label>
+        </div>
+    </div>
+
+    <!-- ALERT TYPES -->
+    <div style="background: #161b22; padding: 20px; border-radius: 8px; margin-bottom: 20px; border: 1px solid #30363d;">
+        <h3 style="color: #58a6ff; margin-top: 0;">📱 Tipi di Alert</h3>
+        
+        <!-- Nuovo Attore -->
+        <div style="border: 1px solid #30363d; padding: 15px; border-radius: 6px; margin-bottom: 15px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+                <div>
+                    <h4 style="color: #c9d1d9; margin: 0;">🆕 Nuovo Threat Actor</h4>
+                    <p style="color: #8b949e; font-size: 0.9em; margin: 5px 0 0 0;">Notifica quando viene identificato un nuovo attore</p>
+                </div>
+                <div style="display: flex; gap: 10px; align-items: center;">
+                    <input type="checkbox" id="new-actors-toggle" style="width: 20px; height: 20px; cursor: pointer;">
+                    <button onclick="testAlert('new_actors')" style="padding: 6px 12px; background: #21262d; border: 1px solid #30363d; color: #58a6ff; border-radius: 6px; cursor: pointer; font-size: 0.85em;">
+                        🧪 Test
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Attore Recidivo -->
+        <div style="border: 1px solid #30363d; padding: 15px; border-radius: 6px; margin-bottom: 15px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+                <div>
+                    <h4 style="color: #c9d1d9; margin: 0;">⚠️ Attore Recidivo</h4>
+                    <p style="color: #8b949e; font-size: 0.9em; margin: 5px 0 0 0;">Notifica quando attore già noto torna all'attacco</p>
+                </div>
+                <div style="display: flex; gap: 10px; align-items: center;">
+                    <input type="checkbox" id="recurring-actors-toggle" style="width: 20px; height: 20px; cursor: pointer;">
+                    <button onclick="testAlert('recurring_actors')" style="padding: 6px 12px; background: #21262d; border: 1px solid #30363d; color: #58a6ff; border-radius: 6px; cursor: pointer; font-size: 0.85em;">
+                        🧪 Test
+                    </button>
+                </div>
+            </div>
+            <div style="margin-top: 10px;">
+                <label style="color: #8b949e; font-size: 0.9em;">Min sessioni per considerare recidivo:</label>
+                <input type="number" id="min-sessions-input" min="1" max="20" value="3" style="width: 80px; padding: 5px; background: #0d1117; border: 1px solid #30363d; color: #c9d1d9; border-radius: 4px; margin-left: 10px;">
+            </div>
+            <div style="margin-top: 10px;">
+                <label style="color: #8b949e; font-size: 0.9em;">Cooldown (ore):</label>
+                <input type="number" id="recurring-cooldown-input" min="1" max="168" value="24" style="width: 80px; padding: 5px; background: #0d1117; border: 1px solid #30363d; color: #c9d1d9; border-radius: 4px; margin-left: 10px;">
+            </div>
+        </div>
+
+        <!-- Nuova Campagna -->
+        <div style="border: 1px solid #30363d; padding: 15px; border-radius: 6px; margin-bottom: 15px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+                <div>
+                    <h4 style="color: #c9d1d9; margin: 0;">🏴‍☠️ Nuova Campagna</h4>
+                    <p style="color: #8b949e; font-size: 0.9em; margin: 5px 0 0 0;">Notifica quando viene rilevata una nuova campagna</p>
+                </div>
+                <div style="display: flex; gap: 10px; align-items: center;">
+                    <input type="checkbox" id="new-campaigns-toggle" style="width: 20px; height: 20px; cursor: pointer;">
+                    <button onclick="testAlert('new_campaigns')" style="padding: 6px 12px; background: #21262d; border: 1px solid #30363d; color: #58a6ff; border-radius: 6px; cursor: pointer; font-size: 0.85em;">
+                        🧪 Test
+                    </button>
+                </div>
+            </div>
+            <div style="margin-top: 10px;">
+                <label style="color: #8b949e; font-size: 0.9em;">Min risk score:</label>
+                <input type="number" id="min-risk-input" min="0" max="100" value="60" style="width: 80px; padding: 5px; background: #0d1117; border: 1px solid #30363d; color: #c9d1d9; border-radius: 4px; margin-left: 10px;">
+            </div>
+        </div>
+
+        <!-- Infrastruttura Condivisa -->
+        <div style="border: 1px solid #30363d; padding: 15px; border-radius: 6px; margin-bottom: 15px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+                <div>
+                    <h4 style="color: #c9d1d9; margin: 0;">🔗 Infrastruttura Condivisa</h4>
+                    <p style="color: #8b949e; font-size: 0.9em; margin: 5px 0 0 0;">Notifica quando multiple campagne condividono stesso ASN</p>
+                </div>
+                <div style="display: flex; gap: 10px; align-items: center;">
+                    <input type="checkbox" id="shared-infra-toggle" style="width: 20px; height: 20px; cursor: pointer;">
+                    <button onclick="testAlert('shared_infrastructure')" style="padding: 6px 12px; background: #21262d; border: 1px solid #30363d; color: #58a6ff; border-radius: 6px; cursor: pointer; font-size: 0.85em;">
+                        🧪 Test
+                    </button>
+                </div>
+            </div>
+            <div style="margin-top: 10px;">
+                <label style="color: #8b949e; font-size: 0.9em;">Cooldown (ore):</label>
+                <input type="number" id="infra-cooldown-input" min="1" max="168" value="24" style="width: 80px; padding: 5px; background: #0d1117; border: 1px solid #30363d; color: #c9d1d9; border-radius: 4px; margin-left: 10px;">
+            </div>
+        </div>
+
+        <!-- Report Giornaliero -->
+        <div style="border: 1px solid #30363d; padding: 15px; border-radius: 6px; margin-bottom: 15px;">
+            <div style="display: flex; justify-content: space-between; align-items: center;">
+                <div>
+                    <h4 style="color: #c9d1d9; margin: 0;">📊 Report Giornaliero</h4>
+                    <p style="color: #8b949e; font-size: 0.9em; margin: 5px 0 0 0;">Riepilogo giornaliero (richiede scheduler)</p>
+                </div>
+                <div style="display: flex; gap: 10px; align-items: center;">
+                    <input type="checkbox" id="daily-summary-toggle" style="width: 20px; height: 20px; cursor: pointer;">
+                    <button onclick="testAlert('daily_summary')" style="padding: 6px 12px; background: #21262d; border: 1px solid #30363d; color: #58a6ff; border-radius: 6px; cursor: pointer; font-size: 0.85em;">
+                        🧪 Test
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- AZIONI -->
+    <div style="background: #161b22; padding: 20px; border-radius: 8px; margin-bottom: 20px; border: 1px solid #30363d;">
+        <div style="display: flex; gap: 15px;">
+            <button onclick="saveSettings()" style="padding: 10px 20px; background: #238636; border: none; color: white; border-radius: 6px; cursor: pointer; font-size: 1em;">
+                💾 Salva Configurazione
+            </button>
+            <button onclick="loadSettings()" style="padding: 10px 20px; background: #21262d; border: 1px solid #30363d; color: #58a6ff; border-radius: 6px; cursor: pointer; font-size: 1em;">
+                🔄 Ricarica
+            </button>
+        </div>
+        <div id="save-status" style="margin-top: 15px; color: #8b949e;"></div>
+    </div>
+
+    <!-- STORICO ALERT -->
+    <div style="background: #161b22; padding: 20px; border-radius: 8px; margin-bottom: 20px; border: 1px solid #30363d;">
+        <h3 style="color: #58a6ff; margin-top: 0;">📜 Storico Alert Inviati</h3>
+        <div id="alert-history" style="color: #8b949e;">Caricamento...</div>
+    </div>
+</div>
+
+<script>
+async function loadSettings() {
+    try {
+        const response = await fetch('/auto-investigate/api/alert-settings');
+        const settings = await response.json();
+        
+        // Master toggle
+        const masterToggle = document.getElementById('master-toggle');
+        const masterSlider = document.getElementById('master-slider');
+        masterToggle.checked = settings.enabled;
+        updateSlider(masterToggle.checked, masterSlider);
+        
+        // Individual toggles
+        document.getElementById('new-actors-toggle').checked = settings.new_actors;
+        document.getElementById('recurring-actors-toggle').checked = settings.recurring_actors;
+        document.getElementById('new-campaigns-toggle').checked = settings.new_campaigns;
+        document.getElementById('shared-infra-toggle').checked = settings.shared_infrastructure;
+        document.getElementById('daily-summary-toggle').checked = settings.daily_summary;
+        
+        // Inputs
+        document.getElementById('min-sessions-input').value = settings.min_sessions_recurring;
+        document.getElementById('recurring-cooldown-input').value = settings.recurring_cooldown_hours;
+        document.getElementById('min-risk-input').value = settings.min_campaign_risk;
+        document.getElementById('infra-cooldown-input').value = settings.infra_cooldown_hours;
+        
+        loadHistory();
+        
+    } catch (error) {
+        console.error('Error loading settings:', error);
+    }
+}
+
+function updateSlider(checked, slider) {
+    if (checked) {
+        slider.style.transform = 'translateX(26px)';
+        slider.parentElement.style.backgroundColor = '#238636';
+    } else {
+        slider.style.transform = 'translateX(0)';
+        slider.parentElement.style.backgroundColor = '#ccc';
+    }
+}
+
+function toggleMaster() {
+    const toggle = document.getElementById('master-toggle');
+    const slider = document.getElementById('master-slider');
+    toggle.checked = !toggle.checked;
+    updateSlider(toggle.checked, slider);
+}
+
+async function saveSettings() {
+    const statusDiv = document.getElementById('save-status');
+    statusDiv.textContent = 'Salvataggio...';
+    statusDiv.style.color = '#58a6ff';
+    
+    try {
+        const settings = {
+            enabled: document.getElementById('master-toggle').checked,
+            new_actors: document.getElementById('new-actors-toggle').checked,
+            recurring_actors: document.getElementById('recurring-actors-toggle').checked,
+            min_sessions_recurring: parseInt(document.getElementById('min-sessions-input').value),
+            recurring_cooldown_hours: parseInt(document.getElementById('recurring-cooldown-input').value),
+            new_campaigns: document.getElementById('new-campaigns-toggle').checked,
+            min_campaign_risk: parseFloat(document.getElementById('min-risk-input').value),
+            shared_infrastructure: document.getElementById('shared-infra-toggle').checked,
+            infra_cooldown_hours: parseInt(document.getElementById('infra-cooldown-input').value),
+            daily_summary: document.getElementById('daily-summary-toggle').checked
+        };
+        
+        const response = await fetch('/auto-investigate/api/alert-settings', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify(settings)
+        });
+        
+        const result = await response.json();
+        
+        if (result.status === 'success') {
+            statusDiv.textContent = '✅ Configurazione salvata!';
+            statusDiv.style.color = '#238636';
+            setTimeout(() => { statusDiv.textContent = ''; }, 3000);
+        } else {
+            throw new Error(result.message);
+        }
+        
+    } catch (error) {
+        statusDiv.textContent = '❌ Errore: ' + error.message;
+        statusDiv.style.color = '#f85149';
+    }
+}
+
+async function testAlert(type) {
+    try {
+        const response = await fetch(`/auto-investigate/api/alert-test/${type}`, {method: 'POST'});
+        const result = await response.json();
+        alert(result.message);
+    } catch (error) {
+        alert('Errore test: ' + error.message);
+    }
+}
+
+async function loadHistory() {
+    try {
+        const response = await fetch('/auto-investigate/api/alert-history');
+        const history = await response.json();
+        
+        const container = document.getElementById('alert-history');
+        
+        let html = '<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 15px;">';
+        
+        // Actors
+        html += '<div style="background: #0d1117; padding: 15px; border-radius: 6px;">';
+        html += '<h4 style="color: #58a6ff; margin: 0 0 10px 0;">👥 Attori (' + history.actors.length + ')</h4>';
+        if (history.actors.length > 0) {
+            history.actors.slice(0, 5).forEach(a => {
+                html += '<div style="font-size: 0.85em; padding: 3px 0;"><code>' + a.id.substring(0, 15) + '...</code> - ' + new Date(a.last_alert).toLocaleString() + '</div>';
+            });
+        } else {
+            html += '<div style="color: #8b949e; font-size: 0.85em;">Nessun alert</div>';
+        }
+        html += '</div>';
+        
+        // Campaigns
+        html += '<div style="background: #0d1117; padding: 15px; border-radius: 6px;">';
+        html += '<h4 style="color: #58a6ff; margin: 0 0 10px 0;">🏴‍☠️ Campagne (' + history.campaigns.length + ')</h4>';
+        if (history.campaigns.length > 0) {
+            history.campaigns.slice(0, 5).forEach(c => {
+                html += '<div style="font-size: 0.85em; padding: 3px 0;"><code>' + c.id.substring(0, 15) + '...</code> - ' + new Date(c.last_alert).toLocaleString() + '</div>';
+            });
+        } else {
+            html += '<div style="color: #8b949e; font-size: 0.85em;">Nessun alert</div>';
+        }
+        html += '</div>';
+        
+        // Infrastructure
+        html += '<div style="background: #0d1117; padding: 15px; border-radius: 6px;">';
+        html += '<h4 style="color: #58a6ff; margin: 0 0 10px 0;">🔗 Infrastruttura (' + history.infrastructure.length + ')</h4>';
+        if (history.infrastructure.length > 0) {
+            history.infrastructure.slice(0, 5).forEach(i => {
+                html += '<div style="font-size: 0.85em; padding: 3px 0;"><code>' + i.id + '</code> - ' + new Date(i.last_alert).toLocaleString() + '</div>';
+            });
+        } else {
+            html += '<div style="color: #8b949e; font-size: 0.85em;">Nessun alert</div>';
+        }
+        html += '</div>';
+        
+        html += '</div>';
+        
+        container.innerHTML = html;
+        
+    } catch (error) {
+        console.error('Error loading history:', error);
+    }
+}
+
+// Load on page load
+loadSettings();
+</script>
+{% endblock %}

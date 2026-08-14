@@ -3049,3 +3049,185 @@ async def get_geomap_data():
     except Exception as e:
         logger.error(f"[GEOMAP] Error: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=str(e))
+
+
+# ============================================================
+# ALERT SETTINGS MANAGEMENT - API ENDPOINTS (FASE 5.5c)
+# ============================================================
+
+@router.get("/auto-investigate/alert-settings", response_class=HTMLResponse)
+async def alert_settings_dashboard(request: Request):
+    """Dashboard gestione alert settings"""
+    response = templates.TemplateResponse("alert_settings_dashboard.html", {"request": request})
+    response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
+    response.headers["Pragma"] = "no-cache"
+    response.headers["Expires"] = "0"
+    return response
+
+
+@router.get("/auto-investigate/api/alert-settings")
+async def get_alert_settings():
+    """Recupera configurazione alert"""
+    try:
+        import yaml
+        config_path = "/opt/nanobot/nanobot_config.yaml"
+        
+        with open(config_path, 'r') as f:
+            config = yaml.safe_load(f)
+        
+        alert_config = config.get("threat_tracking_alerts", {})
+        
+        return JSONResponse({
+            "enabled": alert_config.get("enabled", False),
+            "new_actors": alert_config.get("new_actors", True),
+            "recurring_actors": alert_config.get("recurring_actors", True),
+            "min_sessions_recurring": alert_config.get("min_sessions_recurring", 3),
+            "recurring_cooldown_hours": alert_config.get("recurring_cooldown_hours", 24),
+            "new_campaigns": alert_config.get("new_campaigns", True),
+            "min_campaign_risk": alert_config.get("min_campaign_risk", 60.0),
+            "shared_infrastructure": alert_config.get("shared_infrastructure", True),
+            "infra_cooldown_hours": alert_config.get("infra_cooldown_hours", 24),
+            "daily_summary": alert_config.get("daily_summary", False)
+        })
+        
+    except Exception as e:
+        logger.error(f"[Alert-Settings] Error: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.post("/auto-investigate/api/alert-settings")
+async def update_alert_settings(request: Request):
+    """Aggiorna configurazione alert"""
+    try:
+        import yaml
+        data = await request.json()
+        config_path = "/opt/nanobot/nanobot_config.yaml"
+        
+        # Leggi config esistente
+        with open(config_path, 'r') as f:
+            config = yaml.safe_load(f)
+        
+        # Aggiorna sezione threat_tracking_alerts
+        config["threat_tracking_alerts"] = {
+            "enabled": data.get("enabled", False),
+            "new_actors": data.get("new_actors", True),
+            "recurring_actors": data.get("recurring_actors", True),
+            "min_sessions_recurring": int(data.get("min_sessions_recurring", 3)),
+            "recurring_cooldown_hours": int(data.get("recurring_cooldown_hours", 24)),
+            "new_campaigns": data.get("new_campaigns", True),
+            "min_campaign_risk": float(data.get("min_campaign_risk", 60.0)),
+            "shared_infrastructure": data.get("shared_infrastructure", True),
+            "infra_cooldown_hours": int(data.get("infra_cooldown_hours", 24)),
+            "daily_summary": data.get("daily_summary", False)
+        }
+        
+        # Salva config
+        with open(config_path, 'w') as f:
+            yaml.dump(config, f, default_flow_style=False, allow_unicode=True)
+        
+        logger.info(f"[Alert-Settings] Configurazione aggiornata: {data}")
+        
+        return JSONResponse({"status": "success", "message": "Configurazione salvata"})
+        
+    except Exception as e:
+        logger.error(f"[Alert-Settings] Error update: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.get("/auto-investigate/api/alert-history")
+async def get_alert_history(limit: int = 50):
+    """Recupera storico alert inviati"""
+    try:
+        import json
+        history_path = "/opt/nanobot/data/sent_tracking_alerts.json"
+        
+        if not os.path.exists(history_path):
+            return JSONResponse({"actors": {}, "campaigns": {}, "infrastructure": {}})
+        
+        with open(history_path, 'r') as f:
+            history = json.load(f)
+        
+        # Formatta per UI
+        formatted = {
+            "actors": [],
+            "campaigns": [],
+            "infrastructure": []
+        }
+        
+        for key, timestamp in history.get("actors", {}).items():
+            formatted["actors"].append({
+                "id": key,
+                "last_alert": timestamp,
+                "type": "actor"
+            })
+        
+        for key, timestamp in history.get("campaigns", {}).items():
+            formatted["campaigns"].append({
+                "id": key,
+                "last_alert": timestamp,
+                "type": "campaign"
+            })
+        
+        for key, timestamp in history.get("infrastructure", {}).items():
+            formatted["infrastructure"].append({
+                "id": key,
+                "last_alert": timestamp,
+                "type": "infrastructure"
+            })
+        
+        return JSONResponse(formatted)
+        
+    except Exception as e:
+        logger.error(f"[Alert-Settings] Error history: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.post("/auto-investigate/api/alert-test/{alert_type}")
+async def test_alert(alert_type: str):
+    """Invia alert di test"""
+    try:
+        sys.path.insert(0, "/opt/nanobot")
+        from modules.threat_tracking.threat_tracking_alerts import _send
+        from datetime import datetime
+        
+        messages = {
+            "new_actors": (
+                f"🧪 <b>TEST - Nuovo Threat Actor</b>\n\n"
+                f"✅ Alert nuovi attori funzionante!\n"
+                f"⏰ {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n"
+            ),
+            "recurring_actors": (
+                f"🧪 <b>TEST - Attore Recidivo</b>\n\n"
+                f"✅ Alert attori recidivi funzionante!\n"
+                f"⏰ {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n"
+            ),
+            "new_campaigns": (
+                f"🧪 <b>TEST - Nuova Campagna</b>\n\n"
+                f"✅ Alert nuove campagne funzionante!\n"
+                f"⏰ {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n"
+            ),
+            "shared_infrastructure": (
+                f"🧪 <b>TEST - Infrastruttura Condivisa</b>\n\n"
+                f"✅ Alert infrastruttura condivisa funzionante!\n"
+                f"⏰ {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n"
+            ),
+            "daily_summary": (
+                f"🧪 <b>TEST - Report Giornaliero</b>\n\n"
+                f"✅ Report giornaliero funzionante!\n"
+                f"⏰ {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n"
+            )
+        }
+        
+        if alert_type not in messages:
+            raise HTTPException(status_code=400, detail="Tipo alert non valido")
+        
+        success = _send(messages[alert_type], silent=True)
+        
+        return JSONResponse({
+            "status": "success" if success else "error",
+            "message": f"Test {alert_type} {'inviato' if success else 'fallito'}"
+        })
+        
+    except Exception as e:
+        logger.error(f"[Alert-Settings] Error test: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(e))
