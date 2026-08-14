@@ -50,6 +50,40 @@ class CampaignTracker:
         # Collega a threat actors
         self._link_campaign_to_actors(campaign_id, campaign_data)
         
+        # ═══ HOOK ALERTING: notifica nuova campagna ═══
+        try:
+            import logging
+            _logger = logging.getLogger(__name__)
+            _logger.info(f"[CampaignTracker] Hook alerting chiamato per {campaign_id}")
+            
+            # Recupera dati salvati dal DB (risk_score già calcolato)
+            cur = self.conn.cursor()
+            cur.execute("""
+                SELECT family, risk_score, cluster_type, ioc_count 
+                FROM campaigns WHERE campaign_id = ?
+            """, (campaign_id,))
+            db_data = cur.fetchone()
+            
+            if db_data:
+                from .threat_tracking_alerts import alert_new_campaign
+                alert_data = {
+                    "family": db_data["family"],
+                    "cluster_type": db_data["cluster_type"],
+                    "risk_score": db_data["risk_score"],
+                    "ioc_count": db_data["ioc_count"]
+                }
+                _logger.info(f"[CampaignTracker] Invio alert: risk_score={alert_data['risk_score']}")
+                result = alert_new_campaign(campaign_id, alert_data)
+                _logger.info(f"[CampaignTracker] Alert result: {result}")
+            else:
+                _logger.warning(f"[CampaignTracker] Campagna {campaign_id} non trovata nel DB")
+                
+        except Exception as e:
+            import logging
+            import traceback
+            logging.getLogger(__name__).error(f"[CampaignTracker] Hook alert ERROR: {e}")
+            logging.getLogger(__name__).error(traceback.format_exc())
+
         return campaign_id
     
     def _generate_campaign_id(self, campaign_data: Dict) -> str:
@@ -240,6 +274,34 @@ class CampaignTracker:
         
         self.conn.commit()
     
+
+        # ═══ HOOK ALERTING: verifica infrastruttura condivisa ═══
+        try:
+            from .threat_tracking_alerts import alert_shared_infrastructure
+            cur = self.conn.cursor()
+            cur.execute("""
+                SELECT asn, GROUP_CONCAT(DISTINCT campaign_id) as campaigns
+                FROM campaign_infrastructure
+                WHERE campaign_id = ? AND asn != 'UNKNOWN' AND asn != 'N/A'
+                GROUP BY asn
+            """, (campaign_id,))
+            
+            for row in cur.fetchall():
+                campaign_ids = row['campaigns'].split(',')
+                if len(campaign_ids) >= 2:
+                    # Recupera info campagne
+                    campaigns_info = []
+                    for cid in campaign_ids[:5]:
+                        cur.execute("SELECT * FROM campaigns WHERE campaign_id = ?", (cid,))
+                        c = cur.fetchone()
+                        if c:
+                            campaigns_info.append(dict(c))
+                    
+                    alert_shared_infrastructure(row['asn'], campaign_ids, campaigns_info)
+        except Exception as e:
+            import logging
+            logging.getLogger(__name__).debug(f"[CampaignTracker] Infra hook skipped: {e}")
+
     def _link_campaign_to_actors(self, campaign_id: str, campaign_data: Dict):
         """Collega campagna a threat actors esistenti"""
         ips = campaign_data.get("ips", [])
