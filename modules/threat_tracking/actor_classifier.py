@@ -441,45 +441,157 @@ def update_actor_classification(actor_id: str) -> bool:
         return False
 
 
-def classify_all_actors() -> Dict:
+def classify_all_actors(
+    batch_size: int = 50,
+    only_unclassified: bool = False,
+    min_sessions: int = 0,
+    progress_callback=None
+) -> Dict:
     """
-    Classifica tutti gli attori.
+    Classifica attori in batch con opzioni avanzate.
+    
+    Args:
+        batch_size: numero di attori per batch (default 50)
+        only_unclassified: classifica solo attori con classification = 'UNKNOWN'
+        min_sessions: classifica solo attori con almeno N sessioni
+        progress_callback: funzione callback(current, total, actor_id) per progress
     
     Returns:
-        Dict con statistiche
+        Dict con statistiche dettagliate
     """
     try:
         conn = sqlite3.connect(DB_PATH)
+        conn.row_factory = sqlite3.Row
         cur = conn.cursor()
         
-        cur.execute("SELECT actor_id FROM threat_actors")
-        actors = [row[0] for row in cur.fetchall()]
+        # Costruisci query con filtri
+        query = "SELECT actor_id, total_sessions, classification FROM threat_actors"
+        conditions = []
+        params = []
+        
+        if only_unclassified:
+            conditions.append("(classification IS NULL OR classification = 'UNKNOWN')")
+        
+        if min_sessions > 0:
+            conditions.append("total_sessions >= ?")
+            params.append(min_sessions)
+        
+        if conditions:
+            query += " WHERE " + " AND ".join(conditions)
+        
+        query += " ORDER BY total_sessions DESC"
+        
+        cur.execute(query, params)
+        actors = [dict(row) for row in cur.fetchall()]
         
         conn.close()
         
+        total = len(actors)
         updated = 0
         failed = 0
+        skipped = 0
         classifications = {}
+        ti_based = 0
+        behavior_based = 0
         
-        for actor_id in actors:
-            if update_actor_classification(actor_id):
-                updated += 1
+        logger.info(f"[Classifier] Batch classification: {total} attori (batch_size={batch_size})")
+        
+        for i, actor in enumerate(actors, 1):
+            actor_id = actor["actor_id"]
+            
+            try:
+                # Progress callback
+                if progress_callback:
+                    try:
+                        progress_callback(i, total, actor_id)
+                    except:
+                        pass
                 
-                # Conta classificazioni
+                # Log ogni batch
+                if i % batch_size == 0 or i == total:
+                    logger.info(f"[Classifier] Progress: {i}/{total} ({i*100//total}%)")
+                
+                # Classifica
                 result = classify_actor(actor_id)
-                if "error" not in result:
-                    cls = result["classification"]
+                
+                if "error" in result:
+                    failed += 1
+                    logger.warning(f"[Classifier] Error classifying {actor_id}: {result['error']}")
+                    continue
+                
+                # Aggiorna DB
+                if update_actor_classification(actor_id):
+                    updated += 1
+                    
+                    cls = result.get("classification", "UNKNOWN")
                     classifications[cls] = classifications.get(cls, 0) + 1
-            else:
+                    
+                    # Conta TI-based vs behavior-based
+                    reasoning = result.get("reasoning", [])
+                    if reasoning and any("[TI-based" in str(r) for r in reasoning):
+                        ti_based += 1
+                    else:
+                        behavior_based += 1
+                else:
+                    failed += 1
+                    
+            except Exception as e:
                 failed += 1
+                logger.error(f"[Classifier] Error processing {actor_id}: {e}")
         
-        return {
-            "total": len(actors),
+        stats = {
+            "total": total,
             "updated": updated,
             "failed": failed,
-            "classifications": classifications
+            "skipped": skipped,
+            "classifications": classifications,
+            "ti_based": ti_based,
+            "behavior_based": behavior_based,
+            "ti_based_percentage": round(ti_based * 100 / max(updated, 1), 1)
         }
         
+        logger.info(f"[Classifier] Batch completo: {stats}")
+        
+        return stats
+        
     except Exception as e:
-        logger.error(f"[Classifier] Error classifying all: {e}")
+        logger.error(f"[Classifier] Error in batch classification: {e}", exc_info=True)
         return {"error": str(e)}
+
+
+def classify_actors_by_ids(actor_ids: List[str]) -> Dict:
+    """
+    Classifica una lista specifica di attori.
+    
+    Args:
+        actor_ids: lista di actor_id da classificare
+    
+    Returns:
+        Dict con risultati
+    """
+    results = {
+        "total": len(actor_ids),
+        "updated": 0,
+        "failed": 0,
+        "details": {}
+    }
+    
+    for actor_id in actor_ids:
+        try:
+            result = classify_actor(actor_id)
+            
+            if "error" not in result and update_actor_classification(actor_id):
+                results["updated"] += 1
+                results["details"][actor_id] = {
+                    "classification": result["classification"],
+                    "confidence": result["confidence"],
+                    "reasoning": result.get("reasoning", [])[:3]  # Solo prime 3 ragioni
+                }
+            else:
+                results["failed"] += 1
+                results["details"][actor_id] = {"error": result.get("error", "Update failed")}
+        except Exception as e:
+            results["failed"] += 1
+            results["details"][actor_id] = {"error": str(e)}
+    
+    return results

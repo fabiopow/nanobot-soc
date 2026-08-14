@@ -86,7 +86,7 @@ def lookup_ip(ip: str) -> Dict:
         abuseipdb_result = fetch_abuseipdb(ip)
         if "error" not in abuseipdb_result:
             abuseipdb_data = {"data": abuseipdb_result}
-            set_cached("abuseipdb", abuseipdb_data["data"], ttl_hours=24, cache_key=cache_key)
+            set_cached("abuseipdb", abuseipdb_data["data"], ttl_hours=24, cache_key=cache_key)  # AbuseIPDB medio, cache 24h
     
     if abuseipdb_data and "error" not in abuseipdb_data["data"]:
         abuse_data = abuseipdb_data["data"].get("data", {})
@@ -106,7 +106,7 @@ def lookup_ip(ip: str) -> Dict:
         otx_result = fetch_otx_indicators("IPv4", ip)
         if "error" not in otx_result:
             otx_data = {"data": otx_result}
-            set_cached("otx", otx_data["data"], ttl_hours=24, cache_key=cache_key)
+            set_cached("otx", otx_data["data"], ttl_hours=48, cache_key=cache_key)  # OTX lento, cache 48h
     
     if otx_data and "error" not in otx_data["data"]:
         otx_info = otx_data["data"].get("data", {})
@@ -201,7 +201,7 @@ def lookup_domain(domain: str) -> Dict:
     # Salva in cache
     from datetime import datetime
     results["timestamp"] = datetime.now().isoformat()
-    set_cached("domain_lookup", results, ttl_hours=24, cache_key=cache_key)
+    set_cached("domain_lookup", results, ttl_hours=48, cache_key=cache_key)  # Domains cache 48h
     
     return results
 
@@ -235,7 +235,7 @@ def lookup_ja3(ja3_hash: str) -> Dict:
     
     from datetime import datetime
     results["timestamp"] = datetime.now().isoformat()
-    set_cached("ja3_lookup", results, ttl_hours=24, cache_key=cache_key)
+    set_cached("ja3_lookup", results, ttl_hours=48, cache_key=cache_key)  # JA3 cache 48h
     
     return results
 
@@ -269,7 +269,7 @@ def lookup_asn(asn: str) -> Dict:
     
     from datetime import datetime
     results["timestamp"] = datetime.now().isoformat()
-    set_cached("asn_lookup", results, ttl_hours=24, cache_key=cache_key)
+    set_cached("asn_lookup", results, ttl_hours=48, cache_key=cache_key)  # ASN cache 48h
     
     return results
 

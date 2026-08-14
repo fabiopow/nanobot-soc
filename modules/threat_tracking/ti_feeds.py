@@ -274,6 +274,8 @@ def fetch_otx_indicators(indicator_type: str = "IPv4", value: str = None) -> Dic
     AlienVault OTX - Open Threat Exchange
     https://otx.alienvault.com/
     Richiede API key
+    
+    Nota: OTX è noto per essere lento, timeout aumentato a 30s
     """
     config = _load_config()
     api_key = config.get("otx_api_key")
@@ -291,7 +293,8 @@ def fetch_otx_indicators(indicator_type: str = "IPv4", value: str = None) -> Dic
             "X-OTX-API-KEY": api_key
         }
         
-        response = _make_request(url, headers=headers, timeout=15)
+        # OTX è spesso lento, timeout più alto
+        response = _make_request(url, headers=headers, timeout=30)
         
         if not response:
             return {"data": {}, "error": "Request failed"}
