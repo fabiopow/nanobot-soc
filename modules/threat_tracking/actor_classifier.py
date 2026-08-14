@@ -33,104 +33,142 @@ DB_PATH = "/opt/nanobot/data/threat_tracking.db"
 
 def _apply_ti_classification(ti_signals: Dict, actor_data: Dict) -> Dict:
     """
-    Classificazione basata su segnali Threat Intelligence.
-    Priorità alta rispetto alle regole comportamentali.
-    
-    Args:
-        ti_signals: Segnali TI raccolti
-        actor_data: Dati aggregati dell'attore
-    
-    Returns:
-        Dict con classificazione e confidence
+    Classificazione TI con logica combinata:
+    - Usa TI quando disponibile
+    - Fallback a comportamento quando TI è insufficiente
     """
     classification = "UNKNOWN"
     confidence = 0.0
     reasoning = []
     
-    abuse_cats = list(ti_signals["abuseipdb_categories"])  # Converti set in lista
-    otx_pulses = ti_signals["otx_pulses"]
-    ja3_threats = ti_signals["ja3_threats"]
-    bulletproof_asns = ti_signals["bulletproof_asns"]
+    abuse_cats = ti_signals.get("abuseipdb_categories", set())
+    if isinstance(abuse_cats, list):
+        abuse_cats = set(abuse_cats)
+    abuse_cats_lower = {c.lower() for c in abuse_cats}
     
-    # 1. C2/RAT: ASN bulletproof + JA3 noto come malware
-    if bulletproof_asns and ja3_threats:
-        classification = "C2/RAT"
-        confidence = 0.9
-        reasoning.append(f"ASN bulletproof ({len(bulletproof_asns)}) + JA3 threat ({len(ja3_threats)})")
-        # Normalizza reasoning in lista
-        reasoning = reasoning if isinstance(reasoning, list) else ([reasoning] if reasoning else [])
-        return {"classification": classification, "confidence": confidence, "reasoning": (reasoning if isinstance(reasoning, list) else ([reasoning] if reasoning else []))}
+    otx_pulses = ti_signals.get("otx_pulses", [])
+    ja3_threats = ti_signals.get("ja3_threats", [])
+    bulletproof_asns = ti_signals.get("bulletproof_asns", [])
     
-    # 2. BOTNET: JA3 noto come malware + AbuseIPDB "malware" category
-    if ja3_threats and any("malware" in cat.lower() or "bot" in cat.lower() for cat in abuse_cats):
-        classification = "BOTNET"
-        confidence = 0.85
-        reasoning.append(f"JA3 malware + AbuseIPDB botnet/malware")
-        # Normalizza reasoning in lista
-        reasoning = reasoning if isinstance(reasoning, list) else ([reasoning] if reasoning else [])
-        return {"classification": classification, "confidence": confidence, "reasoning": (reasoning if isinstance(reasoning, list) else ([reasoning] if reasoning else []))}
+    has_ja3_threats = len(ja3_threats) > 0
+    has_bulletproof = len(bulletproof_asns) > 0
+    has_abuseipdb = len(abuse_cats) > 0
     
-    # 3. SCANNER: AbuseIPDB "scanner" category
-    if any("scanner" in cat.lower() or "reconnaissance" in cat.lower() or "port scan" in cat.lower() for cat in abuse_cats):
-        classification = "SCANNER"
-        confidence = 0.8
-        reasoning.append(f"AbuseIPDB: scanner/reconnaissance activity")
-        # Normalizza reasoning in lista
-        reasoning = reasoning if isinstance(reasoning, list) else ([reasoning] if reasoning else [])
-        return {"classification": classification, "confidence": confidence, "reasoning": (reasoning if isinstance(reasoning, list) else ([reasoning] if reasoning else []))}
+    # Estrai info comportamentali
+    total_sessions = actor_data.get("total_sessions", 0)
+    unique_ports = actor_data.get("unique_ports_count", 0)
+    high_severity = actor_data.get("severity_counts", {}).get("CRITICAL", 0) + actor_data.get("severity_counts", {}).get("HIGH", 0)
     
-    # 4. BRUTEFORCE: AbuseIPDB "brute force" category
-    if any("brute" in cat.lower() or "authentication" in cat.lower() for cat in abuse_cats):
-        classification = "BRUTEFORCE"
-        confidence = 0.8
-        reasoning.append(f"AbuseIPDB: brute force/authentication attacks")
-        # Normalizza reasoning in lista
-        reasoning = reasoning if isinstance(reasoning, list) else ([reasoning] if reasoning else [])
-        return {"classification": classification, "confidence": confidence, "reasoning": (reasoning if isinstance(reasoning, list) else ([reasoning] if reasoning else []))}
+    # ═══════════════════════════════════════════
+    # PRIORITÀ 1: Categorie AbuseIPDB specifiche
+    # ═══════════════════════════════════════════
     
-    # 5. APT-LIKE: OTX pulses con "APT" o "advanced"
-    if any("apt" in pulse.lower() or "advanced" in pulse.lower() for pulse in otx_pulses):
-        classification = "APT-LIKE"
-        confidence = 0.75
-        reasoning.append(f"OTX pulses: advanced persistent threat")
-        # Normalizza reasoning in lista
-        reasoning = reasoning if isinstance(reasoning, list) else ([reasoning] if reasoning else [])
-        return {"classification": classification, "confidence": confidence, "reasoning": (reasoning if isinstance(reasoning, list) else ([reasoning] if reasoning else []))}
+    scanner_keywords = {"scanner", "scan", "reconnaissance", "port scan"}
+    if any(kw in cat for cat in abuse_cats_lower for kw in scanner_keywords):
+        return {
+            "classification": "SCANNER",
+            "confidence": 0.85,
+            "reasoning": ["AbuseIPDB: scanning activity"]
+        }
     
-    # 6. BOTNET (fallback): solo JA3 threat o solo AbuseIPDB malware
-    if ja3_threats or any("malware" in cat.lower() or "bot" in cat.lower() for cat in abuse_cats):
-        classification = "BOTNET"
-        confidence = 0.7
-        if ja3_threats:
-            reasoning.append(f"JA3 noto come malware ({len(ja3_threats)} fingerprints)")
-        if any("malware" in cat.lower() or "bot" in cat.lower() for cat in abuse_cats):
-            reasoning.append(f"AbuseIPDB: malware/botnet activity")
-        # Normalizza reasoning in lista
-        reasoning = reasoning if isinstance(reasoning, list) else ([reasoning] if reasoning else [])
-        return {"classification": classification, "confidence": confidence, "reasoning": (reasoning if isinstance(reasoning, list) else ([reasoning] if reasoning else []))}
+    brute_keywords = {"brute", "authentication", "login", "credential"}
+    if any(kw in cat for cat in abuse_cats_lower for kw in brute_keywords):
+        return {
+            "classification": "BRUTEFORCE",
+            "confidence": 0.85,
+            "reasoning": ["AbuseIPDB: brute force/auth attacks"]
+        }
     
-    # 7. C2/RAT (fallback): solo ASN bulletproof
-    if bulletproof_asns:
-        classification = "C2/RAT"
-        confidence = 0.65
-        reasoning.append(f"ASN bulletproof: {', '.join(bulletproof_asns[:3])}")
-        # Normalizza reasoning in lista
-        reasoning = reasoning if isinstance(reasoning, list) else ([reasoning] if reasoning else [])
-        return {"classification": classification, "confidence": confidence, "reasoning": (reasoning if isinstance(reasoning, list) else ([reasoning] if reasoning else []))}
+    malware_keywords = {"malware", "bot", "botnet", "trojan", "ransomware"}
+    if any(kw in cat for cat in abuse_cats_lower for kw in malware_keywords):
+        return {
+            "classification": "BOTNET",
+            "confidence": 0.90,
+            "reasoning": ["AbuseIPDB: malware/botnet activity"]
+        }
     
-    # 8. CLOUD-NOISE: provider cloud + no TI hits significativi
-    provider = actor_data.get("provider", "").lower()
-    cloud_providers = ["amazon", "aws", "azure", "microsoft", "google", "gcp", "oracle", "digitalocean"]
-    if any(cp in provider for cp in cloud_providers):
-        classification = "CLOUD-NOISE"
-        confidence = 0.6
-        reasoning.append(f"Cloud provider ({provider}) + no significant TI hits")
-        return {"classification": classification, "confidence": confidence, "reasoning": (reasoning if isinstance(reasoning, list) else ([reasoning] if reasoning else []))}
+    # ═══════════════════════════════════════════
+    # PRIORITÀ 2: JA3 malware + ASN bulletproof = C2/RAT (alta confidenza)
+    # ═══════════════════════════════════════════
+    if has_ja3_threats and has_bulletproof:
+        return {
+            "classification": "C2/RAT",
+            "confidence": 0.90,
+            "reasoning": [f"JA3 malware + ASN bulletproof ({', '.join(bulletproof_asns[:2])})"]
+        }
     
-    # 9. UNKNOWN: nessun segnale TI conclusivo
-    return {"classification": "UNKNOWN", "confidence": 0.0, "reasoning": []}
-
-
+    # ═══════════════════════════════════════════
+    # PRIORITÀ 3: Solo JA3 malware = BOTNET
+    # ═══════════════════════════════════════════
+    if has_ja3_threats:
+        return {
+            "classification": "BOTNET",
+            "confidence": 0.75,
+            "reasoning": [f"JA3 malware noto ({len(ja3_threats)} fingerprints)"]
+        }
+    
+    # ═══════════════════════════════════════════
+    # PRIORITÀ 4: Comportamento + ASN bulletproof
+    # ═══════════════════════════════════════════
+    if has_bulletproof:
+        # Scanner: molte porte
+        if unique_ports > 20:
+            return {
+                "classification": "SCANNER",
+                "confidence": 0.75,
+                "reasoning": [f"ASN bulletproof ({', '.join(bulletproof_asns[:2])}) + {unique_ports} porte = scanner"]
+            }
+        
+        # Bruteforce: poche porte + molte sessioni
+        if unique_ports <= 3 and total_sessions > 5:
+            return {
+                "classification": "BRUTEFORCE",
+                "confidence": 0.75,
+                "reasoning": [f"ASN bulletproof ({', '.join(bulletproof_asns[:2])}) + {total_sessions} sessioni su {unique_ports} porta/e = bruteforce"]
+            }
+        
+        # Alta severity = C2/RAT
+        if high_severity > 0:
+            return {
+                "classification": "C2/RAT",
+                "confidence": 0.65,
+                "reasoning": [f"ASN bulletproof ({', '.join(bulletproof_asns[:2])}) + alta severity = possibile C2"]
+            }
+        
+        # Default con ASN bulletproof = BOTNET
+        return {
+            "classification": "BOTNET",
+            "confidence": 0.60,
+            "reasoning": [f"ASN bulletproof ({', '.join(bulletproof_asns[:2])}) = infrastruttura malevola"]
+        }
+    
+    # ═══════════════════════════════════════════
+    # PRIORITÀ 5: AbuseIPDB generico
+    # ═══════════════════════════════════════════
+    if has_abuseipdb:
+        return {
+            "classification": "BOTNET",
+            "confidence": 0.65,
+            "reasoning": ["AbuseIPDB: IP abusivo"]
+        }
+    
+    # ═══════════════════════════════════════════
+    # PRIORITÀ 6: OTX pulses APT
+    # ═══════════════════════════════════════════
+    if otx_pulses:
+        otx_lower = [p.lower() for p in otx_pulses]
+        if any(kw in pulse for pulse in otx_lower for kw in {"apt", "advanced", "persistent"}):
+            return {
+                "classification": "APT_LIKE",
+                "confidence": 0.80,
+                "reasoning": [f"OTX: APT activity ({len(otx_pulses)} pulses)"]
+            }
+    
+    return {
+        "classification": "UNKNOWN",
+        "confidence": 0.0,
+        "reasoning": ["Nessun segnale TI conclusivo"]
+    }
 
 
 def classify_actor(actor_id: str) -> Dict:
