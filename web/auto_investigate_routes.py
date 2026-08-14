@@ -3558,7 +3558,17 @@ async def get_actor_full_dossier(actor_id: str):
             except:
                 pass
         
-        return JSONResponse({
+        # Helper: converte ricorsivamente set in list (per JSON serialization)
+        def _clean_for_json(obj):
+            if isinstance(obj, set):
+                return list(obj)
+            elif isinstance(obj, dict):
+                return {k: _clean_for_json(v) for k, v in obj.items()}
+            elif isinstance(obj, list):
+                return [_clean_for_json(i) for i in obj]
+            return obj
+        
+        return JSONResponse(_clean_for_json({
             "actor": actor_data,
             "sessions": sessions,
             "infrastructure": infrastructure,
@@ -3569,7 +3579,7 @@ async def get_actor_full_dossier(actor_id: str):
             "timeline": timeline,
             "story": story.get("story", ""),
             "ti_lookups": ti_lookups
-        })
+        }))
         
     except HTTPException:
         raise
