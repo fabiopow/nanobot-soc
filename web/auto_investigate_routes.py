@@ -3231,3 +3231,184 @@ async def test_alert(alert_type: str):
     except Exception as e:
         logger.error(f"[Alert-Settings] Error test: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=str(e))
+
+
+# ============================================================
+# THREAT INTEL FUSION DASHBOARD - API ENDPOINTS (FASE 6e)
+# ============================================================
+
+@router.get("/auto-investigate/threat-intel-fusion", response_class=HTMLResponse)
+async def ti_fusion_dashboard(request: Request):
+    """Dashboard Threat Intel Fusion"""
+    response = templates.TemplateResponse("ti_fusion_dashboard.html", {"request": request})
+    response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
+    return response
+
+
+@router.get("/auto-investigate/api/ti-fusion/stats")
+async def get_ti_fusion_stats():
+    """Statistiche aggregate TI Fusion"""
+    try:
+        import sqlite3
+        conn = sqlite3.connect("/opt/nanobot/data/threat_tracking.db")
+        conn.row_factory = sqlite3.Row
+        cur = conn.cursor()
+        
+        # Totale attori
+        cur.execute("SELECT COUNT(*) FROM threat_actors")
+        total_actors = cur.fetchone()[0]
+        
+        # Reputation score medio
+        cur.execute("SELECT AVG(reputation_score) FROM threat_actors WHERE reputation_score > 0")
+        avg_reputation = cur.fetchone()[0] or 0
+        
+        # TI hits totali
+        cur.execute("SELECT SUM(ti_hits_count) FROM threat_actors")
+        total_ti_hits = cur.fetchone()[0] or 0
+        
+        # Classificazioni (includi anche UNKNOWN se presenti)
+        cur.execute("""
+            SELECT classification, COUNT(*) as count
+            FROM threat_actors
+            GROUP BY classification
+            ORDER BY count DESC
+        """)
+        classifications = {row['classification']: row['count'] for row in cur.fetchall()}
+        
+        # Attori con reputation > 0
+        cur.execute("""
+            SELECT COUNT(*) FROM threat_actors WHERE reputation_score > 0
+        """)
+        actors_with_score = cur.fetchone()[0]
+        
+        # PDF reports count
+        import os
+        reports_dir = "/opt/nanobot/data/reports"
+        pdf_count = len([f for f in os.listdir(reports_dir) if f.endswith('.pdf')]) if os.path.exists(reports_dir) else 0
+        
+        conn.close()
+        
+        return JSONResponse({
+            "total_actors": total_actors,
+            "actors_with_reputation": actors_with_score,
+            "avg_reputation": round(avg_reputation, 2),
+            "total_ti_hits": total_ti_hits,
+            "classifications": classifications,
+            "pdf_reports": pdf_count
+        })
+        
+    except Exception as e:
+        logger.error(f"[TI-Fusion] Stats error: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.get("/auto-investigate/api/ti-fusion/top-actors")
+async def get_top_actors(limit: int = 20):
+    """Top threat actors per reputation score"""
+    try:
+        import sqlite3
+        conn = sqlite3.connect("/opt/nanobot/data/threat_tracking.db")
+        conn.row_factory = sqlite3.Row
+        cur = conn.cursor()
+        
+        cur.execute("""
+            SELECT 
+                actor_id,
+                total_sessions,
+                first_seen,
+                last_seen,
+                reputation_score,
+                classification,
+                ti_hits_count
+            FROM threat_actors
+            WHERE reputation_score > 0
+            ORDER BY reputation_score DESC
+            LIMIT ?
+        """, (limit,))
+        
+        actors = [dict(row) for row in cur.fetchall()]
+        conn.close()
+        
+        return JSONResponse(actors)
+        
+    except Exception as e:
+        logger.error(f"[TI-Fusion] Top actors error: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.get("/auto-investigate/api/ti-fusion/actor/{actor_id}/full")
+async def get_actor_full_data(actor_id: str):
+    """Dati completi di un attore (reputation, classification, timeline, story, TI)"""
+    try:
+        sys.path.insert(0, "/opt/nanobot")
+        from modules.threat_tracking import (
+            calculate_reputation_score, classify_actor,
+            generate_timeline, generate_story
+        )
+        
+        reputation = calculate_reputation_score(actor_id)
+        classification = classify_actor(actor_id)
+        timeline = generate_timeline(actor_id, limit=50)
+        story = generate_story(actor_id, language="IT")
+        
+        return JSONResponse({
+            "actor_id": actor_id,
+            "reputation": reputation,
+            "classification": classification,
+            "timeline": timeline,
+            "story": story.get("story", ""),
+            "story_metadata": story.get("metadata", {})
+        })
+        
+    except Exception as e:
+        logger.error(f"[TI-Fusion] Actor full data error: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.get("/auto-investigate/api/ti-fusion/actor/{actor_id}/pdf")
+async def download_actor_pdf(actor_id: str):
+    """Genera e scarica PDF report per un attore"""
+    try:
+        sys.path.insert(0, "/opt/nanobot")
+        from modules.threat_tracking import generate_pdf_report
+        from fastapi.responses import FileResponse
+        
+        result = generate_pdf_report(actor_id, language="IT")
+        
+        if "error" in result:
+            raise HTTPException(status_code=500, detail=result["error"])
+        
+        pdf_path = result["pdf_path"]
+        filename = os.path.basename(pdf_path)
+        
+        return FileResponse(
+            path=pdf_path,
+            filename=filename,
+            media_type="application/pdf"
+        )
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"[TI-Fusion] PDF generation error: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.post("/auto-investigate/api/ti-fusion/recalculate-all")
+async def recalculate_all():
+    """Ricalcola reputation e classification per tutti gli attori"""
+    try:
+        sys.path.insert(0, "/opt/nanobot")
+        from modules.threat_tracking import calculate_all_reputations, classify_all_actors
+        
+        rep_result = calculate_all_reputations()
+        cls_result = classify_all_actors()
+        
+        return JSONResponse({
+            "reputations": rep_result,
+            "classifications": cls_result
+        })
+        
+    except Exception as e:
+        logger.error(f"[TI-Fusion] Recalculate error: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(e))
