@@ -16,6 +16,7 @@ import json
 import logging
 from datetime import datetime
 from typing import Dict, List
+from .ti_alerting import check_and_send_ti_alerts_for_actor
 
 logger = logging.getLogger(__name__)
 
@@ -253,6 +254,13 @@ def update_actor_reputation(actor_id: str) -> bool:
         conn.close()
         
         logger.info(f"[Reputation] Updated {actor_id}: score={result['score']}, ti_hits={result['ti_hits_count']}")
+        
+        # Trigger TI alerts se ci sono TI hits
+        if result.get("ti_hits_count", 0) > 0:
+            try:
+                check_and_send_ti_alerts_for_actor(actor_id)
+            except Exception as e:
+                logger.debug(f"[Reputation] TI alerts skipped: {e}")
         
         return True
         

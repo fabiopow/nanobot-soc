@@ -77,6 +77,16 @@ from .report_generator import (
     delete_report
 )
 
+# TI Alerting
+from .ti_alerting import (
+    alert_ti_feed_hit,
+    alert_ja3_known,
+    alert_bulletproof_asn,
+    alert_campaign_ti_link,
+    alert_c2_infrastructure,
+    check_and_send_ti_alerts_for_actor
+)
+
 __all__ = [
     # Core
     'BehavioralFingerprinter',
@@ -127,5 +137,12 @@ __all__ = [
     # PDF Report Generation
     'generate_pdf_report',
     'list_reports',
-    'delete_report'
+    'delete_report',
+    # TI Alerting
+    'alert_ti_feed_hit',
+    'alert_ja3_known',
+    'alert_bulletproof_asn',
+    'alert_campaign_ti_link',
+    'alert_c2_infrastructure',
+    'check_and_send_ti_alerts_for_actor'
 ]
