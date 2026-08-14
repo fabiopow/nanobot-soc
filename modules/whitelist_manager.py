@@ -29,6 +29,11 @@ WHITELIST_REGISTRY = {
         "type": "json",
         "json_key": "fingerprints",
         "description": "JA3 fingerprints da ignorare"
+    },
+    "threat_tracking": {
+        "file": "/opt/nanobot/config/whitelist_persistent.txt",
+        "type": "txt",
+        "description": "IP trusted per Threat Tracking (cloud providers, DNS, etc.)"
     }
 }
 
@@ -211,3 +216,37 @@ def list_all():
     for cat in WHITELIST_REGISTRY:
         out[cat] = load_whitelist(cat)
     return out
+
+
+# ---------------------------
+# THREAT TRACKING HELPERS
+# ---------------------------
+
+def is_ip_whitelisted(ip: str) -> bool:
+    """
+    Verifica se un IP è nella whitelist threat_tracking.
+    Usa whitelist_persistent.txt che contiene IP trusted (Google DNS, Cloudflare, etc.)
+    """
+    try:
+        whitelist = load_whitelist("threat_tracking")
+        if not whitelist:
+            return False
+        
+        ip_normalized = normalize(ip)
+        return ip_normalized in [normalize(entry) for entry in whitelist]
+    except Exception:
+        return False
+
+
+def is_cloud_provider(provider: str) -> bool:
+    """
+    Verifica se un provider è un cloud provider affidabile.
+    """
+    cloud_keywords = [
+        "google", "aws", "amazon", "azure", "microsoft", 
+        "cloudflare", "akamai", "fastly", "cloudfront",
+        "apple", "icloud", "oracle", "digitalocean"
+    ]
+    provider_lower = provider.lower() if provider else ""
+    return any(kw in provider_lower for kw in cloud_keywords)
+

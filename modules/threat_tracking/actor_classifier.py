@@ -36,10 +36,52 @@ def _apply_ti_classification(ti_signals: Dict, actor_data: Dict) -> Dict:
     Classificazione TI con logica combinata:
     - Usa TI quando disponibile
     - Fallback a comportamento quando TI è insufficiente
+    - Whitelist IP trusted (cloud providers, DNS, etc.)
     """
     classification = "UNKNOWN"
     confidence = 0.0
     reasoning = []
+    
+    # ═══════════════════════════════════════════
+    # PRIORITÀ 0: WHITELIST (IP trusted)
+    # ═══════════════════════════════════════════
+    try:
+        from modules.whitelist_manager import is_ip_whitelisted, is_cloud_provider
+        
+        # Estrai IP dalle sessions (se disponibili in actor_data)
+        ips = actor_data.get("ips", [])
+        providers = actor_data.get("providers", [])
+        
+        # Controlla se tutti gli IP sono whitelisted
+        if ips:
+            whitelisted_ips = [ip for ip in ips if is_ip_whitelisted(ip)]
+            if whitelisted_ips and len(whitelisted_ips) == len(ips):
+                # Tutti gli IP sono trusted
+                total_sessions = actor_data.get("total_sessions", 0)
+                if total_sessions < 10:
+                    return {
+                        "classification": "CLOUD_NOISE",
+                        "confidence": 0.95,
+                        "reasoning": [f"IP trusted in whitelist: {', '.join(whitelisted_ips[:3])}"]
+                    }
+        
+        # Controlla se il provider è cloud affidabile
+        if providers:
+            trusted_providers = [p for p in providers if is_cloud_provider(p)]
+            if trusted_providers:
+                total_sessions = actor_data.get("total_sessions", 0)
+                severity_counts = actor_data.get("severity_counts", {})
+                high_severity = severity_counts.get("CRITICAL", 0) + severity_counts.get("HIGH", 0)
+                
+                if high_severity == 0 and total_sessions < 10:
+                    return {
+                        "classification": "CLOUD_NOISE",
+                        "confidence": 0.90,
+                        "reasoning": [f"Cloud provider trusted: {', '.join(trusted_providers[:2])}"]
+                    }
+    except Exception as e:
+        # Se whitelist non disponibile, continua con logica TI normale
+        pass
     
     abuse_cats = ti_signals.get("abuseipdb_categories", set())
     if isinstance(abuse_cats, list):
@@ -500,6 +542,10 @@ def _apply_classification_rules(analysis: Dict, sessions: list = None) -> tuple:
     # ═══════════════════════════════════════════
     try:
         ti_signals = _get_ti_signals(analysis, sessions)
+        
+        # Aggiungi IP e provider per controllo whitelist
+        analysis["ips"] = list(set(s.get("source_ip") for s in sessions if s.get("source_ip")))[:10]
+        analysis["providers"] = list(set(s.get("source_provider") for s in sessions if s.get("source_provider")))[:5]
         
         if ti_signals.get("has_ti_data"):
             ti_result = _apply_ti_classification(ti_signals, analysis)
