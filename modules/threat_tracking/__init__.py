@@ -59,6 +59,24 @@ from .actor_classifier import (
     classify_all_actors
 )
 
+# Timeline & Story Mode
+from .actor_timeline import (
+    generate_timeline,
+    get_timeline_summary
+)
+
+from .story_generator import (
+    generate_story,
+    export_story_to_markdown
+)
+
+# PDF Report Generation
+from .report_generator import (
+    generate_pdf_report,
+    list_reports,
+    delete_report
+)
+
 __all__ = [
     # Core
     'BehavioralFingerprinter',
@@ -100,5 +118,14 @@ __all__ = [
     'calculate_all_reputations',
     'classify_actor',
     'update_actor_classification',
-    'classify_all_actors'
+    'classify_all_actors',
+    # Timeline & Story Mode
+    'generate_timeline',
+    'get_timeline_summary',
+    'generate_story',
+    'export_story_to_markdown',
+    # PDF Report Generation
+    'generate_pdf_report',
+    'list_reports',
+    'delete_report'
 ]
