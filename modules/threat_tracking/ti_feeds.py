@@ -27,17 +27,64 @@ CONFIG_FILE = "/opt/nanobot/nanobot_config.yaml"
 
 
 def _load_config() -> Dict:
-    """Carica configurazione TI feeds da YAML"""
-    if not os.path.exists(CONFIG_FILE):
-        return {}
+    """Carica configurazione TI feeds da YAML + secret loader"""
+    config = {}
     
+    # 1. Leggi da YAML
+    if os.path.exists(CONFIG_FILE):
+        try:
+            with open(CONFIG_FILE, 'r') as f:
+                yaml_config = yaml.safe_load(f)
+            config = yaml_config.get("threat_intel_feeds", {}) or {}
+        except Exception as e:
+            logger.error(f"[TI-Feeds] Errore config YAML: {e}")
+    
+    # 2. Override con secrets da secret_loader (priorità più alta)
+    # secret_loader legge da secrets.env + api_keys.json
     try:
-        with open(CONFIG_FILE, 'r') as f:
-            config = yaml.safe_load(f)
-        return config.get("threat_intel_feeds", {})
+        from modules.secret_loader import get_secret
+        
+        # AbuseIPDB - cerca varianti (secret_loader converte in UPPERCASE da api_keys.json)
+        abuse_key = (
+            get_secret("ABUSEIPDB") or
+            get_secret("ABUSEIPDB_API_KEY") or
+            get_secret("abuseipdb_api_key")
+        )
+        if abuse_key:
+            config["abuseipdb_api_key"] = abuse_key
+        
+        # OTX
+        otx_key = (
+            get_secret("OTX") or
+            get_secret("OTX_API_KEY") or
+            get_secret("otx_api_key")
+        )
+        if otx_key:
+            config["otx_api_key"] = otx_key
+        
+        # MISP
+        misp_url = get_secret("MISP_URL") or get_secret("misp_url")
+        misp_key = get_secret("MISP") or get_secret("MISP_API_KEY")
+        if misp_url:
+            config["misp_url"] = misp_url
+        if misp_key:
+            config["misp_api_key"] = misp_key
+        
+        # OpenCTI
+        opencti_url = get_secret("OPENCTI_URL") or get_secret("opencti_url")
+        opencti_key = get_secret("OPENCTI") or get_secret("OPENCTI_API_KEY")
+        if opencti_url:
+            config["opencti_url"] = opencti_url
+        if opencti_key:
+            config["opencti_api_key"] = opencti_key
+            
+    except ImportError:
+        logger.warning("[TI-Feeds] secret_loader non disponibile")
     except Exception as e:
-        logger.error(f"[TI-Feeds] Errore config: {e}")
-        return {}
+        logger.error(f"[TI-Feeds] Errore secret_loader: {e}")
+    
+    return config
+
 
 
 def _make_request(url: str, headers: Dict = None, timeout: int = 30) -> Optional[requests.Response]:
