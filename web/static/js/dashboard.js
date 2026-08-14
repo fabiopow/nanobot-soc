@@ -1130,7 +1130,7 @@ async function loadWhitelist() {
 // ===============================
 // WHITELIST CATEGORIES
 // ===============================
-const WL_CATEGORIES = ["ban", "dns", "soc", "ja3"];
+const WL_CATEGORIES = ["ban", "dns", "soc", "ja3", "threat_tracking"];
 
 // ===============================
 // AGGIUNGI ENTRY
