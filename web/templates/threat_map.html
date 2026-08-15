@@ -115,7 +115,17 @@
         font-size: 0.8em;
         color: #8b949e;
     }
-</style>
+
+        .home-base-marker {
+            z-index: 1000 !important;
+        }
+        
+        @keyframes pulse {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.15); }
+        }
+
+    </style>
 
 <div class="threat-map-container">
     <h1 class="threat-map-title">🛰️ Threat Actor Map</h1>
@@ -155,6 +165,7 @@
             <option value="">🌍 Tutti i paesi</option>
         </select>
         <button class="threat-filter-btn" onclick="resetFilters()">Reset Filtri</button>
+        <button id="toggle-lines-btn" class="threat-filter-btn" onclick="toggleAttackLines()" style="background: #58a6ff; margin-left: 10px;">🔗 Hide Lines</button>
     </div>
 
     <div id="threat-map"></div>
@@ -169,6 +180,8 @@
     let map;
     let markers;
     let allEvents = [];
+    let attackLines = [];
+    let showAttackLines = true;
     let filteredEvents = [];
 
     // Inizializza la mappa
@@ -186,9 +199,155 @@
             zoomToBoundsOnClick: true
         });
         map.addLayer(markers);
+        
+        // Carica home base marker
+        loadHomeBase();
     }
 
     // Carica gli eventi dalla API
+    
+    // Carica posizione home base
+    async function loadHomeBase() {
+        try {
+            const response = await fetch('/auto-investigate/api/system/location');
+            const data = await response.json();
+            
+            if (data.success && data.lat && data.lon) {
+                const homeIcon = L.divIcon({
+                    className: 'home-base-marker',
+                    html: `<div style="
+                        background: #58a6ff;
+                        width: 24px;
+                        height: 24px;
+                        border-radius: 50%;
+                        border: 3px solid white;
+                        box-shadow: 0 0 15px rgba(88, 166, 255, 0.9);
+                        animation: pulse 2s ease-in-out infinite;
+                    ">
+                        <div style="
+                            position: absolute;
+                            top: 50%;
+                            left: 50%;
+                            transform: translate(-50%, -50%);
+                            color: white;
+                            font-size: 12px;
+                            font-weight: bold;
+                        ">🏠</div>
+                    </div>`,
+                    iconSize: [24, 24],
+                    iconAnchor: [12, 12]
+                });
+
+                // Salva home base nella mappa per uso globale
+                map._homeBase = {
+                    lat: data.lat,
+                    lon: data.lon,
+                    city: data.city,
+                    country: data.country
+                };
+
+                const homeMarker = L.marker([data.lat, data.lon], {
+                    icon: homeIcon,
+                    zIndexOffset: 1000
+                }).addTo(map);
+
+                homeMarker.bindPopup(`
+                    <div style="min-width: 200px;">
+                        <h4 style="color: #58a6ff; margin: 0 0 10px 0;">🏠 Your Infrastructure</h4>
+                        <p style="margin: 5px 0;"><strong>Location:</strong> ${data.city}, ${data.country}</p>
+                        <p style="margin: 5px 0;"><strong>IP:</strong> ${data.ip}</p>
+                        <p style="margin: 5px 0;"><strong>Coordinates:</strong> ${data.lat.toFixed(4)}, ${data.lon.toFixed(4)}</p>
+                    </div>
+                `);
+
+                console.log('[THREAT-MAP] ✅ Home base marker aggiunto:', data);
+                
+                // Disegna linee di attacco ora che home base è pronto
+                setTimeout(() => {
+                    if (typeof drawAttackLines === 'function') {
+                        drawAttackLines();
+                    }
+                }, 100);
+            }
+        } catch (error) {
+            console.error('[THREAT-MAP] Errore caricamento home base:', error);
+        }
+    }
+
+
+    
+    // Disegna linee di attacco verso home base (solo HIGH/CRITICAL)
+    function drawAttackLines() {
+        console.log('[THREAT-MAP] drawAttackLines chiamata');
+        console.log('[THREAT-MAP] map._homeBase:', map._homeBase);
+        console.log('[THREAT-MAP] showAttackLines:', showAttackLines);
+        console.log('[THREAT-MAP] allEvents.length:', allEvents.length);
+        
+        // Pulisci linee esistenti
+        attackLines.forEach(line => map.removeLayer(line));
+        attackLines = [];
+
+        if (!showAttackLines || !map._homeBase) return;
+
+        const homeBase = map._homeBase;
+
+        filteredEvents.forEach(event => {
+            // Solo eventi HIGH o CRITICAL
+            if (event.severity !== 'HIGH' && event.severity !== 'CRITICAL') return;
+            if (!event.lat || !event.lon) return;
+
+            // Evita linee dalla stessa posizione
+            if (Math.abs(event.lat - homeBase.lat) < 0.01 && 
+                Math.abs(event.lon - homeBase.lon) < 0.01) return;
+
+            const color = event.severity === 'CRITICAL' ? '#f85149' : '#d29922';
+
+            const line = L.polyline(
+                [[event.lat, event.lon], [homeBase.lat, homeBase.lon]],
+                {
+                    color: color,
+                    weight: 1.5,
+                    opacity: 0.4,
+                    dashArray: '6, 6'
+                }
+            ).addTo(map);
+
+            line.bindPopup(`
+                <div style="min-width: 180px;">
+                    <h4 style="color: ${color}; margin: 0 0 8px 0;">⚠️ Attack Route</h4>
+                    <p style="margin: 3px 0;"><strong>🎯 From:</strong> ${event.ip}</p>
+                    <p style="margin: 3px 0;"><strong>🏠 To:</strong> ${homeBase.city}</p>
+                    <p style="margin: 3px 0;"><strong>⚡ Severity:</strong> <span style="color: ${color};">${event.severity}</span></p>
+                    <p style="margin: 3px 0; color: #8b949e; font-size: 11px;">${event.geo}</p>
+                </div>
+            `);
+
+            attackLines.push(line);
+        });
+
+        console.log(`[THREAT-MAP] ✅ Disegnate ${attackLines.length} linee di attacco`);
+    }
+
+    // Toggle linee di attacco
+    function toggleAttackLines() {
+        showAttackLines = !showAttackLines;
+        const button = document.getElementById('toggle-lines-btn');
+        
+        if (showAttackLines) {
+            // Mostra linee
+            drawAttackLines();
+            if (button) button.textContent = '🔗 Hide Lines';
+            console.log('[TOGGLE] Linee mostrate');
+        } else {
+            // Nascondi linee
+            attackLines.forEach(line => map.removeLayer(line));
+            attackLines = [];
+            if (button) button.textContent = '🔗 Show Lines';
+            console.log('[TOGGLE] Linee nascoste');
+        }
+    }
+
+
     async function loadEvents() {
         try {
             const response = await fetch('/api/threat_map/events');
@@ -242,6 +401,9 @@
 
         renderMap();
         renderTimeline();
+    
+    // Ridisegna linee di attacco con eventi filtrati
+    drawAttackLines();
     }
 
     // Renderizza la mappa
