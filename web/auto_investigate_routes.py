@@ -17,6 +17,10 @@ from fastapi import Request
 # Import geospatial API
 from modules.threat_tracking.geospatial_api import router as geospatial_router
 from modules.threat_tracking.geomap_api import router as geomap_router
+from modules.threat_tracking.campaign_drilldown_api import router as drilldown_router
+from modules.threat_tracking.heatmap_api import router as heatmap_router
+from modules.threat_tracking.attack_routes_api import router as attack_routes_router
+from modules.threat_tracking.clusters_api import router as clusters_router
 
 
 logger = logging.getLogger(__name__)
@@ -3590,3 +3594,19 @@ router.include_router(geospatial_router)
 
 # Include geomap routes
 router.include_router(geomap_router)
+
+
+# Include campaign drilldown routes
+router.include_router(drilldown_router)
+
+
+# Include heatmap routes
+router.include_router(heatmap_router)
+
+
+# Include attack routes
+router.include_router(attack_routes_router)
+
+
+# Include clusters routes
+router.include_router(clusters_router)
