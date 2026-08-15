@@ -15,12 +15,22 @@
 #geomap .leaflet-tile-pane {
     background: #0d1117 !important;
 }
-</style>
+
+        .correlation-line {
+            stroke-dashoffset: 0;
+        }
+
+    </style>
 
 <style>
 @keyframes dashFlow { from { stroke-dashoffset: 0; } to { stroke-dashoffset: -28; } }
 .animated-dash path { animation: dashFlow 1.5s linear infinite; }
-</style>
+
+        .correlation-line {
+            stroke-dashoffset: 0;
+        }
+
+    </style>
 
 <div style="max-width: 1600px; margin: 0 auto; padding: 20px;">
     <h1 style="color: #58a6ff; margin-bottom: 10px;">🏴‍☠️ Campaign Intelligence</h1>
@@ -148,6 +158,78 @@
 </div>
 
 <script>
+
+        // ========================================
+        // DEBUG BASICO - SE VEDI QUESTO FUNZIONA
+        // ========================================
+        console.log('========================================');
+        console.log('🚀 NANOBOT CAMPAIGN INTELLIGENCE LOADED');
+        console.log('========================================');
+        
+        // Verifica che le funzioni esistano
+        console.log('typeof loadGeoMap:', typeof loadGeoMap);
+        console.log('typeof loadServerLocation:', typeof loadServerLocation);
+        console.log('typeof addHomeBaseMarker:', typeof addHomeBaseMarker);
+
+        // ============================================================
+        // HOME BASE CONFIGURATION
+        // ============================================================
+        let HOME_BASE = null;
+        let homeMarker = null;
+
+        async function loadServerLocation() {
+            console.log('[HOME] Caricamento posizione server...');
+            try {
+                const response = await fetch('/auto-investigate/api/system/location');
+                const data = await response.json();
+                
+                if (data.success && data.lat && data.lon) {
+                    HOME_BASE = {
+                        lat: data.lat,
+                        lon: data.lon,
+                        city: data.city,
+                        country: data.country,
+                        ip: data.ip,
+                        name: "Your Infrastructure"
+                    };
+                    console.log('[HOME] ✅ Posizione caricata:', HOME_BASE);
+                } else {
+                    console.warn('[HOME] ❌ Posizione non disponibile');
+                }
+            } catch (error) {
+                console.error('[HOME] ❌ Errore:', error);
+            }
+        }
+
+        function addHomeBaseMarker() {
+            if (!HOME_BASE || !geomap || !HOME_BASE.lat || !HOME_BASE.lon) return;
+            
+            if (homeMarker) geomap.removeLayer(homeMarker);
+
+            const homeIcon = L.divIcon({
+                className: 'home-base-marker',
+                html: `<div style="background:#58a6ff;width:24px;height:24px;border-radius:50%;border:3px solid white;box-shadow:0 0 15px rgba(88,166,255,0.9);animation:pulse 2s ease-in-out infinite;"><div style="position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);color:white;font-size:12px;font-weight:bold;">🏠</div></div>`,
+                iconSize: [24, 24],
+                iconAnchor: [12, 12]
+            });
+
+            homeMarker = L.marker([HOME_BASE.lat, HOME_BASE.lon], {
+                icon: homeIcon,
+                zIndexOffset: 1000
+            }).addTo(geomap);
+
+            homeMarker.bindPopup(`
+                <div style="min-width:220px;">
+                    <h4 style="color:#58a6ff;">🏠 ${HOME_BASE.name}</h4>
+                    <p><strong>Location:</strong> ${HOME_BASE.city}, ${HOME_BASE.country}</p>
+                    <p><strong>IP:</strong> ${HOME_BASE.ip}</p>
+                    <button onclick="geomap.setView([${HOME_BASE.lat},${HOME_BASE.lon}],6)" style="width:100%;padding:8px;background:#58a6ff;border:none;border-radius:4px;color:white;cursor:pointer;margin-top:10px;">🎯 Center</button>
+                </div>
+            `);
+            console.log('[HOME] ✅ Marker aggiunto');
+        }
+
+
 async function loadStats() {
     try {
         const [campaignsRes, familiesRes] = await Promise.all([
@@ -379,6 +461,9 @@ function getClusterColor(type) {
 
 async function loadGeoMap() {
     try {
+            // Carica posizione server prima di tutto
+            await loadServerLocation();
+            console.log("[HOME] Dopo loadServerLocation, HOME_BASE:", HOME_BASE);
         const response = await fetch('/auto-investigate/api/threat-tracking/geomap');
         const data = await response.json();
         allNodes = data.nodes;
@@ -432,6 +517,7 @@ async function loadGeoMap() {
             markers.push(marker);
         });
         
+        if (HOME_BASE) addHomeBaseMarker();
         drawCampaignRoutes();
         loadClusters();
         
@@ -510,22 +596,138 @@ async function loadGeoMap() {
 }
 
 function drawCampaignRoutes() {
-    if (!geomap) return;
+    console.log('[ROUTES] drawCampaignRoutes chiamata');
+    
+    // Pulisci linee esistenti
+    if (routeLines && routeLines.length > 0) {
+        routeLines.forEach(l => geomap.removeLayer(l));
+    }
+    routeLines = [];
+
+    // ============================================
+    // PARTE 1: Linee di correlazione tra attaccanti (stessa campagna)
+    // ============================================
     const byCampaign = {};
     allNodes.forEach(n => {
         if (!byCampaign[n.campaign_id]) byCampaign[n.campaign_id] = [];
         byCampaign[n.campaign_id].push(n);
     });
+    
+    let correlationLines = 0;
     Object.entries(byCampaign).forEach(([cid, nodes]) => {
         if (nodes.length < 2) return;
         const color = getClusterColor(nodes[0].cluster_type);
+        
         for (let i = 0; i < nodes.length - 1; i++) {
-            routeLines.push(L.polyline(
+            const line = L.polyline(
                 [[nodes[i].lat, nodes[i].lon], [nodes[i+1].lat, nodes[i+1].lon]],
-                { color: color, weight: 2, opacity: 0.7, dashArray: '8, 6', className: 'animated-dash' }
-            ).addTo(geomap));
+                { 
+                    color: color, 
+                    weight: 1.5, 
+                    opacity: 0.5, 
+                    dashArray: '4, 4',
+                    className: 'correlation-line'
+                }
+            ).addTo(geomap);
+            
+            line.bindPopup(`
+                <div style="min-width: 180px;">
+                    <h4 style="margin: 0 0 8px 0; color: ${color};">🔗 Correlazione Campagna</h4>
+                    <p style="margin: 3px 0;"><strong>IP:</strong> ${nodes[i].ip} → ${nodes[i+1].ip}</p>
+                    <p style="margin: 3px 0;"><strong>Tipo:</strong> ${nodes[0].cluster_type}</p>
+                    <p style="margin: 3px 0; color: #8b949e; font-size: 11px;">Stessa campagna: ${cid}</p>
+                </div>
+            `);
+            
+            routeLines.push(line);
+            correlationLines++;
         }
     });
+    
+    console.log(`[ROUTES] ✅ Disegnate ${correlationLines} linee di correlazione tra attaccanti`);
+
+    // ============================================
+    // PARTE 2: Linee di attacco verso HOME_BASE (Bari)
+    // ============================================
+    if (!HOME_BASE || !HOME_BASE.lat || !HOME_BASE.lon) {
+        console.log('[ROUTES] ⚠️ HOME_BASE non disponibile, skip linee verso Bari');
+        return;
+    }
+
+    fetch('/auto-investigate/api/threat-tracking/geomap/routes')
+        .then(response => response.json())
+        .then(data => {
+            if (!data.routes || data.routes.length === 0) {
+                console.log('[ROUTES] Nessuna route verso Bari da disegnare');
+                return;
+            }
+
+            console.log(`[ROUTES] 🎯 Disegno ${data.routes.length} linee verso ${HOME_BASE.city}`);
+            
+            let attackLines = 0;
+            data.routes.forEach(route => {
+                let attackerLatLng = null;
+
+                if (route.type === 'actor_to_ip' && route.to && route.to.lat) {
+                    attackerLatLng = [route.to.lat, route.to.lon];
+                } else if (route.type === 'ip_to_campaign' && route.from && route.from.lat) {
+                    attackerLatLng = [route.from.lat, route.from.lon];
+                }
+
+                if (attackerLatLng && attackerLatLng[0] && attackerLatLng[1]) {
+                    // Evita linee dalla stessa posizione
+                    if (Math.abs(attackerLatLng[0] - HOME_BASE.lat) < 0.01 && 
+                        Math.abs(attackerLatLng[1] - HOME_BASE.lon) < 0.01) {
+                        return;
+                    }
+
+                    const targetLatLng = [HOME_BASE.lat, HOME_BASE.lon];
+                    const color = getRiskColor(route.risk_score || 50);
+
+                    // Linea attaccante → Bari
+                    const line = L.polyline([attackerLatLng, targetLatLng], {
+                        color: color,
+                        weight: 2,
+                        opacity: 0.6,
+                        dashArray: '8, 8'
+                    }).addTo(geomap);
+
+                    // Freccia direzionale
+                    const midLat = (attackerLatLng[0] + targetLatLng[0]) / 2;
+                    const midLon = (attackerLatLng[1] + targetLatLng[1]) / 2;
+                    
+                    const arrowIcon = L.divIcon({
+                        className: 'route-arrow',
+                        html: `<div style="color:${color};font-size:16px;text-shadow:0 0 3px black;">➤</div>`,
+                        iconSize: [16, 16],
+                        iconAnchor: [8, 8]
+                    });
+                    
+                    const arrowMarker = L.marker([midLat, midLon], {
+                        icon: arrowIcon,
+                        interactive: false
+                    }).addTo(geomap);
+
+                    line.bindPopup(`
+                        <div style="min-width: 200px;">
+                            <h4 style="margin: 0 0 8px 0; color: #58a6ff;">⚠️ Attack Route</h4>
+                            <p style="margin: 3px 0;"><strong>🎯 From:</strong> ${route.from?.label || route.to?.label || 'Unknown'}</p>
+                            <p style="margin: 3px 0;"><strong>🏠 To:</strong> ${HOME_BASE.city}</p>
+                            <p style="margin: 3px 0;"><strong>⚡ Risk:</strong> <span style="color: ${color};">${route.risk_score || 'N/A'}</span></p>
+                        </div>
+                    `);
+
+                    routeLines.push(line);
+                    routeLines.push(arrowMarker);
+                    attackLines++;
+                }
+            });
+
+            console.log(`[ROUTES] ✅ Disegnate ${attackLines} linee di attacco verso ${HOME_BASE.city}`);
+        })
+        .catch(error => {
+            console.error('[ROUTES] ❌ Errore caricamento routes:', error);
+        });
 }
 
 function toggleHeatmap() {

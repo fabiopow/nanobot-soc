@@ -21,6 +21,7 @@ from modules.threat_tracking.campaign_drilldown_api import router as drilldown_r
 from modules.threat_tracking.heatmap_api import router as heatmap_router
 from modules.threat_tracking.attack_routes_api import router as attack_routes_router
 from modules.threat_tracking.clusters_api import router as clusters_router
+from modules.system.server_location_api import router as system_location_router
 
 
 logger = logging.getLogger(__name__)
@@ -3610,3 +3611,6 @@ router.include_router(attack_routes_router)
 
 # Include clusters routes
 router.include_router(clusters_router)
+
+# System routes
+router.include_router(system_location_router)
