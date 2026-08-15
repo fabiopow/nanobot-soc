@@ -1689,6 +1689,46 @@ async def soar_dashboard(request: Request):
         return {"error": str(e)}
 
 
+
+@app.get("/auto-investigate/schedule/detail/{schedule_id}")
+async def get_schedule_detail(schedule_id: str):
+    """Restituisce i dettagli completi di una schedulazione"""
+    try:
+        import json
+        from pathlib import Path
+        schedules_file = "/opt/nanobot/modules/auto_investigate/data/schedules.json"
+        
+        if not Path(schedules_file).exists():
+            return {"error": "File schedulazioni non trovato"}
+        
+        with open(schedules_file, 'r') as f:
+            schedules = json.load(f)
+        
+        # Cerca la schedulazione per ID
+        for sched in schedules.get("schedules", []):
+            if sched.get("id") == schedule_id:
+                # Arricchisci con informazioni aggiuntive
+                detail = {
+                    "id": sched.get("id"),
+                    "target": sched.get("target"),
+                    "frequency": sched.get("frequency"),
+                    "pipeline": sched.get("pipeline", "full"),
+                    "next_run": sched.get("next_run"),
+                    "last_run": sched.get("last_run"),
+                    "created_at": sched.get("created_at"),
+                    "status": sched.get("status", "active"),
+                    "enabled": sched.get("enabled", True),
+                    "parameters": sched.get("parameters", {}),
+                    "history": sched.get("history", [])
+                }
+                return {"success": True, "schedule": detail}
+        
+        return {"error": "Schedulazione non trovata"}
+    
+    except Exception as e:
+        return {"error": str(e)}
+
+
 @app.get("/api/bans")
 async def api_bans():
     bans = load_bans()
