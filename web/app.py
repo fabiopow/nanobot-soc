@@ -1625,46 +1625,30 @@ async def soar_dashboard(request: Request):
         from modules.correlation_engine import detect_multi_vector
         
         # 1. Multi-vettori e Correlazioni (ultime 24h)
-        multi_vectors = detect_multi_vector(hours=72)
+        multi_vectors = detect_multi_vector(hours=720)  # 30 giorni
         
         # 2. Query DB
         conn = sqlite3.connect(DATABASE_PATH)
         conn.row_factory = sqlite3.Row
         
-        # Auto-ban recenti (filtriamo per motivo o prendiamo gli ultimi 20 in generale)
+        # Auto-ban recenti (ultime 24h, max 20)
         auto_bans = conn.execute(
-            "SELECT ip, reason, timestamp, duration_minutes FROM bans WHERE ip IS NOT NULL AND TRIM(ip) != '' AND ip GLOB '[0-9]*.[0-9]*.[0-9]*.[0-9]*' ORDER BY timestamp DESC LIMIT 20"
+            "SELECT ip, reason, timestamp, duration_minutes FROM bans WHERE ip IS NOT NULL AND TRIM(ip) != '' AND ip GLOB '[0-9]*.[0-9]*.[0-9]*.[0-9]*' AND timestamp >= datetime('now', '-24 hours') ORDER BY timestamp DESC LIMIT 20"
         ).fetchall()
         
-        # Top Attori (leggi dal file JSON per coerenza con la lista in basso)
-        from modules.net_utils import is_internal_ip
-        import datetime
-        actors_file = "/opt/nanobot/data/threat_actor_memory.json"
-        actors = []
-        if os.path.exists(actors_file):
-            try:
-                with open(actors_file, 'r') as f:
-                    actors_data = json.load(f)
-                cutoff = datetime.datetime.now() - datetime.timedelta(hours=24)
-                for actor_id, data in actors_data.items():
-                    last_seen = datetime.datetime.fromisoformat(data.get("last_seen", "1970-01-01"))
-                    if last_seen >= cutoff:
-                        # Escludi attori con solo IP interni
-                        known_ips = data.get("known_ips", [])
-                        has_external = any(not is_internal_ip(ip) for ip in known_ips if ip)
-                        if has_external or not known_ips:
-                            actors.append({
-                                "actor_name": data.get("name", actor_id),
-                                "count": data.get("total_events", 0)
-                            })
-                actors.sort(key=lambda x: x["count"], reverse=True)
-                actors = actors[:10]
-            except Exception as e:
-                print(f"Errore lettura attori da JSON: {e}")
+        # Top Attori (usa stessa logica dell'API /api/soar/threat_actors)
+        from modules.threat_intelligence import cluster_threat_actors
+        actors_data = cluster_threat_actors(hours=720)  # 30 giorni
         
-        # Top Campagne
+        # Converti in formato per template (compatibile con actors | length)
+        actors = [{"actor_name": aid, "count": adata.get("total_events", 0)} 
+                  for aid, adata in actors_data.items()]
+        actors.sort(key=lambda x: x["count"], reverse=True)
+        actors = actors[:10]
+        
+        # Top Campagne (ultimi 30 giorni)
         campaigns = conn.execute(
-            "SELECT campaign_id, COUNT(*) as count FROM bans WHERE campaign_id IS NOT NULL AND campaign_id != '' GROUP BY campaign_id ORDER BY count DESC LIMIT 10"
+            "SELECT campaign_id, COUNT(*) as count FROM bans WHERE campaign_id IS NOT NULL AND campaign_id != '' AND timestamp >= datetime('now', '-30 days') GROUP BY campaign_id ORDER BY count DESC LIMIT 10"
         ).fetchall()
         
         conn.close()
@@ -3819,15 +3803,16 @@ async def get_geo_heatmap():
         
         # Prendiamo gli ultimi 15 ban con IP valido, senza filtro temporale stringa problematico
         cur.execute("""
-            SELECT ip, reason, timestamp 
-            FROM bans 
-            WHERE ip IS NOT NULL 
-              AND TRIM(ip) != '' 
+            SELECT ip, reason, timestamp
+            FROM bans
+            WHERE ip IS NOT NULL
+              AND TRIM(ip) != ''
               AND ip GLOB '[0-9]*.[0-9]*.[0-9]*.[0-9]*'
-              AND ip NOT LIKE '192.168.%' 
+              AND ip NOT LIKE '192.168.%'
               AND ip NOT LIKE '10.%'
-            ORDER BY timestamp DESC 
-            LIMIT 15
+              AND timestamp >= datetime('now', '-30 days')
+            ORDER BY timestamp DESC
+            LIMIT 100
         """)
         
         rows = cur.fetchall()
@@ -3856,6 +3841,8 @@ async def get_geo_heatmap():
                             "city": data.get("city", "Unknown"),
                             "severity": severity,
                             "risk": 85 if severity == "CRITICAL" else 65,
+                            "timestamp": row["timestamp"],
+                            "reason": row["reason"],
                             "vectors": vectors
                         })
             except Exception:
