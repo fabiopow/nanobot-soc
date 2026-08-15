@@ -1,5 +1,6 @@
 import requests, urllib3, ipaddress
 from collections import Counter
+import os
 urllib3.disable_warnings()
 
 def get_wazuh_vulnerabilities(ip):

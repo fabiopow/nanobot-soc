@@ -6,6 +6,7 @@ Evita la duplicazione di codice tra fingerprinting e enricher.
 import os
 import json
 import requests
+from datetime import datetime
 
 INTEL_PATH = "/opt/nanobot/data/ja3_threat_intel.json"
 CACHE_PATH = "/opt/nanobot/data/ja3_api_cache.json"

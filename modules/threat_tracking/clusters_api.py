@@ -26,21 +26,22 @@ async def get_clusters():
         conn.row_factory = sqlite3.Row
         cursor = conn.cursor()
         
-        # 1. Cluster per ASN
+        # 1. Cluster per ASN (query semplificata)
         cursor.execute("""
             SELECT 
                 source_asn as asn,
                 COUNT(DISTINCT actor_id) as actor_count,
                 COUNT(*) as session_count,
                 SUM(alert_count) as total_alerts,
-                MAX(reputation_score) as max_risk,
                 AVG(latitude) as avg_lat,
                 AVG(longitude) as avg_lon,
                 source_country as country
-            FROM attack_sessions s
-            JOIN threat_actors ta ON s.actor_id = ta.actor_id
-            WHERE s.source_asn IS NOT NULL AND s.source_asn != ''
-              AND s.latitude IS NOT NULL AND s.longitude IS NOT NULL
+            FROM attack_sessions
+            WHERE source_asn IS NOT NULL 
+              AND source_asn != ''
+              AND source_asn != 'Unknown'
+              AND latitude IS NOT NULL 
+              AND longitude IS NOT NULL
             GROUP BY source_asn, source_country
             ORDER BY session_count DESC
             LIMIT 50
@@ -48,20 +49,21 @@ async def get_clusters():
         
         asn_clusters = [dict(row) for row in cursor.fetchall()]
         
-        # 2. Cluster per Provider
+        # 2. Cluster per Provider (query semplificata)
         cursor.execute("""
             SELECT 
                 source_provider as provider,
                 COUNT(DISTINCT actor_id) as actor_count,
                 COUNT(*) as session_count,
                 SUM(alert_count) as total_alerts,
-                MAX(reputation_score) as max_risk,
                 AVG(latitude) as avg_lat,
                 AVG(longitude) as avg_lon
-            FROM attack_sessions s
-            JOIN threat_actors ta ON s.actor_id = ta.actor_id
-            WHERE s.source_provider IS NOT NULL AND s.source_provider != ''
-              AND s.latitude IS NOT NULL AND s.longitude IS NOT NULL
+            FROM attack_sessions
+            WHERE source_provider IS NOT NULL 
+              AND source_provider != ''
+              AND source_provider != 'Unknown'
+              AND latitude IS NOT NULL 
+              AND longitude IS NOT NULL
             GROUP BY source_provider
             ORDER BY session_count DESC
             LIMIT 30
@@ -69,20 +71,21 @@ async def get_clusters():
         
         provider_clusters = [dict(row) for row in cursor.fetchall()]
         
-        # 3. Cluster per Country
+        # 3. Cluster per Country (query semplificata senza JOIN problematico)
         cursor.execute("""
             SELECT 
                 source_country as country,
                 COUNT(DISTINCT actor_id) as actor_count,
                 COUNT(*) as session_count,
                 SUM(alert_count) as total_alerts,
-                MAX(reputation_score) as max_risk,
                 AVG(latitude) as avg_lat,
                 AVG(longitude) as avg_lon
-            FROM attack_sessions s
-            JOIN threat_actors ta ON s.actor_id = ta.actor_id
-            WHERE s.source_country IS NOT NULL AND s.source_country != ''
-              AND s.latitude IS NOT NULL AND s.longitude IS NOT NULL
+            FROM attack_sessions
+            WHERE source_country IS NOT NULL 
+              AND source_country != ''
+              AND source_country != 'Unknown'
+              AND latitude IS NOT NULL 
+              AND longitude IS NOT NULL
             GROUP BY source_country
             ORDER BY session_count DESC
         """)

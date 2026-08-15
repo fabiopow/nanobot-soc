@@ -17,6 +17,7 @@ def load_events():
 # TOP IP — ENTERPRISE EDITION (FULL SOC)
 # ---------------------------------------------------------
 import ipaddress
+import os
 
 try:
     import geoip2.database

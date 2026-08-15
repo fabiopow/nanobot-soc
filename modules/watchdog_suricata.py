@@ -2,6 +2,8 @@ import os
 import sys
 import time
 import logging
+
+logger = logging.getLogger(__name__)
 import json
 
 # Setup path per i moduli interni

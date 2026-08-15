@@ -32,7 +32,9 @@
             <div class="kpi-icon">🏴‍☠️</div>
             <div class="kpi-label">Campagne Totali</div>
             <div class="kpi-value" id="kpi-total">—</div>
-        </div>
+    
+
+    </div>
         <div class="kpi-card">
             <div class="kpi-icon">🔥</div>
             <div class="kpi-label">Campagne Attive</div>
@@ -124,6 +126,25 @@
             </tbody>
         </table>
     </div>
+        <!-- CLUSTERS GEOSPATIALI -->
+        <div style="background: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 20px; margin-top: 20px; width: 100%; box-sizing: border-box;">
+            <h3 style="color: #58a6ff; margin-top: 0;">🔗 Cluster Geospaziali</h3>
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 15px;">
+                <div>
+                    <h4 style="color: #c9d1d9; font-size: 14px; margin-bottom: 10px;">🌍 Per Paese</h4>
+                    <div id="country-clusters" style="font-size: 13px; color: #8b949e;">Caricamento...</div>
+                </div>
+                <div>
+                    <h4 style="color: #c9d1d9; font-size: 14px; margin-bottom: 10px;">🏢 Per ASN</h4>
+                    <div id="asn-clusters" style="font-size: 13px; color: #8b949e;">Caricamento...</div>
+                </div>
+                <div>
+                    <h4 style="color: #c9d1d9; font-size: 14px; margin-bottom: 10px;">☁️ Per Provider</h4>
+                    <div id="provider-clusters" style="font-size: 13px; color: #8b949e;">Caricamento...</div>
+                </div>
+            </div>
+        </div>
+
 </div>
 
 <script>
@@ -233,9 +254,9 @@ async function loadFamilies() {
     }
 }
 
-(campaignId) {
+async function viewCampaign(campaignId) {
     try {
-        const response = await fetch(`/auto-investigate/api/campaigns/${campaignId`);
+        const response = await fetch(`/auto-investigate/api/threat-tracking/campaign/${campaignId}`);
         const profile = await response.json();
         
         const c = profile.campaign;
@@ -412,19 +433,18 @@ async function loadGeoMap() {
         });
         
         drawCampaignRoutes();
+        loadClusters();
         
         // Heatmap avanzata con dati aggregati
         if (typeof L.heatLayer !== 'undefined' && heatmapVisible) {
-            // Prova a usare endpoint heatmap dedicato
             fetch('/auto-investigate/api/threat-tracking/geomap/heatmap')
                 .then(response => response.json())
                 .then(heatData => {
                     if (heatData.points && heatData.points.length > 0) {
-                        // Usa punti aggregati con intensità
                         const heatPoints = heatData.points.map(p => [
                             p.lat,
                             p.lng,
-                            Math.min(1.0, p.intensity / 10) // Normalizza intensità
+                            Math.min(1.0, p.intensity / 10)
                         ]);
                         
                         heatLayer = L.heatLayer(heatPoints, {
@@ -433,8 +453,8 @@ async function loadGeoMap() {
                             maxZoom: 10,
                             gradient: {0.2: '#0000ff', 0.4: '#00ffff', 0.6: '#00ff00', 0.8: '#ffff00', 1.0: '#ff0000'}
                         }).addTo(geomap);
-                    } else {
-                        // Fallback: usa allNodes
+                    } else if (allNodes.length > 0) {
+                        // Fallback
                         heatLayer = L.heatLayer(
                             allNodes.map(n => [n.lat, n.lon, (n.risk_score || 50) / 100]),
                             { radius: 25, blur: 15, maxZoom: 10 }
@@ -443,7 +463,6 @@ async function loadGeoMap() {
                 })
                 .catch(error => {
                     console.error('Error loading heatmap:', error);
-                    // Fallback
                     if (allNodes.length > 0) {
                         heatLayer = L.heatLayer(
                             allNodes.map(n => [n.lat, n.lon, (n.risk_score || 50) / 100]),
@@ -491,62 +510,22 @@ async function loadGeoMap() {
 }
 
 function drawCampaignRoutes() {
-    // Pulisci linee esistenti
-    if (routeLines && routeLines.length > 0) {
-        routeLines.forEach(l => geomap.removeLayer(l));
-    }
-    routeLines = [];
-
-    // Fetch routes dall'API
-    fetch('/auto-investigate/api/threat-tracking/geomap/routes')
-        .then(response => response.json())
-        .then(data => {
-            if (!data.routes || data.routes.length === 0) {
-                console.log('No routes to draw');
-                return;
-            }
-
-            data.routes.forEach(route => {
-                let fromLatLng, toLatLng;
-
-                if (route.type === 'actor_to_ip') {
-                    // Disegna linea dall'attore (centro mappa) all'IP
-                    // Per ora usiamo un punto fisso per l'attore (da migliorare)
-                    fromLatLng = [25, 0]; // Centro mappa
-                    toLatLng = [route.to.lat, route.to.lon];
-                } else if (route.type === 'ip_to_campaign') {
-                    // Disegna linea dall'IP al centro della campagna
-                    fromLatLng = [route.from.lat, route.from.lon];
-                    toLatLng = [25, 0]; // Centro mappa
-                }
-
-                if (fromLatLng && toLatLng) {
-                    const color = getRiskColor(route.risk_score || 50);
-                    const line = L.polyline([fromLatLng, toLatLng], {
-                        color: color,
-                        weight: 2,
-                        opacity: 0.6,
-                        dashArray: '5, 10'
-                    }).addTo(geomap);
-
-                    line.bindPopup(`
-                        <div style="min-width: 200px;">
-                            <h4 style="margin: 0 0 10px 0; color: #58a6ff;">${route.type}</h4>
-                            <p style="margin: 5px 0;"><strong>From:</strong> ${route.from.label}</p>
-                            <p style="margin: 5px 0;"><strong>To:</strong> ${route.to.label}</p>
-                            <p style="margin: 5px 0;"><strong>Risk:</strong> ${route.risk_score || 'N/A'}</p>
-                        </div>
-                    `);
-
-                    routeLines.push(line);
-                }
-            });
-
-            console.log(`Drew ${routeLines.length} attack routes`);
-        })
-        .catch(error => {
-            console.error('Error loading routes:', error);
-        });
+    if (!geomap) return;
+    const byCampaign = {};
+    allNodes.forEach(n => {
+        if (!byCampaign[n.campaign_id]) byCampaign[n.campaign_id] = [];
+        byCampaign[n.campaign_id].push(n);
+    });
+    Object.entries(byCampaign).forEach(([cid, nodes]) => {
+        if (nodes.length < 2) return;
+        const color = getClusterColor(nodes[0].cluster_type);
+        for (let i = 0; i < nodes.length - 1; i++) {
+            routeLines.push(L.polyline(
+                [[nodes[i].lat, nodes[i].lon], [nodes[i+1].lat, nodes[i+1].lon]],
+                { color: color, weight: 2, opacity: 0.7, dashArray: '8, 6', className: 'animated-dash' }
+            ).addTo(geomap));
+        }
+    });
 }
 
 function toggleHeatmap() {
@@ -568,7 +547,6 @@ loadCampaigns();
 loadFamilies();
 loadGeoMap();
 
-
         // ============================================================
         // AUTO-REFRESH (ogni 15 secondi)
         // ============================================================
@@ -576,46 +554,81 @@ loadGeoMap();
         let countdownInterval = null;
         let countdown = 15;
 
-        function startAutoRefresh() {
-            // Pulisci intervalli esistenti
+        
+        async function loadClusters() {
+            try {
+                const response = await fetch('/auto-investigate/api/threat-tracking/geomap/clusters');
+                const data = await response.json();
+                
+                // Render country clusters
+                const countryEl = document.getElementById('country-clusters');
+                if (data.country_clusters && data.country_clusters.length > 0) {
+                    countryEl.innerHTML = data.country_clusters.slice(0, 5).map(c => 
+                        `<div style="margin-bottom: 5px;">
+                            <strong>${c.country}</strong>: ${c.session_count} sessioni, ${c.actor_count} attori
+                        </div>`
+                    ).join('');
+                } else {
+                    countryEl.innerHTML = '<div>Nessun cluster</div>';
+                }
+                
+                // Render ASN clusters
+                const asnEl = document.getElementById('asn-clusters');
+                if (data.asn_clusters && data.asn_clusters.length > 0) {
+                    asnEl.innerHTML = data.asn_clusters.slice(0, 5).map(c => 
+                        `<div style="margin-bottom: 5px;">
+                            <strong>${c.asn}</strong>: ${c.session_count} sessioni, ${c.actor_count} attori
+                        </div>`
+                    ).join('');
+                } else {
+                    asnEl.innerHTML = '<div>Nessun cluster</div>';
+                }
+                
+                // Render provider clusters
+                const providerEl = document.getElementById('provider-clusters');
+                if (data.provider_clusters && data.provider_clusters.length > 0) {
+                    providerEl.innerHTML = data.provider_clusters.slice(0, 5).map(c => 
+                        `<div style="margin-bottom: 5px;">
+                            <strong>${c.provider}</strong>: ${c.session_count} sessioni, ${c.actor_count} attori
+                        </div>`
+                    ).join('');
+                } else {
+                    providerEl.innerHTML = '<div>Nessun cluster</div>';
+                }
+            } catch (error) {
+                console.error('Error loading clusters:', error);
+            }
+        }
+
+function startAutoRefresh() {
             if (autoRefreshInterval) clearInterval(autoRefreshInterval);
             if (countdownInterval) clearInterval(countdownInterval);
 
             countdown = 15;
             updateCountdownDisplay();
 
-            // Countdown display
             countdownInterval = setInterval(() => {
                 countdown--;
                 updateCountdownDisplay();
-                
-                if (countdown <= 0) {
-                    countdown = 15;
-                }
+                if (countdown <= 0) countdown = 15;
             }, 1000);
 
-            // Auto-refresh data
             autoRefreshInterval = setInterval(() => {
                 loadGeoMap();
-                // Flash indicator
                 const indicator = document.getElementById('refresh-indicator');
-                indicator.style.background = '#58a6ff';
-                setTimeout(() => {
-                    indicator.style.background = '#3fb950';
-                }, 500);
+                if (indicator) {
+                    indicator.style.background = '#58a6ff';
+                    setTimeout(() => { indicator.style.background = '#3fb950'; }, 500);
+                }
             }, 15000);
         }
 
         function updateCountdownDisplay() {
             const countdownEl = document.getElementById('refresh-countdown');
-            if (countdownEl) {
-                countdownEl.textContent = countdown + 's';
-            }
+            if (countdownEl) countdownEl.textContent = countdown + 's';
         }
 
-        // Avvia auto-refresh al caricamento
         setTimeout(startAutoRefresh, 2000);
-
 
 </script>
 {% endblock %}
