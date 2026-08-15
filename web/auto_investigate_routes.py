@@ -14,6 +14,11 @@ from datetime import datetime
 from typing import List, Dict
 from fastapi import Request
 
+# Import geospatial API
+from modules.threat_tracking.geospatial_api import router as geospatial_router
+from modules.threat_tracking.geomap_api import router as geomap_router
+
+
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
@@ -2956,105 +2961,95 @@ async def get_campaign_families():
 # ============================================================
 
 @router.get("/auto-investigate/api/threat-tracking/geomap")
-async def get_geomap_data():
+async def get_geomap():
     """
-    Dati geospaziali per mappa threat intelligence
-    Restituisce tutti i nodi (IP) con coordinate, cluster type, risk score
+    Ritorna dati geospatial per la mappa campagne
+    Struttura: {nodes: [...], stats: {...}}
     """
     try:
-        sys.path.insert(0, "/opt/nanobot")
-        from modules.threat_tracking import CampaignTracker
+        conn = sqlite3.connect('/opt/nanobot/data/threat_tracking.db')
+        conn.row_factory = sqlite3.Row
+        cursor = conn.cursor()
         
-        tracker = CampaignTracker(THREAT_TRACKING_DB)
-        
-        # Recupera tutte le infrastrutture con coordinate GeoIP
-        cur = tracker.conn.cursor()
-        cur.execute("""
-            SELECT 
-                ci.campaign_id,
-                ci.ip,
-                ci.asn,
-                ci.provider,
-                ci.country,
-                ci.occurrence_count,
-                c.family,
-                c.cluster_type,
-                c.risk_score,
-                c.status as campaign_status
-            FROM campaign_infrastructure ci
-            JOIN campaigns c ON ci.campaign_id = c.campaign_id
+        # Query per ottenere nodi geo con tutte le info richieste dal frontend
+        cursor.execute("""
+            SELECT DISTINCT
+                s.source_ip as ip,
+                s.latitude as lat,
+                s.longitude as lon,
+                s.source_country as country,
+                s.source_asn as asn,
+                s.source_provider as provider,
+                s.actor_id,
+                a.classification as cluster_type,
+                a.reputation_score as risk_score,
+                c.campaign_id
+            FROM attack_sessions s
+            JOIN threat_actors a ON s.actor_id = a.actor_id
+            LEFT JOIN campaign_actor_links cal ON cal.actor_id = a.actor_id
+            LEFT JOIN campaigns c ON c.campaign_id = cal.campaign_id
+            WHERE s.latitude IS NOT NULL 
+              AND s.longitude IS NOT NULL
+            ORDER BY s.start_time DESC
+            LIMIT 500
         """)
         
         nodes = []
-        for row in cur.fetchall():
-            # Ottieni coordinate GeoIP per l'IP
-            try:
-                from modules.correlation_engine import enrich_ip_with_geoip
-                geo = enrich_ip_with_geoip(row['ip'])
-                
-                if geo and geo.get('lat') and geo.get('lon'):
-                    node = {
-                        'lat': geo['lat'],
-                        'lon': geo['lon'],
-                        'ip': row['ip'],
-                        'asn': row['asn'],
-                        'provider': row['provider'],
-                        'country': row['country'] or geo.get('country'),
-                        'city': geo.get('city'),
-                        'isp': geo.get('isp'),
-                        'campaign_id': row['campaign_id'],
-                        'family': row['family'],
-                        'cluster_type': row['cluster_type'],
-                        'risk_score': row['risk_score'],
-                        'campaign_status': row['campaign_status'],
-                        'occurrence_count': row['occurrence_count']
-                    }
-                    nodes.append(node)
-            except Exception:
-                continue
-        
-        tracker.close()
-        
-        # Calcola statistiche geografiche
         countries = {}
         asns = {}
         providers = {}
         
-        for node in nodes:
-            country = node.get('country', 'Unknown')
-            asn = node.get('asn', 'Unknown')
-            provider = node.get('provider', 'Unknown')
-            
-            countries[country] = countries.get(country, 0) + 1
-            asns[asn] = asns.get(asn, 0) + 1
-            providers[provider] = providers.get(provider, 0) + 1
-        
-        # Top 10 per categoria
-        top_countries = sorted(countries.items(), key=lambda x: x[1], reverse=True)[:10]
-        top_asns = sorted(asns.items(), key=lambda x: x[1], reverse=True)[:10]
-        top_providers = sorted(providers.items(), key=lambda x: x[1], reverse=True)[:10]
-        
-        return JSONResponse({
-            'nodes': nodes,
-            'stats': {
-                'total_nodes': len(nodes),
-                'unique_countries': len(countries),
-                'unique_asns': len(asns),
-                'unique_providers': len(providers),
-                'top_countries': top_countries,
-                'top_asns': top_asns,
-                'top_providers': top_providers
+        for row in cursor.fetchall():
+            node = {
+                "ip": row["ip"],
+                "lat": row["lat"],
+                "lon": row["lon"],
+                "country": row["country"] or "Unknown",
+                "asn": row["asn"] or "Unknown",
+                "provider": row["provider"] or "Unknown",
+                "actor_id": row["actor_id"],
+                "cluster_type": row["cluster_type"] or "UNKNOWN",
+                "risk_score": row["risk_score"] or 50.0,
+                "campaign_id": row["campaign_id"]
             }
-        })
+            nodes.append(node)
+            
+            # Count stats
+            country = node["country"]
+            if country != "Unknown":
+                countries[country] = countries.get(country, 0) + 1
+            
+            asn = node["asn"]
+            if asn != "Unknown":
+                asns[asn] = asns.get(asn, 0) + 1
+            
+            provider = node["provider"]
+            if provider != "Unknown":
+                providers[provider] = providers.get(provider, 0) + 1
+        
+        conn.close()
+        
+        # Build stats
+        top_countries = sorted(countries.items(), key=lambda x: -x[1])[:10]
+        top_asns = sorted(asns.items(), key=lambda x: -x[1])[:10]
+        top_providers = sorted(providers.items(), key=lambda x: -x[1])[:10]
+        
+        return {
+            "nodes": nodes,
+            "stats": {
+                "total_nodes": len(nodes),
+                "unique_countries": len(countries),
+                "unique_asns": len(asns),
+                "unique_providers": len(providers),
+                "top_countries": top_countries,
+                "top_asns": top_asns,
+                "top_providers": top_providers
+            }
+        }
         
     except Exception as e:
-        logger.error(f"[GEOMAP] Error: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail=str(e))
+        return {"nodes": [], "stats": {"error": str(e)}}
 
-
-# ============================================================
-# ALERT SETTINGS MANAGEMENT - API ENDPOINTS (FASE 5.5c)
-# ============================================================
 
 @router.get("/auto-investigate/alert-settings", response_class=HTMLResponse)
 async def alert_settings_dashboard(request: Request):
@@ -3587,3 +3582,11 @@ async def get_actor_full_dossier(actor_id: str):
     except Exception as e:
         logger.error(f"[Actor-Detail] Error for {actor_id}: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=str(e))
+
+
+# Include geospatial routes
+router.include_router(geospatial_router)
+
+
+# Include geomap routes
+router.include_router(geomap_router)
