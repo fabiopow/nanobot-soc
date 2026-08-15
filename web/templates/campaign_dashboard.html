@@ -52,7 +52,7 @@
 
     <div class="camp-stats" id="stats">
         <div class="camp-stat-card">
-            <div class="camp-stat-label">Campagne Attive (24h)</div>
+            <div class="camp-stat-label">Campagne Attive (7 giorni)</div>
             <div class="camp-stat-value" id="total-campaigns">-</div>
         </div>
         <div class="camp-stat-card" style="border-left-color: #f85149;">
@@ -95,7 +95,7 @@
     function renderContent() {
         const contentDiv = document.getElementById('campaign-content');
         if (allCampaigns.length === 0) {
-            contentDiv.innerHTML = `<div class="camp-empty"><div class="camp-empty-icon">✅</div>Nessuna campagna attiva rilevata nelle ultime 24 ore.<br>Il sistema è sicuro.</div>`;
+            contentDiv.innerHTML = `<div class="camp-empty"><div class="camp-empty-icon">✅</div>Nessuna campagna attiva rilevata negli ultimi 7 giorni.<br>Il sistema è sicuro.</div>`;
             return;
         }
 

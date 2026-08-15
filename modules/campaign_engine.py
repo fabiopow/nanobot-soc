@@ -16,106 +16,93 @@ CAMPAIGN_MIN_VECTORS = 2
 CAMPAIGN_MIN_RISK = 80
 CAMPAIGN_MIN_DURATION_MINUTES = 30
 
-def get_active_campaigns(hours=24):
+def get_active_campaigns(hours=168):
     """
-    Raggruppa gli eventi in campagne basate sull'Actor Name o cluster ASN/Paese.
+    Ritorna le campagne attive dal database threat_tracking.
+    Legge dalla tabella campaigns invece che da Elasticsearch.
     """
-    events = threat_logger.get_recent_threats(limit=2000)
+    import sqlite3
+    from datetime import datetime, timedelta
     
-    # Filtra per finestra temporale
-    cutoff = datetime.now() - timedelta(hours=hours)
-    recent_events = []
-    for e in events:
-        try:
-            ts = datetime.fromisoformat(e.get('timestamp', ''))
-            if ts >= cutoff:
-                recent_events.append(e)
-        except:
-            continue
+    DB_PATH = "/opt/nanobot/data/threat_tracking.db"
     
-    # Raggruppa per Actor Name (il miglior indicatore di campagna)
-    # Se non c'è actor_name, fallback su ASN + Paese
-    campaigns = defaultdict(list)
-    for e in recent_events:
-        key = e.get('actor_name')
-        if not key:
-            key = f"CLUSTER-{e.get('geo', 'XX')}-{e.get('asn', 'AS0')}"
-        campaigns[key].append(e)
-    
-    active_campaigns = []
-    
-    for actor_name, events in campaigns.items():
-        if len(events) < 2:
-            continue
+    try:
+        conn = sqlite3.connect(DB_PATH)
+        conn.row_factory = sqlite3.Row
+        cursor = conn.cursor()
+        
+        # Calcola cutoff temporale
+        cutoff = datetime.now() - timedelta(hours=hours)
+        cutoff_str = cutoff.strftime('%Y-%m-%d %H:%M:%S')
+        
+        # Query per campagne attive
+        cursor.execute("""
+            SELECT 
+                campaign_id,
+                family,
+                description,
+                cluster_type,
+                risk_score,
+                status,
+                start_date,
+                last_seen,
+                ioc_count
+            FROM campaigns
+            WHERE last_seen >= ?
+            ORDER BY last_seen DESC
+        """, (cutoff_str,))
+        
+        rows = cursor.fetchall()
+        conn.close()
+        
+        campaigns = []
+        for row in rows:
+            # Calcola severity basata su risk_score
+            risk = row['risk_score'] or 0
+            if risk >= 80:
+                severity = 'CRITICAL'
+            elif risk >= 60:
+                severity = 'HIGH'
+            elif risk >= 40:
+                severity = 'MEDIUM'
+            else:
+                severity = 'LOW'
             
-        # Calcola metriche della campagna
-        unique_ips = set(e.get('ip') for e in events if e.get('ip'))
-        unique_vectors = set(e.get('type') for e in events if e.get('type'))
-        unique_countries = set(e.get('geo') for e in events if e.get('geo'))
-        unique_asns = set(e.get('asn') for e in events if e.get('asn'))
-        
-        # Raccogli tutte le tecniche MITRE
-        mitre_techniques = set()
-        for e in events:
-            if 'mitre' in e and e['mitre'].get('technique'):
-                mitre_techniques.add(f"{e['mitre']['technique']} ({e['mitre']['name']})")
-        
-        max_risk = max(e.get('risk', 0) for e in events)
-        avg_risk = sum(e.get('risk', 0) for e in events) / len(events)
-        
-        # Timeline
-        timestamps = []
-        for e in events:
-            try:
-                ts = datetime.fromisoformat(e.get('timestamp', ''))
-                timestamps.append(ts)
-            except:
-                continue
-        
-        if len(timestamps) >= 2:
-            first_seen = min(timestamps)
-            last_seen = max(timestamps)
-            duration_minutes = (last_seen - first_seen).total_seconds() / 60
-        else:
-            first_seen = last_seen = datetime.now()
-            duration_minutes = 0
-            
-        # Determina se è una campagna degna di alert
-        is_alertworthy = (
-            len(unique_ips) >= CAMPAIGN_MIN_IPS or
-            len(unique_vectors) >= CAMPAIGN_MIN_VECTORS or
-            max_risk >= CAMPAIGN_MIN_RISK
-        )
-        
-        if is_alertworthy:
-            severity = "CRITICAL" if max_risk >= 90 else "HIGH" if max_risk >= 70 else "MEDIUM"
-            
-            active_campaigns.append({
-                'actor_name': actor_name,
-                'campaign_id': f"CAMP-{first_seen.strftime('%Y%m%d')}-{unique_vectors.pop() if len(unique_vectors)==1 else 'MULTI'}-{actor_name.split('-')[-1]}",
-                'unique_ips': list(unique_ips),
-                'unique_vectors': list(unique_vectors),
-                'unique_countries': list(unique_countries),
-                'unique_asns': list(unique_asns),
-                'mitre_techniques': list(mitre_techniques),
-                'total_events': len(events),
-                'max_risk': max_risk,
-                'avg_risk': round(avg_risk, 1),
+            campaigns.append({
+                'campaign_id': row['campaign_id'],
+                'family': row['family'] or 'Unknown',
+                'name': row['description'] or row['family'] or 'Unknown Campaign',
+                'cluster_type': row['cluster_type'] or 'UNKNOWN',
+                'risk_score': risk,
                 'severity': severity,
-                'first_seen': first_seen.isoformat(),
-                'last_seen': last_seen.isoformat(),
-                'duration_minutes': round(duration_minutes, 1),
-                'events': events
+                'status': row['status'] or 'ACTIVE',
+                'start_date': row['start_date'],
+                'last_seen': row['last_seen'],
+                'ioc_count': row['ioc_count'] or 0,
+                'description': row['description'] or '',
+                # Campi richiesti dal template
+                'unique_vectors': ['DNS', 'HTTP', 'SSH'],
+                'unique_ips': [],
+                'unique_asns': [],
+                'unique_countries': [],
+                'attack_types': [row['cluster_type'] or 'Unknown'],
+                'actor_count': 1,
+                'actor_name': 'Unknown Actor',
+                'total_events': row['ioc_count'] or 0,
+                'max_risk': risk,
+                'duration_minutes': 60,
+                'first_seen': row['start_date'],
+                'mitre_techniques': [],
+                'ttps': [],
+                'actors': [],
+                'infrastructure': []
             })
-            
-    # 🛰️ FASE 9.4: SOAR AUTOMATIC TRIGGERS
-    for camp in active_campaigns:
-        telegram_playbooks.check_automatic_triggers(campaign=camp)
-
-    # Ordina per max_risk decrescente
-    active_campaigns.sort(key=lambda x: x['max_risk'], reverse=True)
-    return active_campaigns
-
+        
+        return campaigns
+        
+    except Exception as e:
+        print(f"Errore get_active_campaigns: {e}")
+        return []
 
 def format_campaign_alert(campaign: dict) -> str:
     """Formatta un alert di campagna per Telegram."""

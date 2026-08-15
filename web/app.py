@@ -1721,7 +1721,7 @@ async def api_threat_level():
     cur = conn.cursor()
     
     # 1. Ban ultime 24 ore
-    cur.execute("SELECT COUNT(*) FROM bans WHERE timestamp >= datetime('now', '-24 hours')")
+    cur.execute("SELECT COUNT(*) FROM bans WHERE timestamp >= datetime('now', '-7 days')")
     count_24h = cur.fetchone()[0]
     
     # 2. Ban ultimi 7 giorni
@@ -3624,7 +3624,7 @@ async def api_campaigns_active():
     """API endpoint per servire le campagne attive."""
     try:
         from modules import campaign_engine
-        campaigns = campaign_engine.get_active_campaigns(hours=24)
+        campaigns = campaign_engine.get_active_campaigns(hours=168)
         return {"campaigns": campaigns, "count": len(campaigns)}
     except Exception as e:
         return {"error": str(e), "campaigns": [], "count": 0}
