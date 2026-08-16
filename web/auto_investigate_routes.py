@@ -2448,21 +2448,51 @@ async def incidents_console(request: Request):
 
 
 @router.get("/auto-investigate/api/incidents")
-async def get_incidents():
-    """Lista tutti gli incidenti rilevati"""
+async def get_incidents(
+    classification: str = None,
+    page: int = 1,
+    limit: int = 20,
+    request: Request = None
+):
+    """Lista tutti gli incidenti rilevati con filtro e paginazione"""
     try:
         incidents = detect_incidents()
+        
+        # Calcola stats su TUTTI gli incidenti (prima dei filtri)
+        all_stats = {
+            "total": len(incidents),
+            "critical": len([i for i in incidents if i["classification"] == "CRITICAL"]),
+            "high": len([i for i in incidents if i["classification"] == "HIGH"]),
+            "medium": len([i for i in incidents if i["classification"] == "MEDIUM"]),
+            "low": len([i for i in incidents if i["classification"] == "LOW"]),
+            "benign": len([i for i in incidents if i["classification"] == "BENIGN"]),
+            "false_positive": len([i for i in incidents if i["classification"] == "FALSE_POSITIVE"])
+        }
+        
+        # Applica filtro classification se richiesto
+        if classification:
+            incidents = [i for i in incidents if i.get("classification") == classification]
+        
+        # Calcola totale filtrato per paginazione
+        total_filtered = len(incidents)
+        total_pages = (total_filtered + limit - 1) // limit if total_filtered > 0 else 1
+        
+        # Applica paginazione
+        start_idx = (page - 1) * limit
+        end_idx = start_idx + limit
+        paginated_incidents = incidents[start_idx:end_idx]
+        
         return {
             "success": True,
-            "data": incidents,
-            "stats": {
-                "total": len(incidents),
-                "critical": len([i for i in incidents if i["classification"] == "CRITICAL"]),
-                "high": len([i for i in incidents if i["classification"] == "HIGH"]),
-                "medium": len([i for i in incidents if i["classification"] == "MEDIUM"]),
-                "low": len([i for i in incidents if i["classification"] == "LOW"]),
-                "benign": len([i for i in incidents if i["classification"] == "BENIGN"]),
-                "false_positive": len([i for i in incidents if i["classification"] == "FALSE_POSITIVE"])
+            "data": paginated_incidents,
+            "stats": all_stats,
+            "pagination": {
+                "page": page,
+                "limit": limit,
+                "total": total_filtered,
+                "total_pages": total_pages,
+                "has_prev": page > 1,
+                "has_next": page < total_pages
             }
         }
     except Exception as e:

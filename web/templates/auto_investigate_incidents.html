@@ -385,6 +385,76 @@
     border-radius: 4px;
 }
 
+
+/* Card cliccabili */
+.stat-card.clickable {
+    transition: all 0.2s ease;
+    position: relative;
+}
+
+.stat-card.clickable:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 8px 20px rgba(0,0,0,0.3);
+}
+
+.stat-card.clickable::after {
+    content: '🔍';
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    font-size: 14px;
+    opacity: 0;
+    transition: opacity 0.2s;
+}
+
+.stat-card.clickable:hover::after {
+    opacity: 0.5;
+}
+
+.stat-card.active {
+    outline: 3px solid #60a5fa;
+    outline-offset: 2px;
+}
+
+
+
+/* Paginazione */
+.pagination-btn {
+    background: #1f2937;
+    border: 1px solid #374151;
+    color: #e5e7eb;
+    padding: 8px 14px;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    font-size: 14px;
+    font-weight: 500;
+    min-width: 40px;
+    text-align: center;
+}
+
+.pagination-btn:hover:not(:disabled) {
+    background: #2c5282;
+    border-color: #4a90e2;
+    color: white;
+    transform: translateY(-1px);
+    box-shadow: 0 2px 8px rgba(74, 144, 226, 0.3);
+}
+
+.pagination-btn:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
+
+.pagination-btn.active {
+    background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+    border-color: #60a5fa;
+    color: white;
+    font-weight: 600;
+    box-shadow: 0 2px 8px rgba(37, 99, 235, 0.4);
+}
+
+
 </style>
 
 <div class="container-fluid py-4">
@@ -396,45 +466,85 @@
         </button>
     </div>
 
-    <!-- STATS CARDS -->
+    <!-- STATS CARDS (CLICCABILI) -->
     <div class="row g-3 mb-4">
         <div class="col-2">
-            <div class="stat-card stat-total">
+            <div class="stat-card stat-total clickable" onclick="filterBySeverity('')" style="cursor: pointer;">
                 <div class="stat-value" id="statTotal">-</div>
                 <div class="stat-label">Totale</div>
             </div>
         </div>
         <div class="col-2">
-            <div class="stat-card stat-critical">
+            <div class="stat-card stat-critical clickable" onclick="filterBySeverity('CRITICAL')" style="cursor: pointer;">
                 <div class="stat-value" id="statCritical">-</div>
                 <div class="stat-label">Critical</div>
             </div>
         </div>
         <div class="col-2">
-            <div class="stat-card stat-high">
+            <div class="stat-card stat-high clickable" onclick="filterBySeverity('HIGH')" style="cursor: pointer;">
                 <div class="stat-value" id="statHigh">-</div>
                 <div class="stat-label">High</div>
             </div>
         </div>
         <div class="col-2">
-            <div class="stat-card stat-medium">
+            <div class="stat-card stat-medium clickable" onclick="filterBySeverity('MEDIUM')" style="cursor: pointer;">
                 <div class="stat-value" id="statMedium">-</div>
                 <div class="stat-label">Medium</div>
             </div>
         </div>
         <div class="col-2">
-            <div class="stat-card stat-low">
+            <div class="stat-card stat-low clickable" onclick="filterBySeverity('LOW')" style="cursor: pointer;">
                 <div class="stat-value" id="statLow">-</div>
                 <div class="stat-label">Low</div>
             </div>
         </div>
         <div class="col-2">
-            <div class="stat-card stat-benign">
+            <div class="stat-card stat-benign clickable" onclick="filterBySeverity('BENIGN')" style="cursor: pointer;">
                 <div class="stat-value" id="statBenign">-</div>
                 <div class="stat-label">Benign</div>
             </div>
         </div>
     </div>
+    
+    <!-- FILTRO ATTIVO -->
+    <div id="activeFilter" style="
+        display: none;
+        background: linear-gradient(135deg, #1e3a5f 0%, #2c5282 100%);
+        border: 1px solid #4a90e2;
+        border-radius: 8px;
+        padding: 12px 20px;
+        margin-bottom: 16px;
+        box-shadow: 0 4px 12px rgba(74, 144, 226, 0.2);
+        align-items: center;
+        justify-content: space-between;
+    ">
+        <div style="display: flex; align-items: center; gap: 12px; color: #e2e8f0;">
+            <i class="fas fa-filter" style="font-size: 18px; color: #60a5fa;"></i>
+            <span style="font-size: 15px;">
+                Filtro attivo: <strong id="filterText" style="color: #60a5fa; font-size: 16px;"></strong>
+            </span>
+            <span style="color: #94a3b8; font-size: 13px;" id="filterCount"></span>
+        </div>
+        <button onclick="filterBySeverity('')" style="
+            background: transparent;
+            border: 1px solid #4a90e2;
+            color: #60a5fa;
+            padding: 6px 14px;
+            border-radius: 6px;
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        " onmouseover="this.style.background='#4a90e2'; this.style.color='white';" 
+           onmouseout="this.style.background='transparent'; this.style.color='#60a5fa';">
+            <i class="fas fa-times"></i> Rimuovi filtro
+        </button>
+    </div>
+
+
 
     <!-- INCIDENTS LIST -->
     <div id="incidentsList">
@@ -442,6 +552,18 @@
             <i class="fas fa-spinner fa-spin"></i> Caricamento incidenti...
         </div>
     </div>
+
+    <!-- PAGINAZIONE -->
+    <div id="pagination" style="
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 8px;
+    margin: 24px auto;
+    padding: 16px;
+    width: 100%;
+    max-width: 800px;
+"></div>
 </div>
 
 <!-- MODAL POPUP - TUTTO DENTRO QUI -->
@@ -524,8 +646,52 @@ const ACTION_LABELS = {
     "rollback_baseline": "Rollback Baseline"
 };
 
+let currentSeverityFilter = '';
+let currentPage = 1;
+const itemsPerPage = 20;
+
+function goToPage(page) {
+    currentPage = page;
+    loadIncidents();
+}
+
+function filterBySeverity(severity) {
+    currentSeverityFilter = severity;
+    currentPage = 1;
+    currentPage = 1;  // Reset a pagina 1
+    
+    // Rimuovi classe active da tutte le card
+    document.querySelectorAll('.stat-card').forEach(card => {
+        card.classList.remove('active');
+    });
+    
+    // Aggiungi classe active alla card selezionata
+    if (severity) {
+        const cardClass = severity.toLowerCase();
+        const targetCard = document.querySelector(`.stat-${cardClass}`);
+        if (targetCard) targetCard.classList.add('active');
+        
+        // Mostra indicatore filtro attivo
+        const filterDiv = document.getElementById('activeFilter');
+        if (filterDiv) {
+            filterDiv.style.display = 'flex';
+            document.getElementById('filterText').textContent = severity;
+        }
+    } else {
+        const filterDiv = document.getElementById('activeFilter');
+        if (filterDiv) filterDiv.style.display = 'none';
+    }
+    
+    loadIncidents();
+}
+
 function loadIncidents() {
-    fetch("/auto-investigate/api/incidents")
+    let url = "/auto-investigate/api/incidents?page=" + currentPage + "&limit=" + itemsPerPage;
+    if (currentSeverityFilter) {
+        url += "&classification=" + encodeURIComponent(currentSeverityFilter);
+    }
+    
+    fetch(url)
         .then(r => r.json())
         .then(data => {
             if (!data.success) throw new Error(data.error);
@@ -567,12 +733,66 @@ function loadIncidents() {
                 `;
             });
             container.innerHTML = html;
+            
+            // Renderizza paginazione
+            renderPagination(data.pagination);
+            
+            // Aggiorna conteggio nel banner filtro
+            const filterCount = document.getElementById('filterCount');
+            if (filterCount && currentSeverityFilter) {
+                filterCount.textContent = `(${data.data.length} incidenti)`;
+            }
         })
         .catch(e => {
             document.getElementById("incidentsList").innerHTML = 
                 `<div class='text-danger p-3'>Errore caricamento: ${e.message}</div>`;
         });
 }
+
+
+function renderPagination(pagination) {
+    const container = document.getElementById('pagination');
+    if (!container) return;
+    
+    if (!pagination || pagination.total_pages <= 1) {
+        container.innerHTML = '';
+        return;
+    }
+    
+    let html = '';
+    
+    // Bottone Precedente con testo visibile (‹) invece di icona
+    html += '<button class="pagination-btn" onclick="goToPage(' + (pagination.page - 1) + ')" ' + (!pagination.has_prev ? 'disabled' : '') + ' style="font-size: 18px; padding: 6px 12px;">';
+    html += '‹';
+    html += '</button>';
+    
+    // Calcola range pagine (max 5 centrate)
+    const maxButtons = 5;
+    let startPage = Math.max(1, pagination.page - 2);
+    let endPage = Math.min(pagination.total_pages, startPage + maxButtons - 1);
+    
+    if (endPage - startPage + 1 < maxButtons) {
+        startPage = Math.max(1, endPage - maxButtons + 1);
+    }
+    
+    // Pagine numerate
+    for (let i = startPage; i <= endPage; i++) {
+        html += '<button class="pagination-btn' + (i === pagination.page ? ' active' : '') + '" onclick="goToPage(' + i + ')">' + i + '</button>';
+    }
+    
+    // Bottone Successivo con testo visibile (›) invece di icona
+    html += '<button class="pagination-btn" onclick="goToPage(' + (pagination.page + 1) + ')" ' + (!pagination.has_next ? 'disabled' : '') + ' style="font-size: 18px; padding: 6px 12px;">';
+    html += '›';
+    html += '</button>';
+    
+    // Info "X-Y di Z"
+    const startItem = (pagination.page - 1) * pagination.limit + 1;
+    const endItem = Math.min(pagination.page * pagination.limit, pagination.total);
+    html += '<span style="color: #94a3b8; font-size: 14px; margin-left: 20px; font-weight: 500;">' + startItem + '-' + endItem + ' di ' + pagination.total + '</span>';
+    
+    container.innerHTML = html;
+}
+
 
 function openIncidentModal(incidentId) {
     fetch(`/auto-investigate/api/incidents/${incidentId}`)
