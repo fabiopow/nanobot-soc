@@ -1,186 +1,1153 @@
 {% extends "base.html" %}
 {% block content %}
 
-<!-- Header con link ritorno -->
-<div style="display: flex; align-items: center; gap: 20px; margin-bottom: 30px; padding: 15px; background: #0f1115; border-radius: 8px; border: 1px solid #1a2a3a;">
-    <a href="/" style="color: #00d4ff; text-decoration: none; font-size: 14px;">← Torna alla Dashboard</a>
-    <h1 style="margin: 0; color: #fff; font-size: 2rem; letter-spacing: 4px; border: none; padding: 0;">
-        🔍 QUERY <span style="color: #00d4ff;">BUILDER</span>
-    </h1>
+<!-- Header -->
+<div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 30px; padding: 20px; background: linear-gradient(135deg, #0f1115 0%, #1a2a3a 100%); border-radius: 12px; border: 1px solid #30363d;">
+    <div style="display: flex; align-items: center; gap: 20px;">
+        <a href="/" style="color: #58a6ff; text-decoration: none; font-size: 14px; padding: 8px 16px; background: #21262d; border-radius: 6px; transition: all 0.2s;">← Dashboard</a>
+        <h1 style="margin: 0; color: #fff; font-size: 2rem;">
+            🔍 Query <span style="color: #58a6ff;">Builder</span>
+        </h1>
+    </div>
+    <div style="display: flex; gap: 10px;">
+        <button onclick="showPresets()" style="padding: 10px 20px; background: #1f6feb; color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: 600;">
+            📋 Presets
+        </button>
+        <button onclick="showHistory()" style="padding: 10px 20px; background: #8957e5; color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: 600;">
+            📜 History
+        </button>
+    </div>
 </div>
 
-<!-- Configurazione Query -->
-<div class="qb-section">
-    <h2 style="color:#58a6ff;font-size:18px; margin: 0 0 15px 0;">Configurazione</h2>
-    <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 15px;">
+
+<!-- DSL Editor Section -->
+<div id="dsl-editor" class="qb-section" style="display: none; background: #161b22; padding: 24px; border-radius: 12px; border: 1px solid #30363d; margin-bottom: 24px;">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
+        <h2 style="margin: 0; color: #58a6ff; font-size: 20px;">📝 Elasticsearch DSL Query</h2>
+        <div style="display: flex; gap: 10px;">
+            <button onclick="formatDSL()" style="padding: 8px 16px; background: #8957e5; color: white; border: none; border-radius: 6px; cursor: pointer; font-size: 13px;">
+                🎨 Formatta JSON
+            </button>
+            <button onclick="validateDSL()" style="padding: 8px 16px; background: #1f6feb; color: white; border: none; border-radius: 6px; cursor: pointer; font-size: 13px;">
+                ✅ Valida
+            </button>
+        </div>
+    </div>
+    
+    <div style="margin-bottom: 16px;">
+        <label style="display: block; margin-bottom: 8px; color: #8b949e; font-size: 13px;">
+            Scrivi la tua query Elasticsearch DSL (JSON). Esempio:
+        </label>
+        <textarea id="dsl-input" style="width: 100%; min-height: 300px; padding: 16px; background: #0d1117; color: #c9d1d9; border: 1px solid #30363d; border-radius: 8px; font-family: 'Courier New', monospace; font-size: 13px; line-height: 1.5; resize: vertical;" placeholder='{
+  "query": {
+    "bool": {
+      "must": [
+        { "match": { "event_type": "tls" } },
+        { "range": { "@timestamp": { "gte": "now-24h" } } }
+      ]
+    }
+  },
+  "size": 100,
+  "sort": [{ "@timestamp": { "order": "desc" } }]
+}'></textarea>
+    </div>
+    
+    <div style="display: flex; gap: 12px;">
+        <button onclick="executeDSL()" style="flex: 1; padding: 14px 28px; background: linear-gradient(135deg, #238636 0%, #2ea043 100%); color: white; border: none; border-radius: 8px; cursor: pointer; font-weight: 700; font-size: 16px;">
+            ▶ Esegui Query DSL
+        </button>
+        <button onclick="loadFromVisual()" style="padding: 14px 28px; background: #1f6feb; color: white; border: none; border-radius: 8px; cursor: pointer; font-weight: 600;">
+            📥 Importa da Visual
+        </button>
+    </div>
+    
+    <div id="dsl-validation" style="margin-top: 16px; padding: 12px; border-radius: 6px; display: none;"></div>
+</div>
+
+<!-- Query Presets Section -->
+<div id="presets-panel" style="display: none; background: #161b22; padding: 24px; border-radius: 12px; border: 1px solid #30363d; margin-bottom: 24px;">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+        <h2 style="margin: 0; color: #58a6ff; font-size: 20px;">📋 Query Presets</h2>
+        <button onclick="hidePresets()" style="padding: 8px 16px; background: #da3633; color: white; border: none; border-radius: 6px; cursor: pointer;">✕ Chiudi</button>
+    </div>
+    
+    <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 15px;">
+        <div onclick="applyPreset('critical_alerts')" style="background: #0d1117; padding: 16px; border-radius: 8px; border: 1px solid #30363d; cursor: pointer; transition: all 0.2s;">
+            <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 8px;">
+                <span style="font-size: 24px;">🚨</span>
+                <strong style="color: #da3633;">TLS Traffic</strong>
+            </div>
+            <p style="color: #8b949e; font-size: 13px; margin: 0;">Traffico cifrato, ultime 24h</p>
+        </div>
+
+        <div onclick="applyPreset('suspicious_traffic')" style="background: #0d1117; padding: 16px; border-radius: 8px; border: 1px solid #30363d; cursor: pointer; transition: all 0.2s;">
+            <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 8px;">
+                <span style="font-size: 24px;">🔍</span>
+                <strong style="color: #d29922;">DNS Traffic</strong>
+            </div>
+            <p style="color: #8b949e; font-size: 13px; margin: 0;">Query DNS, ultima ora</p>
+        </div>
+
+        <div onclick="applyPreset('top_actors')" style="background: #0d1117; padding: 16px; border-radius: 8px; border: 1px solid #30363d; cursor: pointer; transition: all 0.2s;">
+            <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 8px;">
+                <span style="font-size: 24px;">👥</span>
+                <strong style="color: #58a6ff;">Top Attori</strong>
+            </div>
+            <p style="color: #8b949e; font-size: 13px; margin: 0;">IP sorgente più attivi, 7 giorni</p>
+        </div>
+
+        <div onclick="applyPreset('dns_anomalies')" style="background: #0d1117; padding: 16px; border-radius: 8px; border: 1px solid #30363d; cursor: pointer; transition: all 0.2s;">
+            <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 8px;">
+                <span style="font-size: 24px;">🌐</span>
+                <strong style="color: #8957e5;">DNS Queries</strong>
+            </div>
+            <p style="color: #8b949e; font-size: 13px; margin: 0;">Traffico DNS, ultime 24h</p>
+        </div>
+
+        <div onclick="applyPreset('cloud_noise')" style="background: #0d1117; padding: 16px; border-radius: 8px; border: 1px solid #30363d; cursor: pointer; transition: all 0.2s;">
+            <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 8px;">
+                <span style="font-size: 24px;">☁️</span>
+                <strong style="color: #1f6feb;">HTTPS Traffic</strong>
+            </div>
+            <p style="color: #8b949e; font-size: 13px; margin: 0;">Porta 443, ultime 24h</p>
+        </div>
+
+        <div onclick="applyPreset('full_scan')" style="background: #0d1117; padding: 16px; border-radius: 8px; border: 1px solid #30363d; cursor: pointer; transition: all 0.2s;">
+            <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 8px;">
+                <span style="font-size: 24px;">📊</span>
+                <strong style="color: #238636;">Full Scan</strong>
+            </div>
+            <p style="color: #8b949e; font-size: 13px; margin: 0;">Tutti i log, ultimi 7 giorni</p>
+        </div>
+    </div>
+</div>
+
+<!-- Output Mode Toggle -->
+<div style="background: #161b22; padding: 20px; border-radius: 12px; border: 1px solid #30363d; margin-bottom: 24px;">
+    <label style="display: block; margin-bottom: 12px; color: #58a6ff; font-weight: 600; font-size: 14px;">📊 Output Mode</label>
+    <div style="display: flex; gap: 10px;">
+        <button onclick="setOutputMode('table')" id="mode-table" class="output-mode-btn active" style="padding: 10px 20px; background: #238636; color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: 600;">
+            📋 Table
+        </button>
+        <button onclick="setOutputMode('timeline')" id="mode-timeline" class="output-mode-btn" style="padding: 10px 20px; background: #21262d; color: #c9d1d9; border: 1px solid #30363d; border-radius: 6px; cursor: pointer; font-weight: 600;">
+            📈 Timeline
+        </button>
+        <button onclick="setOutputMode('heatmap')" id="mode-heatmap" class="output-mode-btn" style="padding: 10px 20px; background: #21262d; color: #c9d1d9; border: 1px solid #30363d; border-radius: 6px; cursor: pointer; font-weight: 600;">
+            🔥 Heatmap
+        </button>
+        <button onclick="setOutputMode('cluster')" id="mode-cluster" class="output-mode-btn" style="padding: 10px 20px; background: #21262d; color: #c9d1d9; border: 1px solid #30363d; border-radius: 6px; cursor: pointer; font-weight: 600;">
+            🕸️ Cluster
+        </button>
+    </div>
+</div>
+
+<!-- Heatmap View -->
+<div id="heatmap-view" style="display: none; background: #161b22; padding: 24px; border-radius: 12px; border: 1px solid #30363d; margin-bottom: 24px;">
+    <h2 style="margin: 0 0 20px 0; color: #58a6ff; font-size: 20px;">🔥 Heatmap (Ore del Giorno vs Giorni della Settimana)</h2>
+    <canvas id="heatmap-canvas" style="width: 100%; max-height: 400px;"></canvas>
+    <div id="heatmap-legend" style="margin-top: 15px; display: flex; justify-content: center; gap: 10px; font-size: 12px; color: #8b949e;"></div>
+</div>
+
+<!-- Cluster View -->
+<div id="cluster-view" style="display: none; background: #161b22; padding: 24px; border-radius: 12px; border: 1px solid #30363d; margin-bottom: 24px;">
+    <h2 style="margin: 0 0 20px 0; color: #58a6ff; font-size: 20px;">🕸️ Cluster View (Top IP → Destinazioni)</h2>
+    <canvas id="cluster-canvas" style="width: 100%; height: 500px;"></canvas>
+    <div id="cluster-stats" style="margin-top: 15px; padding: 15px; background: #0d1117; border-radius: 6px; color: #c9d1d9; font-size: 13px;"></div>
+</div>
+
+<!-- Query Builder Section -->
+
+<!-- Query Mode Toggle -->
+<div style="background: #161b22; padding: 16px; border-radius: 12px; border: 1px solid #30363d; margin-bottom: 24px;">
+    <div style="display: flex; gap: 10px; align-items: center;">
+        <label style="color: #58a6ff; font-weight: 600; font-size: 14px; margin-right: 10px;">🎯 Modalità Query:</label>
+        <button onclick="setQueryMode('visual')" id="mode-visual" class="query-mode-btn active" style="padding: 10px 20px; background: #238636; color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: 600;">
+            🎨 Visual Builder
+        </button>
+        <button onclick="setQueryMode('dsl')" id="mode-dsl" class="query-mode-btn" style="padding: 10px 20px; background: #21262d; color: #c9d1d9; border: 1px solid #30363d; border-radius: 6px; cursor: pointer; font-weight: 600;">
+            📝 DSL Editor
+        </button>
+    </div>
+</div>
+<div class="qb-section" style="background: #161b22; padding: 24px; border-radius: 12px; border: 1px solid #30363d; margin-bottom: 24px;">
+    <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 20px; margin-bottom: 24px;">
         <div>
-            <label style="display: block; margin-bottom: 5px; color: #8b949e; font-size: 13px;">Indice</label>
-            <select id="qb-index" style="width: 100%; padding: 10px; border-radius: 6px; border: 1px solid #30363d; background: #0d1117; color: white;">
-                <option value=".ds-logs-suricata.eve-*">.ds-logs-suricata.eve-*</option>
-                <option value=".ds-logs-firewall-*">.ds-logs-firewall-*</option>
-                <option value=".ds-logs-dns-*">.ds-logs-dns-*</option>
-                <option value=".ds-logs-*">Tutti i log</option>
+            <label style="display: block; margin-bottom: 8px; color: #58a6ff; font-weight: 600; font-size: 14px;">📦 Indice</label>
+            <select id="qb-index" onchange="updatePreview()" style="width: 100%; padding: 12px; border-radius: 8px; border: 1px solid #30363d; background: #0d1117; color: #c9d1d9; font-size: 14px;">
+                <option value=".ds-logs-suricata.eve-*">Suricata EVE</option>
+                <option value=".ds-logs-firewall-*">Firewall</option>
+                <option value=".ds-logs-dns-*">DNS</option>
+                <option value=".ds-logs-*">Tutti i Log</option>
             </select>
         </div>
+
         <div>
-            <label style="display: block; margin-bottom: 5px; color: #8b949e; font-size: 13px;">Time Range</label>
-            <select id="qb-time" style="width: 100%; padding: 10px; border-radius: 6px; border: 1px solid #30363d; background: #0d1117; color: white;">
+            <label style="display: block; margin-bottom: 8px; color: #58a6ff; font-weight: 600; font-size: 14px;">⏰ Time Range</label>
+            <select id="qb-time" onchange="updatePreview()" style="width: 100%; padding: 12px; border-radius: 8px; border: 1px solid #30363d; background: #0d1117; color: #c9d1d9; font-size: 14px;">
                 <option value="15m">Ultimi 15 minuti</option>
                 <option value="1h">Ultima ora</option>
                 <option value="24h" selected>Ultime 24 ore</option>
                 <option value="7d">Ultimi 7 giorni</option>
-                <option value="custom">Custom...</option>
+                <option value="30d">Ultimi 30 giorni</option>
             </select>
-            <input type="text" id="qb-time-custom" placeholder="es: 45m, 2h, 3d" 
-                   style="width: 100%; padding: 10px; border-radius: 6px; border: 1px solid #30363d; background: #0d1117; color: white; margin-top: 8px; display: none;">
         </div>
+
         <div>
-            <label style="display: block; margin-bottom: 5px; color: #8b949e; font-size: 13px;">Limite risultati</label>
-            <select id="qb-limit" style="width: 100%; padding: 10px; border-radius: 6px; border: 1px solid #30363d; background: #0d1117; color: white;">
-                <option value="100">100</option>
-                <option value="500" selected>500</option>
-                <option value="1000">1000</option>
-                <option value="5000">5000</option>
-                <option value="custom">Custom...</option>
+            <label style="display: block; margin-bottom: 8px; color: #58a6ff; font-weight: 600; font-size: 14px;">📊 Limite</label>
+            <select id="qb-limit" onchange="updatePreview()" style="width: 100%; padding: 12px; border-radius: 8px; border: 1px solid #30363d; background: #0d1117; color: #c9d1d9; font-size: 14px;">
+                <option value="100">100 risultati</option>
+                <option value="500" selected>500 risultati</option>
+                <option value="1000">1000 risultati</option>
+                <option value="5000">5000 risultati</option>
             </select>
-            <input type="number" id="qb-limit-custom" placeholder="es: 750" min="1" max="10000"
-                   style="width: 100%; padding: 10px; border-radius: 6px; border: 1px solid #30363d; background: #0d1117; color: white; margin-top: 8px; display: none;">
         </div>
     </div>
-</div>
 
-<!-- Filtri -->
-<div class="qb-section">
-    <h2 style="color:#58a6ff;font-size:18px; margin: 0 0 15px 0;">Filtri (AND)</h2>
-    <div id="qb-filters" style="display: flex; flex-direction: column; gap: 10px;">
-        <!-- Filtri dinamici aggiunti via JS -->
+    <div style="margin-bottom: 24px;">
+        <label style="display: block; margin-bottom: 12px; color: #58a6ff; font-weight: 600; font-size: 14px;">🎯 Smart Filters</label>
+        <div style="display: flex; flex-wrap: wrap; gap: 10px;">
+            <button onclick="addSmartFilter('event_type', '=', 'tls')" class="smart-filter-btn" style="padding: 8px 16px; background: #da3633; color: white; border: none; border-radius: 20px; cursor: pointer; font-size: 13px; font-weight: 600;">
+                🔒 TLS
+            </button>
+            <button onclick="addSmartFilter('event_type', '=', 'dns')" class="smart-filter-btn" style="padding: 8px 16px; background: #d29922; color: white; border: none; border-radius: 20px; cursor: pointer; font-size: 13px; font-weight: 600;">
+                🌐 DNS
+            </button>
+            <button onclick="addSmartFilter('event_type', '=', 'http')" class="smart-filter-btn" style="padding: 8px 16px; background: #8957e5; color: white; border: none; border-radius: 20px; cursor: pointer; font-size: 13px; font-weight: 600;">
+                📡 HTTP
+            </button>
+            <button onclick="addSmartFilter('proto', '=', 'TCP')" class="smart-filter-btn" style="padding: 8px 16px; background: #1f6feb; color: white; border: none; border-radius: 20px; cursor: pointer; font-size: 13px; font-weight: 600;">
+                ⚡ TCP
+            </button>
+            <button onclick="addSmartFilter('proto', '=', 'UDP')" class="smart-filter-btn" style="padding: 8px 16px; background: #1f6feb; color: white; border: none; border-radius: 20px; cursor: pointer; font-size: 13px; font-weight: 600;">
+                📡 UDP
+            </button>
+            <button onclick="addSmartFilter('dest_port', '=', '443')" class="smart-filter-btn" style="padding: 8px 16px; background: #238636; color: white; border: none; border-radius: 20px; cursor: pointer; font-size: 13px; font-weight: 600;">
+                🔐 Port 443
+            </button>
+            <button onclick="addSmartFilter('dest_port', '=', '53')" class="smart-filter-btn" style="padding: 8px 16px; background: #58a6ff; color: white; border: none; border-radius: 20px; cursor: pointer; font-size: 13px; font-weight: 600;">
+                🌍 Port 53 (DNS)
+            </button>
+            <button onclick="addSmartFilter('dest_port', '=', '80')" class="smart-filter-btn" style="padding: 8px 16px; background: #d29922; color: white; border: none; border-radius: 20px; cursor: pointer; font-size: 13px; font-weight: 600;">
+                🌐 Port 80
+            </button>
+        </div>
     </div>
-    <button id="qb-add-filter" style="margin-top: 10px; padding: 8px 16px; background: #238636; color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: bold;">
-        + Aggiungi Filtro
-    </button>
-</div>
 
-<!-- Azioni -->
-<div class="qb-section" style="display: flex; gap: 10px;">
-    <button id="qb-execute" style="padding: 12px 24px; background: #238636; color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; font-size: 16px;">
-        ▶ Esegui Query
-    </button>
-    <button id="qb-save" style="padding: 12px 24px; background: #1f6feb; color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: bold;" disabled>
-        💾 Salva JSON
-    </button>
-    <button id="qb-load" style="padding: 12px 24px; background: #8957e5; color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: bold;">
-        📂 Carica JSON
-    </button>
-    <input type="file" id="qb-file-input" accept=".json" style="display: none;">
-    <button id="qb-export" style="padding: 12px 24px; background: #8b949e; color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: bold;" disabled>
-        📤 Export CSV
-    </button>
+    <div style="margin-bottom: 24px;">
+        <label style="display: block; margin-bottom: 12px; color: #58a6ff; font-weight: 600; font-size: 14px;">🔧 Filtri Attivi</label>
+        <div id="qb-filters" style="display: flex; flex-wrap: wrap; gap: 10px; min-height: 40px; padding: 12px; background: #0d1117; border-radius: 8px; border: 1px solid #30363d;">
+        </div>
+        <button onclick="addCustomFilter()" style="margin-top: 12px; padding: 10px 20px; background: #238636; color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: 600; font-size: 14px;">
+            + Aggiungi Filtro Personalizzato
+        </button>
+    </div>
+
+    <div style="background: #0d1117; padding: 20px; border-radius: 8px; border: 1px solid #30363d; margin-bottom: 24px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+            <label style="color: #58a6ff; font-weight: 600; font-size: 14px;">📝 Preview Query (Elasticsearch DSL)</label>
+            <span id="result-preview" style="color: #8b949e; font-size: 13px;">Stima risultati: ...</span>
+        </div>
+        <pre id="query-preview" style="background: #161b22; padding: 16px; border-radius: 6px; color: #c9d1d9; font-size: 13px; overflow-x: auto; max-height: 300px; overflow-y: auto; margin: 0; font-family: 'Courier New', monospace; line-height: 1.5;">
+Caricamento preview...
+        </pre>
+    </div>
+
+    <div style="display: flex; gap: 12px;">
+        <button onclick="executeQuery()" id="qb-execute" style="flex: 1; padding: 14px 28px; background: linear-gradient(135deg, #238636 0%, #2ea043 100%); color: white; border: none; border-radius: 8px; cursor: pointer; font-weight: 700; font-size: 16px; box-shadow: 0 4px 12px rgba(35, 134, 54, 0.3);">
+            ▶ Esegui Query
+        </button>
+        <button onclick="resetQuery()" style="padding: 14px 28px; background: #da3633; color: white; border: none; border-radius: 8px; cursor: pointer; font-weight: 600;">
+            🔄 Reset
+        </button>
+        <button onclick="saveQuery()" style="padding: 14px 28px; background: #1f6feb; color: white; border: none; border-radius: 8px; cursor: pointer; font-weight: 600;">
+            💾 Salva
+        </button>
+        <button onclick="exportResults()" id="qb-export" style="padding: 14px 28px; background: #8957e5; color: white; border: none; border-radius: 8px; cursor: pointer; font-weight: 600;" disabled>
+            📤 Export
+        </button>
+    </div>
 </div>
 
 <!-- Risultati -->
-<div id="qb-results" class="qb-section" style="display: none;">
-    <h2 style="color:#58a6ff;font-size:18px; margin: 0 0 15px 0;">
-        Risultati <span id="qb-stats" style="color: #8b949e; font-size: 14px;"></span>
-    </h2>
-    
-    <!-- Grafico temporale -->
-    <div id="qb-chart-container" style="background: #0f1115; padding: 15px; border-radius: 8px; border: 1px solid #1a2a3a; margin-bottom: 20px;">
-        <canvas id="qb-chart" style="max-height: 200px;"></canvas>
+<div id="qb-results" class="qb-section" style="display: none; background: #161b22; padding: 24px; border-radius: 12px; border: 1px solid #30363d;">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+        <h2 style="margin: 0; color: #58a6ff; font-size: 20px;">
+            📊 Risultati <span id="qb-stats" style="color: #8b949e; font-size: 14px; font-weight: normal;"></span>
+        </h2>
+        <div style="display: flex; gap: 10px;">
+            <button onclick="copyResults('json')" style="padding: 8px 16px; background: #21262d; color: #c9d1d9; border: 1px solid #30363d; border-radius: 6px; cursor: pointer; font-size: 13px;">
+                📋 Copy JSON
+            </button>
+            <button onclick="copyResults('csv')" style="padding: 8px 16px; background: #21262d; color: #c9d1d9; border: 1px solid #30363d; border-radius: 6px; cursor: pointer; font-size: 13px;">
+                📋 Copy CSV
+            </button>
+        </div>
     </div>
-    
-    <!-- Tabella risultati -->
-    <div style="overflow-x: auto;">
-        <table id="qb-table" style="width: 100%; border-collapse: collapse; background: #0f1115; border-radius: 8px; overflow: hidden;">
+
+    <div id="qb-chart-container" style="background: #0d1117; padding: 20px; border-radius: 8px; border: 1px solid #30363d; margin-bottom: 20px;">
+        <canvas id="qb-chart" style="max-height: 250px;"></canvas>
+    </div>
+
+    <div style="overflow-x: auto; background: #0d1117; border-radius: 8px; border: 1px solid #30363d;">
+        <table id="qb-table" style="width: 100%; border-collapse: collapse;">
             <thead id="qb-thead"></thead>
             <tbody id="qb-tbody"></tbody>
         </table>
     </div>
-    
-</div>
 
-<!-- Azioni post-query (FUORI da qb-results) -->
-<div id="qb-post-actions" style="margin-top: 20px; display: none; gap: 10px;">
-    <button id="qb-copilot" style="padding: 12px 24px; background: #8957e5; color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: bold;">
-        🤖 Analizza con Copilot
-    </button>
-    <button id="qb-copy-dsl" style="padding: 12px 24px; background: #30363d; color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: bold;">
-        📋 Copia DSL
-    </button>
-</div>
-
-<!-- Area risultati Copilot -->
-<div id="qb-copilot-results" style="display: none; margin-top: 20px; background: #0f1115; border: 1px solid #8957e5; border-radius: 8px; padding: 20px;">
-    <h2 style="color: #8957e5; font-size: 18px; margin: 0 0 15px 0; display: flex; align-items: center; gap: 10px;">
-        🤖 Analisi Copilot
-        <button id="qb-close-copilot" style="margin-left: auto; padding: 4px 12px; background: #30363d; color: white; border: none; border-radius: 4px; cursor: pointer; font-size: 12px;">
-            ✖ Chiudi
-        </button>
-    </h2>
-    <div id="qb-copilot-content" style="color: #e0e0e0; line-height: 1.6; font-size: 14px;">
-        <!-- Contenuto markdown renderizzato qui -->
+    <!-- Paginazione -->
+    <div id="pagination-container" style="margin-top: 20px; padding: 15px; background: #0d1117; border-radius: 8px; border: 1px solid #30363d; display: none;">
+        <div style="display: flex; justify-content: space-between; align-items: center;">
+            <div style="color: #8b949e; font-size: 13px;">
+                Pagina <span id="current-page">1</span> di <span id="total-pages">1</span>
+                (<span id="total-results">0</span> risultati totali)
+            </div>
+            <div style="display: flex; gap: 8px;">
+                <button onclick="changePage(-1)" id="prev-page" style="padding: 8px 16px; background: #21262d; color: #c9d1d9; border: 1px solid #30363d; border-radius: 6px; cursor: pointer;" disabled>
+                    ← Precedente
+                </button>
+                <button onclick="changePage(1)" id="next-page" style="padding: 8px 16px; background: #21262d; color: #c9d1d9; border: 1px solid #30363d; border-radius: 6px; cursor: pointer;" disabled>
+                    Successiva →
+                </button>
+            </div>
+        </div>
     </div>
 </div>
 
-<!-- Loading -->
-<div id="qb-loading" style="display: none; text-align: center; padding: 40px;">
-    <div style="font-size: 48px; margin-bottom: 20px;">⏳</div>
-    <div style="color: #00d4ff; font-size: 18px;">Esecuzione query in corso...</div>
-</div>
-
 <style>
-.qb-section {
-    background: #0f1115;
-    padding: 20px;
-    border-radius: 8px;
-    border: 1px solid #1a2a3a;
-    margin-bottom: 20px;
+.smart-filter-btn:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+    transition: all 0.2s;
 }
 
-.qb-filter-row {
-    display: grid;
-    grid-template-columns: 200px 120px 1fr 40px;
-    gap: 10px;
+.output-mode-btn:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+}
+
+.output-mode-btn.active {
+    background: #238636 !important;
+    color: white !important;
+    border-color: #238636 !important;
+}
+
+.filter-chip {
+    display: inline-flex;
     align-items: center;
-}
-
-.qb-filter-row select,
-.qb-filter-row input {
-    padding: 8px;
-    border-radius: 6px;
+    gap: 8px;
+    padding: 8px 14px;
+    background: #21262d;
     border: 1px solid #30363d;
-    background: #0d1117;
-    color: white;
+    border-radius: 20px;
+    color: #c9d1d9;
+    font-size: 13px;
 }
 
-.qb-filter-row button {
-    padding: 8px;
-    background: #da3633;
-    color: white;
-    border: none;
-    border-radius: 6px;
+.filter-chip .remove-btn {
     cursor: pointer;
-}
-
-#qb-table th {
-    background: #161b22;
-    padding: 12px;
-    text-align: left;
-    color: #00d4ff;
+    color: #f85149;
     font-weight: bold;
-    border-bottom: 2px solid #30363d;
+    padding: 0 4px;
 }
 
-#qb-table td {
-    padding: 10px;
-    border-bottom: 1px solid #21262d;
-    color: #e0e0e0;
+.filter-chip .remove-btn:hover {
+    color: #ff7b72;
 }
 
-#qb-table tr:hover {
-    background: #161b22;
+#query-preview::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+}
+
+#query-preview::-webkit-scrollbar-track {
+    background: #0d1117;
+}
+
+#query-preview::-webkit-scrollbar-thumb {
+    background: #30363d;
+    border-radius: 4px;
+}
+
+#query-preview::-webkit-scrollbar-thumb:hover {
+    background: #484f58;
 }
 </style>
 
-<script src="/static/js/query.js"></script>
+<script>
+let currentFilters = [];
+let chartInstance = null;
+let queryResults = null;
+let currentOutputMode = 'table';
+
+const QUERY_PRESETS = {
+    critical_alerts: {
+        name: 'TLS Traffic',
+        index: '.ds-logs-suricata.eve-*',
+        time_range: '24h',
+        limit: 500,
+        filters: [
+            { field: 'event_type', operator: '=', value: 'tls' }
+        ]
+    },
+    suspicious_traffic: {
+        name: 'DNS Traffic',
+        index: '.ds-logs-suricata.eve-*',
+        time_range: '1h',
+        limit: 500,
+        filters: [
+            { field: 'event_type', operator: '=', value: 'dns' }
+        ]
+    },
+    top_actors: {
+        name: 'Top Attori',
+        index: '.ds-logs-suricata.eve-*',
+        time_range: '7d',
+        limit: 1000,
+        filters: []
+    },
+    dns_anomalies: {
+        name: 'DNS Queries',
+        index: '.ds-logs-suricata.eve-*',
+        time_range: '24h',
+        limit: 500,
+        filters: [
+            { field: 'event_type', operator: '=', value: 'dns' }
+        ]
+    },
+    cloud_noise: {
+        name: 'HTTPS Traffic',
+        index: '.ds-logs-suricata.eve-*',
+        time_range: '24h',
+        limit: 500,
+        filters: [
+            { field: 'dest_port', operator: '=', value: '443' }
+        ]
+    },
+    full_scan: {
+        name: 'Full Scan',
+        index: '.ds-logs-*',
+        time_range: '7d',
+        limit: 1000,
+        filters: []
+    }
+};
+
+function applyPreset(presetKey) {
+    const preset = QUERY_PRESETS[presetKey];
+    if (!preset) return;
+
+    document.getElementById('qb-index').value = preset.index;
+    document.getElementById('qb-time').value = preset.time_range;
+    document.getElementById('qb-limit').value = preset.limit;
+    currentFilters = [...preset.filters];
+    
+    renderFilters();
+    updatePreview();
+    hidePresets();
+}
+
+function showPresets() {
+    document.getElementById('presets-panel').style.display = 'block';
+    document.getElementById('presets-panel').scrollIntoView({ behavior: 'smooth' });
+}
+
+function hidePresets() {
+    document.getElementById('presets-panel').style.display = 'none';
+}
+
+function setOutputMode(mode) {
+    console.log('🔄 Changing output mode to:', mode);
+    currentOutputMode = mode;
+
+    // Update buttons
+    document.querySelectorAll('.output-mode-btn').forEach(btn => {
+        btn.classList.remove('active');
+        btn.style.background = '#21262d';
+        btn.style.color = '#c9d1d9';
+    });
+
+    const activeBtn = document.getElementById(`mode-${mode}`);
+    if (activeBtn) {
+        activeBtn.classList.add('active');
+        activeBtn.style.background = '#238636';
+        activeBtn.style.color = 'white';
+    }
+
+    // Mostra/nascondi sezioni principali
+    document.getElementById('qb-results').style.display = (mode === 'table' || mode === 'timeline') ? 'block' : 'none';
+    document.getElementById('heatmap-view').style.display = mode === 'heatmap' ? 'block' : 'none';
+    document.getElementById('cluster-view').style.display = mode === 'cluster' ? 'block' : 'none';
+    
+    // Gestisci visibilità elementi dentro qb-results
+    const chartContainer = document.getElementById('qb-chart-container');
+    const tableContainer = document.querySelector('#qb-results > div:nth-child(3)');
+    const paginationContainer = document.getElementById('pagination-container');
+    
+    if (mode === 'timeline') {
+        // Timeline: mostra solo chart
+        if (chartContainer) chartContainer.style.display = 'block';
+        if (tableContainer) tableContainer.style.display = 'none';
+        if (paginationContainer) paginationContainer.style.display = 'none';
+    } else if (mode === 'table') {
+        // Table: mostra tabella e paginazione
+        if (chartContainer) chartContainer.style.display = 'block';
+        if (tableContainer) tableContainer.style.display = 'block';
+        if (paginationContainer) paginationContainer.style.display = 'block';
+    }
+
+    // Renderizza visualizzazione specifica
+    if (queryResults) {
+        console.log('📊 queryResults available, rendering...');
+        if (mode === 'heatmap') {
+            console.log('🔥 Rendering heatmap with', queryResults.hits?.length, 'hits');
+            renderHeatmap(queryResults);
+        }
+        if (mode === 'cluster') {
+            console.log('🕸️ Rendering cluster with', queryResults.hits?.length, 'hits');
+            renderCluster(queryResults);
+        }
+        if (mode === 'timeline') {
+            console.log('📈 Rendering timeline with', queryResults.timeline?.length, 'points');
+            renderChart(queryResults.timeline || []);
+        }
+    } else {
+        console.log('⚠️ No queryResults available, please execute a query first');
+    }
+}
+
+function renderHeatmap(data) {
+    const canvas = document.getElementById('heatmap-canvas');
+    const ctx = canvas.getContext('2d');
+    
+    canvas.width = canvas.offsetWidth;
+    canvas.height = 400;
+    
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    
+    if (!data.hits || data.hits.length === 0) {
+        ctx.fillStyle = '#8b949e';
+        ctx.font = '14px Arial';
+        ctx.textAlign = 'center';
+        ctx.fillText('Nessun dato disponibile per heatmap', canvas.width / 2, canvas.height / 2);
+        return;
+    }
+    
+    const heatmap = {};
+    const days = ['Dom', 'Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab'];
+    
+    data.hits.forEach(hit => {
+        const ts = new Date(hit['@timestamp']);
+        const day = ts.getDay();
+        const hour = ts.getHours();
+        
+        if (!heatmap[day]) heatmap[day] = {};
+        if (!heatmap[day][hour]) heatmap[day][hour] = 0;
+        heatmap[day][hour]++;
+    });
+    
+    let maxVal = 0;
+    Object.values(heatmap).forEach(dayData => {
+        Object.values(dayData).forEach(count => {
+            maxVal = Math.max(maxVal, count);
+        });
+    });
+    
+    const cellWidth = (canvas.width - 100) / 24;
+    const cellHeight = (canvas.height - 60) / 7;
+    
+    ctx.fillStyle = '#8b949e';
+    ctx.font = '10px Arial';
+    ctx.textAlign = 'center';
+    for (let h = 0; h < 24; h += 2) {
+        ctx.fillText(`${h}:00`, 60 + h * cellWidth, 20);
+    }
+    
+    for (let d = 0; d < 7; d++) {
+        ctx.fillStyle = '#8b949e';
+        ctx.font = '12px Arial';
+        ctx.textAlign = 'left';
+        ctx.fillText(days[d], 10, 50 + d * cellHeight + cellHeight / 2);
+        
+        for (let h = 0; h < 24; h++) {
+            const count = heatmap[d]?.[h] || 0;
+            const intensity = maxVal > 0 ? count / maxVal : 0;
+            
+            const r = Math.floor(255 * intensity);
+            const g = Math.floor(255 * (1 - Math.abs(intensity - 0.5) * 2));
+            const b = Math.floor(255 * (1 - intensity));
+            
+            ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${0.3 + intensity * 0.7})`;
+            ctx.fillRect(60 + h * cellWidth, 40 + d * cellHeight, cellWidth - 2, cellHeight - 2);
+        }
+    }
+    
+    const legend = document.getElementById('heatmap-legend');
+    legend.innerHTML = `
+        <span>🔵 Basso</span>
+        <span>🟡 Medio</span>
+        <span>🔴 Alto</span>
+        <span style="margin-left: 20px;">Max: ${maxVal} eventi</span>
+    `;
+}
+
+function renderCluster(data) {
+    const canvas = document.getElementById('cluster-canvas');
+    const ctx = canvas.getContext('2d');
+    
+    canvas.width = canvas.offsetWidth;
+    canvas.height = 500;
+    
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    
+    if (!data.hits || data.hits.length === 0) {
+        ctx.fillStyle = '#8b949e';
+        ctx.font = '14px Arial';
+        ctx.textAlign = 'center';
+        ctx.fillText('Nessun dato disponibile per cluster', canvas.width / 2, canvas.height / 2);
+        return;
+    }
+    
+    const clusters = {};
+    data.hits.forEach(hit => {
+        const src = hit.src_ip;
+        const dest = hit.dest_ip;
+        
+        if (!clusters[src]) clusters[src] = {};
+        if (!clusters[src][dest]) clusters[src][dest] = 0;
+        clusters[src][dest]++;
+    });
+    
+    const topSrcs = Object.keys(clusters)
+        .map(src => ({ src, total: Object.values(clusters[src]).reduce((a, b) => a + b, 0) }))
+        .sort((a, b) => b.total - a.total)
+        .slice(0, 5);
+    
+    const centerX = canvas.width / 2;
+    const centerY = canvas.height / 2;
+    
+    topSrcs.forEach((item, idx) => {
+        const angle = (idx / topSrcs.length) * 2 * Math.PI;
+        const radius = 150;
+        const x = centerX + Math.cos(angle) * radius;
+        const y = centerY + Math.sin(angle) * radius;
+        
+        ctx.beginPath();
+        ctx.arc(x, y, 20, 0, 2 * Math.PI);
+        ctx.fillStyle = '#58a6ff';
+        ctx.fill();
+        
+        ctx.fillStyle = '#c9d1d9';
+        ctx.font = '11px Arial';
+        ctx.textAlign = 'center';
+        ctx.fillText(item.src, x, y + 35);
+        ctx.fillText(`(${item.total})`, x, y + 50);
+        
+        const topDests = Object.entries(clusters[item.src])
+            .sort((a, b) => b[1] - a[1])
+            .slice(0, 3);
+        
+        topDests.forEach(([dest, count], destIdx) => {
+            const destAngle = angle + (destIdx - 1) * 0.3;
+            const destX = x + Math.cos(destAngle) * 80;
+            const destY = y + Math.sin(destAngle) * 80;
+            
+            ctx.beginPath();
+            ctx.moveTo(x, y);
+            ctx.lineTo(destX, destY);
+            ctx.strokeStyle = `rgba(88, 166, 255, ${0.3 + count / 10})`;
+            ctx.lineWidth = 1 + count / 5;
+            ctx.stroke();
+            
+            ctx.beginPath();
+            ctx.arc(destX, destY, 8, 0, 2 * Math.PI);
+            ctx.fillStyle = '#8957e5';
+            ctx.fill();
+        });
+    });
+    
+    const stats = document.getElementById('cluster-stats');
+    stats.innerHTML = `
+        <strong>📊 Cluster Statistics:</strong><br>
+        Top Source IPs: ${topSrcs.map(i => i.src).join(', ')}<br>
+        Total Events: ${data.hits.length}<br>
+        Unique Sources: ${Object.keys(clusters).length}
+    `;
+}
+
+function updatePreview() {
+    const index = document.getElementById('qb-index').value;
+    const time = document.getElementById('qb-time').value;
+    const limit = parseInt(document.getElementById('qb-limit').value);
+
+    const must_clauses = [
+        { range: { "@timestamp": { gte: `now-${time}` } } }
+    ];
+
+    currentFilters.forEach(f => {
+        if (f.operator === '=') {
+            must_clauses.push({ term: { [f.field]: f.value } });
+        } else if (f.operator === '!=') {
+            must_clauses.push({ bool: { must_not: [{ term: { [f.field]: f.value } }] } });
+        } else if (f.operator === 'contains') {
+            must_clauses.push({ wildcard: { [f.field]: `*${f.value}*` } });
+        }
+    });
+
+    const dsl = {
+        size: limit,
+        query: { bool: { must: must_clauses } },
+        sort: [{ "@timestamp": { order: "desc" } }]
+    };
+
+    document.getElementById('query-preview').textContent = JSON.stringify(dsl, null, 2);
+    updateResultPreview(must_clauses, index);
+}
+
+async function updateResultPreview(must_clauses, index) {
+    try {
+        const response = await fetch('/api/query/execute', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                index: index,
+                time_range: document.getElementById('qb-time').value,
+                limit: 1,
+                filters: currentFilters
+            })
+        });
+
+        const data = await response.json();
+        const total = data.total || 0;
+        document.getElementById('result-preview').textContent = `Stima risultati: ~${total}`;
+    } catch (e) {
+        document.getElementById('result-preview').textContent = `Stima risultati: errore`;
+    }
+}
+
+function addSmartFilter(field, operator, value) {
+    const exists = currentFilters.some(f => f.field === field && f.operator === operator && f.value === value);
+    if (!exists) {
+        currentFilters.push({ field, operator, value });
+        renderFilters();
+        updatePreview();
+    }
+}
+
+function addCustomFilter() {
+    const field = prompt('Campo (es: src_ip, alert.signature):');
+    if (!field) return;
+
+    const operator = prompt('Operatore (=, !=, contains):', '=');
+    if (!operator) return;
+
+    const value = prompt('Valore:');
+    if (!value) return;
+
+    currentFilters.push({ field, operator, value });
+    renderFilters();
+    updatePreview();
+}
+
+function removeFilter(index) {
+    currentFilters.splice(index, 1);
+    renderFilters();
+    updatePreview();
+}
+
+function renderFilters() {
+    const container = document.getElementById('qb-filters');
+    if (currentFilters.length === 0) {
+        container.innerHTML = '<span style="color: #8b949e; font-size: 13px;">Nessun filtro attivo</span>';
+        return;
+    }
+
+    container.innerHTML = currentFilters.map((f, idx) => `
+        <div class="filter-chip">
+            <span style="color: #58a6ff; font-weight: 600;">${f.field}</span>
+            <span style="color: #8b949e;">${f.operator}</span>
+            <span style="color: #c9d1d9;">${f.value}</span>
+            <span class="remove-btn" onclick="removeFilter(${idx})">✕</span>
+        </div>
+    `).join('');
+}
+
+async function executeQuery() {
+    const btn = document.getElementById('qb-execute');
+    btn.disabled = true;
+    btn.textContent = '⏳ Esecuzione...';
+
+    try {
+        const response = await fetch('/api/query/execute', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                index: document.getElementById('qb-index').value,
+                time_range: document.getElementById('qb-time').value,
+                limit: parseInt(document.getElementById('qb-limit').value),
+                filters: currentFilters,
+                page: currentPage,
+                per_page: perPage
+            })
+        });
+
+        const data = await response.json();
+        queryResults = data;
+
+        if (data.status === 'error') {
+            alert('Errore: ' + data.error);
+            return;
+        }
+
+        renderResults(data);
+        updatePagination(data);
+        document.getElementById('qb-results').style.display = 'block';
+        document.getElementById('qb-export').disabled = false;
+
+        saveToHistory();
+
+    } catch (e) {
+        alert('Errore esecuzione query: ' + e.message);
+    } finally {
+        btn.disabled = false;
+        btn.textContent = '▶ Esegui Query';
+    }
+}
+
+function renderResults(data) {
+    const hits = data.hits || [];
+    const total = data.total || 0;
+    const took = data.took_ms || 0;
+
+    document.getElementById('qb-stats').textContent = `(${total} risultati in ${took}ms)`;
+
+    if (hits.length === 0) {
+        document.getElementById('qb-tbody').innerHTML = '<tr><td colspan="10" style="padding: 40px; text-align: center; color: #8b949e;">Nessun risultato</td></tr>';
+        return;
+    }
+
+    const columns = Object.keys(hits[0]);
+    document.getElementById('qb-thead').innerHTML = `
+        <tr style="background: #21262d;">
+            ${columns.map(col => `<th style="padding: 12px; text-align: left; color: #58a6ff; border-bottom: 2px solid #30363d;">${col}</th>`).join('')}
+        </tr>
+    `;
+
+    document.getElementById('qb-tbody').innerHTML = hits.map(hit => `
+        <tr style="border-bottom: 1px solid #30363d;">
+            ${columns.map(col => `
+                <td style="padding: 10px; color: #c9d1d9; font-size: 13px;">
+                    ${hit[col] || '-'}
+                </td>
+            `).join('')}
+        </tr>
+    `).join('');
+
+    renderChart(data.timeline || []);
+}
+
+function renderChart(timeline) {
+    const ctx = document.getElementById('qb-chart').getContext('2d');
+    
+    if (timeline.length === 0) {
+        ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+        return;
+    }
+
+    // Distruggi il Chart precedente se esiste
+    if (chartInstance) {
+        chartInstance.destroy();
+        chartInstance = null;
+    }
+
+    chartInstance = new Chart(ctx, {
+        type: 'line',
+        data: {
+            labels: timeline.map(t => t.timestamp),
+            datasets: [{
+                label: 'Eventi',
+                data: timeline.map(t => t.count),
+                borderColor: '#58a6ff',
+                backgroundColor: 'rgba(88, 166, 255, 0.1)',
+                tension: 0.4
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: {
+                y: { beginAtZero: true, ticks: { color: '#8b949e' } },
+                x: { ticks: { color: '#8b949e' } }
+            }
+        }
+    });
+}
+
+function exportResults() {
+    if (!queryResults) return;
+    const csv = convertToCSV(queryResults.hits);
+    downloadCSV(csv, 'query_results.csv');
+}
+
+function convertToCSV(data) {
+    if (!data || data.length === 0) return '';
+    const headers = Object.keys(data[0]);
+    const rows = data.map(row => headers.map(h => `"${(row[h] || '').toString().replace(/"/g, '""')}"`).join(','));
+    return [headers.join(','), ...rows].join('\n');
+}
+
+function downloadCSV(csv, filename) {
+    const blob = new Blob([csv], { type: 'text/csv' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.click();
+}
+
+function copyResults(format) {
+    if (!queryResults) return;
+    
+    let text = '';
+    if (format === 'json') {
+        text = JSON.stringify(queryResults.hits, null, 2);
+    } else if (format === 'csv') {
+        text = convertToCSV(queryResults.hits);
+    }
+
+    navigator.clipboard.writeText(text).then(() => {
+        alert(`Risultati copiati in formato ${format.toUpperCase()}`);
+    });
+}
+
+function showHistory() {
+    alert('History coming soon!');
+}
+
+function saveToHistory() {
+    const history = JSON.parse(localStorage.getItem('query_history') || '[]');
+    history.unshift({
+        timestamp: new Date().toISOString(),
+        index: document.getElementById('qb-index').value,
+        time: document.getElementById('qb-time').value,
+        filters: currentFilters,
+        total: queryResults.total || 0
+    });
+    localStorage.setItem('query_history', JSON.stringify(history.slice(0, 10)));
+}
+
+function saveQuery() {
+    const name = prompt('Nome query:');
+    if (!name) return;
+
+    const query = {
+        name,
+        index: document.getElementById('qb-index').value,
+        time: document.getElementById('qb-time').value,
+        limit: document.getElementById('qb-limit').value,
+        filters: currentFilters
+    };
+
+    const saved = JSON.parse(localStorage.getItem('saved_queries') || '[]');
+    saved.push(query);
+    localStorage.setItem('saved_queries', JSON.stringify(saved));
+    alert('Query salvata!');
+}
+
+let currentPage = 1;
+const perPage = 50;
+
+function resetQuery() {
+    currentFilters = [];
+    renderFilters();
+    queryResults = null;
+    document.getElementById('qb-results').style.display = 'none';
+    document.getElementById('qb-export').disabled = true;
+    currentPage = 1;
+    updatePreview();
+}
+
+function changePage(delta) {
+    currentPage += delta;
+    executeQuery();
+}
+
+function updatePagination(data) {
+    const pagination = data.pagination;
+    const container = document.getElementById('pagination-container');
+    
+    if (!pagination || pagination.total_pages <= 1) {
+        container.style.display = 'none';
+        return;
+    }
+    
+    container.style.display = 'block';
+    document.getElementById('current-page').textContent = pagination.page;
+    document.getElementById('total-pages').textContent = pagination.total_pages;
+    document.getElementById('total-results').textContent = data.total;
+    
+    document.getElementById('prev-page').disabled = !pagination.has_prev;
+    document.getElementById('next-page').disabled = !pagination.has_next;
+}
+
+renderFilters();
+updatePreview();
+
+let queryMode = 'visual'; // 'visual' o 'dsl'
+
+function setQueryMode(mode) {
+    queryMode = mode;
+    
+    // Aggiorna bottoni
+    document.querySelectorAll('.query-mode-btn').forEach(btn => {
+        btn.classList.remove('active');
+        btn.style.background = '#21262d';
+        btn.style.color = '#c9d1d9';
+    });
+    
+    const activeBtn = document.getElementById(`mode-${mode}`);
+    activeBtn.classList.add('active');
+    activeBtn.style.background = '#238636';
+    activeBtn.style.color = 'white';
+    
+    // Mostra/nascondi sezioni
+    const visualSections = document.querySelectorAll('.qb-section:not(#dsl-editor):not(#presets-panel)');
+    const dslEditor = document.getElementById('dsl-editor');
+    const presetsPanel = document.getElementById('presets-panel');
+    
+    if (mode === 'visual') {
+        visualSections.forEach(section => section.style.display = 'block');
+        dslEditor.style.display = 'none';
+        presetsPanel.style.display = 'none';
+    } else {
+        visualSections.forEach(section => section.style.display = 'none');
+        dslEditor.style.display = 'block';
+        presetsPanel.style.display = 'none';
+    }
+}
+
+function formatDSL() {
+    const input = document.getElementById('dsl-input');
+    try {
+        const parsed = JSON.parse(input.value);
+        input.value = JSON.stringify(parsed, null, 2);
+        showValidation('✅ JSON formattato correttamente', 'success');
+    } catch (e) {
+        showValidation('❌ JSON non valido: ' + e.message, 'error');
+    }
+}
+
+function validateDSL() {
+    const input = document.getElementById('dsl-input');
+    try {
+        const parsed = JSON.parse(input.value);
+        
+        if (!parsed.query) {
+            showValidation('⚠️ Manca il campo "query" nel DSL', 'warning');
+            return;
+        }
+        
+        showValidation('✅ Query DSL valida', 'success');
+    } catch (e) {
+        showValidation('❌ JSON non valido: ' + e.message, 'error');
+    }
+}
+
+function showValidation(message, type) {
+    const validation = document.getElementById('dsl-validation');
+    validation.style.display = 'block';
+    validation.textContent = message;
+    
+    if (type === 'success') {
+        validation.style.background = 'rgba(35, 134, 54, 0.2)';
+        validation.style.color = '#3fb950';
+        validation.style.border = '1px solid #238636';
+    } else if (type === 'error') {
+        validation.style.background = 'rgba(218, 54, 51, 0.2)';
+        validation.style.color = '#f85149';
+        validation.style.border = '1px solid #da3633';
+    } else {
+        validation.style.background = 'rgba(210, 153, 34, 0.2)';
+        validation.style.color = '#d29922';
+        validation.style.border = '1px solid #d29922';
+    }
+    
+    setTimeout(() => {
+        validation.style.display = 'none';
+    }, 5000);
+}
+
+async function executeDSL() {
+    const input = document.getElementById('dsl-input');
+    const btn = event.target;
+    
+    try {
+        const dsl = JSON.parse(input.value);
+        
+        btn.disabled = true;
+        btn.textContent = '⏳ Esecuzione...';
+        
+        const response = await fetch('/api/query/execute-dsl', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                index: document.getElementById('qb-index').value,
+                dsl: dsl
+            })
+        });
+        
+        const data = await response.json();
+        
+        if (data.status === 'error') {
+            showValidation('❌ Errore: ' + data.error, 'error');
+            return;
+        }
+        
+        queryResults = data;
+        renderResults(data);
+        updatePagination(data);
+        document.getElementById('qb-results').style.display = 'block';
+        document.getElementById('qb-export').disabled = false;
+        
+        showValidation('✅ Query eseguita con successo', 'success');
+        
+    } catch (e) {
+        showValidation('❌ Errore: ' + e.message, 'error');
+    } finally {
+        btn.disabled = false;
+        btn.textContent = '▶ Esegui Query DSL';
+    }
+}
+
+function loadFromVisual() {
+    const dsl = {
+        query: {
+            bool: {
+                must: [
+                    { range: { "@timestamp": { gte: "now-24h" } } }
+                ]
+            }
+        },
+        size: parseInt(document.getElementById('qb-limit').value),
+        sort: [{ "@timestamp": { order: "desc" } }]
+    };
+    
+    // Aggiungi filtri correnti
+    currentFilters.forEach(f => {
+        if (f.operator === '=') {
+            dsl.query.bool.must.push({ term: { [f.field]: f.value } });
+        } else if (f.operator === '!=') {
+            dsl.query.bool.must.push({ bool: { must_not: [{ term: { [f.field]: f.value } }] } });
+        } else if (f.operator === 'contains') {
+            dsl.query.bool.must.push({ wildcard: { [f.field]: `*${f.value}*` } });
+        }
+    });
+    
+    document.getElementById('dsl-input').value = JSON.stringify(dsl, null, 2);
+    showValidation('✅ Query importata da Visual Builder', 'success');
+}
+
+</script>
 
 {% endblock %}

@@ -90,7 +90,7 @@ import requests
 from fastapi import Request, FastAPI, Depends
 from fastapi.templating import Jinja2Templates
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, HTMLResponse
 
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from fastapi import HTTPException, status
@@ -1141,6 +1141,11 @@ async def api_persona_heatmap():
     cached = api_throttle(cache_key, ttl=30)  # Cache per 30 secondi (heatmap pesante)
     if cached is not None:
         return cached
+    
+    # Estrai parametri paginazione
+    page = getattr(req, 'page', 1)
+    per_page = getattr(req, 'per_page', 50)
+    print(f"📄 Paginazione: page={page}, per_page={per_page}")
 
     import glob, json
 
@@ -2489,6 +2494,16 @@ class QueryRequest(BaseModel):
     time_range: str
     limit: int
     filters: List[QueryFilter]
+    page: int = 1
+    per_page: int = 50
+    page: int = 1
+    per_page: int = 50
+
+class DSLQueryRequest(BaseModel):
+    index: str
+    dsl: dict
+
+
 
 @app.post("/api/query/execute")
 async def execute_query(req: QueryRequest):
@@ -2541,9 +2556,15 @@ async def execute_query(req: QueryRequest):
             elif f.operator == "exists":
                 must_clauses.append({"exists": {"field": f.field}})
         
-        # Query DSL completa
+        # Query DSL completa con paginazione
+        # Estrai parametri paginazione (default: pagina 1, 50 risultati)
+        page = getattr(req, 'page', 1)
+        per_page = getattr(req, 'per_page', 50)
+
+        from_offset = (page - 1) * per_page
         dsl_query = {
-            "size": req.limit,
+            "from": from_offset,
+            "size": per_page,
             "query": {"bool": {"must": must_clauses}},
             "sort": [{"@timestamp": {"order": "desc"}}],
             "_source": ["@timestamp", "src_ip", "dest_ip", "src_port", "dest_port", 
@@ -2598,13 +2619,15 @@ async def execute_query(req: QueryRequest):
             "size": 0,
             "query": {"bool": {"must": must_clauses}},
             "aggs": {
-                "top_src_ips": {"terms": {"field": "src_ip", "size": 10}},
-                "top_dest_ips": {"terms": {"field": "dest_ip", "size": 10}},
+                "top_src_ips": {"terms": {"field": "src_ip.keyword", "size": 10}},
+                "top_dest_ips": {"terms": {"field": "dest_ip.keyword", "size": 10}},
                 "top_signatures": {"terms": {"field": "alert.signature.keyword", "size": 10}},
+                "top_event_types": {"terms": {"field": "event_type.keyword", "size": 10}},
                 "timeline": {
                     "date_histogram": {
                         "field": "@timestamp",
-                        "calendar_interval": "hour" if req.time_range in ["15m", "1h", "24h"] else "day"
+                        "calendar_interval": "hour" if req.time_range in ["15m", "1h", "24h"] else "day",
+                        "min_doc_count": 1
                     }
                 }
             }
@@ -2638,7 +2661,14 @@ async def execute_query(req: QueryRequest):
                 "top_signatures": top_signatures,
                 "time_range": req.time_range
             },
-            "timeline": timeline
+            "timeline": timeline,
+            "pagination": {
+                "page": page,
+                "per_page": per_page,
+                "total_pages": (total + per_page - 1) // per_page if total > 0 else 1,
+                "has_next": page * per_page < total,
+                "has_prev": page > 1
+            }
         })
         
     except Exception as e:
@@ -2647,6 +2677,89 @@ async def execute_query(req: QueryRequest):
         traceback.print_exc()
         return api_store(cache_key, {"status": "error", "error": str(e)})
 
+
+
+@app.post("/api/query/execute-dsl")
+async def execute_dsl_query(req: DSLQueryRequest):
+    """Esegue query DSL personalizzata su Elasticsearch"""
+    print(f"🔍 execute_dsl_query: index={req.index}")
+    
+    # Throttle
+    import hashlib
+    params_str = f"{req.index}_{str(req.dsl)}"
+    cache_key = f"execute_dsl_{hashlib.md5(params_str.encode()).hexdigest()[:16]}"
+    
+    cached = api_throttle(cache_key, ttl=30)
+    if cached is not None:
+        return cached
+    
+    try:
+        start_time = time.time()
+        
+        # Esegui query DSL direttamente
+        auth = (ELASTIC_USER, ELASTIC_PASS)
+        es_url = f"{ELASTIC_BASE}/{req.index}/_search"
+        
+        print(f"📡 Eseguo query DSL su {es_url}")
+        async with httpx.AsyncClient(verify=False, timeout=30.0) as client:
+            r = await client.post(es_url, json=req.dsl, auth=auth)
+            data = r.json()
+            
+            if r.status_code != 200:
+                print(f"❌ Errore Elastic: {data}")
+                return api_store(cache_key, {"status": "error", "error": data.get("error", {}).get("reason", "Errore Elastic")})
+        
+        # Processa risultati
+        hits = data.get("hits", {}).get("hits", [])
+        total = data.get("hits", {}).get("total", {}).get("value", 0)
+        took_ms = data.get("took", 0)
+        
+        # Estrai campi utili
+        results = []
+        for h in hits:
+            src = h.get("_source", {})
+            alert = src.get("alert", {})
+            geoip = src.get("geoip", {})
+            
+            results.append({
+                "@timestamp": src.get("@timestamp", ""),
+                "src_ip": src.get("src_ip", ""),
+                "dest_ip": src.get("dest_ip", ""),
+                "src_port": src.get("src_port", ""),
+                "dest_port": src.get("dest_port", ""),
+                "signature": alert.get("signature", ""),
+                "event_type": src.get("event_type", ""),
+                "proto": src.get("proto", ""),
+                "country": geoip.get("country_name", ""),
+                "hostname": src.get("hostname", ""),
+                "url": src.get("url", ""),
+                "user_agent": src.get("http", {}).get("user_agent", "")
+            })
+        
+        elapsed = round((time.time() - start_time) * 1000, 2)
+        
+        return api_store(cache_key, {
+            "status": "ok",
+            "dsl": req.dsl,
+            "total": total,
+            "took_ms": took_ms,
+            "elapsed_ms": elapsed,
+            "hits": results,
+            "timeline": [],
+            "pagination": {
+                "page": 1,
+                "per_page": len(results),
+                "total_pages": 1,
+                "has_next": False,
+                "has_prev": False
+            }
+        })
+        
+    except Exception as e:
+        print(f"❌ ERRORE in execute_dsl_query: {type(e).__name__}: {e}")
+        import traceback
+        traceback.print_exc()
+        return api_store(cache_key, {"status": "error", "error": str(e)})
 
 @app.get("/commands")
 async def commands_page(request: Request):
@@ -4476,3 +4589,8 @@ async def get_actor_evolution(actor_id: str, hours: int = 72):
 
 
 # ============================================================
+
+@app.get("/query", response_class=HTMLResponse)
+async def query_soc_page(request: Request):
+    """Query Builder SOC-grade"""
+    return templates.TemplateResponse("query_soc.html", {"request": request})
