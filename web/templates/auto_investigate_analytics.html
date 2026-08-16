@@ -321,7 +321,10 @@ function showTab(tabName) {
     event.target.classList.add('active');
     
     // Load data for tab
-    if (tabName === 'trends') loadTrends();
+    if (tabName === 'trends') {
+        loadTrends();
+        loadBehavioralTrend();
+    }
     if (tabName === 'health') loadHealth();
     if (tabName === 'settings') loadSettings();
 }
@@ -415,20 +418,87 @@ async function loadPipelinesTrend() {
     }
 }
 
+let behavioralChart = null;  // Riferimento al chart per poterlo distruggere
+
 async function loadBehavioralTrend() {
-    const ip = document.getElementById('behavioralIPFilter').value || 'all';
+    console.log('🔍 loadBehavioralTrend chiamata');
+    const ipInput = document.getElementById('behavioralIPFilter');
+    console.log('Input field:', ipInput);
+    if (!ipInput) {
+        console.error('❌ Input field non trovato!');
+        return;
+    }
+    const ip = ipInput.value.trim();
+    console.log('IP value:', ip);
     
-    try {
-        const response = await fetch(`/auto-investigate/api/analytics/behavioral/trend?target=${ip}&days=7`);
-        const result = await response.json();
+    // Se IP è vuoto, mostra messaggio
+    if (!ip) {
+        console.log('📝 IP vuoto, mostro messaggio');
+        const canvas = document.getElementById('behavioralTrendChart');
+        console.log('Canvas per messaggio:', canvas);
+        console.log('Canvas dimensions:', canvas.width, 'x', canvas.height);
         
+        // Distruggi chart esistente se c'è
+        if (behavioralChart) {
+            behavioralChart.destroy();
+            behavioralChart = null;
+        }
+        
+        const ctx = canvas.getContext('2d');
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.font = '16px Arial';
+        ctx.fillStyle = '#8b949e';
+        ctx.textAlign = 'center';
+        ctx.fillText('Inserisci un IP e clicca Aggiorna', canvas.width / 2, canvas.height / 2);
+        console.log('✅ Messaggio mostrato');
+        return;
+    }
+
+    try {
+        const url = `/auto-investigate/api/analytics/behavioral/trend?target=${encodeURIComponent(ip)}&days=7`;
+        console.log('🌐 Fetching:', url);
+        const response = await fetch(url);
+        const result = await response.json();
+        console.log('📦 API Response:', result);
+
         if (!result.success) throw new Error(result.error);
         
         const data = result.data;
-        const labels = data.map(d => d.timestamp);
         
-        const ctx = document.getElementById('behavioralTrendChart').getContext('2d');
-        new Chart(ctx, {
+        if (!data || data.length === 0) {
+            const ctx = document.getElementById('behavioralTrendChart').getContext('2d');
+            ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+            ctx.font = '16px Arial';
+            ctx.fillStyle = '#8b949e';
+            ctx.textAlign = 'center';
+            ctx.fillText('Nessun dato disponibile per questo IP', ctx.canvas.width / 2, ctx.canvas.height / 2);
+            return;
+        }
+        
+        const labels = data.map(d => d.timestamp);
+
+        const canvas = document.getElementById('behavioralTrendChart');
+        console.log('Canvas:', canvas);
+        console.log('Canvas dimensions:', canvas.width, 'x', canvas.height);
+        console.log('Canvas offsetWidth:', canvas.offsetWidth);
+        if (!canvas) {
+            console.error('❌ Canvas non trovato!');
+            return;
+        }
+        if (canvas.offsetWidth === 0) {
+            console.error('❌ Canvas non visibile (width=0)!');
+            return;
+        }
+        
+        // Distruggi il chart precedente se esiste
+        if (behavioralChart) {
+            console.log('🗑️ Destroying previous chart');
+            behavioralChart.destroy();
+        }
+        
+        const ctx = canvas.getContext('2d');
+        console.log('🎨 Creating Chart with', data.length, 'data points');
+        behavioralChart = new Chart(ctx, {
             type: 'line',
             data: {
                 labels: labels,
@@ -643,5 +713,6 @@ document.getElementById('settingsForm').addEventListener('submit', async (e) => 
 // INIT
 // ============================================================
 loadTrends();
+loadBehavioralTrend();
 </script>
 {% endblock %}

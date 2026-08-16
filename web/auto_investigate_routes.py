@@ -662,7 +662,7 @@ async def get_behavioral_trend(target: str = None, days: int = 7):
                 for entry in entries[-10:]:  # Ultimi 10 record
                     result.append({
                         "ip": ip,
-                        "timestamp": entry.get("timestamp", ""),
+                        "timestamp": entry.get("timestamp", "") or entry.get("ts", ""),
                         "instability_score": entry.get("instability_score", 0),
                         "psi": entry.get("psi", 100),
                         "risk_score": entry.get("risk_score", 0)
@@ -673,7 +673,7 @@ async def get_behavioral_trend(target: str = None, days: int = 7):
             entries = drift_data.get(target, [])
             result = [
                 {
-                    "timestamp": entry.get("timestamp", ""),
+                    "timestamp": entry.get("timestamp", "") or entry.get("ts", ""),
                     "instability_score": entry.get("instability_score", 0),
                     "psi": entry.get("psi", 100),
                     "risk_score": entry.get("risk_score", 0)
