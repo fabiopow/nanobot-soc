@@ -6,17 +6,20 @@
     <p style="color: #8b949e; margin-bottom: 30px;">Configurazione alert Telegram Threat Tracking</p>
 
     <!-- MASTER TOGGLE -->
-    <div style="background: #161b22; padding: 20px; border-radius: 8px; margin-bottom: 20px; border: 2px solid #58a6ff;">
+    <div style="background: linear-gradient(135deg, #161b22 0%, #1c2128 100%); padding: 24px; border-radius: 12px; margin-bottom: 20px; border: 2px solid #58a6ff; box-shadow: 0 4px 12px rgba(88, 166, 255, 0.2);">
         <div style="display: flex; justify-content: space-between; align-items: center;">
             <div>
-                <h2 style="color: #58a6ff; margin: 0;">🔔 Master Switch</h2>
-                <p style="color: #8b949e; margin: 5px 0 0 0;">Abilita/disabilita tutti gli alert Telegram</p>
+                <h2 style="color: #58a6ff; margin: 0; font-size: 24px;">🔔 Master Switch</h2>
+                <p style="color: #8b949e; margin: 8px 0 0 0; font-size: 14px;">Abilita/disabilita tutti gli alert Telegram</p>
             </div>
-            <label style="position: relative; display: inline-block; width: 60px; height: 34px;">
-                <input type="checkbox" id="master-toggle" style="opacity: 0; width: 0; height: 0;">
-                <span style="position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0; background-color: #ccc; transition: .4s; border-radius: 34px;" onclick="toggleMaster()"></span>
-                <span style="position: absolute; height: 26px; width: 26px; left: 4px; bottom: 4px; background-color: white; transition: .4s; border-radius: 50%;" id="master-slider"></span>
-            </label>
+            <div style="display: flex; align-items: center; gap: 16px;">
+                <span id="master-status-text" style="font-size: 16px; font-weight: 600; color: #8b949e; text-transform: uppercase; letter-spacing: 1px;">OFF</span>
+                <label style="position: relative; display: inline-block; width: 80px; height: 40px; cursor: pointer;">
+                    <input type="checkbox" id="master-toggle" style="opacity: 0; width: 0; height: 0;" onchange="handleMasterToggle()">
+                    <span style="position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0; background-color: #30363d; transition: .4s; border-radius: 40px; box-shadow: inset 0 2px 4px rgba(0,0,0,0.3);"></span>
+                    <span style="position: absolute; height: 32px; width: 32px; left: 4px; bottom: 4px; background-color: white; transition: .4s; border-radius: 50%; box-shadow: 0 2px 8px rgba(0,0,0,0.3);" id="master-slider"></span>
+                </label>
+            </div>
         </div>
     </div>
 
@@ -174,13 +177,33 @@ async function loadSettings() {
 }
 
 function updateSlider(checked, slider) {
+    const statusText = document.getElementById('master-status-text');
     if (checked) {
-        slider.style.transform = 'translateX(26px)';
+        slider.style.transform = 'translateX(36px)';
         slider.parentElement.style.backgroundColor = '#238636';
+        if (statusText) {
+            statusText.textContent = 'ON';
+            statusText.style.color = '#238636';
+        }
     } else {
         slider.style.transform = 'translateX(0)';
-        slider.parentElement.style.backgroundColor = '#ccc';
+        slider.parentElement.style.backgroundColor = '#30363d';
+        if (statusText) {
+            statusText.textContent = 'OFF';
+            statusText.style.color = '#8b949e';
+        }
     }
+}
+
+function handleMasterToggle() {
+    const toggle = document.getElementById('master-toggle');
+    const slider = document.getElementById('master-slider');
+    
+    // Legge lo stato attuale dal checkbox (già aggiornato dal browser)
+    updateSlider(toggle.checked, slider);
+    
+    // Salva automaticamente dopo il toggle
+    saveSettings();
 }
 
 function toggleMaster() {
@@ -188,6 +211,9 @@ function toggleMaster() {
     const slider = document.getElementById('master-slider');
     toggle.checked = !toggle.checked;
     updateSlider(toggle.checked, slider);
+    
+    // Salva automaticamente dopo il toggle
+    saveSettings();
 }
 
 async function saveSettings() {
