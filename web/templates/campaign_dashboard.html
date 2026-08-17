@@ -44,6 +44,25 @@
 
     .camp-empty { text-align: center; padding: 60px 20px; color: #8b949e; background: #161b22; border-radius: 8px; border: 1px dashed #30363d; }
     .camp-empty-icon { font-size: 3em; margin-bottom: 15px; opacity: 0.5; }
+
+.camp-stat-card.clickable {
+    cursor: pointer;
+    transition: all 0.3s ease;
+}
+
+.camp-stat-card.clickable:hover {
+    transform: translateY(-4px);
+    box-shadow: 0 8px 16px rgba(0, 0, 0, 0.4);
+    border-color: #58a6ff;
+}
+
+.camp-stat-card.clickable.active-filter {
+    background: rgba(88, 166, 255, 0.1);
+    border-color: #58a6ff;
+    box-shadow: 0 0 20px rgba(88, 166, 255, 0.3);
+}
+
+
 </style>
 
 <div class="camp-container">
@@ -51,19 +70,19 @@
     <p class="camp-subtitle">Visualizzazione avanzata delle campagne attive, profiling degli attori e mappatura MITRE ATT&CK</p>
 
     <div class="camp-stats" id="stats">
-        <div class="camp-stat-card">
+        <div class="camp-stat-card clickable" onclick="filterCampaigns('active')" id="card-active">
             <div class="camp-stat-label">Campagne Attive (7 giorni)</div>
             <div class="camp-stat-value" id="total-campaigns">-</div>
         </div>
-        <div class="camp-stat-card" style="border-left-color: #f85149;">
+        <div class="camp-stat-card clickable" style="border-left-color: #f85149;" onclick="filterCampaigns('critical')" id="card-critical">
             <div class="camp-stat-label">Severità CRITICAL</div>
             <div class="camp-stat-value" id="critical-count">-</div>
         </div>
-        <div class="camp-stat-card" style="border-left-color: #d29922;">
+        <div class="camp-stat-card clickable" style="border-left-color: #d29922;" onclick="filterCampaigns('actors')" id="card-actors">
             <div class="camp-stat-label">Attori Unici Rilevati</div>
             <div class="camp-stat-value" id="unique-actors">-</div>
         </div>
-        <div class="camp-stat-card" style="border-left-color: #58a6ff;">
+        <div class="camp-stat-card clickable" onclick="filterCampaigns('mitre')" id="card-mitre">
             <div class="camp-stat-label">Tecniche MITRE Coinvolte</div>
             <div class="camp-stat-value" id="mitre-count">-</div>
         </div>
@@ -176,5 +195,100 @@
 
     loadData();
     setInterval(loadData, 30000); // Aggiorna ogni 30 secondi
+
+let currentFilter = null;
+
+function filterCampaigns(filterType) {
+    console.log('🔍 Filter clicked:', filterType);
+    
+    // TOGGLE: se clicchi la card già attiva, torna a default
+    if (currentFilter === filterType) {
+        console.log('↩️ Toggle OFF - ritorno a vista default');
+        clearFilter();
+        return;
+    }
+    
+    // Rimuovi active da tutte le card
+    document.querySelectorAll('.camp-stat-card').forEach(card => {
+        card.classList.remove('active-filter');
+    });
+    
+    // Aggiungi active alla card cliccata
+    const card = document.getElementById(`card-${filterType}`);
+    if (card) {
+        card.classList.add('active-filter');
+    }
+    
+    currentFilter = filterType;
+    
+    // Applica filtro
+    loadCampaignsWithFilter(filterType);
+}
+
+async function loadCampaignsWithFilter(filterType) {
+    try {
+        // Usa lo stesso endpoint di loadData
+        const response = await fetch('/api/campaigns/active');
+        const data = await response.json();
+        let campaigns = data.campaigns || [];
+        
+        console.log('📊 Total campaigns loaded:', campaigns.length);
+        
+        // Applica filtro lato client
+        switch(filterType) {
+            case 'active':
+                // Vista default = tutte le campagne
+                console.log('🔍 Filter: default view (all campaigns)');
+                break;
+                
+            case 'critical':
+                campaigns = campaigns.filter(c => c.severity === 'CRITICAL');
+                console.log('🔍 Filter: critical campaigns:', campaigns.length);
+                break;
+                
+            case 'actors':
+                // Raggruppa per attore unico
+                const uniqueActors = new Set(campaigns.map(c => c.actor_name));
+                console.log('🔍 Filter: unique actors:', uniqueActors.size);
+                // Mostra solo campagne con attori unici
+                campaigns = campaigns.filter((c, index, arr) => 
+                    arr.findIndex(x => x.actor_name === c.actor_name) === index
+                );
+                break;
+                
+            case 'mitre':
+                campaigns = campaigns.filter(c => 
+                    c.mitre_techniques && c.mitre_techniques.length > 0
+                );
+                console.log('🔍 Filter: campaigns with MITRE:', campaigns.length);
+                break;
+                
+            default:
+                console.log('🔍 No filter applied');
+        }
+        
+        // Aggiorna la variabile globale e re-renderizza
+        allCampaigns = campaigns;
+        renderContent();
+        
+    } catch (error) {
+        console.error('❌ Error loading campaigns:', error);
+    }
+}
+
+function clearFilter() {
+    console.log('↩️ Clearing filter - vista default');
+    
+    currentFilter = null;
+    
+    // Rimuovi active da tutte le card
+    document.querySelectorAll('.camp-stat-card').forEach(card => {
+        card.classList.remove('active-filter');
+    });
+    
+    // Ricarica tutte le campagne
+    loadData();
+}
+
 </script>
 {% endblock %}
