@@ -2,13 +2,13 @@ import os
 import pickle
 import logging
 import numpy as np
+import sqlite3
+import json
 from datetime import datetime
 from pathlib import Path
 from sklearn.ensemble import GradientBoostingClassifier
 from sklearn.model_selection import train_test_split
 from sklearn.metrics import accuracy_score, confusion_matrix
-
-from modules.phishing_db import PhishingDB
 
 logger = logging.getLogger(__name__)
 
@@ -60,75 +60,112 @@ class PhishingMLClassifier:
 
     def extract_features(self, analysis):
         """Estrai 10 features da analisi"""
-        url_info = analysis.get('url_info', {})
-        scoring = analysis.get('scoring', {})
-        enrichment = analysis.get('enrichment', {})
-        brand_check = analysis.get('brand_check', {})
-        
-        domain = url_info.get('domain', '')
-        
-        features = [
-            scoring.get('score', 0),
-            len(domain),
-            enrichment.get('domain_age_days', 0),
-            1 if enrichment.get('tls_valid') else 0,
-            enrichment.get('ti_hits', 0),
-            1 if brand_check.get('brand_impersonation') else 0,
-            len([f for f in scoring.get('factors', []) if 'keyword' in f.lower()]),
-            len(brand_check.get('matched_brands', [])),
-            1 if brand_check.get('has_homoglyphs') else 0,
-            1 if url_info.get('tld') in ['.tk', '.ml', '.ga', '.cf', '.gq'] else 0
-        ]
-        
-        return np.array(features).reshape(1, -1)
+        try:
+            url_info = analysis.get('url_info', {}) or {}
+            scoring = analysis.get('scoring', {}) or {}
+            enrichment = analysis.get('enrichment', {}) or {}
+            brand_check = analysis.get('brand_check', {}) or {}
+            
+            domain = url_info.get('domain', '') or ''
+            
+            features = [
+                float(scoring.get('score', 0)),
+                float(len(domain)),
+                float(enrichment.get('domain_age_days', 0) or 0),
+                1.0 if enrichment.get('tls_valid') else 0.0,
+                float(enrichment.get('ti_hits', 0) or 0),
+                1.0 if brand_check.get('brand_impersonation') else 0.0,
+                float(len([f for f in (scoring.get('factors', []) or []) if 'keyword' in str(f).lower()])),
+                float(len(brand_check.get('matched_brands', []) or [])),
+                1.0 if brand_check.get('has_homoglyphs') else 0.0,
+                1.0 if (url_info.get('tld', '') or '') in ['.tk', '.ml', '.ga', '.cf', '.gq'] else 0.0
+            ]
+            
+            return np.array(features).reshape(1, -1)
+        except Exception as e:
+            logger.error(f"Errore extract_features: {e}")
+            # Ritorna features di default
+            return np.array([0.0] * 10).reshape(1, -1)
 
-    def train(self, min_samples=20):
-        """Addestra modello su dati storici"""
-        db = PhishingDB()
-        analyses = db.get_analyses(limit=1000)
+    def train(self, min_samples=10):
+        """Addestra modello su dati storici da phishing_history.db"""
+        db_path = Path('/opt/nanobot/data/phishing_history.db')
         
-        if len(analyses) < min_samples:
-            logger.warning(f"Dati insufficienti per training ({len(analyses)} < {min_samples})")
+        if not db_path.exists():
+            logger.error(f"Database non trovato: {db_path}")
             return False
         
-        X = []
-        y = []
-        
-        for analysis in analyses:
-            verdict = analysis.get('scoring', {}).get('verdict', 'UNKNOWN')
-            if verdict in ['PHISHING', 'SAFE']:
-                features = self.extract_features(analysis)
-                X.append(features[0])
-                y.append(1 if verdict == 'PHISHING' else 0)
-        
-        if len(X) < min_samples:
-            logger.warning(f"Samples validi insufficienti ({len(X)} < {min_samples})")
+        try:
+            conn = sqlite3.connect(str(db_path))
+            conn.row_factory = sqlite3.Row
+            c = conn.cursor()
+            
+            # Carica analisi con full_analysis JSON
+            c.execute("SELECT id, full_analysis FROM phishing_analyses WHERE full_analysis IS NOT NULL LIMIT 1000")
+            rows = c.fetchall()
+            conn.close()
+            
+            logger.info(f"Caricati {len(rows)} records dal database")
+            
+            if len(rows) < min_samples:
+                logger.warning(f"Dati insufficienti per training ({len(rows)} < {min_samples})")
+                return False
+            
+            X = []
+            y = []
+            errors = 0
+            
+            for row in rows:
+                try:
+                    analysis = json.loads(row['full_analysis'])
+                    verdict = analysis.get('scoring', {}).get('verdict', 'UNKNOWN')
+                    
+                    if verdict in ['PHISHING', 'SAFE']:
+                        features = self.extract_features(analysis)
+                        X.append(features[0])
+                        y.append(1 if verdict == 'PHISHING' else 0)
+                except Exception as e:
+                    errors += 1
+                    if errors <= 5:  # Log solo primi 5 errori
+                        logger.debug(f"Errore parsing record {row['id']}: {e}")
+                    continue
+            
+            logger.info(f"Parsing completato: {len(X)} samples validi, {errors} errori")
+            
+            if len(X) < min_samples:
+                logger.warning(f"Samples validi insufficienti ({len(X)} < {min_samples})")
+                return False
+            
+            X = np.array(X)
+            y = np.array(y)
+            
+            logger.info(f"Training su {len(X)} samples ({sum(y)} PHISHING, {len(y)-sum(y)} SAFE)")
+            
+            X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42)
+            
+            self.model = GradientBoostingClassifier(
+                n_estimators=100,
+                learning_rate=0.1,
+                max_depth=3,
+                random_state=42
+            )
+            
+            self.model.fit(X_train, y_train)
+            
+            y_pred = self.model.predict(X_test)
+            self.accuracy = accuracy_score(y_test, y_pred)
+            self.confusion_matrix = confusion_matrix(y_test, y_pred).tolist()
+            
+            self.last_trained_at = datetime.now().isoformat()
+            self.is_trained = True
+            self._save_model()
+            
+            logger.info(f"✅ Modello addestrato: accuracy={self.accuracy:.3f}, samples={len(X)}")
+            return True
+            
+        except Exception as e:
+            logger.error(f"Errore training: {e}", exc_info=True)
             return False
-        
-        X = np.array(X)
-        y = np.array(y)
-        
-        X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42)
-        
-        self.model = GradientBoostingClassifier(
-            n_estimators=100,
-            learning_rate=0.1,
-            max_depth=3,
-            random_state=42
-        )
-        
-        self.model.fit(X_train, y_train)
-        
-        y_pred = self.model.predict(X_test)
-        self.accuracy = accuracy_score(y_test, y_pred)
-        self.confusion_matrix = confusion_matrix(y_test, y_pred).tolist()
-        
-        self.last_trained_at = datetime.now().isoformat()
-        self.is_trained = True
-        self._save_model()
-        
-        logger.info(f"Modello addestrato: accuracy={self.accuracy:.3f}, samples={len(X)}")
-        return True
 
     def predict(self, analysis):
         """Predici probabilità phishing"""
