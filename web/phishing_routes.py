@@ -555,6 +555,19 @@ async def get_rate_limit_info(request: Request):
     })
 
 
+
+@router.get("/phishing/ml", response_class=HTMLResponse)
+async def phishing_ml_dashboard(request: Request):
+    """Dashboard Machine Learning"""
+    try:
+        return templates.TemplateResponse(
+            "phishing_ml.html",
+            {"request": request}
+        )
+    except Exception as e:
+        logger.error(f"[PHISHING] ML dashboard error: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(e))
+
 # ═══════════════════════════════════════════════════════════════
 # MACHINE LEARNING
 # ═══════════════════════════════════════════════════════════════
