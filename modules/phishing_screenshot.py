@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """
 ═══════════════════════════════════════════════════════════════
-📸 PHISHING SCREENSHOT ENGINE
+📸 PHISHING SCREENSHOT ENGINE (ASYNC)
 ═══════════════════════════════════════════════════════════════
 Cattura screenshot di siti sospetti per evidenza forense.
-Usa Playwright in modalità headless.
+Usa Playwright ASYNC API (compatibile con FastAPI asyncio).
 ═══════════════════════════════════════════════════════════════
 """
 
@@ -21,14 +21,14 @@ EVIDENCE_DIR.mkdir(parents=True, exist_ok=True)
 
 
 class ScreenshotEngine:
-    """Engine per screenshot di siti sospetti"""
+    """Engine per screenshot di siti sospetti (async)"""
     
     def __init__(self, timeout: int = 15000):
         self.timeout = timeout
     
-    def capture(self, url: str, full_page: bool = True) -> Optional[Dict]:
+    async def capture(self, url: str, full_page: bool = True) -> Optional[Dict]:
         """
-        Cattura screenshot di un URL.
+        Cattura screenshot di un URL (async).
         
         Returns:
             Dict con path, metadata, oppure None se fallito
@@ -37,7 +37,7 @@ class ScreenshotEngine:
             url = 'http://' + url
         
         try:
-            from playwright.sync_api import sync_playwright
+            from playwright.async_api import async_playwright
             
             # Genera filename unico basato su URL + timestamp
             url_hash = hashlib.md5(url.encode()).hexdigest()[:8]
@@ -47,30 +47,30 @@ class ScreenshotEngine:
             
             logger.info(f"[SCREENSHOT] Cattura {url}")
             
-            with sync_playwright() as p:
-                browser = p.chromium.launch(
+            async with async_playwright() as p:
+                browser = await p.chromium.launch(
                     headless=True,
                     args=['--no-sandbox', '--disable-dev-shm-usage']
                 )
                 
-                context = browser.new_context(
+                context = await browser.new_context(
                     viewport={'width': 1920, 'height': 1080},
                     user_agent='Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
                 )
                 
-                page = context.new_page()
+                page = await context.new_page()
                 
                 # Naviga con timeout
                 try:
-                    page.goto(url, timeout=self.timeout, wait_until='domcontentloaded')
-                    page.wait_for_timeout(2000)  # Aspetta 2s per rendering
+                    await page.goto(url, timeout=self.timeout, wait_until='domcontentloaded')
+                    await page.wait_for_timeout(2000)  # Aspetta 2s per rendering
                     
                     # Cattura screenshot
-                    page.screenshot(path=str(filepath), full_page=full_page)
+                    await page.screenshot(path=str(filepath), full_page=full_page)
                     
                     # Raccogli metadata
                     metadata = {
-                        'title': page.title(),
+                        'title': await page.title(),
                         'final_url': page.url,
                         'status': 'success',
                         'timestamp': datetime.now().isoformat(),
@@ -81,7 +81,7 @@ class ScreenshotEngine:
                     logger.warning(f"[SCREENSHOT] Navigation warning: {nav_err}")
                     # Prova comunque a catturare quello che c'è
                     try:
-                        page.screenshot(path=str(filepath), full_page=False)
+                        await page.screenshot(path=str(filepath), full_page=False)
                         metadata = {
                             'title': 'Navigation failed',
                             'final_url': url,
@@ -94,8 +94,8 @@ class ScreenshotEngine:
                         raise nav_err
                 
                 finally:
-                    context.close()
-                    browser.close()
+                    await context.close()
+                    await browser.close()
             
             result = {
                 'path': str(filepath),

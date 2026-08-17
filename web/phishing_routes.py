@@ -262,7 +262,7 @@ async def take_screenshot(request: Request):
             return JSONResponse(status_code=400, content={"status": "error", "error": "URL richiesto"})
         
         engine = get_screenshot_engine()
-        result = engine.capture(url)
+        result = await engine.capture(url)
         
         if result.get('success'):
             return JSONResponse(content={"status": "ok", "screenshot": result})
@@ -303,7 +303,7 @@ async def generate_report(request: Request):
         screenshot_path = None
         if url:
             engine = get_screenshot_engine()
-            screenshot_result = engine.capture(url)
+            screenshot_result = await engine.capture(url)
             if screenshot_result.get('success'):
                 screenshot_path = screenshot_result['path']
         
