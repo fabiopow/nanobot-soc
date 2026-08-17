@@ -714,6 +714,19 @@ class PhishingAnalyzer:
 
         logger.info(f"[ANTI-PHISHING] Analysis completed: score={scoring['score']}, verdict={scoring['verdict']}, elapsed={elapsed:.0f}ms{' [AUTO-BANNED]' if auto_ban_reason else ''}")
         
+
+        # 8. FASE 6A.2: Monitor per alert Telegram
+        try:
+            from modules.phishing_monitor import get_phishing_monitor
+            monitor = get_phishing_monitor()
+            alert_reason = monitor.process_analysis(analysis)
+            if alert_reason:
+                analysis['alert_sent'] = True
+                analysis['alert_reason'] = alert_reason
+        except Exception as e:
+            import logging
+            logging.getLogger("anti_phishing").debug(f"Monitor check failed: {e}")
+
         return analysis
     
     def _save_analysis(self, analysis: Dict):
