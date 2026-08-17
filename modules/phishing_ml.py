@@ -1,280 +1,191 @@
-#!/usr/bin/env python3
-"""
-═══════════════════════════════════════════════════════════════
-🤖 PHISHING ML CLASSIFIER - Classificatore pattern avanzati
-═══════════════════════════════════════════════════════════════
-Classificatore ML basato su pattern storici:
-• GradientBoosting per classificazione binaria (phishing vs safe)
-• Features: score, enrichment, brand_check, url_info
-• Training automatico su phishing_history.db
-• Predizione come fattore aggiuntivo nello scoring
-═══════════════════════════════════════════════════════════════
-"""
-
-import sqlite3
-import json
+import os
+import pickle
 import logging
-from pathlib import Path
-from datetime import datetime
-from typing import Dict, List, Optional, Tuple
 import numpy as np
+from datetime import datetime
+from pathlib import Path
+from sklearn.ensemble import GradientBoostingClassifier
+from sklearn.model_selection import train_test_split
+from sklearn.metrics import accuracy_score, confusion_matrix
 
-logger = logging.getLogger("phishing_ml")
+from modules.phishing_db import PhishingDB
 
+logger = logging.getLogger(__name__)
 
 class PhishingMLClassifier:
-    """Classificatore ML per phishing"""
-    
-    def __init__(self, model_path: str = "/opt/nanobot/data/phishing_ml_model.pkl"):
+    def __init__(self, model_path="data/phishing_ml_model.pkl"):
         self.model_path = Path(model_path)
-        self.db_path = Path("/opt/nanobot/data/phishing_history.db")
         self.model = None
-        self.feature_names = []
         self.is_trained = False
-    
-    def extract_features(self, analysis: Dict) -> np.ndarray:
-        """
-        Estrai features numeriche dall'analisi.
-        
-        Features:
-        1. score: punteggio base
-        2. domain_length: lunghezza dominio
-        3. domain_age_days: età dominio (0 se non disponibile)
-        4. tls_valid: 1 se valido, 0 altrimenti
-        5. ti_hits: numero feed TI
-        6. brand_impersonation: 1 se detected
-        7. num_keywords_suspicious: numero keyword sospette
-        8. num_matched_brands: numero brand matched
-        9. has_homoglyphs: 1 se omografi trovati
-        10. tld_suspicious: 1 se TLD sospetto
-        """
+        self.last_trained_at = None
+        self.feature_names = [
+            'score', 'domain_length', 'domain_age_days', 'tls_valid',
+            'ti_hits', 'brand_impersonation', 'num_keywords',
+            'num_matched_brands', 'has_homoglyphs', 'tld_suspicious'
+        ]
+        self.confusion_matrix = None
+        self.accuracy = None
+        self._load_model()
+
+    def _load_model(self):
+        """Carica modello da disco se esiste"""
+        if self.model_path.exists():
+            try:
+                with open(self.model_path, 'rb') as f:
+                    data = pickle.load(f)
+                    self.model = data['model']
+                    self.last_trained_at = data.get('last_trained_at')
+                    self.confusion_matrix = data.get('confusion_matrix')
+                    self.accuracy = data.get('accuracy')
+                    self.is_trained = True
+                    logger.info(f"Modello ML caricato (trained: {self.last_trained_at})")
+            except Exception as e:
+                logger.error(f"Errore caricamento modello: {e}")
+
+    def _save_model(self):
+        """Salva modello su disco con metadata"""
+        try:
+            data = {
+                'model': self.model,
+                'last_trained_at': self.last_trained_at,
+                'confusion_matrix': self.confusion_matrix,
+                'accuracy': self.accuracy
+            }
+            self.model_path.parent.mkdir(parents=True, exist_ok=True)
+            with open(self.model_path, 'wb') as f:
+                pickle.dump(data, f)
+            logger.info(f"Modello ML salvato in {self.model_path}")
+        except Exception as e:
+            logger.error(f"Errore salvataggio modello: {e}")
+
+    def extract_features(self, analysis):
+        """Estrai 10 features da analisi"""
+        url_info = analysis.get('url_info', {})
         scoring = analysis.get('scoring', {})
         enrichment = analysis.get('enrichment', {})
         brand_check = analysis.get('brand_check', {})
-        url_info = analysis.get('url_info', {})
         
-        # Feature 1: Score
-        score = scoring.get('score', 0)
-        
-        # Feature 2: Domain length
         domain = url_info.get('domain', '')
-        domain_length = len(domain)
-        
-        # Feature 3: Domain age
-        domain_age = enrichment.get('domain_age_days')
-        domain_age_days = domain_age if domain_age is not None else 365  # Default 1 anno
-        
-        # Feature 4: TLS valid
-        tls_valid = 1 if enrichment.get('tls_valid') else 0
-        
-        # Feature 5: TI hits
-        ti_hits = enrichment.get('ti_hits', 0)
-        
-        # Feature 6: Brand impersonation
-        brand_impersonation = 1 if brand_check.get('impersonation_detected') else 0
-        
-        # Feature 7: Keyword sospette
-        factors = scoring.get('factors', [])
-        num_keywords = sum(1 for f in factors if 'keyword' in f.lower())
-        
-        # Feature 8: Matched brands
-        matched_brands = brand_check.get('matched_brands', [])
-        num_matched_brands = len(matched_brands)
-        
-        # Feature 9: Homoglyphs
-        has_homoglyphs = 1 if brand_check.get('homoglyphs_found') else 0
-        
-        # Feature 10: TLD sospetto
-        tld = url_info.get('tld', '')
-        suspicious_tlds = ['.tk', '.ml', '.ga', '.cf', '.gq', '.zip', '.mov']
-        tld_suspicious = 1 if any(tld.endswith(st) for st in suspicious_tlds) else 0
         
         features = [
-            score,
-            domain_length,
-            domain_age_days,
-            tls_valid,
-            ti_hits,
-            brand_impersonation,
-            num_keywords,
-            num_matched_brands,
-            has_homoglyphs,
-            tld_suspicious
+            scoring.get('score', 0),
+            len(domain),
+            enrichment.get('domain_age_days', 0),
+            1 if enrichment.get('tls_valid') else 0,
+            enrichment.get('ti_hits', 0),
+            1 if brand_check.get('brand_impersonation') else 0,
+            len([f for f in scoring.get('factors', []) if 'keyword' in f.lower()]),
+            len(brand_check.get('matched_brands', [])),
+            1 if brand_check.get('has_homoglyphs') else 0,
+            1 if url_info.get('tld') in ['.tk', '.ml', '.ga', '.cf', '.gq'] else 0
         ]
         
         return np.array(features).reshape(1, -1)
-    
-    def train(self) -> bool:
-        """
-        Addestra il modello sui dati storici.
+
+    def train(self, min_samples=20):
+        """Addestra modello su dati storici"""
+        db = PhishingDB()
+        analyses = db.get_analyses(limit=1000)
         
-        Returns:
-            True se training completato con successo
-        """
-        try:
-            from sklearn.ensemble import GradientBoostingClassifier
-            from sklearn.model_selection import train_test_split
-            from sklearn.metrics import accuracy_score
-            import joblib
-            
-            logger.info("[ML] Inizio training su dati storici...")
-            
-            # Carica dati da DB
-            if not self.db_path.exists():
-                logger.warning("[ML] Database non trovato")
-                return False
-            
-            conn = sqlite3.connect(self.db_path)
-            c = conn.cursor()
-            
-            c.execute("""
-                SELECT full_analysis, verdict
-                FROM phishing_analyses
-                WHERE verdict IN ('PHISHING', 'SAFE')
-                LIMIT 1000
-            """)
-            
-            rows = c.fetchall()
-            conn.close()
-            
-            if len(rows) < 10:
-                logger.warning(f"[ML] Dati insufficienti per training ({len(rows)} righe)")
-                return False
-            
-            logger.info(f"[ML] Caricati {len(rows)} samples per training")
-            
-            # Estrai features e labels
-            X = []
-            y = []
-            
-            for row in rows:
-                try:
-                    analysis = json.loads(row[0]) if row[0] else {}
-                    verdict = row[1]
-                    
-                    features = self.extract_features(analysis)
-                    X.append(features[0])
-                    y.append(1 if verdict == 'PHISHING' else 0)
-                except Exception as e:
-                    logger.debug(f"[ML] Errore parsing sample: {e}")
-                    continue
-            
-            if len(X) < 10:
-                logger.warning("[ML] Features estratte insufficienti")
-                return False
-            
-            X = np.array(X)
-            y = np.array(y)
-            
-            logger.info(f"[ML] Features shape: {X.shape}, Labels: {np.sum(y)} phishing, {len(y) - np.sum(y)} safe")
-            
-            # Split train/test
-            X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42)
-            
-            # Train GradientBoosting
-            model = GradientBoostingClassifier(
-                n_estimators=100,
-                learning_rate=0.1,
-                max_depth=3,
-                random_state=42
-            )
-            
-            model.fit(X_train, y_train)
-            
-            # Evaluate
-            y_pred = model.predict(X_test)
-            accuracy = accuracy_score(y_test, y_pred)
-            
-            logger.info(f"[ML] Training completato - Accuracy: {accuracy:.3f}")
-            
-            # Salva modello
-            joblib.dump(model, self.model_path)
-            self.model = model
-            self.is_trained = True
-            
-            logger.info(f"[ML] Modello salvato in {self.model_path}")
-            
-            return True
-            
-        except ImportError as e:
-            logger.error(f"[ML] Import error: {e}")
+        if len(analyses) < min_samples:
+            logger.warning(f"Dati insufficienti per training ({len(analyses)} < {min_samples})")
             return False
-        except Exception as e:
-            logger.error(f"[ML] Training error: {e}", exc_info=True)
-            return False
-    
-    def load_model(self) -> bool:
-        """Carica modello da disco"""
-        try:
-            if not self.model_path.exists():
-                return False
-            
-            import joblib
-            self.model = joblib.load(self.model_path)
-            self.is_trained = True
-            return True
-        except Exception as e:
-            logger.error(f"[ML] Load model error: {e}")
-            return False
-    
-    def predict(self, analysis: Dict) -> Optional[Dict]:
-        """
-        Predici probabilità phishing.
         
-        Returns:
-            Dict con probability, confidence, label o None se modello non disponibile
-        """
-        if not self.is_trained:
-            if not self.load_model():
-                return None
+        X = []
+        y = []
+        
+        for analysis in analyses:
+            verdict = analysis.get('scoring', {}).get('verdict', 'UNKNOWN')
+            if verdict in ['PHISHING', 'SAFE']:
+                features = self.extract_features(analysis)
+                X.append(features[0])
+                y.append(1 if verdict == 'PHISHING' else 0)
+        
+        if len(X) < min_samples:
+            logger.warning(f"Samples validi insufficienti ({len(X)} < {min_samples})")
+            return False
+        
+        X = np.array(X)
+        y = np.array(y)
+        
+        X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42)
+        
+        self.model = GradientBoostingClassifier(
+            n_estimators=100,
+            learning_rate=0.1,
+            max_depth=3,
+            random_state=42
+        )
+        
+        self.model.fit(X_train, y_train)
+        
+        y_pred = self.model.predict(X_test)
+        self.accuracy = accuracy_score(y_test, y_pred)
+        self.confusion_matrix = confusion_matrix(y_test, y_pred).tolist()
+        
+        self.last_trained_at = datetime.now().isoformat()
+        self.is_trained = True
+        self._save_model()
+        
+        logger.info(f"Modello addestrato: accuracy={self.accuracy:.3f}, samples={len(X)}")
+        return True
+
+    def predict(self, analysis):
+        """Predici probabilità phishing"""
+        if not self.is_trained or self.model is None:
+            return None
         
         try:
             features = self.extract_features(analysis)
-            probability = self.model.predict_proba(features)[0]
-            
-            phishing_prob = probability[1]  # Probabilità classe 1 (phishing)
-            confidence = max(probability)
-            
-            label = 'PHISHING' if phishing_prob > 0.5 else 'SAFE'
+            prob = self.model.predict_proba(features)[0][1]
+            confidence = max(prob, 1 - prob)
             
             return {
-                'probability': round(phishing_prob, 3),
-                'confidence': round(confidence, 3),
-                'label': label
+                'probability': float(prob),
+                'confidence': float(confidence),
+                'label': 'PHISHING' if prob > 0.5 else 'SAFE'
             }
         except Exception as e:
-            logger.error(f"[ML] Predict error: {e}")
+            logger.error(f"Errore prediction: {e}")
             return None
-    
-    def get_feature_importance(self) -> List[Tuple[str, float]]:
+
+    def get_feature_importance(self):
         """Ritorna importanza features"""
-        if not self.is_trained or not hasattr(self.model, 'feature_importances_'):
+        if not self.is_trained or self.model is None:
             return []
         
-        feature_names = [
-            'score',
-            'domain_length',
-            'domain_age_days',
-            'tls_valid',
-            'ti_hits',
-            'brand_impersonation',
-            'num_keywords',
-            'num_matched_brands',
-            'has_homoglyphs',
-            'tld_suspicious'
-        ]
-        
         importances = self.model.feature_importances_
-        return sorted(zip(feature_names, importances), key=lambda x: x[1], reverse=True)
+        return [
+            {'feature': name, 'importance': float(imp)}
+            for name, imp in sorted(
+                zip(self.feature_names, importances),
+                key=lambda x: x[1],
+                reverse=True
+            )
+        ]
 
+    def reset(self):
+        """Reset modello (elimina file e resetta stato)"""
+        try:
+            if self.model_path.exists():
+                self.model_path.unlink()
+                logger.info(f"Modello eliminato: {self.model_path}")
+            
+            self.model = None
+            self.is_trained = False
+            self.last_trained_at = None
+            self.confusion_matrix = None
+            self.accuracy = None
+            
+            return True
+        except Exception as e:
+            logger.error(f"Errore reset modello: {e}")
+            return False
 
-# Singleton
-_ml_classifier_instance = None
+_ml_classifier = None
 
-def get_ml_classifier() -> PhishingMLClassifier:
-    global _ml_classifier_instance
-    if _ml_classifier_instance is None:
-        _ml_classifier_instance = PhishingMLClassifier()
-        # Prova a caricare modello esistente
-        _ml_classifier_instance.load_model()
-    return _ml_classifier_instance
+def get_ml_classifier():
+    global _ml_classifier
+    if _ml_classifier is None:
+        _ml_classifier = PhishingMLClassifier()
+    return _ml_classifier

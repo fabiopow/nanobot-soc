@@ -581,17 +581,13 @@ async def get_ml_status():
     
     status = {
         "is_trained": classifier.is_trained,
+        "model_exists": classifier.model_path.exists(),
         "model_path": str(classifier.model_path),
-        "model_exists": classifier.model_path.exists()
+        "last_trained_at": classifier.last_trained_at,
+        "accuracy": classifier.accuracy,
+        "confusion_matrix": classifier.confusion_matrix,
+        "feature_importance": classifier.get_feature_importance() if classifier.is_trained else []
     }
-    
-    if classifier.is_trained:
-        importances = classifier.get_feature_importance()
-        status["feature_importance"] = [
-            {"feature": feat, "importance": round(imp, 3)}
-            for feat, imp in importances
-        ]
-    
     return JSONResponse(content={"status": "ok", "ml": status})
 
 
@@ -617,4 +613,86 @@ async def train_ml_model():
         return JSONResponse(
             status_code=500,
             content={"status": "error", "error": "Training fallito"}
+        )
+
+
+# ═══════════════════════════════════════════════════════════════
+# MACHINE LEARNING - Reset e Test
+# ═══════════════════════════════════════════════════════════════
+
+@router.post("/api/phishing/ml/reset")
+async def reset_ml_model():
+    """Reset modello ML (elimina file e resetta stato)"""
+    from modules.phishing_ml import get_ml_classifier
+    
+    try:
+        classifier = get_ml_classifier()
+        success = classifier.reset()
+        
+        if success:
+            return {"status": "ok", "message": "Modello resettato con successo"}
+        else:
+            return JSONResponse(
+                status_code=500,
+                content={"status": "error", "message": "Errore reset modello"}
+            )
+    except Exception as e:
+        logger.error(f"[ML Reset] Errore: {e}")
+        return JSONResponse(
+            status_code=500,
+            content={"status": "error", "message": str(e)}
+        )
+
+@router.post("/api/phishing/ml/test")
+async def test_ml_model():
+    """Test modello su URL noti"""
+    from modules.phishing_ml import get_ml_classifier
+    from modules.anti_phishing import PhishingAnalyzer
+    
+    try:
+        classifier = get_ml_classifier()
+        
+        if not classifier.is_trained:
+            return JSONResponse(
+                status_code=400,
+                content={"status": "error", "message": "Modello non addestrato"}
+            )
+        
+        analyzer = PhishingAnalyzer()
+        test_urls = [
+            ("google.com", "SAFE"),
+            ("paypal.com", "SAFE"),
+            ("paypal-verify.com", "PHISHING"),
+            ("apple-id-verification.tk", "PHISHING")
+        ]
+        
+        results = []
+        
+        for url, expected in test_urls:
+            analysis = analyzer.analyze(url=url)
+            ml_pred = analysis.get('ml_prediction', {})
+            
+            results.append({
+                'url': url,
+                'expected': expected,
+                'predicted': ml_pred.get('label', 'UNKNOWN'),
+                'probability': ml_pred.get('probability', 0.0),
+                'confidence': ml_pred.get('confidence', 0.0),
+                'match': ml_pred.get('label') == expected
+            })
+        
+        return {
+            "status": "ok",
+            "results": results,
+            "summary": {
+                "total": len(results),
+                "correct": sum(1 for r in results if r['match']),
+                "accuracy": sum(1 for r in results if r['match']) / len(results) if results else 0
+            }
+        }
+    except Exception as e:
+        logger.error(f"[ML Test] Errore: {e}")
+        return JSONResponse(
+            status_code=500,
+            content={"status": "error", "message": str(e)}
         )
