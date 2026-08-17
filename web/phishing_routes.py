@@ -16,6 +16,7 @@ from modules.anti_phishing import get_analyzer
 from modules.phishing_screenshot import get_screenshot_engine
 from modules.phishing_report import get_pdf_generator
 from modules.bulk_analyzer import get_bulk_analyzer
+from modules.phishing_trends import get_phishing_trends
 from modules.brand_manager import get_brand_manager, BRAND_CATEGORIES
 
 # Template engine (creato qui per evitare import circolari)
@@ -437,3 +438,89 @@ async def bulk_analyze_file(file: UploadFile = File(...)):
         })
     except Exception as e:
         return JSONResponse(status_code=500, content={"status": "error", "error": str(e)})
+
+
+# ═══════════════════════════════════════════════════════════════
+# PHISHING TRENDS
+# ═══════════════════════════════════════════════════════════════
+
+@router.get("/api/phishing/trends/summary")
+async def get_trends_summary(days: int = 30):
+    """Summary completo trend phishing"""
+    try:
+        trends = get_phishing_trends()
+        summary = trends.get_summary(days)
+        return JSONResponse(content={"status": "ok", "summary": summary})
+    except Exception as e:
+        return JSONResponse(status_code=500, content={"status": "error", "error": str(e)})
+
+
+@router.get("/api/phishing/trends/timeline")
+async def get_trends_timeline(days: int = 30):
+    """Timeline analisi ultimi N giorni"""
+    try:
+        trends = get_phishing_trends()
+        timeline = trends.get_timeline(days)
+        return JSONResponse(content={"status": "ok", "timeline": timeline})
+    except Exception as e:
+        return JSONResponse(status_code=500, content={"status": "error", "error": str(e)})
+
+
+@router.get("/api/phishing/trends/verdicts")
+async def get_trends_verdicts(days: int = 30):
+    """Distribuzione verdetti"""
+    try:
+        trends = get_phishing_trends()
+        verdicts = trends.get_verdict_distribution(days)
+        return JSONResponse(content={"status": "ok", "verdicts": verdicts})
+    except Exception as e:
+        return JSONResponse(status_code=500, content={"status": "error", "error": str(e)})
+
+
+@router.get("/api/phishing/trends/brands")
+async def get_trends_brands(days: int = 30, limit: int = 10):
+    """Top brand impersonati"""
+    try:
+        trends = get_phishing_trends()
+        top_brands = trends.get_top_brands(days, limit)
+        return JSONResponse(content={"status": "ok", "top_brands": top_brands})
+    except Exception as e:
+        return JSONResponse(status_code=500, content={"status": "error", "error": str(e)})
+
+
+@router.get("/api/phishing/trends/scores")
+async def get_trends_scores(days: int = 30):
+    """Trend score medi"""
+    try:
+        trends = get_phishing_trends()
+        score_trend = trends.get_score_trend(days)
+        return JSONResponse(content={"status": "ok", "score_trend": score_trend})
+    except Exception as e:
+        return JSONResponse(status_code=500, content={"status": "error", "error": str(e)})
+
+
+@router.get("/api/phishing/trends/threats")
+async def get_recent_threats(limit: int = 20):
+    """Ultime minacce rilevate"""
+    try:
+        trends = get_phishing_trends()
+        threats = trends.get_recent_threats(limit)
+        return JSONResponse(content={"status": "ok", "threats": threats})
+    except Exception as e:
+        return JSONResponse(status_code=500, content={"status": "error", "error": str(e)})
+
+
+@router.get("/phishing/trends", response_class=HTMLResponse)
+async def phishing_trends_dashboard(request: Request):
+    """Dashboard trend phishing"""
+    try:
+        trends = get_phishing_trends()
+        summary = trends.get_summary(30)
+        
+        return templates.TemplateResponse(
+            "phishing_trends.html",
+            {"request": request, "summary": summary}
+        )
+    except Exception as e:
+        logger.error(f"[PHISHING] Trends dashboard error: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(e))
