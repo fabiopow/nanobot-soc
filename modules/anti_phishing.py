@@ -15,6 +15,8 @@ Modulo di analisi phishing:
 import re
 import sqlite3
 import unicodedata
+# rapidfuzz opzionale (try/except locale nelle funzioni)
+
 from datetime import datetime
 from typing import Dict, List, Optional, Tuple
 from urllib.parse import urlparse
@@ -102,27 +104,20 @@ SUSPICIOUS_TLDS = {".tk", ".ml", ".ga", ".cf", ".gq", ".xyz", ".top", ".click", 
 
 # Omoglyph mapping (caratteri che sembrano latini ma non lo sono)
 HOMOGLYPH_MAP = {
-    # Cirillico minuscolo → latino
+    # Cirillico minuscolo
     'а': 'a', 'е': 'e', 'о': 'o', 'р': 'p', 'с': 'c', 'у': 'y', 'х': 'x',
     'і': 'i', 'ј': 'j', 'ѕ': 's', 'ԁ': 'd', 'ԛ': 'q', 'ԝ': 'w',
     'к': 'k', 'м': 'm', 'н': 'h', 'и': 'u', 'в': 'b', 'г': 'g',
     'т': 't', 'п': 'n', 'ь': 'b', 'ъ': 'b', 'э': 'e', 'ы': 'y',
-    'ф': 'f', 'л': 'l', 'д': 'd', 'з': 'z', 'ш': 'w', 'щ': 'w',
-    'ч': 'c', 'ц': 'u', 'ю': 'u', 'я': 'r',
-    # Cirillico maiuscolo → latino
+    # Cirillico maiuscolo
     'А': 'A', 'В': 'B', 'Е': 'E', 'К': 'K', 'М': 'M', 'Н': 'H', 'О': 'O',
     'Р': 'P', 'С': 'C', 'Т': 'T', 'У': 'Y', 'Х': 'X', 'І': 'I', 'Ј': 'J',
-    'Ѕ': 'S', 'Ԁ': 'D', 'Ԛ': 'Q', 'Ԝ': 'W',
-    # Greco minuscolo → latino
+    # Greco
     'α': 'a', 'ε': 'e', 'η': 'h', 'ι': 'i', 'ν': 'v', 'ο': 'o', 'ρ': 'p',
     'τ': 't', 'υ': 'u', 'χ': 'x', 'ω': 'w', 'β': 'b', 'γ': 'y', 'δ': 'd',
     'θ': 'o', 'κ': 'k', 'λ': 'l', 'μ': 'u', 'ξ': 'x', 'π': 'n', 'σ': 'o',
-    'φ': 'o', 'ψ': 'p', 'ζ': 'z', 'ς': 's',
-    # Greco maiuscolo → latino
     'Α': 'A', 'Β': 'B', 'Ε': 'E', 'Ζ': 'Z', 'Η': 'H', 'Ι': 'I', 'Κ': 'K',
     'Μ': 'M', 'Ν': 'N', 'Ο': 'O', 'Ρ': 'P', 'Τ': 'T', 'Υ': 'Y', 'Χ': 'X',
-    'Ω': 'W', 'Γ': 'G', 'Δ': 'D', 'Θ': 'O', 'Λ': 'L', 'Ξ': 'X', 'Π': 'N',
-    'Σ': 'S', 'Φ': 'O', 'Ψ': 'P',
     # Latino esteso
     'ɑ': 'a', 'ɡ': 'g', 'ɥ': 'h', 'ɪ': 'i', 'ɯ': 'm', 'ɳ': 'n', 'ɵ': 'o',
     'ʀ': 'r', 'ʃ': 's', 'ʊ': 'u', 'ʋ': 'v', 'ʏ': 'y', 'ʒ': 'z',
@@ -241,27 +236,20 @@ class SimilarityEngine:
         """Similarità composita con rapidfuzz (con fallback sicuro)"""
         if not s1 or not s2:
             return 0.0
-        s1_lower = s1.lower()
-        s2_lower = s2.lower()
-        
-        # TENTATIVO 1: rapidfuzz (se disponibile)
+        s1_lower, s2_lower = s1.lower(), s2.lower()
         try:
             from rapidfuzz import fuzz
             jaro = fuzz.WRatio(s1_lower, s2_lower) / 100.0
             partial = fuzz.partial_ratio(s1_lower, s2_lower) / 100.0
             token = fuzz.token_sort_ratio(s1_lower, s2_lower) / 100.0
-            combined = (jaro * 0.35) + (partial * 0.45) + (token * 0.20)
-            return min(combined, 1.0)
+            return min((jaro * 0.35) + (partial * 0.45) + (token * 0.20), 1.0)
         except (ImportError, Exception):
-            pass
-        
-        # FALLBACK: Damerau-Levenshtein custom
-        max_len = max(len(s1_lower), len(s2_lower))
-        if max_len == 0:
-            return 1.0
-        distance = SimilarityEngine.damerau_levenshtein(s1_lower, s2_lower)
-        return 1.0 - (distance / max_len)
-
+            max_len = max(len(s1_lower), len(s2_lower))
+            if max_len == 0:
+                return 1.0
+            distance = SimilarityEngine.damerau_levenshtein(s1_lower, s2_lower)
+            return 1.0 - (distance / max_len)
+    
     @staticmethod
     def normalize_homoglyphs(text: str) -> str:
         """Converte omoglyph in caratteri latini equivalenti"""
@@ -327,7 +315,6 @@ class BrandDetector:
     
     @staticmethod
     def _get_brand_db() -> Dict:
-        """Ottiene DB brand dal manager se disponibile, altrimenti hardcoded"""
         try:
             from modules.brand_manager import get_brand_manager
             db = get_brand_manager().get_database_dict()
@@ -398,7 +385,7 @@ class BrandDetector:
                     results['impersonation_detected'] = True
         
         # Check brand nel testo (subject/body)
-            text_lower = text.lower() if text else ''
+        text_lower = text.lower() if text else ''
         if text:
             brand_db = BrandDetector._get_brand_db()
         for brand, keywords in brand_db.items():
@@ -576,6 +563,12 @@ class ScoringEngine:
             factors.append(f"Email brand impersonation: +{ScoringEngine.WEIGHTS['email_brand_impersonation']}")
         
         # Cap a 100
+        # FASE 3: Aggiungi fattori enrichment al punteggio
+        enrichment = analysis.get('enrichment', {})
+        if enrichment and enrichment.get('score_addition', 0) > 0:
+            score += enrichment['score_addition']
+            factors.extend(enrichment.get('factors', []))
+
         score = min(score, 100)
         
         # Verdetto
@@ -675,6 +668,28 @@ class PhishingAnalyzer:
                 analysis['brand_check'] = BrandDetector.check_brand(domain, text)
         
         # 4. Calcola punteggio
+        # 3.5 FASE 3: Enrichment avanzato (WHOIS + GeoIP + ASN + TLS + TI)
+        try:
+            from modules.phishing_enricher import get_enricher
+            enricher = get_enricher()
+            url_info_data = analysis.get('url_info', {})
+            domain = url_info_data.get('domain', '')
+            ip = None
+            if domain:
+                try:
+                    import socket
+                    ip = socket.gethostbyname(domain)
+                except Exception:
+                    pass
+            enrichment = enricher.enrich(domain, ip)
+            analysis['enrichment'] = enrichment
+        except Exception as e:
+            import logging
+            import traceback
+            logging.getLogger("anti_phishing").error(f"[ENRICHMENT-ERROR] {type(e).__name__}: {e}")
+            traceback.print_exc()
+            analysis['enrichment'] = {'error': str(e), 'score_addition': 0}
+
         scoring = ScoringEngine.calculate(analysis)
         analysis['scoring'] = scoring
         
