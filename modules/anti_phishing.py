@@ -699,7 +699,20 @@ class PhishingAnalyzer:
         elapsed = (datetime.now() - start_time).total_seconds() * 1000
         analysis['elapsed_ms'] = round(elapsed, 2)
         
-        logger.info(f"[ANTI-PHISHING] Analysis completed: score={scoring['score']}, verdict={scoring['verdict']}, elapsed={elapsed:.0f}ms")
+        # 7. FASE 6A.3: Auto-Response (blocco automatico)
+        auto_ban_reason = None
+        try:
+            from modules.phishing_auto_response import get_auto_response
+            auto_response = get_auto_response()
+            auto_ban_reason = auto_response.process_analysis(analysis)
+            if auto_ban_reason:
+                analysis['auto_banned'] = True
+                analysis['auto_ban_reason'] = auto_ban_reason
+        except Exception as e:
+            import logging
+            logging.getLogger('anti_phishing').debug(f'Auto-response check failed: {e}')
+
+        logger.info(f"[ANTI-PHISHING] Analysis completed: score={scoring['score']}, verdict={scoring['verdict']}, elapsed={elapsed:.0f}ms{' [AUTO-BANNED]' if auto_ban_reason else ''}")
         
         return analysis
     
