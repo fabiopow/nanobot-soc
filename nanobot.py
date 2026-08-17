@@ -1292,7 +1292,7 @@ def cmd_help():
         " `/asn IP` 🏢 — Informazioni ASN\n"
         " `/whois TARGET` 📜 — WHOIS esteso\n"
         " `/ioc VALORE` 🎯 — Rileva indicatori (IP, dom, hash, JA3)\n"
-        " `/check VALORE` ✅ — Validazione rapida IOC/Hash\n"
+        " `/check VALORE` ✅ — Validazione rapida IOC/Hash\n"        " `/checkmail <URL|email> [testo]` 🎣 — Analisi phishing\n"
         " `/ipinfo IP` ℹ️ — Report IPINFO completo\n"
         " `/ipinfo IP correlate` 🔗 — Analisi Correlata Live (Peers & Graph)\n"
         " `/ipstats IP` 📊 — Statistiche traffico massive\n"
@@ -1845,6 +1845,56 @@ def handle_command(text_input, m_obj=None):
             return telegram_uba.get_user_info(parts[1])
         except Exception as e:
             return f"❌ Errore user info: {str(e)}"
+
+    if cmd == "/checkmail":
+        if len(parts) < 2:
+            return "❌ Uso: `/checkmail <URL|email> [testo]`\nEsempio: `/checkmail paypal-verify.com` o `/checkmail security@paypal-verify.com Testo urgente`"
+        
+        target = parts[1]
+        text = ' '.join(parts[2:]) if len(parts) > 2 else ''
+        
+        # Determina se è URL o email
+        is_email = '@' in target
+        url = '' if is_email else target
+        email = target if is_email else ''
+        
+        try:
+            from modules.anti_phishing import get_analyzer
+            analyzer = get_analyzer()
+            result = analyzer.analyze(url=url, email=email, text=text)
+            
+            scoring = result['scoring']
+            emoji = scoring['verdict_emoji']
+            verdict = scoring['verdict_it']
+            score = scoring['score']
+            
+            # Formatta risposta
+            response = f"{emoji} *Analisi Phishing* {emoji}\n\n"
+            response += f"*Verdetto:* {verdict}\n"
+            response += f"*Punteggio:* {score}/100\n\n"
+            
+            if is_email:
+                response += f"📧 *Email:* `{email}`\n"
+            else:
+                response += f"🌐 *URL:* `{url}`\n"
+            
+            # Fattori rilevati
+            if scoring['factors']:
+                response += "\n*Fattori rilevati:*\n"
+                for factor in scoring['factors'][:5]:  # Max 5
+                    response += f"• {factor}\n"
+            
+            # Brand rilevati
+            brands = result.get('brand_check', {}).get('matched_brands', [])
+            if brands:
+                brand_names = list(set([b['brand'] for b in brands]))
+                response += f"\n🎯 *Brand:* {', '.join(brand_names)}"
+            
+            return response
+            
+        except Exception as e:
+            lg.error(f"Errore /checkmail: {e}")
+            return f"❌ Errore analisi: {str(e)}"
 
     if cmd == "/check":
         if len(parts) < 2:

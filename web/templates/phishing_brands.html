@@ -1,0 +1,327 @@
+{% extends "base.html" %}
+{% block content %}
+
+<!-- Header -->
+<div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 30px; padding: 20px; background: linear-gradient(135deg, #0f1115 0%, #1a2a3a 100%); border-radius: 12px; border: 1px solid #30363d;">
+    <div style="display: flex; align-items: center; gap: 20px;">
+        <a href="/phishing" style="color: #58a6ff; text-decoration: none; font-size: 14px; padding: 8px 16px; background: #21262d; border-radius: 6px;">← Anti-Phishing</a>
+        <h1 style="margin: 0; color: #fff; font-size: 2rem;">
+            🎯 Brand <span style="color: #d29922;">Database</span>
+        </h1>
+    </div>
+    <div style="display: flex; gap: 10px;">
+        <button onclick="openCreateModal()" style="padding: 10px 20px; background: #238636; color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: 600;">
+            ➕ Nuovo Brand
+        </button>
+        <button onclick="exportBrands()" style="padding: 10px 20px; background: #1f6feb; color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: 600;">
+            📤 Export
+        </button>
+        <button onclick="openImportModal()" style="padding: 10px 20px; background: #8957e5; color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: 600;">
+            📥 Import
+        </button>
+    </div>
+</div>
+
+<!-- Stats -->
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 20px; margin-bottom: 30px;">
+    <div style="background: #161b22; padding: 20px; border-radius: 12px; border-left: 4px solid #58a6ff;">
+        <div style="color: #8b949e; font-size: 13px; margin-bottom: 8px;">Brand Totali</div>
+        <div style="font-size: 2em; font-weight: bold; color: #f0f6fc;" id="stat-total">{{ stats.total }}</div>
+    </div>
+    <div style="background: #161b22; padding: 20px; border-radius: 12px; border-left: 4px solid #238636;">
+        <div style="color: #8b949e; font-size: 13px; margin-bottom: 8px;">✅ Attivi</div>
+        <div style="font-size: 2em; font-weight: bold; color: #3fb950;" id="stat-enabled">{{ stats.enabled }}</div>
+    </div>
+    <div style="background: #161b22; padding: 20px; border-radius: 12px; border-left: 4px solid #da3633;">
+        <div style="color: #8b949e; font-size: 13px; margin-bottom: 8px;">❌ Disabilitati</div>
+        <div style="font-size: 2em; font-weight: bold; color: #f85149;" id="stat-disabled">{{ stats.disabled }}</div>
+    </div>
+    <div style="background: #161b22; padding: 20px; border-radius: 12px; border-left: 4px solid #d29922;">
+        <div style="color: #8b949e; font-size: 13px; margin-bottom: 8px;">🔑 Keywords Totali</div>
+        <div style="font-size: 2em; font-weight: bold; color: #d29922;" id="stat-keywords">{{ stats.total_keywords }}</div>
+    </div>
+</div>
+
+<!-- Filter -->
+<div style="background: #161b22; padding: 20px; border-radius: 12px; border: 1px solid #30363d; margin-bottom: 20px;">
+    <label style="display: block; margin-bottom: 12px; color: #58a6ff; font-weight: 600; font-size: 14px;">🏷️ Filtra per categoria</label>
+    <div style="display: flex; flex-wrap: wrap; gap: 10px;" id="filter-buttons">
+        <button onclick="filterCategory('all')" class="filter-btn active" style="padding: 8px 16px; background: #238636; color: white; border: none; border-radius: 20px; cursor: pointer; font-size: 13px;">Tutti</button>
+        {% for key, label in categories.items() %}
+        <button onclick="filterCategory('{{ key }}')" class="filter-btn" style="padding: 8px 16px; background: #21262d; color: #c9d1d9; border: 1px solid #30363d; border-radius: 20px; cursor: pointer; font-size: 13px;">
+            {{ label }} ({{ stats.by_category.get(key, 0) }})
+        </button>
+        {% endfor %}
+    </div>
+</div>
+
+<!-- Table -->
+<div style="background: #161b22; padding: 24px; border-radius: 12px; border: 1px solid #30363d;">
+    <h2 style="margin: 0 0 20px 0; color: #58a6ff; font-size: 20px;">📋 Lista Brand</h2>
+    <div style="overflow-x: auto;">
+        <table style="width: 100%; border-collapse: collapse;">
+            <thead>
+                <tr style="background: #21262d;">
+                    <th style="padding: 12px; text-align: left; color: #58a6ff; border-bottom: 2px solid #30363d;">Brand</th>
+                    <th style="padding: 12px; text-align: left; color: #58a6ff; border-bottom: 2px solid #30363d;">Categoria</th>
+                    <th style="padding: 12px; text-align: left; color: #58a6ff; border-bottom: 2px solid #30363d;">Keywords</th>
+                    <th style="padding: 12px; text-align: center; color: #58a6ff; border-bottom: 2px solid #30363d;">Priorità</th>
+                    <th style="padding: 12px; text-align: center; color: #58a6ff; border-bottom: 2px solid #30363d;">Stato</th>
+                    <th style="padding: 12px; text-align: right; color: #58a6ff; border-bottom: 2px solid #30363d;">Azioni</th>
+                </tr>
+            </thead>
+            <tbody id="brands-tbody">
+                {% for brand in brands %}
+                <tr data-category="{{ brand.category }}" data-id="{{ brand.id }}" style="border-bottom: 1px solid #30363d;">
+                    <td style="padding: 12px; color: #f0f6fc; font-weight: 600;">
+                        {{ brand.name }}
+                        {% if brand.description %}
+                        <div style="color: #8b949e; font-size: 12px; font-weight: normal;">{{ brand.description }}</div>
+                        {% endif %}
+                    </td>
+                    <td style="padding: 12px;">
+                        <span style="padding: 4px 10px; background: #21262d; color: #c9d1d9; border-radius: 12px; font-size: 12px;">
+                            {{ categories.get(brand.category, brand.category) }}
+                        </span>
+                    </td>
+                    <td style="padding: 12px;">
+                        <div style="display: flex; flex-wrap: wrap; gap: 4px; max-width: 400px;">
+                            {% for kw in brand.keywords[:5] %}
+                            <span style="padding: 2px 8px; background: #0d1117; color: #58a6ff; border-radius: 8px; font-size: 11px;">{{ kw }}</span>
+                            {% endfor %}
+                            {% if brand.keywords|length > 5 %}
+                            <span style="padding: 2px 8px; background: #0d1117; color: #8b949e; border-radius: 8px; font-size: 11px;">+{{ brand.keywords|length - 5 }}</span>
+                            {% endif %}
+                        </div>
+                    </td>
+                    <td style="padding: 12px; text-align: center; color: #c9d1d9;">{{ brand.priority }}</td>
+                    <td style="padding: 12px; text-align: center;">
+                        {% if brand.enabled %}
+                        <span style="color: #3fb950;">✅ Attivo</span>
+                        {% else %}
+                        <span style="color: #f85149;">❌ Disabilitato</span>
+                        {% endif %}
+                    </td>
+                    <td style="padding: 12px; text-align: right;">
+                        <button onclick="editBrand({{ brand.id }})" style="padding: 6px 12px; background: #1f6feb; color: white; border: none; border-radius: 4px; cursor: pointer; font-size: 12px; margin-right: 4px;">✏️</button>
+                        <button onclick="toggleBrand({{ brand.id }}, {{ 'false' if brand.enabled else 'true' }})" style="padding: 6px 12px; background: #d29922; color: white; border: none; border-radius: 4px; cursor: pointer; font-size: 12px; margin-right: 4px;">{{ '🔴' if brand.enabled else '🟢' }}</button>
+                        <button onclick="deleteBrand({{ brand.id }}, '{{ brand.name }}')" style="padding: 6px 12px; background: #da3633; color: white; border: none; border-radius: 4px; cursor: pointer; font-size: 12px;">🗑️</button>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- Modal -->
+<div id="brand-modal" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.7); z-index: 1000; align-items: center; justify-content: center;">
+    <div style="background: #161b22; padding: 30px; border-radius: 12px; border: 1px solid #30363d; max-width: 600px; width: 90%; max-height: 90vh; overflow-y: auto;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+            <h2 id="modal-title" style="margin: 0; color: #58a6ff;">➕ Nuovo Brand</h2>
+            <button onclick="closeModal()" style="background: none; border: none; color: #c9d1d9; font-size: 24px; cursor: pointer;">✕</button>
+        </div>
+        <input type="hidden" id="brand-id">
+        <div style="margin-bottom: 16px;">
+            <label style="display: block; margin-bottom: 8px; color: #c9d1d9;">Nome Brand</label>
+            <input type="text" id="brand-name" placeholder="es: poste_italiane" style="width: 100%; padding: 10px; background: #0d1117; color: #c9d1d9; border: 1px solid #30363d; border-radius: 6px;">
+        </div>
+        <div style="margin-bottom: 16px;">
+            <label style="display: block; margin-bottom: 8px; color: #c9d1d9;">Categoria</label>
+            <select id="brand-category" style="width: 100%; padding: 10px; background: #0d1117; color: #c9d1d9; border: 1px solid #30363d; border-radius: 6px;">
+                {% for key, label in categories.items() %}
+                <option value="{{ key }}">{{ label }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div style="margin-bottom: 16px;">
+            <label style="display: block; margin-bottom: 8px; color: #c9d1d9;">Keywords (una per riga)</label>
+            <textarea id="brand-keywords" rows="5" placeholder="poste&#10;posteitaliane&#10;postepay" style="width: 100%; padding: 10px; background: #0d1117; color: #c9d1d9; border: 1px solid #30363d; border-radius: 6px; font-family: monospace;"></textarea>
+        </div>
+        <div style="margin-bottom: 16px;">
+            <label style="display: block; margin-bottom: 8px; color: #c9d1d9;">Descrizione</label>
+            <input type="text" id="brand-description" placeholder="Poste Italiane S.p.A." style="width: 100%; padding: 10px; background: #0d1117; color: #c9d1d9; border: 1px solid #30363d; border-radius: 6px;">
+        </div>
+        <div style="margin-bottom: 16px;">
+            <label style="display: block; margin-bottom: 8px; color: #c9d1d9;">Priorità (0-10)</label>
+            <input type="number" id="brand-priority" min="0" max="10" value="5" style="width: 100%; padding: 10px; background: #0d1117; color: #c9d1d9; border: 1px solid #30363d; border-radius: 6px;">
+        </div>
+        <div style="display: flex; gap: 10px; margin-top: 20px;">
+            <button onclick="saveBrand()" style="flex: 1; padding: 12px; background: #238636; color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: 600;">💾 Salva</button>
+            <button onclick="closeModal()" style="flex: 1; padding: 12px; background: #21262d; color: #c9d1d9; border: 1px solid #30363d; border-radius: 6px; cursor: pointer;">✕ Annulla</button>
+        </div>
+    </div>
+</div>
+
+<!-- Import Modal -->
+<div id="import-modal" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.7); z-index: 1000; align-items: center; justify-content: center;">
+    <div style="background: #161b22; padding: 30px; border-radius: 12px; border: 1px solid #30363d; max-width: 700px; width: 90%;">
+        <h2 style="margin: 0 0 20px 0; color: #58a6ff;">📥 Importa Brand da JSON</h2>
+        <textarea id="import-data" rows="15" placeholder="[{&quot;name&quot;: &quot;...&quot;, &quot;keywords&quot;: [...]}]" style="width: 100%; padding: 10px; background: #0d1117; color: #c9d1d9; border: 1px solid #30363d; border-radius: 6px; font-family: monospace; font-size: 12px;"></textarea>
+        <div style="display: flex; gap: 10px; margin-top: 20px;">
+            <button onclick="doImport()" style="flex: 1; padding: 12px; background: #8957e5; color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: 600;">📥 Importa</button>
+            <button onclick="document.getElementById('import-modal').style.display='none'" style="flex: 1; padding: 12px; background: #21262d; color: #c9d1d9; border: 1px solid #30363d; border-radius: 6px; cursor: pointer;">✕ Annulla</button>
+        </div>
+    </div>
+</div>
+
+<script>
+let brandsData = {{ brands | tojson | safe }};
+
+function openCreateModal() {
+    document.getElementById('modal-title').textContent = '➕ Nuovo Brand';
+    document.getElementById('brand-id').value = '';
+    document.getElementById('brand-name').value = '';
+    document.getElementById('brand-name').disabled = false;
+    document.getElementById('brand-category').value = 'other';
+    document.getElementById('brand-keywords').value = '';
+    document.getElementById('brand-description').value = '';
+    document.getElementById('brand-priority').value = '5';
+    document.getElementById('brand-modal').style.display = 'flex';
+}
+
+function editBrand(id) {
+    const brand = brandsData.find(b => b.id === id);
+    if (!brand) return;
+    document.getElementById('modal-title').textContent = '✏️ Modifica Brand';
+    document.getElementById('brand-id').value = brand.id;
+    document.getElementById('brand-name').value = brand.name;
+    document.getElementById('brand-name').disabled = true;
+    document.getElementById('brand-category').value = brand.category;
+    document.getElementById('brand-keywords').value = brand.keywords.join('\n');
+    document.getElementById('brand-description').value = brand.description || '';
+    document.getElementById('brand-priority').value = brand.priority;
+    document.getElementById('brand-modal').style.display = 'flex';
+}
+
+function closeModal() {
+    document.getElementById('brand-modal').style.display = 'none';
+}
+
+function openImportModal() {
+    document.getElementById('import-data').value = '';
+    document.getElementById('import-modal').style.display = 'flex';
+}
+
+async function saveBrand() {
+    const id = document.getElementById('brand-id').value;
+    const payload = {
+        name: document.getElementById('brand-name').value.trim(),
+        category: document.getElementById('brand-category').value,
+        keywords: document.getElementById('brand-keywords').value.split('\n').map(k => k.trim()).filter(k => k),
+        description: document.getElementById('brand-description').value.trim(),
+        priority: parseInt(document.getElementById('brand-priority').value) || 0
+    };
+    
+    if (!payload.name || payload.keywords.length === 0) {
+        alert('Nome e almeno una keyword sono obbligatori');
+        return;
+    }
+    
+    try {
+        let url = '/api/phishing/brands';
+        let method = 'POST';
+        if (id) {
+            url = `/api/phishing/brands/${id}`;
+            method = 'PUT';
+        }
+        
+        const response = await fetch(url, {
+            method: method,
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify(payload)
+        });
+        const data = await response.json();
+        
+        if (data.status === 'ok') {
+            closeModal();
+            location.reload();
+        } else {
+            alert('Errore: ' + data.error);
+        }
+    } catch (e) {
+        alert('Errore: ' + e.message);
+    }
+}
+
+async function toggleBrand(id, enabled) {
+    try {
+        const response = await fetch(`/api/phishing/brands/${id}`, {
+            method: 'PUT',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({enabled: enabled})
+        });
+        const data = await response.json();
+        if (data.status === 'ok') location.reload();
+    } catch (e) {
+        alert('Errore: ' + e.message);
+    }
+}
+
+async function deleteBrand(id, name) {
+    if (!confirm(`Eliminare il brand "${name}"?`)) return;
+    try {
+        const response = await fetch(`/api/phishing/brands/${id}`, {method: 'DELETE'});
+        const data = await response.json();
+        if (data.status === 'ok') location.reload();
+    } catch (e) {
+        alert('Errore: ' + e.message);
+    }
+}
+
+function filterCategory(cat) {
+    document.querySelectorAll('.filter-btn').forEach(b => {
+        b.style.background = '#21262d';
+        b.style.color = '#c9d1d9';
+        b.style.border = '1px solid #30363d';
+    });
+    event.target.style.background = '#238636';
+    event.target.style.color = 'white';
+    event.target.style.border = 'none';
+    
+    document.querySelectorAll('#brands-tbody tr').forEach(row => {
+        if (cat === 'all' || row.dataset.category === cat) {
+            row.style.display = '';
+        } else {
+            row.style.display = 'none';
+        }
+    });
+}
+
+async function exportBrands() {
+    try {
+        const response = await fetch('/api/phishing/brands/export');
+        const data = await response.json();
+        const blob = new Blob([JSON.stringify(data.brands, null, 2)], {type: 'application/json'});
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `brands_export_${new Date().toISOString().slice(0,10)}.json`;
+        a.click();
+    } catch (e) {
+        alert('Errore: ' + e.message);
+    }
+}
+
+async function doImport() {
+    const json = document.getElementById('import-data').value;
+    try {
+        const response = await fetch('/api/phishing/brands/import', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({data: json})
+        });
+        const data = await response.json();
+        if (data.status === 'ok') {
+            alert(`Importati ${data.imported} brand`);
+            location.reload();
+        } else {
+            alert('Errore: ' + data.error);
+        }
+    } catch (e) {
+        alert('Errore: ' + e.message);
+    }
+}
+</script>
+
+{% endblock %}

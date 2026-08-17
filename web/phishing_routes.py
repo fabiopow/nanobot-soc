@@ -1,0 +1,245 @@
+"""
+═══════════════════════════════════════════════════════════════
+🎣 ANTI-PHISHING ROUTES
+═══════════════════════════════════════════════════════════════
+"""
+
+from fastapi import APIRouter, Request, HTTPException
+from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.templating import Jinja2Templates
+from pydantic import BaseModel
+from typing import Optional, List
+import logging
+import os
+
+from modules.anti_phishing import get_analyzer
+from modules.brand_manager import get_brand_manager, BRAND_CATEGORIES
+
+# Template engine (creato qui per evitare import circolari)
+templates = Jinja2Templates(directory="/opt/nanobot/web/templates")
+
+logger = logging.getLogger("phishing_routes")
+router = APIRouter()
+
+
+class PhishingRequest(BaseModel):
+    url: Optional[str] = ""
+    email: Optional[str] = ""
+    text: Optional[str] = ""
+
+
+# ═══════════════════════════════════════════════════════════════
+# DASHBOARD
+# ═══════════════════════════════════════════════════════════════
+@router.get("/phishing", response_class=HTMLResponse)
+async def phishing_dashboard(request: Request):
+    """Dashboard principale anti-phishing"""
+    try:
+        analyzer = get_analyzer()
+        stats = analyzer.get_stats()
+        history = analyzer.get_history(limit=20)
+        
+        return templates.TemplateResponse(
+            "phishing_dashboard.html",
+            {
+                "request": request,
+                "stats": stats,
+                "history": history
+            }
+        )
+    except Exception as e:
+        logger.error(f"[PHISHING] Dashboard error: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+# ═══════════════════════════════════════════════════════════════
+# API: ANALISI
+# ═══════════════════════════════════════════════════════════════
+@router.post("/api/phishing/analyze")
+async def analyze_phishing(req: PhishingRequest):
+    """Esegue analisi phishing su URL/email/testo"""
+    try:
+        if not req.url and not req.email:
+            return JSONResponse(
+                status_code=400,
+                content={"status": "error", "error": "URL o email richiesto"}
+            )
+        
+        analyzer = get_analyzer()
+        result = analyzer.analyze(
+            url=req.url or "",
+            email=req.email or "",
+            text=req.text or ""
+        )
+        
+        return JSONResponse(content={"status": "ok", "result": result})
+        
+    except Exception as e:
+        logger.error(f"[PHISHING] Analysis error: {e}", exc_info=True)
+        return JSONResponse(
+            status_code=500,
+            content={"status": "error", "error": str(e)}
+        )
+
+
+# ═══════════════════════════════════════════════════════════════
+# API: STORICO
+# ═══════════════════════════════════════════════════════════════
+@router.get("/api/phishing/history")
+async def get_history(limit: int = 50):
+    """Ritorna storico analisi"""
+    try:
+        analyzer = get_analyzer()
+        history = analyzer.get_history(limit=limit)
+        return JSONResponse(content={"status": "ok", "history": history})
+    except Exception as e:
+        logger.error(f"[PHISHING] History error: {e}", exc_info=True)
+        return JSONResponse(
+            status_code=500,
+            content={"status": "error", "error": str(e)}
+        )
+
+
+# ═══════════════════════════════════════════════════════════════
+# API: STATISTICHE
+# ═══════════════════════════════════════════════════════════════
+@router.get("/api/phishing/stats")
+async def get_stats():
+    """Ritorna statistiche"""
+    try:
+        analyzer = get_analyzer()
+        stats = analyzer.get_stats()
+        return JSONResponse(content={"status": "ok", "stats": stats})
+    except Exception as e:
+        logger.error(f"[PHISHING] Stats error: {e}", exc_info=True)
+        return JSONResponse(
+            status_code=500,
+            content={"status": "error", "error": str(e)}
+        )
+
+
+# ═══════════════════════════════════════════════════════════════
+# API: BRAND DATABASE (per CRUD futuro)
+# ═══════════════════════════════════════════════════════════════
+@router.get("/api/phishing/brands")
+async def get_brands():
+    """Ritorna lista brand"""
+    try:
+        from modules.anti_phishing import BRAND_DATABASE
+        brands = []
+        for brand, keywords in sorted(BRAND_DATABASE.items()):
+            brands.append({
+                'name': brand,
+                'keywords': keywords,
+                'keywords_count': len(keywords)
+            })
+        return JSONResponse(content={"status": "ok", "brands": brands, "total": len(brands)})
+    except Exception as e:
+        logger.error(f"[PHISHING] Brands error: {e}", exc_info=True)
+        return JSONResponse(
+            status_code=500,
+            content={"status": "error", "error": str(e)}
+        )
+
+
+# ═══════════════════════════════════════════════════════════════
+# BRAND CRUD ROUTES
+# ═══════════════════════════════════════════════════════════════
+
+@router.get("/phishing/brands", response_class=HTMLResponse)
+async def brands_dashboard(request: Request):
+    """Dashboard gestione brand"""
+    try:
+        manager = get_brand_manager()
+        brands = manager.get_all_brands(enabled_only=False)
+        stats = manager.get_stats()
+        return templates.TemplateResponse(
+            "phishing_brands.html",
+            {"request": request, "brands": brands, "stats": stats, "categories": BRAND_CATEGORIES}
+        )
+    except Exception as e:
+        logger.error(f"[PHISHING] Brands dashboard error: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+class BrandCreateRequest(BaseModel):
+    name: str
+    category: str = "other"
+    keywords: List[str]
+    description: Optional[str] = ""
+    priority: int = 0
+
+
+class BrandUpdateRequest(BaseModel):
+    name: Optional[str] = None
+    category: Optional[str] = None
+    keywords: Optional[List[str]] = None
+    description: Optional[str] = None
+    priority: Optional[int] = None
+    enabled: Optional[bool] = None
+
+
+@router.get("/api/phishing/brands/list")
+async def list_brands(enabled_only: bool = True):
+    """Lista tutti i brand"""
+    try:
+        manager = get_brand_manager()
+        brands = manager.get_all_brands(enabled_only=enabled_only)
+        return JSONResponse(content={"status": "ok", "brands": brands, "total": len(brands)})
+    except Exception as e:
+        return JSONResponse(status_code=500, content={"status": "error", "error": str(e)})
+
+
+@router.post("/api/phishing/brands")
+async def create_brand(req: BrandCreateRequest):
+    """Crea nuovo brand"""
+    try:
+        manager = get_brand_manager()
+        brand = manager.create_brand(
+            name=req.name, category=req.category, keywords=req.keywords,
+            description=req.description, priority=req.priority
+        )
+        return JSONResponse(content={"status": "ok", "brand": brand})
+    except ValueError as e:
+        return JSONResponse(status_code=400, content={"status": "error", "error": str(e)})
+    except Exception as e:
+        return JSONResponse(status_code=500, content={"status": "error", "error": str(e)})
+
+
+@router.put("/api/phishing/brands/{brand_id}")
+async def update_brand(brand_id: int, req: BrandUpdateRequest):
+    """Aggiorna brand"""
+    try:
+        manager = get_brand_manager()
+        updates = {k: v for k, v in req.dict().items() if v is not None}
+        brand = manager.update_brand(brand_id, **updates)
+        if not brand:
+            return JSONResponse(status_code=404, content={"status": "error", "error": "Brand non trovato"})
+        return JSONResponse(content={"status": "ok", "brand": brand})
+    except Exception as e:
+        return JSONResponse(status_code=500, content={"status": "error", "error": str(e)})
+
+
+@router.delete("/api/phishing/brands/{brand_id}")
+async def delete_brand(brand_id: int):
+    """Elimina brand"""
+    try:
+        manager = get_brand_manager()
+        deleted = manager.delete_brand(brand_id)
+        if not deleted:
+            return JSONResponse(status_code=404, content={"status": "error", "error": "Brand non trovato"})
+        return JSONResponse(content={"status": "ok", "deleted": brand_id})
+    except Exception as e:
+        return JSONResponse(status_code=500, content={"status": "error", "error": str(e)})
+
+
+@router.get("/api/phishing/brands/export")
+async def export_brands():
+    """Esporta brand come JSON"""
+    try:
+        import json
+        manager = get_brand_manager()
+        json_data = manager.export_json()
+        return JSONResponse(content={"status": "ok", "brands": json.loads(json_data)})
+    except Exception as e:
+        return JSONResponse(status_code=500, content={"status": "error", "error": str(e)})
