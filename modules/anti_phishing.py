@@ -727,6 +727,34 @@ class PhishingAnalyzer:
             import logging
             logging.getLogger("anti_phishing").debug(f"Monitor check failed: {e}")
 
+        # 9. FASE 6C: Machine Learning Prediction
+        try:
+            from modules.phishing_ml import get_ml_classifier
+            ml_classifier = get_ml_classifier()
+            ml_prediction = ml_classifier.predict(analysis)
+            if ml_prediction:
+                analysis['ml_prediction'] = ml_prediction
+        
+                # Aggiungi bonus/penalty basato su ML confidence
+                ml_prob = ml_prediction.get('probability', 0.5)
+                ml_confidence = ml_prediction.get('confidence', 0.5)
+        
+                # Se ML è molto sicuro (>0.8 confidence), aggiusta score
+                if ml_confidence > 0.8:
+                    if ml_prob > 0.7 and scoring['score'] < 60:
+                        # ML dice phishing ma score basso → aumenta
+                        adjustment = int((ml_prob - 0.5) * 20)
+                        analysis['scoring']['score'] = min(100, scoring['score'] + adjustment)
+                        analysis['scoring']['factors'].append(f"ML correction +{adjustment} (prob: {ml_prob:.2f})")
+                    elif ml_prob < 0.3 and scoring['score'] > 60:
+                        # ML dice safe ma score alto → riduci
+                        adjustment = int((0.5 - ml_prob) * 20)
+                        analysis['scoring']['score'] = max(0, scoring['score'] - adjustment)
+                        analysis['scoring']['factors'].append(f"ML correction -{adjustment} (prob: {ml_prob:.2f})")
+        except Exception as e:
+            import logging
+            logging.getLogger('anti_phishing').debug(f'ML prediction failed: {e}')
+
         return analysis
     
     def _save_analysis(self, analysis: Dict):
