@@ -1,16 +1,18 @@
 #!/usr/bin/env python3
 """
 ═══════════════════════════════════════════════════════════════
-🎣 PHISHING ENRICHER - Orchestratore FASE 3
+🎣 PHISHING ENRICHER - Orchestratore FASE 3 (FIXED)
 ═══════════════════════════════════════════════════════════════
 Riutilizza moduli esistenti per enrichment avanzato:
-• WHOIS (domain age, registrar) → whois_engine.py
+• WHOIS (domain age, registrar) → whois_engine.py + DNS fallback
 • GeoIP (country mismatch) → correlation_engine.py
 • ASN Risk (ISP sospetto) → net_utils.py
-• TLS/Certificates → stdlib ssl
+• TLS/Certificates → stdlib ssl + cryptography (binary_form=True)
 • TI Correlation → ti_cache.db
 
-NESSUNA duplicazione di codice. Solo orchestrazione.
+FIX applicati:
+• TLS: usa getpeercert(binary_form=True) + parsing con cryptography
+• WHOIS: fallback DNS per TLD non supportati (.tk, etc.)
 ═══════════════════════════════════════════════════════════════
 """
 
@@ -20,7 +22,7 @@ import json
 import logging
 from datetime import datetime
 from pathlib import Path
-from typing import Dict
+from typing import Dict, Optional
 
 logger = logging.getLogger("phishing_enricher")
 
@@ -51,14 +53,14 @@ class PhishingEnricher:
         if not domain:
             return result
         
-        # 1. WHOIS - Domain age e registrar
+        # 1. WHOIS - Domain age e registrar (con fallback DNS)
         try:
             whois_data = self._get_whois_data(domain)
             if whois_data:
                 # Ghost domain (non registrato) = segnale forte phishing
                 if whois_data.get('available') is True:
                     result['domain_age_days'] = 0
-                    result['factors'].append(whois_data.get('factor', 'Dominio non registrato'))
+                    result['factors'].append(whois_data.get('factor', '👻 Dominio non registrato (ghost domain)'))
                     result['score_addition'] += whois_data.get('score_addition', 8)
                 else:
                     result['domain_age_days'] = whois_data.get('age_days')
@@ -82,9 +84,6 @@ class PhishingEnricher:
                 if geo_data:
                     result['geo_country'] = geo_data.get('country')
                     result['asn'] = geo_data.get('asn')
-                    
-                    # Country mismatch detection (se sappiamo dove dovrebbe essere)
-                    # Per ora loggiamo solo il country
             except Exception as e:
                 logger.debug(f"GeoIP enrichment error: {e}")
         
@@ -103,7 +102,7 @@ class PhishingEnricher:
             except Exception as e:
                 logger.debug(f"ASN enrichment error: {e}")
         
-        # 4. TLS Certificate Check
+        # 4. TLS Certificate Check (FIX: usa binary_form=True + cryptography)
         try:
             tls_data = self._get_tls_data(domain)
             if tls_data:
@@ -116,8 +115,6 @@ class PhishingEnricher:
                 elif tls_data.get('valid'):
                     issuer_short = str(tls_data['issuer'])[:30] if tls_data['issuer'] else 'Unknown'
                     result['factors'].append(f"✅ TLS valido (issuer: {issuer_short})")
-                    # TLS valido = segnale positivo (non diamo punti ma lo mostriamo)
-                # Non penalizziamo per "no HTTPS" - molti siti legittimi non lo hanno
         except Exception as e:
             logger.debug(f"TLS enrichment error: {e}")
         
@@ -133,64 +130,110 @@ class PhishingEnricher:
         
         return result
     
-    def _get_whois_data(self, domain: str) -> Dict:
-        """WHOIS lookup usando whois_engine.py esistente"""
+    def _get_whois_data(self, domain: str) -> Optional[Dict]:
+        """
+        WHOIS lookup con fallback DNS per TLD non supportati.
+        
+        Strategia:
+        1. Prova whois_engine.lookup_whois() (JSON response)
+        2. Se fallisce o ritorna None, prova DNS resolution
+        3. Se DNS risolve = dominio esiste (ma WHOIS non supportato)
+        4. Se DNS non risolve = dominio non esiste (ghost domain)
+        """
         try:
             from modules.whois_engine import lookup_whois
             
             whois_result = lookup_whois(domain)
             
-            if not whois_result:
-                return None
-            
-            # Parse JSON string (lookup_whois ritorna JSON string)
-            if isinstance(whois_result, str):
-                try:
-                    data = json.loads(whois_result)
-                except json.JSONDecodeError:
-                    return None
-            elif isinstance(whois_result, dict):
-                data = whois_result
-            else:
-                return None
-            
-            # Check if domain is available (not registered) = ghost domain
-            if data.get('available') is True:
-                return {
-                    'age_days': 0,
-                    'registrar': None,
-                    'creation_date': None,
-                    'available': True,
-                    'score_addition': 8,
-                    'factor': '👻 Dominio non registrato (ghost domain)'
-                }
-            
-            # Extract creation_datetime
-            creation_date = data.get('creation_datetime')
-            registrar = data.get('registrar') or data.get('name')
-            
-            if not creation_date:
-                return None
-            
-            # Calculate age in days
-            try:
-                creation_date = datetime.fromisoformat(creation_date.replace('Z', '+00:00'))
-                age_days = (datetime.now(creation_date.tzinfo) - creation_date).days
+            if whois_result:
+                # Parse JSON string
+                if isinstance(whois_result, str):
+                    try:
+                        data = json.loads(whois_result)
+                    except json.JSONDecodeError:
+                        data = None
+                elif isinstance(whois_result, dict):
+                    data = whois_result
+                else:
+                    data = None
                 
-                return {
-                    'age_days': age_days,
-                    'registrar': registrar,
-                    'creation_date': creation_date.isoformat(),
-                    'available': False
-                }
-            except Exception:
-                return None
+                # Se abbiamo dati WHOIS validi
+                if data:
+                    # Check if domain is available (not registered) = ghost domain
+                    if data.get('available') is True:
+                        return {
+                            'age_days': 0,
+                            'registrar': None,
+                            'creation_date': None,
+                            'available': True,
+                            'score_addition': 8,
+                            'factor': '👻 Dominio non registrato (ghost domain)'
+                        }
+                    
+                    # Extract creation_datetime
+                    creation_date = data.get('creation_datetime')
+                    registrar = data.get('registrar') or data.get('name')
+                    
+                    if creation_date:
+                        try:
+                            creation_date = datetime.fromisoformat(creation_date.replace('Z', '+00:00'))
+                            age_days = (datetime.now(creation_date.tzinfo) - creation_date).days
+                            
+                            return {
+                                'age_days': age_days,
+                                'registrar': registrar,
+                                'creation_date': creation_date.isoformat(),
+                                'available': False
+                            }
+                        except Exception:
+                            pass
+            
+            # WHOIS fallito o non supportato - prova DNS fallback
+            return self._whois_dns_fallback(domain)
             
         except Exception as e:
             logger.debug(f"WHOIS lookup error: {e}")
+            # Fallback DNS anche in caso di errore
+            return self._whois_dns_fallback(domain)
+    
+    def _whois_dns_fallback(self, domain: str) -> Optional[Dict]:
+        """
+        Fallback DNS per domini con TLD non supportati da WHOIS.
+        
+        Logica:
+        - Se DNS risolve = dominio esiste (non possiamo determinare età)
+        - Se DNS non risolve = dominio non esiste (ghost domain)
+        """
+        try:
+            # Prova risoluzione DNS
+            ip = socket.gethostbyname(domain)
+            
+            # DNS ha risolto = dominio esiste
+            logger.info(f"WHOIS fallback: {domain} risolto a {ip} (TLD non supportato)")
+            return {
+                'age_days': None,  # Non possiamo determinare l'età
+                'registrar': 'Unknown (TLD non supportato)',
+                'creation_date': None,
+                'available': False,
+                'dns_resolved': True
+            }
+            
+        except socket.gaierror:
+            # DNS non risolve = dominio non esiste (ghost domain)
+            logger.info(f"WHOIS fallback: {domain} non risolve DNS (ghost domain)")
+            return {
+                'age_days': 0,
+                'registrar': None,
+                'creation_date': None,
+                'available': True,
+                'score_addition': 8,
+                'factor': '👻 Dominio non registrato (DNS non risolve)'
+            }
+        except Exception as e:
+            logger.debug(f"DNS fallback error: {e}")
             return None
     
-    def _get_geoip_data(self, ip: str) -> Dict:
+    def _get_geoip_data(self, ip: str) -> Optional[Dict]:
         """GeoIP lookup usando correlation_engine.py esistente"""
         try:
             from modules.correlation_engine import enrich_ip_with_geoip
@@ -222,39 +265,67 @@ class PhishingEnricher:
             return 'unknown'
     
     def _get_tls_data(self, domain: str) -> Dict:
-        """TLS/Certificate check usando stdlib ssl + socket"""
+        """
+        TLS/Certificate check usando stdlib ssl + cryptography.
+        
+        FIX: usa getpeercert(binary_form=True) che funziona anche con CERT_NONE,
+        poi parsa il certificato DER con la libreria cryptography.
+        """
         try:
+            from cryptography import x509
+            from cryptography.hazmat.backends import default_backend
+            
             context = ssl.create_default_context()
             context.check_hostname = False
             context.verify_mode = ssl.CERT_NONE
             
             with socket.create_connection((domain, 443), timeout=10) as sock:
                 with context.wrap_socket(sock, server_hostname=domain) as ssock:
-                    cert = ssock.getpeercert(binary_form=False)
+                    # Usa binary_form=True (funziona anche con CERT_NONE)
+                    cert_der = ssock.getpeercert(binary_form=True)
                     
-                    if not cert:
+                    if not cert_der:
                         return {'valid': False, 'issuer': None, 'expired': False}
                     
-                    # Estrai issuer
-                    issuer = dict(x[0] for x in cert.get('issuer', []))
-                    issuer_name = issuer.get('organizationName') or issuer.get('commonName')
+                    # Parse certificato DER con cryptography
+                    cert = x509.load_der_x509_certificate(cert_der, default_backend())
+                    
+                    # Estrai issuer organization
+                    issuer_name = None
+                    try:
+                        issuer_org_attrs = cert.issuer.get_attributes_for_oid(x509.NameOID.ORGANIZATION_NAME)
+                        if issuer_org_attrs:
+                            issuer_name = issuer_org_attrs[0].value
+                        else:
+                            # Fallback a common name
+                            issuer_cn_attrs = cert.issuer.get_attributes_for_oid(x509.NameOID.COMMON_NAME)
+                            if issuer_cn_attrs:
+                                issuer_name = issuer_cn_attrs[0].value
+                    except Exception:
+                        pass
                     
                     # Check scadenza
-                    not_after = cert.get('notAfter')
-                    expired = False
-                    if not_after:
-                        try:
-                            exp_date = datetime.strptime(not_after, '%b %d %H:%M:%S %Y %Z')
-                            expired = exp_date < datetime.now()
-                        except:
-                            pass
+                    now = datetime.utcnow()
+                    expired = cert.not_valid_after < now
                     
                     return {
                         'valid': True,
                         'issuer': issuer_name,
-                        'expired': expired
+                        'expired': expired,
+                        'not_before': cert.not_valid_before.isoformat(),
+                        'not_after': cert.not_valid_after.isoformat()
                     }
                     
+        except socket.gaierror:
+            # Dominio non risolve
+            logger.debug(f"TLS check: {domain} non risolve DNS")
+            return {'valid': False, 'issuer': None, 'expired': False}
+        except socket.timeout:
+            logger.debug(f"TLS check: {domain} timeout")
+            return {'valid': False, 'issuer': None, 'expired': False}
+        except ConnectionRefusedError:
+            logger.debug(f"TLS check: {domain} connection refused")
+            return {'valid': False, 'issuer': None, 'expired': False}
         except Exception as e:
             logger.debug(f"TLS check error for {domain}: {e}")
             return {'valid': False, 'issuer': None, 'expired': False}
