@@ -162,8 +162,6 @@ def get_real_geoip(ip_str):
 app = FastAPI(
 )
 
-# Rate Limiting Middleware
-app.add_middleware(RateLimitMiddleware)
 
 
 # === MIDDLEWARE AUTENTICAZIONE CON RATE LIMITING ===
