@@ -55,6 +55,15 @@ class PhishingEnricher:
         
         # 1. WHOIS - Domain age e registrar (con fallback DNS)
         try:
+            # Rileva TLD Freenom (.tk, .ml, .ga, .cf, .gq) - WHOIS non standard
+            freenom_tlds = ('.tk', '.ml', '.ga', '.cf', '.gq')
+            is_freenom = any(domain.lower().endswith(tld) for tld in freenom_tlds)
+            
+            if is_freenom:
+                result['factors'].append('⚠️ TLD Freenom (WHOIS non disponibile)')
+                result['score_addition'] += 5
+                logger.info(f"[ENRICHMENT] {domain} è TLD Freenom")
+            
             whois_data = self._get_whois_data(domain)
             if whois_data:
                 # Ghost domain (non registrato) = segnale forte phishing
