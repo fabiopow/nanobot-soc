@@ -15,6 +15,7 @@ import os
 from modules.anti_phishing import get_analyzer
 from modules.phishing_screenshot import get_screenshot_engine
 from modules.phishing_report import get_pdf_generator
+from modules.bulk_analyzer import get_bulk_analyzer
 from modules.brand_manager import get_brand_manager, BRAND_CATEGORIES
 
 # Template engine (creato qui per evitare import circolari)
@@ -361,6 +362,78 @@ async def list_evidence():
             "status": "ok",
             "screenshots": engine.list_screenshots(),
             "reports": generator.list_reports()
+        })
+    except Exception as e:
+        return JSONResponse(status_code=500, content={"status": "error", "error": str(e)})
+
+
+# ═══════════════════════════════════════════════════════════════
+
+# ═══════════════════════════════════════════════════════════════
+# BULK ANALYSIS
+# ═══════════════════════════════════════════════════════════════
+
+@router.post("/api/phishing/bulk")
+async def bulk_analyze(request: Request):
+    """Analisi batch di URL (CSV, JSON, o testo)"""
+    try:
+        content_type = request.headers.get('content-type', '')
+        body = await request.body()
+        body_text = body.decode('utf-8')
+        
+        analyzer = get_bulk_analyzer()
+        results = []
+        
+        # Detect formato
+        first_line = body_text.split(chr(10))[0] if body_text else ''
+        
+        if 'application/json' in content_type or body_text.strip().startswith('['):
+            results = analyzer.analyze_json(body_text)
+        elif 'text/csv' in content_type or ',' in first_line:
+            url_column = request.query_params.get('url_column', 'url')
+            results = analyzer.analyze_csv(body_text, url_column)
+        else:
+            results = analyzer.analyze_text(body_text)
+        
+        summary = analyzer.get_summary(results)
+        
+        return JSONResponse(content={
+            "status": "ok",
+            "total": len(results),
+            "summary": summary,
+            "results": results
+        })
+    except Exception as e:
+        return JSONResponse(status_code=500, content={"status": "error", "error": str(e)})
+
+
+@router.post("/api/phishing/bulk/file")
+async def bulk_analyze_file(file: UploadFile = File(...)):
+    """Analisi batch da file upload"""
+    try:
+        content = await file.read()
+        content_text = content.decode('utf-8')
+        
+        analyzer = get_bulk_analyzer()
+        results = []
+        
+        filename = file.filename.lower() if file.filename else ''
+        
+        if filename.endswith('.json'):
+            results = analyzer.analyze_json(content_text)
+        elif filename.endswith('.csv'):
+            results = analyzer.analyze_csv(content_text)
+        else:
+            results = analyzer.analyze_text(content_text)
+        
+        summary = analyzer.get_summary(results)
+        
+        return JSONResponse(content={
+            "status": "ok",
+            "filename": file.filename,
+            "total": len(results),
+            "summary": summary,
+            "results": results
         })
     except Exception as e:
         return JSONResponse(status_code=500, content={"status": "error", "error": str(e)})
