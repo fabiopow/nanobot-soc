@@ -1,707 +1,593 @@
-<!DOCTYPE html>
-<html lang="it">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Phishing ML - Nanobot SOC</title>
-    <style>
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-        }
-        
-        body {
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-            background: linear-gradient(135deg, #0f1115 0%, #1a1d23 100%);
-            color: #e6e6e6;
-            min-height: 100vh;
-            padding: 20px;
-        }
-        
-        .container {
-            max-width: 1600px;
-            margin: 0 auto;
-        }
-        
-        .header {
-            background: linear-gradient(135deg, #1e2329 0%, #2d333b 100%);
-            border-radius: 12px;
-            padding: 24px;
-            margin-bottom: 24px;
-            border: 1px solid #30363d;
-            box-shadow: 0 4px 12px rgba(0,0,0,0.3);
-        }
-        
-        .header-top {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            margin-bottom: 16px;
-        }
-        
-        .header h1 {
-            font-size: 28px;
-            font-weight: 700;
-            color: #a371f7;
-            display: flex;
-            align-items: center;
-            gap: 12px;
-        }
-        
-        .header-actions {
-            display: flex;
-            gap: 12px;
-        }
-        
-        .btn {
-            padding: 10px 20px;
-            border: none;
-            border-radius: 8px;
-            font-size: 14px;
-            font-weight: 600;
-            cursor: pointer;
-            transition: all 0.3s;
-            display: flex;
-            align-items: center;
-            gap: 8px;
-        }
-        
-        .btn:hover {
-            transform: translateY(-2px);
-            box-shadow: 0 4px 12px rgba(0,0,0,0.3);
-        }
-        
-        .btn-success {
-            background: linear-gradient(135deg, #238636 0%, #2ea043 100%);
-            color: white;
-        }
-        
-        .btn-info {
-            background: linear-gradient(135deg, #1f6feb 0%, #388bfd 100%);
-            color: white;
-        }
-        
-        .btn-danger {
-            background: linear-gradient(135deg, #da3633 0%, #f85149 100%);
-            color: white;
-        }
-        
-        .btn:disabled {
-            opacity: 0.5;
-            cursor: not-allowed;
-            transform: none;
-        }
-        
-        .stats-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
-            gap: 20px;
-            margin-bottom: 24px;
-        }
-        
-        .stat-card {
-            background: linear-gradient(135deg, #161b22 0%, #1c2128 100%);
-            border-radius: 12px;
-            padding: 20px;
-            border: 1px solid #30363d;
-            box-shadow: 0 4px 12px rgba(0,0,0,0.3);
-            transition: all 0.3s;
-        }
-        
-        .stat-card:hover {
-            transform: translateY(-4px);
-            box-shadow: 0 8px 24px rgba(0,0,0,0.4);
-        }
-        
-        .stat-label {
-            font-size: 13px;
-            color: #8b949e;
-            margin-bottom: 8px;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-        }
-        
-        .stat-value {
-            font-size: 32px;
-            font-weight: 700;
-            margin-bottom: 4px;
-        }
-        
-        .stat-subtitle {
-            font-size: 12px;
-            color: #6e7681;
-        }
-        
-        .status-trained {
-            color: #3fb950;
-        }
-        
-        .status-not-trained {
-            color: #d29922;
-        }
-        
-        .content-grid {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 24px;
-            margin-bottom: 24px;
-        }
-        
-        .card {
-            background: linear-gradient(135deg, #161b22 0%, #1c2128 100%);
-            border-radius: 12px;
-            padding: 24px;
-            border: 1px solid #30363d;
-            box-shadow: 0 4px 12px rgba(0,0,0,0.3);
-        }
-        
-        .card-title {
-            font-size: 18px;
-            font-weight: 600;
-            color: #58a6ff;
-            margin-bottom: 20px;
-            display: flex;
-            align-items: center;
-            gap: 8px;
-        }
-        
-        .feature-list {
-            display: flex;
-            flex-direction: column;
-            gap: 12px;
-        }
-        
-        .feature-item {
-            background: #0d1117;
-            border-radius: 8px;
-            padding: 12px;
-            border: 1px solid #30363d;
-        }
-        
-        .feature-header {
-            display: flex;
-            justify-content: space-between;
-            margin-bottom: 8px;
-        }
-        
-        .feature-name {
-            font-weight: 600;
-            color: #f0f6fc;
-        }
-        
-        .feature-value {
-            font-weight: 700;
-            color: #58a6ff;
-        }
-        
-        .feature-bar {
-            height: 6px;
-            background: #21262d;
-            border-radius: 3px;
-            overflow: hidden;
-        }
-        
-        .feature-bar-fill {
-            height: 100%;
-            background: linear-gradient(90deg, #58a6ff 0%, #388bfd 100%);
-            transition: width 0.5s;
-        }
-        
-        .confusion-matrix {
-            display: grid;
-            grid-template-columns: auto 1fr 1fr;
-            gap: 8px;
-            font-size: 14px;
-        }
-        
-        .cm-header {
-            font-weight: 700;
-            color: #8b949e;
-            padding: 8px;
-            text-align: center;
-        }
-        
-        .cm-cell {
-            padding: 16px;
-            border-radius: 8px;
-            text-align: center;
-            font-weight: 700;
-            font-size: 18px;
-        }
-        
-        .cm-tn {
-            background: rgba(63, 185, 80, 0.2);
-            color: #3fb950;
-            border: 2px solid #3fb950;
-        }
-        
-        .cm-fp {
-            background: rgba(210, 153, 34, 0.2);
-            color: #d29922;
-            border: 2px solid #d29922;
-        }
-        
-        .cm-fn {
-            background: rgba(210, 153, 34, 0.2);
-            color: #d29922;
-            border: 2px solid #d29922;
-        }
-        
-        .cm-tp {
-            background: rgba(63, 185, 80, 0.2);
-            color: #3fb950;
-            border: 2px solid #3fb950;
-        }
-        
-        .cm-label {
-            font-weight: 700;
-            color: #8b949e;
-            padding: 8px;
-            text-align: right;
-        }
-        
-        .log-container {
-            background: #0d1117;
-            border-radius: 8px;
-            padding: 16px;
-            max-height: 300px;
-            overflow-y: auto;
-            font-family: 'Courier New', monospace;
-            font-size: 13px;
-            line-height: 1.6;
-        }
-        
-        .log-entry {
-            margin-bottom: 4px;
-            display: flex;
-            gap: 8px;
-        }
-        
-        .log-time {
-            color: #6e7681;
-            flex-shrink: 0;
-        }
-        
-        .log-info {
-            color: #58a6ff;
-        }
-        
-        .log-success {
-            color: #3fb950;
-        }
-        
-        .log-error {
-            color: #f85149;
-        }
-        
-        .log-warning {
-            color: #d29922;
-        }
-        
-        .spinner {
-            display: inline-block;
-            width: 16px;
-            height: 16px;
-            border: 2px solid rgba(255,255,255,0.3);
-            border-top-color: white;
-            border-radius: 50%;
-            animation: spin 0.8s linear infinite;
-        }
-        
-        @keyframes spin {
-            to { transform: rotate(360deg); }
-        }
-        
-        .empty-state {
-            text-align: center;
-            padding: 40px;
-            color: #6e7681;
-        }
-        
-        .empty-state-icon {
-            font-size: 48px;
-            margin-bottom: 16px;
-        }
-    </style>
-</head>
-<body>
-    <!-- Pulsante Hamburger -->
-    <button id="sidebar-toggle" onclick="toggleSidebar()">☰</button>
+{% extends "base.html" %}
+{% block content %}
+
+<style>
+    .stats-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+        gap: 20px;
+        margin-bottom: 24px;
+    }
     
-    <!-- Sidebar -->
-    <div id="sidebar">
-        <div style="padding: 20px;">
-            <h3 style="color: #58a6ff; margin-bottom: 20px;">📊 Menu</h3>
-            <a href="/phishing" style="display: block; color: #c9d1d9; text-decoration: none; padding: 12px 16px; border-radius: 6px; margin-bottom: 8px; transition: all 0.3s;" onmouseover="this.style.background='#21262d'" onmouseout="this.style.background='transparent'">
-                🏠 Dashboard
-            </a>
-            <a href="/phishing/trends" style="display: block; color: #c9d1d9; text-decoration: none; padding: 12px 16px; border-radius: 6px; margin-bottom: 8px; transition: all 0.3s;" onmouseover="this.style.background='#21262d'" onmouseout="this.style.background='transparent'">
-                📈 Trends
-            </a>
-            <a href="/phishing/brands" style="display: block; color: #c9d1d9; text-decoration: none; padding: 12px 16px; border-radius: 6px; margin-bottom: 8px; transition: all 0.3s;" onmouseover="this.style.background='#21262d'" onmouseout="this.style.background='transparent'">
-                🎯 Brands
-            </a>
-            <a href="/phishing/ml" style="display: block; color: #a371f7; text-decoration: none; padding: 12px 16px; border-radius: 6px; margin-bottom: 8px; background: #21262d; font-weight: 600;">
-                🤖 ML
-            </a>
+    .stat-card {
+        background: linear-gradient(135deg, #161b22 0%, #1c2128 100%);
+        border-radius: 12px;
+        padding: 20px;
+        border: 1px solid #30363d;
+        box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+        transition: all 0.3s;
+    }
+    
+    .stat-card:hover {
+        transform: translateY(-4px);
+        box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+    }
+    
+    .stat-label {
+        font-size: 13px;
+        color: #8b949e;
+        margin-bottom: 8px;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+    }
+    
+    .stat-value {
+        font-size: 32px;
+        font-weight: 700;
+        margin-bottom: 4px;
+    }
+    
+    .stat-subtitle {
+        font-size: 12px;
+        color: #6e7681;
+    }
+    
+    .status-trained {
+        color: #3fb950;
+    }
+    
+    .status-not-trained {
+        color: #d29922;
+    }
+    
+    .content-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 24px;
+        margin-bottom: 24px;
+    }
+    
+    .card {
+        background: linear-gradient(135deg, #161b22 0%, #1c2128 100%);
+        border-radius: 12px;
+        padding: 24px;
+        border: 1px solid #30363d;
+        box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+    }
+    
+    .card-title {
+        font-size: 18px;
+        font-weight: 600;
+        color: #58a6ff;
+        margin-bottom: 20px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+    
+    .feature-list {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+    }
+    
+    .feature-item {
+        background: #0d1117;
+        border-radius: 8px;
+        padding: 12px;
+        border: 1px solid #30363d;
+    }
+    
+    .feature-header {
+        display: flex;
+        justify-content: space-between;
+        margin-bottom: 8px;
+    }
+    
+    .feature-name {
+        font-weight: 600;
+        color: #f0f6fc;
+    }
+    
+    .feature-value {
+        font-weight: 700;
+        color: #58a6ff;
+    }
+    
+    .feature-bar {
+        height: 6px;
+        background: #21262d;
+        border-radius: 3px;
+        overflow: hidden;
+    }
+    
+    .feature-bar-fill {
+        height: 100%;
+        background: linear-gradient(90deg, #58a6ff 0%, #388bfd 100%);
+        transition: width 0.5s;
+    }
+    
+    .confusion-matrix {
+        display: grid;
+        grid-template-columns: auto 1fr 1fr;
+        gap: 8px;
+        font-size: 14px;
+    }
+    
+    .cm-header {
+        font-weight: 700;
+        color: #8b949e;
+        padding: 8px;
+        text-align: center;
+    }
+    
+    .cm-cell {
+        padding: 16px;
+        border-radius: 8px;
+        text-align: center;
+        font-weight: 700;
+        font-size: 18px;
+    }
+    
+    .cm-tn {
+        background: rgba(63, 185, 80, 0.2);
+        color: #3fb950;
+        border: 2px solid #3fb950;
+    }
+    
+    .cm-fp {
+        background: rgba(210, 153, 34, 0.2);
+        color: #d29922;
+        border: 2px solid #d29922;
+    }
+    
+    .cm-fn {
+        background: rgba(210, 153, 34, 0.2);
+        color: #d29922;
+        border: 2px solid #d29922;
+    }
+    
+    .cm-tp {
+        background: rgba(63, 185, 80, 0.2);
+        color: #3fb950;
+        border: 2px solid #3fb950;
+    }
+    
+    .cm-label {
+        font-weight: 700;
+        color: #8b949e;
+        padding: 8px;
+        text-align: right;
+    }
+    
+    .log-container {
+        background: #0d1117;
+        border-radius: 8px;
+        padding: 16px;
+        max-height: 300px;
+        overflow-y: auto;
+        font-family: 'Courier New', monospace;
+        font-size: 13px;
+        line-height: 1.6;
+    }
+    
+    .log-entry {
+        margin-bottom: 4px;
+        display: flex;
+        gap: 8px;
+    }
+    
+    .log-time {
+        color: #6e7681;
+        flex-shrink: 0;
+    }
+    
+    .log-info {
+        color: #58a6ff;
+    }
+    
+    .log-success {
+        color: #3fb950;
+    }
+    
+    .log-error {
+        color: #f85149;
+    }
+    
+    .log-warning {
+        color: #d29922;
+    }
+    
+    .spinner {
+        display: inline-block;
+        width: 16px;
+        height: 16px;
+        border: 2px solid rgba(255,255,255,0.3);
+        border-top-color: white;
+        border-radius: 50%;
+        animation: spin 0.8s linear infinite;
+    }
+    
+    @keyframes spin {
+        to { transform: rotate(360deg); }
+    }
+    
+    .empty-state {
+        text-align: center;
+        padding: 40px;
+        color: #6e7681;
+    }
+    
+    .empty-state-icon {
+        font-size: 48px;
+        margin-bottom: 16px;
+    }
+    
+    .btn {
+        padding: 10px 20px;
+        border: none;
+        border-radius: 8px;
+        font-size: 14px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 0.3s;
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+    }
+    
+    .btn:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+    }
+    
+    .btn-success {
+        background: linear-gradient(135deg, #238636 0%, #2ea043 100%);
+        color: white;
+    }
+    
+    .btn-info {
+        background: linear-gradient(135deg, #1f6feb 0%, #388bfd 100%);
+        color: white;
+    }
+    
+    .btn-danger {
+        background: linear-gradient(135deg, #da3633 0%, #f85149 100%);
+        color: white;
+    }
+    
+    .btn:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+        transform: none;
+    }
+</style>
+
+<!-- Header -->
+<div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 30px; padding: 20px; background: linear-gradient(135deg, #0f1115 0%, #1a2a3a 100%); border-radius: 12px; border: 1px solid #30363d;">
+    <div style="display: flex; align-items: center; gap: 20px;">
+        <a href="/phishing" style="color: #58a6ff; text-decoration: none; font-size: 14px; padding: 8px 16px; background: #21262d; border-radius: 6px; transition: all 0.2s;">← Anti-Phishing</a>
+        <h1 style="margin: 0; color: #fff; font-size: 2rem;">
+            🤖 Phishing <span style="color: #a371f7;">Machine Learning</span>
+        </h1>
+    </div>
+    <div style="display: flex; gap: 10px;">
+        <button class="btn btn-success" onclick="retrainModel()" id="btn-retrain">
+            🔄 Retrain Model
+        </button>
+        <button class="btn btn-info" onclick="testModel()" id="btn-test">
+            🧪 Test Model
+        </button>
+        <button class="btn btn-danger" onclick="resetModel()" id="btn-reset">
+            🗑️ Reset Model
+        </button>
+    </div>
+</div>
+
+<!-- Stats Grid -->
+<div class="stats-grid">
+    <div class="stat-card">
+        <div class="stat-label">Stato Modello</div>
+        <div class="stat-value" id="status-trained">
+            <span class="spinner"></span>
         </div>
+        <div class="stat-subtitle" id="status-model-path">-</div>
     </div>
     
-    <!-- Overlay -->
-    <div id="sidebar-overlay" onclick="toggleSidebar()"></div>
-    
-    <script>
-        function toggleSidebar() {
-            document.getElementById('sidebar').classList.toggle('open');
-            document.getElementById('sidebar-overlay').classList.toggle('open');
-        }
-    </script>
-
-<nav class="main-menu" style="background: #0d1117; border-bottom: 1px solid #30363d; padding: 12px 20px; margin: -20px -20px 20px -20px;">
-    <div style="max-width: 1600px; margin: 0 auto; display: flex; gap: 16px; align-items: center;">
-        <a href="/phishing" style="color: #58a6ff; text-decoration: none; font-size: 14px; padding: 6px 12px; border-radius: 6px; transition: all 0.3s;" onmouseover="this.style.background='#21262d'" onmouseout="this.style.background='transparent'">
-            🏠 Dashboard
-        </a>
-        <a href="/phishing/trends" style="color: #8b949e; text-decoration: none; font-size: 14px; padding: 6px 12px; border-radius: 6px; transition: all 0.3s;" onmouseover="this.style.background='#21262d'" onmouseout="this.style.background='transparent'">
-            📈 Trends
-        </a>
-        <a href="/phishing/brands" style="color: #8b949e; text-decoration: none; font-size: 14px; padding: 6px 12px; border-radius: 6px; transition: all 0.3s;" onmouseover="this.style.background='#21262d'" onmouseout="this.style.background='transparent'">
-            🎯 Brands
-        </a>
-        <a href="/phishing/ml" style="color: #a371f7; text-decoration: none; font-size: 14px; padding: 6px 12px; border-radius: 6px; background: #21262d; font-weight: 600;">
-            🤖 ML
-        </a>
+    <div class="stat-card">
+        <div class="stat-label">Accuracy</div>
+        <div class="stat-value" id="status-accuracy" style="color: #3fb950;">-</div>
+        <div class="stat-subtitle">Precisione modello</div>
     </div>
-</nav>
+    
+    <div class="stat-card">
+        <div class="stat-label">Ultimo Training</div>
+        <div class="stat-value" id="status-trained-at" style="font-size: 18px; color: #58a6ff;">-</div>
+        <div class="stat-subtitle" id="status-time-ago">-</div>
+    </div>
+    
+    <div class="stat-card">
+        <div class="stat-label">Features</div>
+        <div class="stat-value" id="status-features" style="color: #a371f7;">-</div>
+        <div class="stat-subtitle">Variabili predittive</div>
+    </div>
+</div>
 
-    <div class="container">
-        <!-- Header -->
-        <div class="header">
-            <div class="header-top">
-                <div style="display: flex; align-items: center; gap: 20px;">
-                    <a href="/phishing" style="color: #58a6ff; text-decoration: none; font-size: 14px; padding: 8px 16px; background: #21262d; border-radius: 6px; border: 1px solid #30363d; transition: all 0.3s;" onmouseover="this.style.background='#30363d'" onmouseout="this.style.background='#21262d'">
-                        ← Dashboard
-                    </a>
-                    <h1 style="margin: 0;">
-                        🤖 Phishing Machine Learning
-                    </h1>
-                </div>
-                <div class="header-actions">
-                    <button class="btn btn-success" onclick="retrainModel()" id="btn-retrain">
-                        🔄 Retrain Model
-                    </button>
-                    <button class="btn btn-info" onclick="testModel()" id="btn-test">
-                        🧪 Test Model
-                    </button>
-                    <button class="btn btn-danger" onclick="resetModel()" id="btn-reset">
-                        🗑️ Reset Model
-                    </button>
-                </div>
-            </div>
+<!-- Content Grid -->
+<div class="content-grid">
+    <!-- Feature Importance -->
+    <div class="card">
+        <div class="card-title">
+            📊 Feature Importance
         </div>
-
-        <!-- Stats Grid -->
-        <div class="stats-grid">
-            <div class="stat-card">
-                <div class="stat-label">Stato Modello</div>
-                <div class="stat-value" id="status-trained">
-                    <span class="spinner"></span>
-                </div>
-                <div class="stat-subtitle" id="status-model-path">-</div>
-            </div>
-            
-            <div class="stat-card">
-                <div class="stat-label">Accuracy</div>
-                <div class="stat-value" id="status-accuracy" style="color: #3fb950;">-</div>
-                <div class="stat-subtitle">Precisione modello</div>
-            </div>
-            
-            <div class="stat-card">
-                <div class="stat-label">Ultimo Training</div>
-                <div class="stat-value" id="status-trained-at" style="font-size: 18px; color: #58a6ff;">-</div>
-                <div class="stat-subtitle" id="status-time-ago">-</div>
-            </div>
-            
-            <div class="stat-card">
-                <div class="stat-label">Features</div>
-                <div class="stat-value" id="status-features" style="color: #a371f7;">-</div>
-                <div class="stat-subtitle">Variabili predittive</div>
-            </div>
-        </div>
-
-        <!-- Content Grid -->
-        <div class="content-grid">
-            <!-- Feature Importance -->
-            <div class="card">
-                <div class="card-title">
-                    📊 Feature Importance
-                </div>
-                <div id="feature-list" class="feature-list">
-                    <div class="empty-state">
-                        <div class="empty-state-icon">📊</div>
-                        <div>Nessun dato disponibile</div>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Confusion Matrix -->
-            <div class="card">
-                <div class="card-title">
-                    🎯 Confusion Matrix
-                </div>
-                <div id="confusion-matrix">
-                    <div class="empty-state">
-                        <div class="empty-state-icon">🎯</div>
-                        <div>Nessun dato disponibile</div>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <!-- Training Log -->
-        <div class="card">
-            <div class="card-title">
-                📝 Training Log
-            </div>
-            <div id="training-log" class="log-container">
-                <div class="log-entry">
-                    <span class="log-time">[--:--:--]</span>
-                    <span class="log-info">In attesa di operazioni...</span>
-                </div>
+        <div id="feature-list" class="feature-list">
+            <div class="empty-state">
+                <div class="empty-state-icon">📊</div>
+                <div>Nessun dato disponibile</div>
             </div>
         </div>
     </div>
 
-    <script>
-        function logMessage(msg, type = 'info') {
-            const log = document.getElementById('training-log');
-            const timestamp = new Date().toLocaleTimeString('it-IT');
-            const prefix = { info: 'ℹ', success: '✓', error: '✗', warning: '⚠' };
+    <!-- Confusion Matrix -->
+    <div class="card">
+        <div class="card-title">
+            🎯 Confusion Matrix
+        </div>
+        <div id="confusion-matrix">
+            <div class="empty-state">
+                <div class="empty-state-icon">🎯</div>
+                <div>Nessun dato disponibile</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Training Log -->
+<div class="card">
+    <div class="card-title">
+        📝 Training Log
+    </div>
+    <div id="training-log" class="log-container">
+        <div class="log-entry">
+            <span class="log-time">[--:--:--]</span>
+            <span class="log-info">In attesa di operazioni...</span>
+        </div>
+    </div>
+</div>
+
+<script>
+function logMessage(msg, type = 'info') {
+    const log = document.getElementById('training-log');
+    const timestamp = new Date().toLocaleTimeString('it-IT');
+    const prefix = { info: 'ℹ', success: '✓', error: '✗', warning: '⚠' };
+    
+    const entry = document.createElement('div');
+    entry.className = 'log-entry';
+    entry.innerHTML = `
+        <span class="log-time">[${timestamp}]</span>
+        <span class="log-${type}">${prefix[type] || '•'} ${msg}</span>
+    `;
+    
+    if (log.querySelector('.empty-state')) {
+        log.innerHTML = '';
+    }
+    
+    log.appendChild(entry);
+    log.scrollTop = log.scrollHeight;
+}
+
+async function loadStatus() {
+    try {
+        const response = await fetch('/api/phishing/ml/status');
+        const data = await response.json();
+        
+        if (data.status === 'ok') {
+            const ml = data.ml;
             
-            const entry = document.createElement('div');
-            entry.className = 'log-entry';
-            entry.innerHTML = `
-                <span class="log-time">[${timestamp}]</span>
-                <span class="log-${type}">${prefix[type] || '•'} ${msg}</span>
-            `;
-            
-            // Rimuovi placeholder se presente
-            if (log.querySelector('.empty-state')) {
-                log.innerHTML = '';
+            const trainedEl = document.getElementById('status-trained');
+            if (ml.is_trained) {
+                trainedEl.innerHTML = '<span class="status-trained">✓ Trained</span>';
+            } else {
+                trainedEl.innerHTML = '<span class="status-not-trained">⚠ Not Trained</span>';
             }
             
-            log.appendChild(entry);
-            log.scrollTop = log.scrollHeight;
-        }
-
-        async function loadStatus() {
-            try {
-                const response = await fetch('/api/phishing/ml/status');
-                const data = await response.json();
+            document.getElementById('status-model-path').textContent = ml.model_path || '-';
+            
+            const accuracyEl = document.getElementById('status-accuracy');
+            if (ml.accuracy !== null && ml.accuracy !== undefined) {
+                accuracyEl.textContent = `${(ml.accuracy * 100).toFixed(1)}%`;
+            } else {
+                accuracyEl.textContent = '-';
+            }
+            
+            const trainedAtEl = document.getElementById('status-trained-at');
+            const timeAgoEl = document.getElementById('status-time-ago');
+            if (ml.last_trained_at) {
+                const date = new Date(ml.last_trained_at);
+                trainedAtEl.textContent = date.toLocaleString('it-IT');
                 
-                if (data.status === 'ok') {
-                    const ml = data.ml;
-                    
-                    // Update status
-                    const trainedEl = document.getElementById('status-trained');
-                    if (ml.is_trained) {
-                        trainedEl.innerHTML = '<span class="status-trained">✓ Trained</span>';
-                    } else {
-                        trainedEl.innerHTML = '<span class="status-not-trained">⚠ Not Trained</span>';
-                    }
-                    
-                    document.getElementById('status-model-path').textContent = ml.model_path || '-';
-                    
-                    // Update accuracy
-                    const accuracyEl = document.getElementById('status-accuracy');
-                    if (ml.accuracy !== null && ml.accuracy !== undefined) {
-                        accuracyEl.textContent = `${(ml.accuracy * 100).toFixed(1)}%`;
-                    } else {
-                        accuracyEl.textContent = '-';
-                    }
-                    
-                    // Update last trained
-                    const trainedAtEl = document.getElementById('status-trained-at');
-                    const timeAgoEl = document.getElementById('status-time-ago');
-                    if (ml.last_trained_at) {
-                        const date = new Date(ml.last_trained_at);
-                        trainedAtEl.textContent = date.toLocaleString('it-IT');
-                        
-                        const now = new Date();
-                        const diff = Math.floor((now - date) / 1000);
-                        if (diff < 60) {
-                            timeAgoEl.textContent = `${diff} secondi fa`;
-                        } else if (diff < 3600) {
-                            timeAgoEl.textContent = `${Math.floor(diff / 60)} minuti fa`;
-                        } else if (diff < 86400) {
-                            timeAgoEl.textContent = `${Math.floor(diff / 3600)} ore fa`;
-                        } else {
-                            timeAgoEl.textContent = `${Math.floor(diff / 86400)} giorni fa`;
-                        }
-                    } else {
-                        trainedAtEl.textContent = '-';
-                        timeAgoEl.textContent = '-';
-                    }
-                    
-                    // Update features count
-                    const featuresEl = document.getElementById('status-features');
-                    if (ml.feature_importance && ml.feature_importance.length > 0) {
-                        featuresEl.textContent = ml.feature_importance.length;
-                        updateFeatureList(ml.feature_importance);
-                    } else {
-                        featuresEl.textContent = '-';
-                    }
-                    
-                    // Update confusion matrix
-                    if (ml.confusion_matrix && ml.confusion_matrix.length > 0) {
-                        updateConfusionMatrix(ml.confusion_matrix);
-                    }
-                    
-                    logMessage('Status aggiornato', 'info');
+                const now = new Date();
+                const diff = Math.floor((now - date) / 1000);
+                if (diff < 60) {
+                    timeAgoEl.textContent = `${diff} secondi fa`;
+                } else if (diff < 3600) {
+                    timeAgoEl.textContent = `${Math.floor(diff / 60)} minuti fa`;
+                } else if (diff < 86400) {
+                    timeAgoEl.textContent = `${Math.floor(diff / 3600)} ore fa`;
+                } else {
+                    timeAgoEl.textContent = `${Math.floor(diff / 86400)} giorni fa`;
                 }
-            } catch (e) {
-                logMessage(`Errore caricamento status: ${e.message}`, 'error');
+            } else {
+                trainedAtEl.textContent = '-';
+                timeAgoEl.textContent = '-';
             }
+            
+            const featuresEl = document.getElementById('status-features');
+            if (ml.feature_importance && ml.feature_importance.length > 0) {
+                featuresEl.textContent = ml.feature_importance.length;
+                updateFeatureList(ml.feature_importance);
+            } else {
+                featuresEl.textContent = '-';
+            }
+            
+            if (ml.confusion_matrix && ml.confusion_matrix.length > 0) {
+                updateConfusionMatrix(ml.confusion_matrix);
+            }
+            
+            logMessage('Status aggiornato', 'info');
         }
+    } catch (e) {
+        logMessage(`Errore caricamento status: ${e.message}`, 'error');
+    }
+}
 
-        function updateFeatureList(features) {
-            const container = document.getElementById('feature-list');
-            const sorted = [...features].sort((a, b) => b.importance - a.importance);
-            
-            let html = '';
-            sorted.forEach((feat, idx) => {
-                const percent = (feat.importance * 100).toFixed(1);
-                
-                html += `
-                    <div class="feature-item">
-                        <div class="feature-header">
-                            <span class="feature-name">${idx + 1}. ${feat.feature}</span>
-                            <span class="feature-value">${percent}%</span>
-                        </div>
-                        <div class="feature-bar">
-                            <div class="feature-bar-fill" style="width: ${percent}%;"></div>
-                        </div>
-                    </div>
-                `;
-            });
-            
-            container.innerHTML = html;
-        }
-
-        function updateConfusionMatrix(cm) {
-            const container = document.getElementById('confusion-matrix');
-            
-            const tn = cm[0][0];
-            const fp = cm[0][1];
-            const fn = cm[1][0];
-            const tp = cm[1][1];
-            
-            const html = `
-                <div class="confusion-matrix">
-                    <div class="cm-header"></div>
-                    <div class="cm-header">Pred SAFE</div>
-                    <div class="cm-header">Pred PHISH</div>
-                    
-                    <div class="cm-label">Reale SAFE</div>
-                    <div class="cm-cell cm-tn">${tn}</div>
-                    <div class="cm-cell cm-fp">${fp}</div>
-                    
-                    <div class="cm-label">Reale PHISH</div>
-                    <div class="cm-cell cm-fn">${fn}</div>
-                    <div class="cm-cell cm-tp">${tp}</div>
+function updateFeatureList(features) {
+    const container = document.getElementById('feature-list');
+    const sorted = [...features].sort((a, b) => b.importance - a.importance);
+    
+    let html = '';
+    sorted.forEach((feat, idx) => {
+        const percent = (feat.importance * 100).toFixed(1);
+        
+        html += `
+            <div class="feature-item">
+                <div class="feature-header">
+                    <span class="feature-name">${idx + 1}. ${feat.feature}</span>
+                    <span class="feature-value">${percent}%</span>
                 </div>
-            `;
-            
-            container.innerHTML = html;
-        }
+                <div class="feature-bar">
+                    <div class="feature-bar-fill" style="width: ${percent}%;"></div>
+                </div>
+            </div>
+        `;
+    });
+    
+    container.innerHTML = html;
+}
 
-        async function retrainModel() {
-            const btn = document.getElementById('btn-retrain');
-            btn.disabled = true;
-            btn.innerHTML = '<span class="spinner"></span> Training...';
+function updateConfusionMatrix(cm) {
+    const container = document.getElementById('confusion-matrix');
+    
+    const tn = cm[0][0];
+    const fp = cm[0][1];
+    const fn = cm[1][0];
+    const tp = cm[1][1];
+    
+    const html = `
+        <div class="confusion-matrix">
+            <div class="cm-header"></div>
+            <div class="cm-header">Pred SAFE</div>
+            <div class="cm-header">Pred PHISH</div>
             
-            logMessage('Avvio retrain del modello...', 'info');
+            <div class="cm-label">Reale SAFE</div>
+            <div class="cm-cell cm-tn">${tn}</div>
+            <div class="cm-cell cm-fp">${fp}</div>
             
-            try {
-                const response = await fetch('/api/phishing/ml/train', { method: 'POST' });
-                const data = await response.json();
-                
-                if (data.status === 'ok') {
-                    logMessage('Training completato con successo!', 'success');
-                    if (data.feature_importance) {
-                        logMessage(`Estratte ${data.feature_importance.length} features`, 'info');
-                    }
-                    await loadStatus();
-                } else {
-                    logMessage(`Training fallito: ${data.error}`, 'error');
-                }
-            } catch (e) {
-                logMessage(`Errore: ${e.message}`, 'error');
-            } finally {
-                btn.disabled = false;
-                btn.innerHTML = '🔄 Retrain Model';
+            <div class="cm-label">Reale PHISH</div>
+            <div class="cm-cell cm-fn">${fn}</div>
+            <div class="cm-cell cm-tp">${tp}</div>
+        </div>
+    `;
+    
+    container.innerHTML = html;
+}
+
+async function retrainModel() {
+    const btn = document.getElementById('btn-retrain');
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner"></span> Training...';
+    
+    logMessage('Avvio retrain del modello...', 'info');
+    
+    try {
+        const response = await fetch('/api/phishing/ml/train', { method: 'POST' });
+        const data = await response.json();
+        
+        if (data.status === 'ok') {
+            logMessage('Training completato con successo!', 'success');
+            if (data.feature_importance) {
+                logMessage(`Estratte ${data.feature_importance.length} features`, 'info');
             }
+            await loadStatus();
+        } else {
+            logMessage(`Training fallito: ${data.error}`, 'error');
         }
+    } catch (e) {
+        logMessage(`Errore: ${e.message}`, 'error');
+    } finally {
+        btn.disabled = false;
+        btn.innerHTML = '🔄 Retrain Model';
+    }
+}
 
-        async function testModel() {
-            const btn = document.getElementById('btn-test');
-            btn.disabled = true;
-            btn.innerHTML = '<span class="spinner"></span> Testing...';
-            
-            logMessage('Avvio test modello...', 'info');
-            
-            try {
-                const response = await fetch('/api/phishing/ml/test', { method: 'POST' });
-                const data = await response.json();
-                
-                if (data.status === 'ok') {
-                    logMessage(`Test completato: ${data.summary.correct}/${data.summary.total} corretti (${(data.summary.accuracy * 100).toFixed(1)}%)`, 'success');
-                } else {
-                    logMessage(`Test fallito: ${data.error}`, 'error');
-                }
-            } catch (e) {
-                logMessage(`Errore: ${e.message}`, 'error');
-            } finally {
-                btn.disabled = false;
-                btn.innerHTML = '🧪 Test Model';
-            }
+async function testModel() {
+    const btn = document.getElementById('btn-test');
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner"></span> Testing...';
+    
+    logMessage('Avvio test modello...', 'info');
+    
+    try {
+        const response = await fetch('/api/phishing/ml/test', { method: 'POST' });
+        const data = await response.json();
+        
+        if (data.status === 'ok') {
+            logMessage(`Test completato: ${data.summary.correct}/${data.summary.total} corretti (${(data.summary.accuracy * 100).toFixed(1)}%)`, 'success');
+        } else {
+            logMessage(`Test fallito: ${data.error}`, 'error');
         }
+    } catch (e) {
+        logMessage(`Errore: ${e.message}`, 'error');
+    } finally {
+        btn.disabled = false;
+        btn.innerHTML = '🧪 Test Model';
+    }
+}
 
-        async function resetModel() {
-            if (!confirm('Sei sicuro di voler resettare il modello? Questa azione eliminerà il modello addestrato.')) {
-                return;
-            }
-            
-            const btn = document.getElementById('btn-reset');
-            btn.disabled = true;
-            btn.innerHTML = '<span class="spinner"></span> Reset...';
-            
-            logMessage('Avvio reset modello...', 'warning');
-            
-            try {
-                const response = await fetch('/api/phishing/ml/reset', { method: 'POST' });
-                const data = await response.json();
-                
-                if (data.status === 'ok') {
-                    logMessage('Modello resettato con successo', 'success');
-                    await loadStatus();
-                } else {
-                    logMessage(`Reset fallito: ${data.error}`, 'error');
-                }
-            } catch (e) {
-                logMessage(`Errore: ${e.message}`, 'error');
-            } finally {
-                btn.disabled = false;
-                btn.innerHTML = '🗑️ Reset Model';
-            }
+async function resetModel() {
+    if (!confirm('Sei sicuro di voler resettare il modello? Questa azione eliminerà il modello addestrato.')) {
+        return;
+    }
+    
+    const btn = document.getElementById('btn-reset');
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner"></span> Reset...';
+    
+    logMessage('Avvio reset modello...', 'warning');
+    
+    try {
+        const response = await fetch('/api/phishing/ml/reset', { method: 'POST' });
+        const data = await response.json();
+        
+        if (data.status === 'ok') {
+            logMessage('Modello resettato con successo', 'success');
+            await loadStatus();
+        } else {
+            logMessage(`Reset fallito: ${data.error}`, 'error');
         }
+    } catch (e) {
+        logMessage(`Errore: ${e.message}`, 'error');
+    } finally {
+        btn.disabled = false;
+        btn.innerHTML = '🗑️ Reset Model';
+    }
+}
 
-        // Load on page load
-        loadStatus();
+// Load on page load
+loadStatus();
 
-        // Auto-refresh every 30 seconds
-        setInterval(loadStatus, 30000);
-    </script>
-</body>
-</html>
+// Auto-refresh every 30 seconds
+setInterval(loadStatus, 30000);
+</script>
+
+{% endblock %}
