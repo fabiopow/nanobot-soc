@@ -203,7 +203,7 @@ fetch('/api/phishing/trends/threats?limit=10')
         if (data.threats && data.threats.length > 0) {
             let html = '';
             data.threats.forEach(threat => {
-                const url = threat.url || threat.input?.url || 'N/A';
+                const url = threat.url || threat.email || 'N/A';
                 const score = threat.score || 0;
                 const verdict = threat.verdict || 'UNKNOWN';
                 const timestamp = new Date(threat.timestamp).toLocaleString('it-IT');

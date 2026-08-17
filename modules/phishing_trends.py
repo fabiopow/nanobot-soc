@@ -1,18 +1,15 @@
 #!/usr/bin/env python3
 """
 ═══════════════════════════════════════════════════════════════
-📊 PHISHING TRENDS - Analisi trend temporali
+📊 PHISHING TRENDS - Analisi trend temporali (FIXED)
 ═══════════════════════════════════════════════════════════════
-Genera statistiche e trend dalle analisi phishing storiche:
-• Analisi per giorno/settimana/mese
-• Distribuzione verdetti (PHISHING/SOSPETTO/SICURO)
-• Top brand impersonati
-• Timeline minacce rilevate
-• Trend score medi
+Genera statistiche e trend dalle analisi phishing storiche.
+Usa tabella phishing_analyses (quella reale in phishing_history.db).
 ═══════════════════════════════════════════════════════════════
 """
 
 import sqlite3
+import json
 import logging
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -29,15 +26,7 @@ class PhishingTrends:
         self.db_path = Path(db_path)
     
     def get_timeline(self, days: int = 30) -> Dict:
-        """
-        Ritorna timeline analisi ultimi N giorni.
-        
-        Returns:
-            Dict con:
-            - dates: lista date
-            - counts: lista conteggi per data
-            - total: totale analisi
-        """
+        """Timeline analisi ultimi N giorni"""
         try:
             if not self.db_path.exists():
                 return {'dates': [], 'counts': [], 'total': 0}
@@ -45,12 +34,11 @@ class PhishingTrends:
             conn = sqlite3.connect(self.db_path)
             c = conn.cursor()
             
-            # Ultimi N giorni
             start_date = (datetime.now() - timedelta(days=days)).strftime('%Y-%m-%d')
             
             c.execute("""
                 SELECT DATE(timestamp) as date, COUNT(*) as count
-                FROM phishing_history
+                FROM phishing_analyses
                 WHERE DATE(timestamp) >= ?
                 GROUP BY DATE(timestamp)
                 ORDER BY date
@@ -75,12 +63,7 @@ class PhishingTrends:
             return {'dates': [], 'counts': [], 'total': 0}
     
     def get_verdict_distribution(self, days: int = 30) -> Dict:
-        """
-        Distribuzione verdetti ultimi N giorni.
-        
-        Returns:
-            Dict con conteggi per verdict
-        """
+        """Distribuzione verdetti ultimi N giorni"""
         try:
             if not self.db_path.exists():
                 return {'PHISHING': 0, 'SUSPICIOUS': 0, 'SAFE': 0}
@@ -92,7 +75,7 @@ class PhishingTrends:
             
             c.execute("""
                 SELECT verdict, COUNT(*) as count
-                FROM phishing_history
+                FROM phishing_analyses
                 WHERE DATE(timestamp) >= ?
                 GROUP BY verdict
             """, (start_date,))
@@ -112,12 +95,7 @@ class PhishingTrends:
             return {'PHISHING': 0, 'SUSPICIOUS': 0, 'SAFE': 0}
     
     def get_top_brands(self, days: int = 30, limit: int = 10) -> List[Dict]:
-        """
-        Top brand impersonati ultimi N giorni.
-        
-        Returns:
-            Lista di dict con brand e conteggio
-        """
+        """Top brand impersonati ultimi N giorni"""
         try:
             if not self.db_path.exists():
                 return []
@@ -127,13 +105,12 @@ class PhishingTrends:
             
             start_date = (datetime.now() - timedelta(days=days)).strftime('%Y-%m-%d')
             
-            # Estrai brand da brand_check JSON
             c.execute("""
-                SELECT brand_check
-                FROM phishing_history
+                SELECT matched_brands
+                FROM phishing_analyses
                 WHERE DATE(timestamp) >= ?
-                  AND brand_check IS NOT NULL
-                  AND brand_check != ''
+                  AND matched_brands IS NOT NULL
+                  AND matched_brands != ''
             """, (start_date,))
             
             results = c.fetchall()
@@ -142,17 +119,16 @@ class PhishingTrends:
             # Conta brand
             brand_counts = defaultdict(int)
             
-            import json
             for row in results:
                 try:
-                    brand_check = json.loads(row[0]) if row[0] else {}
-                    matched_brands = brand_check.get('matched_brands', [])
+                    matched_brands_str = row[0]
+                    matched_brands = json.loads(matched_brands_str) if matched_brands_str else []
                     
                     for match in matched_brands:
-                        brand = match.get('brand')
+                        brand = match.get('brand') if isinstance(match, dict) else match
                         if brand:
                             brand_counts[brand] += 1
-                except:
+                except Exception:
                     continue
             
             # Ordina e limita
@@ -169,16 +145,7 @@ class PhishingTrends:
             return []
     
     def get_score_trend(self, days: int = 30) -> Dict:
-        """
-        Trend score medi ultimi N giorni.
-        
-        Returns:
-            Dict con:
-            - dates: lista date
-            - avg_scores: lista score medi
-            - max_scores: lista score massimi
-            - min_scores: lista score minimi
-        """
+        """Trend score medi ultimi N giorni"""
         try:
             if not self.db_path.exists():
                 return {'dates': [], 'avg_scores': [], 'max_scores': [], 'min_scores': []}
@@ -194,7 +161,7 @@ class PhishingTrends:
                     AVG(score) as avg_score,
                     MAX(score) as max_score,
                     MIN(score) as min_score
-                FROM phishing_history
+                FROM phishing_analyses
                 WHERE DATE(timestamp) >= ?
                 GROUP BY DATE(timestamp)
                 ORDER BY date
@@ -220,12 +187,7 @@ class PhishingTrends:
             return {'dates': [], 'avg_scores': [], 'max_scores': [], 'min_scores': []}
     
     def get_recent_threats(self, limit: int = 20) -> List[Dict]:
-        """
-        Ultime minacce rilevate (score >= 60).
-        
-        Returns:
-            Lista di analisi recenti con score alto
-        """
+        """Ultime minacce rilevate (score >= 60)"""
         try:
             if not self.db_path.exists():
                 return []
@@ -235,16 +197,25 @@ class PhishingTrends:
             c = conn.cursor()
             
             c.execute("""
-                SELECT *
-                FROM phishing_history
+                SELECT id, timestamp, url, email, score, verdict, verdict_it, factors
+                FROM phishing_analyses
                 WHERE score >= 60
                 ORDER BY timestamp DESC
                 LIMIT ?
             """, (limit,))
             
-            results = [dict(row) for row in c.fetchall()]
-            conn.close()
+            results = []
+            for row in c.fetchall():
+                r = dict(row)
+                # Parse factors se JSON
+                if r.get('factors'):
+                    try:
+                        r['factors_list'] = json.loads(r['factors'])
+                    except:
+                        r['factors_list'] = []
+                results.append(r)
             
+            conn.close()
             return results
             
         except Exception as e:
@@ -252,24 +223,21 @@ class PhishingTrends:
             return []
     
     def get_summary(self, days: int = 30) -> Dict:
-        """
-        Summary completo trend.
-        
-        Returns:
-            Dict con tutte le statistiche
-        """
+        """Summary completo trend"""
         timeline = self.get_timeline(days)
         verdicts = self.get_verdict_distribution(days)
         top_brands = self.get_top_brands(days)
         score_trend = self.get_score_trend(days)
         
+        total = timeline['total']
+        
         return {
             'period_days': days,
-            'total_analyses': timeline['total'],
+            'total_analyses': total,
             'verdict_distribution': verdicts,
-            'phishing_rate': (verdicts['PHISHING'] / timeline['total'] * 100) if timeline['total'] > 0 else 0,
-            'suspicious_rate': (verdicts['SUSPICIOUS'] / timeline['total'] * 100) if timeline['total'] > 0 else 0,
-            'safe_rate': (verdicts['SAFE'] / timeline['total'] * 100) if timeline['total'] > 0 else 0,
+            'phishing_rate': (verdicts['PHISHING'] / total * 100) if total > 0 else 0,
+            'suspicious_rate': (verdicts['SUSPICIOUS'] / total * 100) if total > 0 else 0,
+            'safe_rate': (verdicts['SAFE'] / total * 100) if total > 0 else 0,
             'top_brands': top_brands,
             'timeline': timeline,
             'score_trend': score_trend
