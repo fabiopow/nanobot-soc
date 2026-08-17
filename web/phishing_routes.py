@@ -5,7 +5,7 @@
 """
 
 from fastapi import APIRouter, Request, HTTPException
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, FileResponse
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
 from typing import Optional, List
@@ -13,6 +13,8 @@ import logging
 import os
 
 from modules.anti_phishing import get_analyzer
+from modules.phishing_screenshot import get_screenshot_engine
+from modules.phishing_report import get_pdf_generator
 from modules.brand_manager import get_brand_manager, BRAND_CATEGORIES
 
 # Template engine (creato qui per evitare import circolari)
@@ -241,5 +243,124 @@ async def export_brands():
         manager = get_brand_manager()
         json_data = manager.export_json()
         return JSONResponse(content={"status": "ok", "brands": json.loads(json_data)})
+    except Exception as e:
+        return JSONResponse(status_code=500, content={"status": "error", "error": str(e)})
+
+
+# ═══════════════════════════════════════════════════════════════
+# SCREENSHOT + PDF EVIDENCE
+# ═══════════════════════════════════════════════════════════════
+
+@router.post("/api/phishing/screenshot")
+async def take_screenshot(request: Request):
+    """Cattura screenshot di un URL"""
+    try:
+        body = await request.json()
+        url = body.get('url', '')
+        
+        if not url:
+            return JSONResponse(status_code=400, content={"status": "error", "error": "URL richiesto"})
+        
+        engine = get_screenshot_engine()
+        result = engine.capture(url)
+        
+        if result.get('success'):
+            return JSONResponse(content={"status": "ok", "screenshot": result})
+        else:
+            return JSONResponse(
+                status_code=500,
+                content={"status": "error", "error": result.get('error', 'Unknown error')}
+            )
+    except Exception as e:
+        return JSONResponse(status_code=500, content={"status": "error", "error": str(e)})
+
+
+@router.post("/api/phishing/report")
+async def generate_report(request: Request):
+    """Genera report PDF di un'analisi"""
+    try:
+        body = await request.json()
+        analysis_id = body.get('analysis_id')
+        url = body.get('url', '')
+        
+        # Se abbiamo analysis_id, recupera dallo storico
+        if analysis_id:
+            from modules.anti_phishing import get_analyzer
+            analyzer = get_analyzer()
+            # TODO: recupera analisi specifica per ID
+            # Per ora riesegui analisi
+            analysis = analyzer.analyze(url=url)
+        else:
+            # Riusa analisi esistente dal body se presente
+            if 'analysis' in body:
+                analysis = body['analysis']
+            else:
+                from modules.anti_phishing import get_analyzer
+                analyzer = get_analyzer()
+                analysis = analyzer.analyze(url=url)
+        
+        # Genera prima screenshot
+        screenshot_path = None
+        if url:
+            engine = get_screenshot_engine()
+            screenshot_result = engine.capture(url)
+            if screenshot_result.get('success'):
+                screenshot_path = screenshot_result['path']
+        
+        # Genera PDF
+        generator = get_pdf_generator()
+        result = generator.generate(analysis, screenshot_path)
+        
+        if result.get('success'):
+            return JSONResponse(content={
+                "status": "ok",
+                "report": result,
+                "screenshot": {"path": screenshot_path} if screenshot_path else None
+            })
+        else:
+            return JSONResponse(
+                status_code=500,
+                content={"status": "error", "error": result.get('error', 'Unknown error')}
+            )
+    except Exception as e:
+        return JSONResponse(status_code=500, content={"status": "error", "error": str(e)})
+
+
+@router.get("/api/phishing/evidence/{filename}")
+async def download_evidence(filename: str):
+    """Download file evidenza (screenshot/PDF)"""
+    try:
+        from pathlib import Path
+        evidence_dir = Path('/opt/nanobot/data/phishing_evidence')
+        filepath = evidence_dir / filename
+        
+        if not filepath.exists():
+            return JSONResponse(status_code=404, content={"status": "error", "error": "File non trovato"})
+        
+        # Security: previene path traversal
+        if '..' in filename or '/' in filename:
+            return JSONResponse(status_code=400, content={"status": "error", "error": "Filename non valido"})
+        
+        return FileResponse(
+            path=str(filepath),
+            filename=filename,
+            media_type='application/octet-stream'
+        )
+    except Exception as e:
+        return JSONResponse(status_code=500, content={"status": "error", "error": str(e)})
+
+
+@router.get("/api/phishing/evidence")
+async def list_evidence():
+    """Lista tutti i file evidenza"""
+    try:
+        engine = get_screenshot_engine()
+        generator = get_pdf_generator()
+        
+        return JSONResponse(content={
+            "status": "ok",
+            "screenshots": engine.list_screenshots(),
+            "reports": generator.list_reports()
+        })
     except Exception as e:
         return JSONResponse(status_code=500, content={"status": "error", "error": str(e)})

@@ -93,6 +93,34 @@
         <h3 style="margin: 0 0 15px 0; color: #58a6ff; font-size: 16px;">📋 Dettagli</h3>
         <div id="details-content" style="font-size: 13px; color: #c9d1d9;"></div>
     </div>
+    
+    <!-- Bottoni Evidence -->
+    <div id="evidence-buttons" style="margin-top: 20px; display: flex; gap: 10px; flex-wrap: wrap;">
+        <button onclick="takeScreenshot()" id="screenshot-btn" style="padding: 12px 20px; background: #8957e5; color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: 600; display: flex; align-items: center; gap: 8px;">
+            📸 Cattura Screenshot
+        </button>
+        <button onclick="generateReport()" id="report-btn" style="padding: 12px 20px; background: #da3633; color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: 600; display: flex; align-items: center; gap: 8px;">
+            📄 Genera PDF Report
+        </button>
+        <button onclick="showEvidence()" style="padding: 12px 20px; background: #1f6feb; color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: 600; display: flex; align-items: center; gap: 8px;">
+            📂 Archivio Evidenze
+        </button>
+    </div>
+    
+    <!-- Preview Screenshot -->
+    <div id="screenshot-preview" style="display: none; margin-top: 20px; padding: 15px; background: #0d1117; border-radius: 8px; border: 1px solid #30363d;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
+            <h3 style="margin: 0; color: #58a6ff; font-size: 16px;">📸 Screenshot</h3>
+            <a id="screenshot-download" href="#" download style="padding: 8px 16px; background: #238636; color: white; text-decoration: none; border-radius: 6px; font-size: 13px;">💾 Download</a>
+        </div>
+        <img id="screenshot-img" src="" style="max-width: 100%; border-radius: 6px; border: 1px solid #30363d;" />
+    </div>
+    
+    <!-- Lista Evidenze -->
+    <div id="evidence-list" style="display: none; margin-top: 20px; padding: 15px; background: #0d1117; border-radius: 8px; border: 1px solid #30363d;">
+        <h3 style="margin: 0 0 15px 0; color: #58a6ff; font-size: 16px;">📂 Archivio Evidenze</h3>
+        <div id="evidence-content" style="font-size: 13px; color: #c9d1d9;"></div>
+    </div>
 </div>
 
 <!-- Storico -->
@@ -201,6 +229,7 @@ function displayResult(result) {
     section.scrollIntoView({behavior: 'smooth'});
     
     const scoring = result.scoring;
+    currentAnalyzedUrl = result.input.url || '';
     const enrichment = result.enrichment || {};
     
     // Badge verdetto
@@ -365,6 +394,145 @@ function showAnalyze() {
 
 // Inizializza
 init();
+
+
+// ═══════════════════════════════════════════════════════════════
+// SCREENSHOT + PDF
+// ═══════════════════════════════════════════════════════════════
+let currentAnalyzedUrl = '';
+
+async function takeScreenshot() {
+    if (!currentAnalyzedUrl) {
+        alert('Prima analizza un URL');
+        return;
+    }
+    
+    const btn = document.getElementById('screenshot-btn');
+    btn.disabled = true;
+    btn.textContent = '⏳ Cattura in corso...';
+    
+    try {
+        const response = await fetch('/api/phishing/screenshot', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({url: currentAnalyzedUrl})
+        });
+        
+        const data = await response.json();
+        
+        if (data.status === 'ok') {
+            const preview = document.getElementById('screenshot-preview');
+            const img = document.getElementById('screenshot-img');
+            const download = document.getElementById('screenshot-download');
+            
+            img.src = `/api/phishing/evidence/${data.screenshot.filename}`;
+            download.href = `/api/phishing/evidence/${data.screenshot.filename}`;
+            preview.style.display = 'block';
+            
+            alert('✅ Screenshot catturato!');
+        } else {
+            alert('❌ Errore: ' + data.error);
+        }
+    } catch (e) {
+        alert('❌ Errore: ' + e.message);
+    } finally {
+        btn.disabled = false;
+        btn.innerHTML = '📸 Cattura Screenshot';
+    }
+}
+
+async function generateReport() {
+    if (!currentAnalyzedUrl) {
+        alert('Prima analizza un URL');
+        return;
+    }
+    
+    const btn = document.getElementById('report-btn');
+    btn.disabled = true;
+    btn.textContent = '⏳ Generazione PDF...';
+    
+    try {
+        const response = await fetch('/api/phishing/report', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({url: currentAnalyzedUrl})
+        });
+        
+        const data = await response.json();
+        
+        if (data.status === 'ok') {
+            // Download automatico
+            const link = document.createElement('a');
+            link.href = `/api/phishing/evidence/${data.report.filename}`;
+            link.download = data.report.filename;
+            link.click();
+            
+            alert('✅ PDF generato e download avviato!');
+        } else {
+            alert('❌ Errore: ' + data.error);
+        }
+    } catch (e) {
+        alert('❌ Errore: ' + e.message);
+    } finally {
+        btn.disabled = false;
+        btn.innerHTML = '📄 Genera PDF Report';
+    }
+}
+
+async function showEvidence() {
+    const list = document.getElementById('evidence-list');
+    const content = document.getElementById('evidence-content');
+    
+    if (list.style.display === 'block') {
+        list.style.display = 'none';
+        return;
+    }
+    
+    content.innerHTML = '⏳ Caricamento...';
+    list.style.display = 'block';
+    
+    try {
+        const response = await fetch('/api/phishing/evidence');
+        const data = await response.json();
+        
+        if (data.status === 'ok') {
+            let html = '';
+            
+            if (data.reports.length > 0) {
+                html += '<h4 style="color: #da3633; margin-bottom: 10px;">📄 Report PDF</h4>';
+                data.reports.forEach(r => {
+                    html += `
+                        <div style="padding: 8px; background: #161b22; border-radius: 4px; margin-bottom: 6px; display: flex; justify-content: space-between; align-items: center;">
+                            <span>${r.filename} (${(r.size/1024).toFixed(1)} KB)</span>
+                            <a href="/api/phishing/evidence/${r.filename}" download style="padding: 4px 12px; background: #1f6feb; color: white; text-decoration: none; border-radius: 4px; font-size: 12px;">💾</a>
+                        </div>
+                    `;
+                });
+            }
+            
+            if (data.screenshots.length > 0) {
+                html += '<h4 style="color: #8957e5; margin: 15px 0 10px 0;">📸 Screenshot</h4>';
+                data.screenshots.forEach(s => {
+                    html += `
+                        <div style="padding: 8px; background: #161b22; border-radius: 4px; margin-bottom: 6px; display: flex; justify-content: space-between; align-items: center;">
+                            <span>${s.filename} (${(s.size/1024).toFixed(1)} KB)</span>
+                            <a href="/api/phishing/evidence/${s.filename}" target="_blank" style="padding: 4px 12px; background: #1f6feb; color: white; text-decoration: none; border-radius: 4px; font-size: 12px;">👁️</a>
+                        </div>
+                    `;
+                });
+            }
+            
+            if (!html) {
+                html = '<p style="color: #8b949e;">Nessuna evidenza disponibile</p>';
+            }
+            
+            content.innerHTML = html;
+        }
+    } catch (e) {
+        content.innerHTML = '<p style="color: #f85149;">Errore: ' + e.message + '</p>';
+    }
+}
+
 </script>
 
 {% endblock %}
