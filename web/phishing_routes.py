@@ -553,3 +553,55 @@ async def get_rate_limit_info(request: Request):
         "client_ip": client_ip,
         "limits": limits_info
     })
+
+
+# ═══════════════════════════════════════════════════════════════
+# MACHINE LEARNING
+# ═══════════════════════════════════════════════════════════════
+
+@router.get("/api/phishing/ml/status")
+async def get_ml_status():
+    """Stato modello ML"""
+    from modules.phishing_ml import get_ml_classifier
+    
+    classifier = get_ml_classifier()
+    
+    status = {
+        "is_trained": classifier.is_trained,
+        "model_path": str(classifier.model_path),
+        "model_exists": classifier.model_path.exists()
+    }
+    
+    if classifier.is_trained:
+        importances = classifier.get_feature_importance()
+        status["feature_importance"] = [
+            {"feature": feat, "importance": round(imp, 3)}
+            for feat, imp in importances
+        ]
+    
+    return JSONResponse(content={"status": "ok", "ml": status})
+
+
+@router.post("/api/phishing/ml/train")
+async def train_ml_model():
+    """Addestra modello ML su dati storici"""
+    from modules.phishing_ml import get_ml_classifier
+    
+    classifier = get_ml_classifier()
+    success = classifier.train()
+    
+    if success:
+        importances = classifier.get_feature_importance()
+        return JSONResponse(content={
+            "status": "ok",
+            "message": "Modello addestrato con successo",
+            "feature_importance": [
+                {"feature": feat, "importance": round(imp, 3)}
+                for feat, imp in importances
+            ]
+        })
+    else:
+        return JSONResponse(
+            status_code=500,
+            content={"status": "error", "error": "Training fallito"}
+        )
