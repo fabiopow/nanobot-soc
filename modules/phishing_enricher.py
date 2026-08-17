@@ -84,13 +84,17 @@ class PhishingEnricher:
                 result['domain_age_days'] = whois_data.get('age_days')
                 result['registrar'] = whois_data.get('registrar')
                 
-                if whois_data.get('age_days') is not None:
+                # Dominio disponibile (non registrato) = segnale forte phishing
+                if whois_data.get('available') is True:
+                    result['factors'].append(whois_data.get('factor', 'Dominio non registrato'))
+                    result['score_addition'] += whois_data.get('score_addition', 8)
+                elif whois_data.get('age_days') is not None:
                     if whois_data['age_days'] < 30:
                         result['domain_is_young'] = True
-                        result['factors'].append('Dominio giovane (<30gg)')
+                        result['factors'].append(f"Dominio giovane ({whois_data['age_days']}gg)")
                         result['score_addition'] += 10
                     elif whois_data['age_days'] < 90:
-                        result['factors'].append('Dominio recente (<90gg)')
+                        result['factors'].append(f"Dominio recente ({whois_data['age_days']}gg)")
                         result['score_addition'] += 5
         except Exception as e:
             logger.debug(f"WHOIS enrichment error: {e}")
@@ -128,11 +132,13 @@ class PhishingEnricher:
                 result['tls_issuer'] = tls_data.get('issuer')
                 
                 if tls_data.get('expired'):
-                    result['factors'].append('Certificato TLS scaduto')
+                    result['factors'].append('⚠️ Certificato TLS scaduto')
                     result['score_addition'] += 5
                 elif not tls_data.get('valid'):
-                    result['factors'].append('Nessun certificato TLS valido')
+                    result['factors'].append('⚠️ Nessun HTTPS valido (sito non sicuro)')
                     result['score_addition'] += 5
+                elif tls_data.get('valid') and tls_data.get('issuer'):
+                    result['factors'].append(f"✅ TLS valido (issuer: {tls_data['issuer'][:30]})")
         except Exception as e:
             logger.debug(f"TLS enrichment error: {e}")
         

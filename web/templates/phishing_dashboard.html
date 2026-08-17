@@ -201,6 +201,7 @@ function displayResult(result) {
     section.scrollIntoView({behavior: 'smooth'});
     
     const scoring = result.scoring;
+    const enrichment = result.enrichment || {};
     
     // Badge verdetto
     const badge = document.getElementById('verdict-badge');
@@ -238,33 +239,87 @@ function displayResult(result) {
         circle.style.border = '4px solid #238636';
     }
     
-    // Fattori
+    // Fattori scoring
     const factorsList = document.getElementById('factors-list');
     factorsList.innerHTML = scoring.factors.map(f => 
         `<div class="factor-item">✓ ${f}</div>`
     ).join('');
     
-    // Dettagli
+    // Dettagli arricchiti
     const details = document.getElementById('details-content');
     let detailsHtml = '';
     
+    // URL info
     if (result.url_info && result.url_info.domain) {
-        detailsHtml += `<p><strong>🌐 Dominio:</strong> ${result.url_info.domain}</p>`;
-        detailsHtml += `<p><strong>🔒 HTTPS:</strong> ${result.url_info.is_https ? '✅ Sì' : '❌ No'}</p>`;
+        detailsHtml += `<div style="margin-bottom: 16px; padding: 12px; background: #161b22; border-radius: 6px;">`;
+        detailsHtml += `<h4 style="margin: 0 0 8px 0; color: #58a6ff;">🌐 URL Info</h4>`;
+        detailsHtml += `<p style="margin: 4px 0;"><strong>Dominio:</strong> ${result.url_info.domain}</p>`;
+        detailsHtml += `<p style="margin: 4px 0;"><strong>TLD:</strong> ${result.url_info.tld || 'N/A'}</p>`;
+        detailsHtml += `<p style="margin: 4px 0;"><strong>HTTPS:</strong> ${result.url_info.is_https ? '✅ Sì' : '❌ No'}</p>`;
+        detailsHtml += `</div>`;
     }
     
-    if (result.email_analysis && result.email_analysis.valid) {
-        detailsHtml += `<p><strong>📧 Email:</strong> ${result.email_analysis.email}</p>`;
-        detailsHtml += `<p><strong>📊 Entropia:</strong> ${result.email_analysis.entropy} ${result.email_analysis.high_entropy ? '⚠️ Alta' : '✅ Normale'}</p>`;
+    // Enrichment details
+    if (enrichment && Object.keys(enrichment).length > 0) {
+        detailsHtml += `<div style="margin-bottom: 16px; padding: 12px; background: #161b22; border-radius: 6px;">`;
+        detailsHtml += `<h4 style="margin: 0 0 8px 0; color: #58a6ff;">🔍 Enrichment Avanzato (+${enrichment.score_addition || 0} punti)</h4>`;
+        
+        if (enrichment.domain_age_days !== null && enrichment.domain_age_days !== undefined) {
+            const ageClass = enrichment.domain_age_days < 30 ? '#f85149' : enrichment.domain_age_days < 90 ? '#d29922' : '#3fb950';
+            detailsHtml += `<p style="margin: 4px 0;"><strong>Domain Age:</strong> <span style="color: ${ageClass};">${enrichment.domain_age_days} giorni</span></p>`;
+        }
+        
+        if (enrichment.registrar) {
+            detailsHtml += `<p style="margin: 4px 0;"><strong>Registrar:</strong> ${enrichment.registrar}</p>`;
+        }
+        
+        if (enrichment.tls_valid !== null && enrichment.tls_valid !== undefined) {
+            detailsHtml += `<p style="margin: 4px 0;"><strong>TLS:</strong> ${enrichment.tls_valid ? '✅ Valido' : '❌ Non valido'} ${enrichment.tls_issuer ? `(${enrichment.tls_issuer})` : ''}</p>`;
+        }
+        
+        if (enrichment.geo_country) {
+            detailsHtml += `<p style="margin: 4px 0;"><strong>Country:</strong> ${enrichment.geo_country}</p>`;
+        }
+        
+        if (enrichment.asn_risk && enrichment.asn_risk !== 'unknown') {
+            const riskColor = enrichment.asn_risk === 'high' ? '#f85149' : enrichment.asn_risk === 'medium' ? '#d29922' : '#3fb950';
+            detailsHtml += `<p style="margin: 4px 0;"><strong>ASN Risk:</strong> <span style="color: ${riskColor};">${enrichment.asn_risk}</span></p>`;
+        }
+        
+        if (enrichment.ti_hits > 0) {
+            detailsHtml += `<p style="margin: 4px 0;"><strong>TI Hits:</strong> <span style="color: #f85149;">${enrichment.ti_hits} feed</span></p>`;
+        }
+        
+        if (enrichment.factors && enrichment.factors.length > 0) {
+            detailsHtml += `<p style="margin: 8px 0 4px 0;"><strong>Fattori:</strong></p>`;
+            enrichment.factors.forEach(f => {
+                detailsHtml += `<p style="margin: 2px 0; padding-left: 12px; color: #8b949e;">• ${f}</p>`;
+            });
+        }
+        
+        detailsHtml += `</div>`;
     }
     
-    const brandCheck = result.brand_check;
+    // Brand check
+    const brandCheck = result.brand_check || {};
     if (brandCheck.matched_brands && brandCheck.matched_brands.length > 0) {
-        detailsHtml += `<p><strong>🎯 Brand rilevati:</strong> ${brandCheck.matched_brands.map(b => b.brand).join(', ')}</p>`;
+        detailsHtml += `<div style="margin-bottom: 16px; padding: 12px; background: #161b22; border-radius: 6px;">`;
+        detailsHtml += `<h4 style="margin: 0 0 8px 0; color: #58a6ff;">🎯 Brand Impersonation</h4>`;
+        const uniqueBrands = [...new Set(brandCheck.matched_brands.map(b => b.brand))];
+        detailsHtml += `<p style="margin: 4px 0;"><strong>Brand:</strong> ${uniqueBrands.join(', ')}</p>`;
+        if (brandCheck.homoglyphs_found && brandCheck.homoglyphs_found.length > 0) {
+            detailsHtml += `<p style="margin: 4px 0;"><strong>⚠️ Omoglyph:</strong> ${brandCheck.homoglyphs_found.join(', ')}</p>`;
+        }
+        detailsHtml += `</div>`;
     }
     
-    if (brandCheck.homoglyphs_found && brandCheck.homoglyphs_found.length > 0) {
-        detailsHtml += `<p><strong>⚠️ Omoglyph:</strong> ${brandCheck.homoglyphs_found.join(', ')}</p>`;
+    // Email analysis
+    if (result.email_analysis && result.email_analysis.valid) {
+        detailsHtml += `<div style="margin-bottom: 16px; padding: 12px; background: #161b22; border-radius: 6px;">`;
+        detailsHtml += `<h4 style="margin: 0 0 8px 0; color: #58a6ff;">📧 Email Analysis</h4>`;
+        detailsHtml += `<p style="margin: 4px 0;"><strong>Email:</strong> ${result.email_analysis.email}</p>`;
+        detailsHtml += `<p style="margin: 4px 0;"><strong>Entropia:</strong> ${result.email_analysis.entropy} ${result.email_analysis.high_entropy ? '⚠️ Alta' : '✅ Normale'}</p>`;
+        detailsHtml += `</div>`;
     }
     
     details.innerHTML = detailsHtml || '<p>Nessun dettaglio disponibile</p>';
