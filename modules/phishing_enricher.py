@@ -127,15 +127,26 @@ class PhishingEnricher:
         except Exception as e:
             logger.debug(f"TLS enrichment error: {e}")
         
-        # 5. TI Correlation
+        # 5. TI Correlation Avanzata (FASE 5)
         try:
-            ti_data = self._get_ti_data(domain, ip)
-            if ti_data.get('blacklisted'):
-                result['ti_blacklisted'] = True
-                result['factors'].append(f"🚨 Presente in {ti_data['sources']} blacklist TI")
-                result['score_addition'] += 15
+            from modules.phishing_ti_correlator import get_ti_correlator
+            correlator = get_ti_correlator()
+            ti_correlation = correlator.correlate(domain, ip)
+            
+            # Aggiungi dati TI al risultato
+            result['ti_hits'] = ti_correlation.get('ti_hits', 0)
+            result['ti_sources'] = ti_correlation.get('ti_sources', [])
+            result['campaign_matches'] = ti_correlation.get('campaign_matches', [])
+            result['threat_actors'] = ti_correlation.get('threat_actors', [])
+            result['infrastructure'] = ti_correlation.get('infrastructure')
+            
+            # Aggiungi punteggio TI
+            if ti_correlation.get('score_addition', 0) > 0:
+                result['score_addition'] += ti_correlation['score_addition']
+                result['factors'].extend(ti_correlation.get('factors', []))
+                
         except Exception as e:
-            logger.debug(f"TI enrichment error: {e}")
+            logger.debug(f"TI correlation error: {e}")
         
         return result
     
