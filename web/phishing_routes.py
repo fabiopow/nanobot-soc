@@ -524,3 +524,32 @@ async def phishing_trends_dashboard(request: Request):
     except Exception as e:
         logger.error(f"[PHISHING] Trends dashboard error: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=str(e))
+
+
+# ═══════════════════════════════════════════════════════════════
+# RATE LIMIT INFO
+# ═══════════════════════════════════════════════════════════════
+
+@router.get("/api/phishing/rate-limit")
+async def get_rate_limit_info(request: Request):
+    """Informazioni sui rate limits configurati"""
+    from web.rate_limiter import ENDPOINT_LIMITS, rate_limiter
+    
+    client_ip = request.client.host if request.client else "unknown"
+    
+    limits_info = {}
+    for endpoint, config in ENDPOINT_LIMITS.items():
+        key = f"{client_ip}:{endpoint}"
+        current = rate_limiter.counters.get(key, {}).get(endpoint, 0)
+        limits_info[endpoint] = {
+            'max_requests': config['max_requests'],
+            'window_seconds': config['window_seconds'],
+            'current_requests': current,
+            'remaining': max(0, config['max_requests'] - current)
+        }
+    
+    return JSONResponse(content={
+        "status": "ok",
+        "client_ip": client_ip,
+        "limits": limits_info
+    })

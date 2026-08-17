@@ -159,7 +159,11 @@ def get_real_geoip(ip_str):
     return 41.9028, 12.4964  # Fallback Roma se DB non trovato o IP privato
 
 
-app = FastAPI()
+app = FastAPI(
+)
+
+# Rate Limiting Middleware
+app.add_middleware(RateLimitMiddleware)
 
 
 # === MIDDLEWARE AUTENTICAZIONE CON RATE LIMITING ===
