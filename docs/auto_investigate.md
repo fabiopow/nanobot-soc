@@ -1,4 +1,4 @@
-'''# 🤖 Auto-Investigate - Guida Completa
+# 🤖 Auto-Investigate - Guida Completa
 
 **Modulo SOAR autonomo enterprise-grade per investigazioni automatiche su alert critici**
 
@@ -18,7 +18,7 @@
 10. [Troubleshooting](#troubleshooting)
 11. [FAQ](#faq)
 12. [Best Practices](#best-practices)
-13. [Performance Optimizations v14.10.143](#performance-optimizations-v1410143)
+13. [Performance Optimizations v14.10.145](#performance-optimizations-v1410145)
 
 ---
 
@@ -26,7 +26,7 @@
 
 **Auto-Investigate** è un modulo SOAR (Security Orchestration, Automation and Response) completamente autonomo che:
 - **Indaga automaticamente** sugli alert con severity HIGH/CRITICAL
-- **Orchestra 7 pipeline** di investigazione specializzate
+- **Orchestra 8 pipeline** di investigazione specializzate
 - **Si adatta al contesto** con trigger multi-modalità (alert, behavioral, schedulazioni)
 - **Protegge il sistema** con cooldown, rate limiting e whitelist
 - **Genera report completi** con narrativa AI finale
@@ -720,6 +720,26 @@ Investigazioni Manuali
 # Analisi deviazioni
 /auto_investigate baseline 1.2.3.4
 
+Threat Tracking ⭐ NUOVO v14.10.144
+# Statistiche threat tracking
+/auto_investigate track stats
+
+# Lista threat actors (default: ultimi 50)
+/auto_investigate track list
+/auto_investigate track list 100
+
+# Profilo completo di un threat actor
+/auto_investigate track actor TA-2026-001
+
+# Traccia IP manualmente
+/auto_investigate track ip 1.2.3.4
+
+# Mappa infrastruttura IP
+/auto_investigate track infra 1.2.3.4
+
+# Sessioni di un threat actor
+/auto_investigate track sessions TA-2026-001
+
 Schedulazioni
 # Giornaliera
 /auto_investigate schedule daily 03:00 1.2.3.4
@@ -937,14 +957,14 @@ Sicurezza
     Monitora log per falsi positivi
     Aggiorna baseline ogni ora (cron job)
 
-Performance (v14.10.143 - 6x Speedup)
+Performance (v14.10.145 - 6x Speedup)
 
     Investigazione FULL: 40 secondi (era 240s)
     Investigazione IP base: 10-20 secondi
     Auto-discovery (20 IP): 2-5 secondi
     Dashboard load: < 1 secondo
 
-Pipeline Parallela (v14.10.143)
+Pipeline Parallela (v14.10.145)
 
     OSINT lookups paralleli (AbuseIPDB, VirusTotal, Shodan)
     Elasticsearch queries concorrenti
@@ -952,14 +972,14 @@ Pipeline Parallela (v14.10.143)
     JA3 fingerprinting parallelo
     Configurazione: MAX_PARALLEL_INVESTIGATIONS=10 in .env
 
-Adaptive Timeout (v14.10.143)
+Adaptive Timeout (v14.10.145)
 
     CPU load > 80% → timeout +30%
     Memory usage > 90% → timeout +50%
     Elasticsearch latency → timeout adattivo
     Configurazione: ADAPTIVE_TIMEOUT_ENABLED=true in .env
 
-Smart Skipping (v14.10.143)
+Smart Skipping (v14.10.145)
 
     Cache 5 minuti per IP già investigati
     Hash-based caching
@@ -988,6 +1008,6 @@ sqlite3 data/nanobot_soc.db ".backup backups/nanobot_soc_$(date +%Y%m%d).db"
     Gitea: https://gitea.powerhouse.ddns.net:444/fabiopow/nanobot
 
 Ultimo aggiornamento: Agosto 2026
-Versione: v14.10.143
+Versione: v14.10.145
 Autore: Fabio Power
 

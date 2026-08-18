@@ -1,4 +1,4 @@
-# 🤖 Nanobot SOC - XDR Engine v14.10.143
+# 🤖 Nanobot SOC - XDR Engine v14.10.145
 
 Sistema di difesa attivo enterprise-grade con integrazione OSINT multipla
 
@@ -56,9 +56,69 @@ Nanobot SOC è un sistema XDR (Extended Detection and Response) completo che int
 - **Incident AI**: 10 modalità di analisi (DFIR, Executive, Root Cause, etc.)
 - **Narrative generation**: Story-telling automatico incidenti
 
+### 🎣 Anti-Phishing Engine ⭐ *NUOVO v14.10.144*
+
+Sistema anti-phishing completo con Machine Learning e analisi multi-livello:
+
+**10 Moduli Integrati:**
+
+| Modulo | Funzionalità |
+|--------|-------------|
+| `anti_phishing.py` | Core detection con scoring rule-based |
+| `phishing_enricher.py` | WHOIS, DNS, TLS, ASN enrichment |
+| `phishing_ml.py` | ML classifier con GradientBoosting |
+| `phishing_screenshot.py` | Screenshot automatico pagine phishing |
+| `phishing_report.py` | Generazione PDF report |
+| `phishing_monitor.py` | Monitoraggio Telegram real-time |
+| `phishing_auto_response.py` | Auto-response e remediation |
+| `phishing_trends.py` | Analytics e trend analysis |
+| `phishing_ti_correlator.py` | Correlazione con Threat Intelligence |
+| `brand_manager.py` | Brand database con 50+ brand monitorati |
+
+**ML Dashboard Features:**
+- ✅ Versioning modelli (save/list/activate/delete)
+- ✅ Upload/Download modelli
+- ✅ Explainability SHAP-like (feature contributions)
+- ✅ Confusion Matrix heatmap
+- ✅ Feature Importance Chart.js
+- ✅ Test Live con input manuale
+- ✅ Grafico ML vs Rule-Based comparison
+- ✅ Alert ML integrato (confidence > 85%)
+
+**4 Dashboard Web:**
+- `/phishing` - Dashboard principale con analisi URL/email
+- `/phishing/trends` - Analytics e trend ultimi 30 giorni
+- `/phishing/ml` - ML Dashboard con versioning e explainability
+- `/phishing/brands` - Brand database con 50+ brand monitorati
+
+### 🎯 Threat Tracking ⭐ *NUOVO v14.10.144*
+
+Modulo completo per tracking threat actors e campagne coordinate:
+
+**15+ Sotto-moduli:**
+- `fingerprinter.py` - Behavioral fingerprinting
+- `infrastructure.py` - Infrastructure mapping
+- `campaign.py` - Campaign detection
+- `campaign_tracker.py` - Campaign tracking persistente
+- `geo_enricher.py` - GeoIP enrichment
+- `reputation_scorer.py` - Reputation scoring
+- `actor_classifier.py` - Actor classification
+- `actor_timeline.py` - Timeline generation
+- `story_generator.py` - Narrative generation
+- `report_generator.py` - PDF report generation
+- `ti_feeds.py` - 9 Threat Intel feeds integration
+- `ti_cache.py` - TI caching layer
+- `ti_lookup.py` - TI lookup (IP/domain/JA3/ASN)
+- `ti_alerting.py` - TI-based alerting
+
+**3 Dashboard Web:**
+- `/auto-investigate/threat-tracking` - Threat actors e sessions
+- `/auto-investigate/campaign-intelligence` - Campaigns e infrastructure
+- `/auto-investigate/threat-intel-fusion` - TI Fusion con 9 feeds
+
 ---
 
-## 🤖 Autonomous SOC - Auto-Investigation Engine (v14.10.143)
+## 🤖 Autonomous SOC - Auto-Investigation Engine (v14.10.145)
 
 SOAR autonomo enterprise-grade che indaga automaticamente sugli alert con **7 pipeline di investigazione** integrate.
 
@@ -107,7 +167,7 @@ SOAR autonomo enterprise-grade che indaga automaticamente sugli alert con **7 pi
 
 ---
 
-## 🎨 Dashboard SOC Analyst Console ⭐ *NUOVO v14.10.143*
+## 🎨 Dashboard SOC Analyst Console ⭐ *v14.10.145*
 
 Dashboard web completa che trasforma il sistema da gestionale a vera **SOC Analyst Console** con 5 pagine interattive.
 
@@ -276,7 +336,7 @@ HUNTIP -> Nessun evento
 INCIDENT -> Timeline con ATTR_CHANGE
 AI SUMMARY -> Rischio basso, comportamento nominale
 
-## 🚀 Performance Optimizations (v14.10.143)
+## 🚀 Performance Optimizations (v14.10.145)
 
 ### Pipeline Parallela - 6x Speedup
 Investigazione IP completata in **40 secondi** invece di 240:
@@ -310,7 +370,7 @@ Cache intelligente per evitare investigazioni duplicate:
 
 ---
 
-## 📊 CISO Dashboard (v14.10.143)
+## 📊 CISO Dashboard (v14.10.145)
 
 ### SOC Overview - Executive Dashboard
 Dashboard executive per management con KPI e trend:
@@ -357,6 +417,57 @@ Visualizzazione interattiva eventi con vis-timeline:
 
 ---
 
+## 🔐 Security Audit v5.0 ⭐ *NUOVO v14.10.144*
+
+Audit system completo con 12 categorie di analisi per verifica continua dello stato del progetto.
+
+Genera report audit completo con il comando Telegram: `/audith`
+
+**12 Categorie Analizzate:**
+
+| # | Categoria | Descrizione |
+|---|-----------|-------------|
+| 1 | ❌ CRITICAL CODE | Errori bloccanti (undefined names, crash) |
+| 2 | 🔴 SECURITY | Hardcoded secrets, permessi file, endpoints senza auth |
+| 3 | ⚠️ CODE WARNINGS | Unused imports, redefinitions |
+| 4 | 📝 CODE QUALITY | File troppo grandi, funzioni lunghe |
+| 5 | 📦 MODULE ISSUES | Errore sintassi moduli |
+| 6 | 💀 DEAD CODE | Moduli non importati |
+| 7 | 💾 DATABASE ISSUES | Tabelle vuote, errori schema |
+| 8 | 🐳 DOCKER ISSUES | Containers unhealthy |
+| 9 | ⚙️ SYSTEMD ISSUES | Services/timers stato |
+| 10 | 📄 STATE FILES | JSON corrotti, size eccessivo |
+| 11 | ⚡ PERFORMANCE | Log/DB troppo grandi |
+| 12 | 🏗️ STRUCTURE | Directory mancanti |
+
+**Risultato v14.10.145:** tutte le 9 categorie critiche a **ZERO** ✅
+
+| Categoria | Count |
+|-----------|-------|
+| ❌ CRITICAL CODE | 0 ✅ |
+| 🔴 SECURITY | 0 ✅ |
+| 💾 DATABASE | 0 ✅ |
+| ⚙️ SYSTEMD | 0 ✅ |
+| 🐳 DOCKER | 0 ✅ |
+| 📦 MODULES | 0 ✅ |
+| 📄 STATE FILES | 0 ✅ |
+| ⚡ PERFORMANCE | 0 ✅ |
+| 🏗️ STRUCTURE | 0 ✅ |
+
+**Features Audit:**
+- Analisi qualità codice con pyflakes + AST
+- Security check (hardcoded secrets, permessi file, auth endpoints)
+- Analisi moduli (sintassi, dead code)
+- API endpoints (verifica auth check)
+- Database (tabelle vuote, errori schema)
+- Docker (containers unhealthy)
+- Systemd (services/timers con stati validi)
+- State files (JSON corrotti, size eccessivo)
+- Performance (log/DB troppo grandi)
+
+**Report:** salvato in `/opt/nanobot/audit_system/legacy_report.txt`
+
+---
 ### 🎛️ Comandi Telegram Auto-Investigate
 
 ```bash
@@ -415,7 +526,7 @@ URL: http://localhost:8000/auto-investigate
     Host isolation: Quarantena automatica
     Firewall rules: Blocco perimetrale dinamico
 
-📊 Comandi Telegram (302 Totali)
+📊 Comandi Telegram (308 Totali)
 Categorie Principali
 Categoria
 	
@@ -467,6 +578,16 @@ Analisi forense
 /auto_investigate
 	
 SOAR autonomo
+🎣 Anti-Phishing
+
+/checkmail
+
+Analisi phishing URL/email ⭐ NUOVO
+🎯 Threat Tracking
+
+/auto_investigate track
+
+Threat tracking actors/campagne ⭐ NUOVO
 Comandi Network Fixati (v14.10)
 
     ✅ /map - Ora vede DNS/TLS/HTTP (non solo alert)
@@ -503,6 +624,28 @@ nanobot-xdr.service
 	
 Fusion Engine
 📝 Changelog
+v14.10.145 (2026-08-18) - Anti-Phishing ML + Threat Tracking + Audit Perfect
+✅ Anti-Phishing completo: 10 moduli integrati con ML Dashboard enterprise
+✅ ML Dashboard: Versioning, Upload/Download, Explainability SHAP-like, Alert ML
+✅ Threat Tracking: 15+ sotto-moduli, 3 dashboard web, 9 TI feeds
+✅ Nuove dashboard: /phishing, /phishing/trends, /phishing/ml, /phishing/brands
+✅ Nuove dashboard: /auto-investigate/threat-tracking, /campaign-intelligence, /threat-intel-fusion
+✅ Comando /checkmail: analisi phishing URL/email
+✅ Comando /auto_investigate track: threat tracking (stats, list, actor, ip, infra, sessions)
+✅ Audit v5.0: 12 categorie di analisi, 0 issues critiche
+✅ Security: auth X-Admin-Token su endpoints sensibili
+✅ Whitelist: nuova categoria threat_tracking per IP trusted
+✅ Server Location API: rileva posizione server da IP pubblico
+✅ Database: rimossa tabella legacy brand_database, popolata baseline
+
+v14.10.144 (2026-08-18) - Threat Tracking Module
+✅ 15+ sotto-moduli threat tracking
+✅ Campaign Intelligence dashboard
+✅ Geo Enricher con GeoIP2
+✅ TI Feeds integration (9 feeds)
+✅ Reputation Scorer e Actor Classifier
+✅ PDF Report generation
+✅ Whitelist threat_tracking categoria
 v14.10.142 (2026-08-11) - Micro-Migliorie Auto-Investigate
 ✅ Supporto schedulazioni monthly: daily, weekly, monthly (1° del mese)
 ✅ Auto-discovery IP: flag --auto per investigare IP attivi (24h window)
@@ -548,7 +691,7 @@ OS: Ubuntu 22.04 / Debian 12, Ubuntu Server 22.04 LTS
 ⚡ Performance
 
 Metrica              Valore
-Import time          2.372s (302 comandi)
+Import time          2.372s (308 comandi)
 Fusion Engine init   0.039s
 Profile Engine init  0.224s
 Response time        <200ms
@@ -582,7 +725,7 @@ I/O wait             0-0.1%
 │     ├─ Temporal / Wide / Detail clustering                  │
 │     └─ Story Mode SOC-grade                                 │
 ├─────────────────────────────────────────────────────────────┤
-│  🤖 Auto-Investigate Engine (v14.10.142) ⭐                │
+│  🤖 Auto-Investigate Engine (v14.10.145) ⭐                │
 │     ├─ 7 pipeline (run, host, user, campaign, baseline,     │
 │     │   full, schedule)                                     │
 │     ├─ Alert-driven (severity + multi-metrica)              │
@@ -684,7 +827,7 @@ python3 -c "import sys; sys.path.insert(0, '/opt/nanobot'); import nanobot; prin
 ARCHITECTURE.md
 : architettura dettagliata del sistema
 COMMANDS.md
-: lista completa 302+ comandi
+: lista completa 308+ comandi
 snapshot_tecnico.md
 : snapshot tecnico del sistema
 
@@ -722,6 +865,6 @@ Telegram: @fabiopow
 📄 Licenza
 MIT License
 
-🚀 Nanobot SOC v14.10.143 - Enterprise XDR con AI e Autonomous SOAR
+🚀 Nanobot SOC v14.10.145 - Enterprise XDR con AI e Autonomous SOAR
 
 

@@ -1,14 +1,14 @@
-# 📘 Nanobot SOC - Reference Comandi Telegram (v14.10.141)
+# 📘 Nanobot SOC - Reference Comandi Telegram (v14.10.145)
 
-Questo documento elenca tutti i **302 comandi** disponibili nel bot Telegram di Nanobot SOC, organizzati per categoria funzionale.
+Questo documento elenca tutti i **308 comandi** disponibili nel bot Telegram di Nanobot SOC, organizzati per categoria funzionale.
 
 > 💡 **Tip**: Usa `/help_fast` nel bot per un menu rapido, o chiedi a `/copilot` se non ricordi la sintassi di un comando.
 
 ---
 
-## 🤖 Autonomous SOC - Auto-Investigate ⭐ *NUOVO v14.10.141*
+## 🤖 Autonomous SOC - Auto-Investigate ⭐ *v14.10.145*
 
-SOAR autonomo enterprise-grade con **7 pipeline di investigazione** integrate.
+SOAR autonomo enterprise-grade con **8 pipeline di investigazione** integrate.
 
 ### Gestione Sistema
 | Comando | Descrizione |
@@ -41,7 +41,7 @@ SOAR autonomo enterprise-grade con **7 pipeline di investigazione** integrate.
 | `/auto_investigate schedule run <id>` | Esegui schedulazione immediatamente |
 | `/auto_investigate schedule status` | Stato scheduler worker (heartbeat, next check) |
 
-**Pipeline disponibili**: `run`, `full`, `host`, `user`, `campaign`, `baseline`
+**Pipeline disponibili**: `run`, `full`, `host`, `user`, `campaign`, `baseline`, `track`
 
 **Trigger automatici**:
 - **Alert-Driven**: severity HIGH/CRITICAL da Suricata/anomaly
@@ -56,6 +56,27 @@ SOAR autonomo enterprise-grade con **7 pipeline di investigazione** integrate.
 - Whitelist filter: categorie `ban` e `soc`
 
 **Report**: salvati in `/opt/nanobot/data/investigations/` e inviati via Telegram
+
+### Threat Tracking ⭐ *NUOVO v14.10.144*
+| Comando | Descrizione |
+| :--- | :--- |
+| `/auto_investigate track stats` | Statistiche threat tracking (actors, sessions, campaigns) |
+| `/auto_investigate track list [limit]` | Lista threat actors tracciati |
+| `/auto_investigate track actor <id>` | Profilo completo threat actor |
+| `/auto_investigate track ip <ip>` | Traccia IP manualmente |
+| `/auto_investigate track infra <ip>` | Mappa infrastruttura IP |
+| `/auto_investigate track sessions <id>` | Sessioni di un threat actor |
+
+---
+
+## 🎣 Anti-Phishing ⭐ *NUOVO v14.10.144*
+| Comando | Descrizione |
+| :--- | :--- |
+| `/checkmail <URL>` | Analisi phishing di un URL sospetto |
+| `/checkmail <email>` | Analisi phishing di un indirizzo email |
+| `/checkmail <target> <testo>` | Analisi con testo email per contesto aggiuntivo |
+
+**Features**: scoring rule-based + ML prediction, brand detection, enrichment WHOIS/DNS/TLS/ASN, screenshot automatico, PDF report.
 
 ---
 
@@ -453,6 +474,6 @@ SOAR autonomo enterprise-grade con **7 pipeline di investigazione** integrate.
 
 ---
 
-**Totale comandi**: 302  
+**Totale comandi**: 308  
 **Ultimo aggiornamento**: Agosto 2026  
-**Versione**: v14.10.141
+**Versione**: v14.10.145

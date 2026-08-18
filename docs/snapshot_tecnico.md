@@ -1,25 +1,49 @@
-# 🛰️ NANOBOT SOC — SNAPSHOT TECNICO v14.10.142
-Aggiornato al: 2026-08-11 02:06
+# 🛰️ NANOBOT SOC — SNAPSHOT TECNICO v14.10.145
+Aggiornato al: 2026-08-18 04:30
 
 ## 📊 Performance Reali (Misurate)
 | Componente | Valore |
 |------------|--------|
 | Import Time | 2.611s |
-| Comandi Totali | 302 |
+| Comandi Totali | 308 |
 | Memory Totale | N/A |
 | CPU Idle | N/A |
 | Anomalie Totali | 0 |
-| Unused Imports | 177 |
-| Redefinitions | 82 |
+| Code Warnings | 354 |
+| Dead Code Modules | 5 |
+
+## 📈 Statistiche Progetto (v14.10.145)
+| Metrica | Valore |
+|---------|--------|
+| File Python | 353 |
+| Righe di codice | 89.126 |
+| Moduli in modules/ | 218 |
+| API Endpoints | 107 |
+| Dashboard Pages | 39 |
+| Database Tables | 28 |
+| Docker Containers | 8 |
+
+## 🔐 Audit v5.0 — Risultato
+| Categoria | Count |
+|-----------|-------|
+| ❌ CRITICAL CODE | 0 ✅ |
+| 🔴 SECURITY | 0 ✅ |
+| 💾 DATABASE | 0 ✅ |
+| ⚙️ SYSTEMD | 0 ✅ |
+| 🐳 DOCKER | 0 ✅ |
+| 📦 MODULES | 0 ✅ |
+| 📄 STATE FILES | 0 ✅ |
+| ⚡ PERFORMANCE | 0 ✅ |
+| 🏗️ STRUCTURE | 0 ✅ |
 
 ## 📝 Ultimi Commit
-- b8435e5 docs: aggiorna README.md a v14.10.142 con Dashboard SOC Console
-- ed53722 docs: aggiorna snapshot_tecnico.md a v14.10.142
-- 40ba389 feat: implementa Report Explorer (Fase 10.2c)
-- 0d5f412 feat: implementa Alert Intelligence (Fase 10.2b)
-- b530648 feat: implementa Asset Intelligence (Fase 10.2a)
-- e41651b fix: Alert-Driven con variabile report_content corretta
-- 2e8b8b9 fix: Alert-Driven riconosce formato markdown **Trigger**:
-- 7ae4d06 fix: Alert-Driven pattern matching flessibile
-- 93dd6fb fix: correggi 3 metriche System Health
-- 57664e1 feat: espandi System Health con 6 metriche avanzate
+- 66e8afe fix(audit): DATABASE e SYSTEMD → 0 issues
+- 81a766c (tag: v14.10.144) chore: aggiungi legacy_report.txt a .gitignore
+- 439095f fix(audit): timer systemd 'waiting' riconosciuti come validi
+- 6adef78 fix: audit v5.0 - risolte issues critiche e security
+- fe3706b feat(ml): implementa versioning modelli, upload/download, explainability SHAP-like
+- 74500b7 feat(anti-phishing): ML Dashboard con 5 migliorie enterprise
+- 239fb91 fix(anti-phishing): ML dashboard usa extends base.html come altre pagine
+- 866ea73 fix(anti-phishing): sidebar menu coerente con altre pagine
+- 811f89b feat(anti-phishing): ML Dashboard completa con menu e modello funzionante
+- b48543b fix(anti-phishing): versione robusta phishing_ml con gestione errori

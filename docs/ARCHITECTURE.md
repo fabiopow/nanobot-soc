@@ -517,7 +517,48 @@ Dashboard Auth
     Accesso esterno: Basic Auth middleware
     Credenziali: configurate in secrets.env
 
-## ⚙️ Deployment (v14.10.143)
+## 🎣 Anti-Phishing & Threat Tracking (v14.10.144+)
+
+Moduli enterprise introdotti nella v14.10.144, integrati nel layer Intelligence.
+
+### Anti-Phishing Engine
+
+Flusso di analisi multi-livello: Ingestion → Enrichment → Detection → Response
+
+| Modulo | Ruolo |
+|--------|-------|
+| `anti_phishing.py` | Core detection con scoring rule-based |
+| `phishing_enricher.py` | Enrichment WHOIS/DNS/TLS/ASN |
+| `phishing_ml.py` | ML classifier (GradientBoosting) con versioning |
+| `phishing_screenshot.py` | Screenshot automatico pagine phishing |
+| `phishing_report.py` | Generazione PDF report |
+| `phishing_monitor.py` | Monitoraggio Telegram real-time |
+| `phishing_auto_response.py` | Auto-response e remediation |
+| `phishing_trends.py` | Analytics e trend analysis |
+| `phishing_ti_correlator.py` | Correlazione con Threat Intelligence |
+| `brand_manager.py` | Brand database con 50+ brand monitorati |
+
+Storage dedicato: `data/phishing_history.db` (analisi) e `data/brand_database.db` (brand). Modello ML persistito in `data/phishing_ml_model.pkl` con versioning in tabella `ml_models`.
+
+### Threat Tracking
+
+Tracking threat actors e campagne coordinate con storage dedicato `data/threat_tracking.db`.
+
+| Componente | Ruolo |
+|-----------|-------|
+| `fingerprinter.py` | Behavioral fingerprinting |
+| `infrastructure.py` | Infrastructure mapping |
+| `campaign_tracker.py` | Campaign tracking persistente |
+| `geo_enricher.py` | GeoIP enrichment |
+| `reputation_scorer.py` | Reputation scoring |
+| `actor_classifier.py` | Actor classification |
+| `ti_feeds.py` | 9 Threat Intel feeds integration |
+| `ti_lookup.py` | TI lookup (IP/domain/JA3/ASN) |
+
+### Security Audit v5.0
+
+Audit system con 12 categorie di analisi eseguito via `/audith`. Report salvato in `audit_system/legacy_report.txt`. Stato v14.10.145: 0 issues in tutte le 9 categorie critiche.
+## ⚙️ Deployment (v14.10.145)
 
 ### Systemd Services (Produzione)
 
@@ -596,7 +637,7 @@ Investigazione IP base     10-20s             OSINT + Hunting
 Auto-discovery (20 IP)     2-5s               Query baseline.db
 Dashboard load             <1s                FastAPI + Jinja2
 
-#### Performance Optimizations (v14.10.143)
+#### Performance Optimizations (v14.10.145)
 **Pipeline Parallela (6x Speedup)**:
 - OSINT lookups paralleli (AbuseIPDB, VirusTotal, Shodan)
 - Elasticsearch queries concorrenti
@@ -653,7 +694,7 @@ Adding New Trigger
     Gitea: https://gitea.powerhouse.ddns.net:444/fabiopow/nanobot
 
 Ultimo aggiornamento: Agosto 2026
-Versione: v14.10.143
+Versione: v14.10.145
 '''
 
                    
