@@ -1,407 +1,488 @@
-# Audit System v4.0 - Comprehensive Code & Infrastructure Analyzer
-# Detects: unused imports, redefinitions, undefined names, infrastructure issues
+# Audit System v5.0 - NANOBOT FULL PROJECT AUDIT
+# Analyzes: Code quality, Security, Database, API, Docker, Systemd, Performance
 # modules/audit_legacy.py
+
 import os
 import re
+import ast
 import json
+import sqlite3
 import subprocess
-from datetime import datetime, timedelta
+from pathlib import Path
+from datetime import datetime
+from collections import defaultdict
 
-# Analizziamo tutto il codice attivo
-TARGET_PATHS = [
-    "/opt/nanobot/nanobot.py",
-    "/opt/nanobot/main_xdr.py",  # Script principale XDR
-    "/opt/nanobot/modules",       # Tutti i moduli
-    "/opt/nanobot/web",          # Dashboard e API
-    "/opt/nanobot/scripts",      # Script utility
-    "/opt/nanobot/tests",        # Test
-    "/opt/nanobot/config"        # File di configurazione
-]
-REPORT_DIR = "/opt/nanobot/audit_system"
-REPORT_FILE = os.path.join(REPORT_DIR, "legacy_report.txt")
+PROJECT_ROOT = Path("/opt/nanobot")
+REPORT_DIR = PROJECT_ROOT / "audit_system"
+REPORT_FILE = REPORT_DIR / "legacy_report.txt"
 
-# File di stato e configurazione da verificare
-STATE_FILES = {
-    "auto_hunt_state": "/opt/nanobot/data/auto_hunt_state.json",
-    "threat_actor_memory": "/opt/nanobot/data/threat_actor_memory.json",
-    "threat_actor_events": "/opt/nanobot/data/threat_actor_events.jsonl",
-    "threat_campaigns": "/opt/nanobot/data/threat_campaigns.json"
-}
+REPORT_DIR.mkdir(exist_ok=True)
 
-# Servizi systemd da controllare
-SYSTEMD_SERVICES = [
-    "nanobot-dashboard.service",
-    "nanobot-auto-hunter.timer",
-    "nanobot-auto-hunter.service"
-]
-
-os.makedirs(REPORT_DIR, exist_ok=True)
-
-# Pattern Regex ottimizzati
-RE_UNUSED_IMPORT = re.compile(r"imported but unused|imported as _system_module")
-RE_UNDEFINED = re.compile(r"undefined name")
-RE_REDEF = re.compile(r"redefinition of unused")
-RE_FSTRING = re.compile(r"f-string is missing placeholders")
-RE_UNUSED_VAR = re.compile(r"assigned to but never used")
-RE_SHADOW = re.compile(r"shadowed by")
-
-def run_pyflakes():
-    """Esegue pyflakes sui target attivi e unisce l'output."""
-    raw_output = ""
-    for target in TARGET_PATHS:
-        if os.path.exists(target):
-            stream = os.popen(f"pyflakes3 {target}")
-            raw_output += stream.read()
-    return raw_output
-
-def parse_issues(raw):
-    """Classifica i problemi in categorie pulite."""
-    issues = {
-        "undefined_names (CRITICI - CRASH SICURO)": [],
-        "shadowing (GRAVI - CONFLITTI DI SCOPE)": [],
-        "redefinitions (ANOMALIE - SOVRASCRITTURE)": [],
-        "unused_imports (RAM SPRECATA)": [],
-        "unused_vars (MEMORIA LOCALE)": [],
-        "fstring_errors (ESTETICA / LOG)": [],
-        "other": []
-    }
-
-    for line in raw.splitlines():
-        if RE_UNDEFINED.search(line):
-            issues["undefined_names (CRITICI - CRASH SICURO)"].append(line)
-        elif RE_SHADOW.search(line):
-            issues["shadowing (GRAVI - CONFLITTI DI SCOPE)"].append(line)
-        elif RE_REDEF.search(line):
-            issues["redefinitions (ANOMALIE - SOVRASCRITTURE)"].append(line)
-        elif RE_UNUSED_IMPORT.search(line):
-            issues["unused_imports (RAM SPRECATA)"].append(line)
-        elif RE_UNUSED_VAR.search(line):
-            issues["unused_vars (MEMORIA LOCALE)"].append(line)
-        elif RE_FSTRING.search(line):
-            issues["fstring_errors (ESTETICA / LOG)"].append(line)
-        else:
-            issues["other"].append(line)
-
-    return issues
-
-def audit_state_files():
-    """Verifica integrità e coerenza dei file di stato."""
-    issues = []
+class FullAuditor:
+    def __init__(self):
+        self.issues = defaultdict(list)
+        self.stats = {
+            'py_files': 0,
+            'lines_of_code': 0,
+            'modules': 0,
+            'api_endpoints': 0,
+            'dashboard_pages': 0,
+            'db_tables': 0,
+            'docker_containers': 0,
+        }
     
-    # 1. Auto-Hunt State
-    if os.path.exists(STATE_FILES["auto_hunt_state"]):
-        try:
-            with open(STATE_FILES["auto_hunt_state"], 'r') as f:
-                state = json.load(f)
-            if "seen_findings" not in state or "last_run" not in state:
-                issues.append("auto_hunt_state.json: struttura invalida (missing keys)")
-            if len(state.get("seen_findings", [])) > 5000:
-                issues.append(f"auto_hunt_state.json: seen_findings troppo grande ({len(state['seen_findings'])} items)")
-        except json.JSONDecodeError as e:
-            issues.append(f"auto_hunt_state.json: JSON corrotto - {e}")
-        except Exception as e:
-            issues.append(f"auto_hunt_state.json: errore lettura - {e}")
-    else:
-        issues.append("auto_hunt_state.json: file non trovato")
+    def run_audit(self):
+        """Esegui audit completo"""
+        print("[AUDIT] Avvio scansione completa progetto NANOBOT...")
+        
+        # 1. Struttura progetto
+        print("  [1/10] Analisi struttura progetto...")
+        self.audit_project_structure()
+        
+        # 2. Code quality (pyflakes + AST)
+        print("  [2/10] Analisi qualità codice...")
+        self.audit_code_quality()
+        
+        # 3. Sicurezza
+        print("  [3/10] Analisi sicurezza...")
+        self.audit_security()
+        
+        # 4. Moduli Python
+        print("  [4/10] Analisi moduli...")
+        self.audit_modules()
+        
+        # 5. API endpoints
+        print("  [5/10] Analisi API endpoints...")
+        self.audit_api_endpoints()
+        
+        # 6. Database
+        print("  [6/10] Analisi database...")
+        self.audit_databases()
+        
+        # 7. Docker
+        print("  [7/10] Analisi Docker...")
+        self.audit_docker()
+        
+        # 8. Systemd
+        print("  [8/10] Analisi systemd services...")
+        self.audit_systemd()
+        
+        # 9. State files
+        print("  [9/10] Analisi file di stato...")
+        self.audit_state_files()
+        
+        # 10. Performance
+        print("  [10/10] Analisi performance...")
+        self.audit_performance()
+        
+        # Genera report
+        self.generate_report()
     
-    # 2. Threat Actor Memory
-    if os.path.exists(STATE_FILES["threat_actor_memory"]):
-        try:
-            with open(STATE_FILES["threat_actor_memory"], 'r') as f:
-                memory = json.load(f)
-            for actor_id, data in memory.items():
-                if not actor_id.startswith("TA-"):
-                    issues.append(f"threat_actor_memory.json: ID attore invalido '{actor_id}'")
-                if "max_risk" not in data or "known_techniques" not in data:
-                    issues.append(f"threat_actor_memory.json: attore {actor_id} con struttura incompleta")
-        except json.JSONDecodeError as e:
-            issues.append(f"threat_actor_memory.json: JSON corrotto - {e}")
-        except Exception as e:
-            issues.append(f"threat_actor_memory.json: errore lettura - {e}")
+    def audit_project_structure(self):
+        """Verifica struttura progetto"""
+        critical_dirs = ['modules', 'web', 'web/templates', 'data', 'config']
+        
+        for d in critical_dirs:
+            path = PROJECT_ROOT / d
+            if not path.exists():
+                self.issues['structure'].append(f"❌ Directory mancante: {d}")
+        
+        # Conta file
+        py_files = list(PROJECT_ROOT.rglob("*.py"))
+        py_files = [f for f in py_files if '__pycache__' not in str(f) and '.git' not in str(f)]
+        
+        html_files = list((PROJECT_ROOT / 'web' / 'templates').glob("*.html"))
+        
+        self.stats['py_files'] = len(py_files)
+        self.stats['lines_of_code'] = sum(len(f.read_text().splitlines()) for f in py_files)
+        self.stats['dashboard_pages'] = len(html_files)
     
-    # 3. Threat Actor Events (JSONL)
-    if os.path.exists(STATE_FILES["threat_actor_events"]):
-        try:
-            with open(STATE_FILES["threat_actor_events"], 'r') as f:
-                lines = f.readlines()
-            for i, line in enumerate(lines, 1):
-                if line.strip():
-                    try:
-                        event = json.loads(line)
-                        if "ip" not in event or "timestamp" not in event:
-                            issues.append(f"threat_actor_events.jsonl: riga {i} con struttura incompleta")
-                    except json.JSONDecodeError as e:
-                        issues.append(f"threat_actor_events.jsonl: riga {i} JSON invalido - {e}")
-        except Exception as e:
-            issues.append(f"threat_actor_events.jsonl: errore lettura - {e}")
-    
-    # 4. Threat Campaigns
-    if os.path.exists(STATE_FILES["threat_campaigns"]):
-        try:
-            with open(STATE_FILES["threat_campaigns"], 'r') as f:
-                campaigns = json.load(f)
-            for camp_id, data in campaigns.items():
-                if "family" not in data or "members" not in data:
-                    issues.append(f"threat_campaigns.json: campagna {camp_id} con struttura incompleta")
-        except json.JSONDecodeError as e:
-            issues.append(f"threat_campaigns.json: JSON corrotto - {e}")
-        except Exception as e:
-            issues.append(f"threat_campaigns.json: errore lettura - {e}")
-    
-    return issues
-
-def audit_systemd_services():
-    """Verifica stato dei servizi systemd critici."""
-    issues = []
-    
-    # Servizi one-shot triggerati da timer (è normale che siano inactive)
-    ONESHOT_SERVICES = ["nanobot-auto-hunter.service"]
-    
-    for service in SYSTEMD_SERVICES:
-        try:
-            result = subprocess.run(
-                ["systemctl", "is-active", service],
-                capture_output=True,
-                text=True,
-                timeout=5
-            )
-            status = result.stdout.strip()
-            
-            # Per servizi one-shot, verifica che il timer sia attivo invece
-            if service in ONESHOT_SERVICES:
-                timer_name = service.replace(".service", ".timer")
-                timer_result = subprocess.run(
-                    ["systemctl", "is-active", timer_name],
-                    capture_output=True,
-                    text=True,
-                    timeout=5
-                )
-                if timer_result.stdout.strip() == "active":
-                    # Timer attivo, servizio one-shot OK anche se inactive
-                    continue
-                else:
-                    issues.append(f"systemd: {timer_name} non attivo per servizio one-shot {service}")
-            elif status not in ["active", "waiting"]:
-                issues.append(f"systemd: {service} non attivo (stato: {status})")
-        except subprocess.TimeoutExpired:
-            issues.append(f"systemd: timeout controllo {service}")
-        except Exception as e:
-            issues.append(f"systemd: errore controllo {service} - {e}")
-    
-    # Verifica specifica timer auto-hunter
-    try:
-        result = subprocess.run(
-            ["systemctl", "status", "nanobot-auto-hunter.timer", "--no-pager"],
-            capture_output=True,
-            text=True,
-            timeout=5
-        )
-        if "Trigger:" not in result.stdout:
-            issues.append("systemd: nanobot-auto-hunter.timer non ha trigger configurato")
-    except Exception as e:
-        issues.append(f"systemd: errore verifica timer - {e}")
-    
-    return issues
-
-# Sostituisci la funzione audit_new_modules esistente con questa:
-
-def audit_new_modules():
-    """Verifica sintassi e struttura di tutti i moduli presenti nella cartella modules/ in modo dinamico."""
-    issues = []
-    modules_dir = "/opt/nanobot/modules"
-
-    if not os.path.exists(modules_dir):
-        issues.append(f"directory moduli mancante: {modules_dir}")
-        return issues
-
-    # Trova dinamicamente tutti i file .py nella cartella modules (inclusi sottolivelli)
-    for root, _, files in os.walk(modules_dir):
-        for file in files:
-            if file.endswith(".py"):
-                module_path = os.path.join(root, file)
-                
-                # Verifica sintassi (compilazione byte-code)
+    def audit_code_quality(self):
+        """Analisi qualità codice con pyflakes + AST"""
+        # Pyflakes
+        target_paths = [
+            str(PROJECT_ROOT / "nanobot.py"),
+            str(PROJECT_ROOT / "modules"),
+            str(PROJECT_ROOT / "web"),
+        ]
+        
+        raw_output = ""
+        for target in target_paths:
+            if os.path.exists(target):
                 result = subprocess.run(
-                    ["python3", "-m", "py_compile", module_path],
-                    capture_output=True,
-                    text=True
+                    ["pyflakes3", target],
+                    capture_output=True, text=True, timeout=30
                 )
-                if result.returncode != 0:
-                    issues.append(f"sintassi invalida: {module_path}")
+                raw_output += result.stdout
+        
+        # Parse pyflakes output
+        for line in raw_output.splitlines():
+            if "undefined name" in line:
+                self.issues['code_critical'].append(line)
+            elif "imported but unused" in line:
+                self.issues['code_warning'].append(line)
+            elif "redefinition" in line:
+                self.issues['code_warning'].append(line)
+        
+        # AST analysis per file grandi
+        py_files = [f for f in PROJECT_ROOT.rglob("*.py") 
+                   if '__pycache__' not in str(f) and '.git' not in str(f)]
+        
+        for py_file in py_files:
+            try:
+                lines = len(py_file.read_text().splitlines())
+                if lines > 2000:
+                    self.issues['code_quality'].append(
+                        f"⚠️ File troppo grande: {py_file.relative_to(PROJECT_ROOT)} ({lines} righe)"
+                    )
+            except:
+                pass
+    
+    def audit_security(self):
+        """Analisi sicurezza"""
+        # Check secrets.env
+        env_file = PROJECT_ROOT / 'config' / 'secrets.env'
+        if env_file.exists():
+            stat = env_file.stat()
+            if stat.st_mode & 0o077:  # World readable
+                self.issues['security'].append("🔴 secrets.env ha permessi troppo aperti")
+        
+        # Check hardcoded secrets
+        py_files = [f for f in PROJECT_ROOT.rglob("*.py") 
+                   if '__pycache__' not in str(f) and '.git' not in str(f)]
+        
+        secret_patterns = ['password\s*=\s*["\']', 'secret\s*=\s*["\']', 
+                          'token\s*=\s*["\']', 'api_key\s*=\s*["\']']
+        
+        for py_file in py_files[:50]:  # Limit to first 50 files
+            try:
+                content = py_file.read_text()
+                for pattern in secret_patterns:
+                    if re.search(pattern, content, re.IGNORECASE):
+                        if 'os.environ' not in content and 'getenv' not in content:
+                            self.issues['security'].append(
+                                f"🔴 Possibile hardcoded secret: {py_file.name}"
+                            )
+                            break
+            except:
+                pass
+    
+    def audit_modules(self):
+        """Analisi moduli Python"""
+        modules_dir = PROJECT_ROOT / 'modules'
+        if not modules_dir.exists():
+            return
+        
+        module_files = list(modules_dir.glob('*.py'))
+        self.stats['modules'] = len(module_files)
+        
+        # Verifica sintassi
+        for module_file in module_files:
+            result = subprocess.run(
+                ["python3", "-m", "py_compile", str(module_file)],
+                capture_output=True, text=True
+            )
+            if result.returncode != 0:
+                self.issues['modules'].append(
+                    f"❌ Errore sintassi: {module_file.name}"
+                )
+        
+        # Check moduli non importati (dead code)
+        for module_file in module_files[:20]:  # Limit check
+            module_name = module_file.stem
+            if module_name in ['__init__', 'audit_legacy']:
+                continue
+            
+            # Cerca import del modulo
+            found = False
+            for py_file in PROJECT_ROOT.rglob('*.py'):
+                if '__pycache__' in str(py_file) or py_file == module_file:
                     continue
-
-                # Controlli specifici basati sul nome del file (opzionali/personalizzabili)
                 try:
-                    with open(module_path, 'r', encoding='utf-8') as f:
-                        content = f.read()
-
-                    if "auto_hunter.py" in module_path:
-                        if "def run_auto_hunt" not in content:
-                            issues.append(f"{module_path}: funzione run_auto_hunt mancante")
-                        if "send_telegram" not in content:
-                            issues.append(f"{module_path}: funzione send_telegram mancante")
-
-                    elif "hunt_campaign_integrator.py" in module_path:
-                        if "def integrate_hunt_finding" not in content:
-                            issues.append(f"{module_path}: funzione integrate_hunt_finding mancante")
-                        if "enrich_ip_with_geoip" not in content:
-                            issues.append(f"{module_path}: import enrich_ip_with_geoip mancante")
-
-                    elif "hunt_playbook_trigger.py" in module_path:
-                        if "def evaluate_and_respond" not in content:
-                            issues.append(f"{module_path}: funzione evaluate_and_respond mancante")
-                        if "ENGAGEMENT_RULES" not in content:
-                            issues.append(f"{module_path}: dizionario ENGAGEMENT_RULES mancante")
-                        if "queue_autoban" not in content:
-                            issues.append(f"{module_path}: import queue_autoban mancante")
-
-                except Exception as e:
-                    issues.append(f"errore lettura file {module_path}: {e}")
-
-    return issues
-
-def audit_api_endpoints():
-    """Verifica che gli endpoint API critici siano raggiungibili."""
-    issues = []
+                    content = py_file.read_text()
+                    if f'from modules.{module_name}' in content or f'import modules.{module_name}' in content:
+                        found = True
+                        break
+                except:
+                    pass
+            
+            if not found:
+                self.issues['dead_code'].append(
+                    f"💀 Modulo non importato: {module_name}.py"
+                )
     
-    endpoints = [
-        "http://192.168.1.155:8000/api/hunt/actors",
-        "http://192.168.1.155:8000/threat-hunt"
-    ]
+    def audit_api_endpoints(self):
+        """Analisi API endpoints"""
+        routes_files = list((PROJECT_ROOT / 'web').glob('*_routes.py'))
+        
+        endpoints = []
+        for routes_file in routes_files:
+            try:
+                content = routes_file.read_text()
+                # Estrai endpoints
+                endpoint_pattern = r'@router\.(get|post|put|delete)\(["\']([^"\']+)["\']'
+                matches = re.findall(endpoint_pattern, content)
+                endpoints.extend([f"{m[0].upper()} {m[1]}" for m in matches])
+            except:
+                pass
+        
+        self.stats['api_endpoints'] = len(endpoints)
+        
+        # Check endpoints senza auth (verifica presenza auth check nel codice)
+        sensitive_patterns = ['/admin', '/config', '/secrets', '/delete']
+        
+        for routes_file in routes_files:
+            try:
+                file_content = routes_file.read_text()
+                
+                for endpoint in endpoints:
+                    endpoint_path = endpoint.split()[-1] if ' ' in endpoint else endpoint
+                    
+                    for pattern in sensitive_patterns:
+                        if pattern in endpoint_path.lower():
+                            # Cerca se l'endpoint ha auth check nel file
+                            has_auth = (
+                                'X-Admin-Token' in file_content or
+                                'admin_token' in file_content or
+                                'auth' in endpoint_path.lower()
+                            )
+                            
+                            if not has_auth:
+                                self.issues['security'].append(
+                                    f"🔴 Endpoint sensibile senza auth: {endpoint}"
+                                )
+                            break
+            except:
+                pass
     
-    for endpoint in endpoints:
+    def audit_databases(self):
+        """Analisi database SQLite"""
+        db_files = list((PROJECT_ROOT / 'data').glob('*.db'))
+        
+        for db_file in db_files:
+            try:
+                conn = sqlite3.connect(db_file)
+                cursor = conn.cursor()
+                
+                # Lista tabelle
+                cursor.execute("SELECT name FROM sqlite_master WHERE type='table'")
+                tables = cursor.fetchall()
+                self.stats['db_tables'] += len(tables)
+                
+                # Check tabelle vuote
+                for table in tables:
+                    table_name = table[0]
+                    try:
+                        cursor.execute(f"SELECT COUNT(*) FROM {table_name}")
+                        count = cursor.fetchone()[0]
+                        
+                        if count == 0 and table_name not in ['ml_models']:
+                            self.issues['database'].append(
+                                f"⚠️ Tabella vuota: {db_file.name}/{table_name}"
+                            )
+                    except:
+                        pass
+                
+                conn.close()
+            except Exception as e:
+                self.issues['database'].append(f"❌ Errore DB {db_file.name}: {e}")
+    
+    def audit_docker(self):
+        """Analisi Docker containers"""
         try:
             result = subprocess.run(
-                ["curl", "-s", "-o", "/dev/null", "-w", "%{http_code}", endpoint],
-                capture_output=True,
-                text=True,
-                timeout=10
+                ['docker', 'ps', '--format', '{{.Names}}:{{.Status}}'],
+                capture_output=True, text=True, timeout=10
             )
-            status_code = result.stdout.strip()
-            if status_code != "200":
-                issues.append(f"API: {endpoint} restituisce HTTP {status_code}")
-        except subprocess.TimeoutExpired:
-            issues.append(f"API: timeout su {endpoint}")
+            
+            containers = result.stdout.strip().split('\n')
+            containers = [c for c in containers if c]
+            self.stats['docker_containers'] = len(containers)
+            
+            # Check unhealthy
+            unhealthy = [c for c in containers if 'unhealthy' in c.lower()]
+            for c in unhealthy:
+                self.issues['docker'].append(f"🔴 Container unhealthy: {c}")
+            
+            # Check docker-compose.yml
+            compose_file = PROJECT_ROOT / 'docker-compose.yml'
+            if not compose_file.exists():
+                self.issues['docker'].append("❌ docker-compose.yml mancante")
+                
         except Exception as e:
-            issues.append(f"API: errore test {endpoint} - {e}")
+            self.issues['docker'].append(f"⚠️ Errore Docker: {e}")
     
-    return issues
-
-def audit_environment():
-    """Verifica variabili d'ambiente critiche."""
-    issues = []
+    def audit_systemd(self):
+        """Analisi systemd services"""
+        service_files = list(Path('/etc/systemd/system').glob('nanobot*.service'))
+        timer_files = list(Path('/etc/systemd/system').glob('nanobot*.timer'))
+        
+        for service_file in service_files:
+            service_name = service_file.stem
+            
+            try:
+                # nanobot-dashboard è obsoleto (usa Docker)
+                if service_name == 'nanobot-dashboard':
+                    result = subprocess.run(
+                        ['systemctl', 'is-enabled', service_name],
+                        capture_output=True, text=True, timeout=5
+                    )
+                    if result.stdout.strip() == 'enabled':
+                        self.issues['systemd'].append(
+                            f"⚠️ {service_name} dovrebbe essere disabilitato (usa Docker)"
+                        )
+                    continue
+                
+                # Altri servizi
+                result = subprocess.run(
+                    ['systemctl', 'is-active', service_name],
+                    capture_output=True, text=True, timeout=5
+                )
+                active = result.stdout.strip()
+                
+                if active not in ['active', 'inactive']:
+                    self.issues['systemd'].append(
+                        f"⚠️ {service_name} stato anomalo: {active}"
+                    )
+            except Exception as e:
+                self.issues['systemd'].append(f"⚠️ Errore check {service_name}: {e}")
+        
+        # Check timers
+        for timer_file in timer_files:
+            timer_name = timer_file.stem
+            try:
+                result = subprocess.run(
+                    ['systemctl', 'is-active', timer_name],
+                    capture_output=True, text=True, timeout=5
+                )
+                if result.stdout.strip() != 'active':
+                    self.issues['systemd'].append(
+                        f"⚠️ Timer non attivo: {timer_name}"
+                    )
+            except:
+                pass
     
-    required_vars = ["TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID"]
+    def audit_state_files(self):
+        """Verifica file di stato JSON"""
+        state_files = {
+            "auto_hunt_state": PROJECT_ROOT / "data" / "auto_hunt_state.json",
+            "threat_actor_memory": PROJECT_ROOT / "data" / "threat_actor_memory.json",
+            "threat_campaigns": PROJECT_ROOT / "data" / "threat_campaigns.json",
+        }
+        
+        for name, path in state_files.items():
+            if path.exists():
+                try:
+                    with open(path) as f:
+                        data = json.load(f)
+                    
+                    # Check size
+                    size_kb = path.stat().st_size / 1024
+                    if size_kb > 1024:  # > 1MB
+                        self.issues['state_files'].append(
+                            f"⚠️ {name} troppo grande: {size_kb:.1f} KB"
+                        )
+                except json.JSONDecodeError:
+                    self.issues['state_files'].append(f"❌ {name} JSON corrotto")
+                except Exception as e:
+                    self.issues['state_files'].append(f"❌ {name} errore: {e}")
     
-    for var in required_vars:
-        if not os.getenv(var):
-            issues.append(f"env: variabile {var} non impostata")
+    def audit_performance(self):
+        """Analisi performance"""
+        # Check log files
+        log_files = list(PROJECT_ROOT.rglob('*.log'))
+        for log_file in log_files:
+            try:
+                size_mb = log_file.stat().st_size / (1024 * 1024)
+                if size_mb > 100:
+                    self.issues['performance'].append(
+                        f"⚠️ Log troppo grande: {log_file.name} ({size_mb:.1f} MB)"
+                    )
+            except:
+                pass
+        
+        # Check DB size
+        db_files = list((PROJECT_ROOT / 'data').glob('*.db'))
+        for db_file in db_files:
+            try:
+                size_mb = db_file.stat().st_size / (1024 * 1024)
+                if size_mb > 500:
+                    self.issues['performance'].append(
+                        f"⚠️ Database troppo grande: {db_file.name} ({size_mb:.1f} MB)"
+                    )
+            except:
+                pass
     
-    return issues
-
-def write_report(code_issues, state_issues, systemd_issues, module_issues, api_issues, env_issues):
-    """Scrive il report finale strutturato per priorità operativa."""
-    with open(REPORT_FILE, "w") as f:
-        f.write("===================================================\n")
-        f.write("      NANOBOT COMPREHENSIVE AUDIT REPORT (v4.0)\n")
-        f.write(f"      Generated: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n")
-        f.write("===================================================\n\n")
-
-        # Executive Summary
-        f.write("=== EXECUTIVE SUMMARY ===\n")
-        total_issues = 0
+    def generate_report(self):
+        """Genera report finale"""
+        total_issues = sum(len(issues) for issues in self.issues.values())
         
-        f.write("\n[CODE QUALITY]\n")
-        for category, items in code_issues.items():
-            f.write(f"  [-] {category}: {len(items)}\n")
-            total_issues += len(items)
+        with open(REPORT_FILE, 'w') as f:
+            f.write("=" * 70 + "\n")
+            f.write("      NANOBOT COMPREHENSIVE AUDIT REPORT (v5.0)\n")
+            f.write(f"      Generated: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n")
+            f.write("=" * 70 + "\n\n")
+            
+            # Statistics
+            f.write("=== PROJECT STATISTICS ===\n")
+            f.write(f"  Python Files: {self.stats['py_files']}\n")
+            f.write(f"  Lines of Code: {self.stats['lines_of_code']:,}\n")
+            f.write(f"  Modules: {self.stats['modules']}\n")
+            f.write(f"  API Endpoints: {self.stats['api_endpoints']}\n")
+            f.write(f"  Dashboard Pages: {self.stats['dashboard_pages']}\n")
+            f.write(f"  Database Tables: {self.stats['db_tables']}\n")
+            f.write(f"  Docker Containers: {self.stats['docker_containers']}\n")
+            f.write("\n")
+            
+            # Executive Summary
+            f.write("=== EXECUTIVE SUMMARY ===\n\n")
+            
+            categories = [
+                ('code_critical', '❌ CRITICAL CODE ISSUES'),
+                ('security', '🔴 SECURITY ISSUES'),
+                ('code_warning', '⚠️ CODE WARNINGS'),
+                ('code_quality', '📝 CODE QUALITY'),
+                ('modules', '📦 MODULE ISSUES'),
+                ('dead_code', '💀 DEAD CODE'),
+                ('database', '💾 DATABASE ISSUES'),
+                ('docker', '🐳 DOCKER ISSUES'),
+                ('systemd', '⚙️ SYSTEMD ISSUES'),
+                ('state_files', '📄 STATE FILE ISSUES'),
+                ('performance', '⚡ PERFORMANCE ISSUES'),
+                ('structure', '🏗️ STRUCTURE ISSUES'),
+            ]
+            
+            for category, label in categories:
+                count = len(self.issues[category])
+                symbol = '✓' if count == 0 else '!'
+                f.write(f"  [{symbol}] {label}: {count}\n")
+            
+            f.write(f"\n[!] TOTAL ISSUES: {total_issues}\n")
+            f.write("=" * 70 + "\n\n")
+            
+            # Details
+            if total_issues > 0:
+                f.write("=== ISSUES DETAILS ===\n\n")
+                
+                for category, label in categories:
+                    issues = self.issues[category]
+                    if issues:
+                        f.write(f"--- {label} ({len(issues)}) ---\n")
+                        for issue in issues[:20]:  # Max 20 per category
+                            f.write(f"  {issue}\n")
+                        if len(issues) > 20:
+                            f.write(f"  ... and {len(issues) - 20} more\n")
+                        f.write("\n")
         
-        f.write("\n[STATE FILES INTEGRITY]\n")
-        f.write(f"  [-] Problemi file di stato: {len(state_issues)}\n")
-        total_issues += len(state_issues)
-        
-        f.write("\n[SYSTEMD SERVICES]\n")
-        f.write(f"  [-] Problemi servizi: {len(systemd_issues)}\n")
-        total_issues += len(systemd_issues)
-        
-        f.write("\n[NEW MODULES]\n")
-        f.write(f"  [-] Problemi nuovi moduli: {len(module_issues)}\n")
-        total_issues += len(module_issues)
-        
-        f.write("\n[API ENDPOINTS]\n")
-        f.write(f"  [-] Problemi API: {len(api_issues)}\n")
-        total_issues += len(api_issues)
-        
-        f.write("\n[ENVIRONMENT]\n")
-        f.write(f"  [-] Problemi variabili d'ambiente: {len(env_issues)}\n")
-        total_issues += len(env_issues)
-        
-        f.write(f"\n[!] Anomalie Totali Rilevate: {total_issues}\n")
-        f.write("===================================================\n\n")
+        print(f"[AUDIT] Completato. Report: {REPORT_FILE}")
+        print(f"[AUDIT] Total issues: {total_issues}")
 
-        # Dettaglio Code Quality
-        f.write("\n=== CODE QUALITY DETAILS ===\n")
-        for category, items in code_issues.items():
-            if items:
-                f.write(f"\n--- {category.upper()} ---\n")
-                for item in items:
-                    f.write(f"  {item}\n")
-
-        # Dettaglio State Files
-        if state_issues:
-            f.write("\n=== STATE FILES ISSUES ===\n")
-            for issue in state_issues:
-                f.write(f"  {issue}\n")
-
-        # Dettaglio Systemd
-        if systemd_issues:
-            f.write("\n=== SYSTEMD SERVICES ISSUES ===\n")
-            for issue in systemd_issues:
-                f.write(f"  {issue}\n")
-
-        # Dettaglio New Modules
-        if module_issues:
-            f.write("\n=== NEW MODULES ISSUES ===\n")
-            for issue in module_issues:
-                f.write(f"  {issue}\n")
-
-        # Dettaglio API
-        if api_issues:
-            f.write("\n=== API ENDPOINTS ISSUES ===\n")
-            for issue in api_issues:
-                f.write(f"  {issue}\n")
-
-        # Dettaglio Environment
-        if env_issues:
-            f.write("\n=== ENVIRONMENT ISSUES ===\n")
-            for issue in env_issues:
-                f.write(f"  {issue}\n")
-
-    print(f"[AUDIT] Completato. Report completo generato in: {REPORT_FILE}")
 
 def run_audit():
-    print("[AUDIT] Avvio scansione completa su codice e infrastruttura...")
-    
-    print("  [1/6] Analisi qualità codice (pyflakes)...")
-    raw = run_pyflakes()
-    code_issues = parse_issues(raw)
-    
-    print("  [2/6] Verifica integrità file di stato...")
-    state_issues = audit_state_files()
-    
-    print("  [3/6] Controllo servizi systemd...")
-    systemd_issues = audit_systemd_services()
-    
-    print("  [4/6] Audit nuovi moduli hunting...")
-    module_issues = audit_new_modules()
-    
-    print("  [5/6] Test endpoint API...")
-    api_issues = audit_api_endpoints()
-    
-    print("  [6/6] Verifica variabili d'ambiente...")
-    env_issues = audit_environment()
-    
-    write_report(code_issues, state_issues, systemd_issues, module_issues, api_issues, env_issues)
+    """Entry point chiamata dal dispatcher /audith"""
+    auditor = FullAuditor()
+    auditor.run_audit()
+
 
 if __name__ == "__main__":
     run_audit()

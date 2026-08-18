@@ -916,6 +916,18 @@ async def activate_ml_version(request: Request):
 
 @router.post("/api/phishing/ml/versions/delete")
 async def delete_ml_version(request: Request):
+    """Elimina una versione (richiede auth)"""
+    import os
+    
+    # Security check: richiede X-Admin-Token header
+    admin_token = request.headers.get('X-Admin-Token')
+    expected_token = os.getenv('ADMIN_TOKEN', 'nanobot-admin-2026')
+    
+    if admin_token != expected_token:
+        return JSONResponse(
+            status_code=403,
+            content={"status": "error", "error": "Unauthorized: X-Admin-Token mancante o invalido"}
+        )
     """Elimina una versione"""
     from modules.phishing_ml import get_ml_classifier
     

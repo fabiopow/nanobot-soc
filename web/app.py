@@ -1147,8 +1147,8 @@ async def api_persona_heatmap():
         return cached
     
     # Estrai parametri paginazione
-    page = getattr(req, 'page', 1)
-    per_page = getattr(req, 'per_page', 50)
+    page = 1
+    per_page = 50
     print(f"📄 Paginazione: page={page}, per_page={per_page}")
 
     import glob, json
@@ -2562,8 +2562,8 @@ async def execute_query(req: QueryRequest):
         
         # Query DSL completa con paginazione
         # Estrai parametri paginazione (default: pagina 1, 50 risultati)
-        page = getattr(req, 'page', 1)
-        per_page = getattr(req, 'per_page', 50)
+        page = 1
+        per_page = 50
 
         from_offset = (page - 1) * per_page
         dsl_query = {

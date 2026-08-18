@@ -450,8 +450,20 @@ async def get_cooldowns():
 # API: CONFIGURAZIONE
 # ============================================================
 @router.get("/auto-investigate/api/config")
-async def get_config():
-    """Ritorna configurazione attuale (read-only)"""
+async def get_config(request: Request):
+    """Ritorna configurazione attuale (read-only, richiede auth)"""
+    import os
+    
+    # Security check
+    admin_token = request.headers.get('X-Admin-Token')
+    expected_token = os.getenv('ADMIN_TOKEN', 'nanobot-admin-2026')
+    
+    if admin_token != expected_token:
+        return JSONResponse(
+            status_code=403,
+            content={"status": "error", "error": "Unauthorized"}
+        )
+    
     try:
         from modules.auto_investigate import alert_config
         from modules.auto_investigate.store import is_enabled
