@@ -572,54 +572,6 @@ async def phishing_ml_dashboard(request: Request):
 # MACHINE LEARNING
 # ═══════════════════════════════════════════════════════════════
 
-@router.get("/api/phishing/ml/status")
-async def get_ml_status():
-    """Stato modello ML"""
-    from modules.phishing_ml import get_ml_classifier
-    
-    classifier = get_ml_classifier()
-    
-    status = {
-        "is_trained": classifier.is_trained,
-        "model_exists": classifier.model_path.exists(),
-        "model_path": str(classifier.model_path),
-        "last_trained_at": classifier.last_trained_at,
-        "accuracy": classifier.accuracy,
-        "confusion_matrix": classifier.confusion_matrix,
-        "feature_importance": classifier.get_feature_importance() if classifier.is_trained else []
-    }
-    return JSONResponse(content={"status": "ok", "ml": status})
-
-
-@router.post("/api/phishing/ml/train")
-async def train_ml_model():
-    """Addestra modello ML su dati storici"""
-    from modules.phishing_ml import get_ml_classifier
-    
-    classifier = get_ml_classifier()
-    success = classifier.train()
-    
-    if success:
-        importances = classifier.get_feature_importance()
-        return JSONResponse(content={
-            "status": "ok",
-            "message": "Modello addestrato con successo",
-            "feature_importance": [
-                {"feature": feat, "importance": round(imp, 3)}
-                for feat, imp in importances
-            ]
-        })
-    else:
-        return JSONResponse(
-            status_code=500,
-            content={"status": "error", "error": "Training fallito"}
-        )
-
-
-# ═══════════════════════════════════════════════════════════════
-# MACHINE LEARNING - Reset e Test
-# ═══════════════════════════════════════════════════════════════
-
 @router.post("/api/phishing/ml/reset")
 async def reset_ml_model():
     """Reset modello ML (elimina file e resetta stato)"""
@@ -696,3 +648,227 @@ async def test_ml_model():
             status_code=500,
             content={"status": "error", "message": str(e)}
         )
+
+
+# ═══════════════════════════════════════════════════════════════
+# MACHINE LEARNING - Test Live e Comparison
+# ═══════════════════════════════════════════════════════════════
+
+@router.post("/api/phishing/ml/test-live")
+async def test_ml_live(request: Request):
+    """Test live del modello su URL specifico"""
+    from modules.phishing_ml import get_ml_classifier
+    from modules.anti_phishing import PhishingAnalyzer
+    
+    try:
+        body = await request.json()
+        url = body.get('url', '').strip()
+        
+        if not url:
+            return JSONResponse(
+                status_code=400,
+                content={"status": "error", "error": "URL non fornito"}
+            )
+        
+        classifier = get_ml_classifier()
+        
+        if not classifier.is_trained:
+            return JSONResponse(
+                status_code=400,
+                content={"status": "error", "error": "Modello non addestrato"}
+            )
+        
+        analyzer = PhishingAnalyzer()
+        analysis = analyzer.analyze(url=url)
+        
+        scoring = analysis.get('scoring', {})
+        ml_pred = analysis.get('ml_prediction', {})
+        
+        return {
+            "status": "ok",
+            "url": url,
+            "rule_based": {
+                "score": scoring.get('score', 0),
+                "verdict": scoring.get('verdict', 'UNKNOWN'),
+                "factors": scoring.get('factors', [])[:5]
+            },
+            "ml_prediction": {
+                "label": ml_pred.get('label', 'N/A'),
+                "probability": ml_pred.get('probability', 0),
+                "confidence": ml_pred.get('confidence', 0)
+            },
+            "comparison": {
+                "match": ml_pred.get('label') == scoring.get('verdict'),
+                "difference": abs(ml_pred.get('probability', 0) * 100 - scoring.get('score', 0))
+            }
+        }
+    except Exception as e:
+        logger.error(f"[ML Test Live] Errore: {e}")
+        return JSONResponse(
+            status_code=500,
+            content={"status": "error", "error": str(e)}
+        )
+
+@router.get("/api/phishing/ml/comparison")
+async def get_ml_comparison():
+    """Confronto ML vs Rule-based su ultimi 20 samples"""
+    from modules.phishing_ml import get_ml_classifier
+    import sqlite3
+    import json
+    
+    try:
+        classifier = get_ml_classifier()
+        
+        if not classifier.is_trained:
+            return JSONResponse(
+                status_code=400,
+                content={"status": "error", "error": "Modello non addestrato"}
+            )
+        
+        conn = sqlite3.connect('/opt/nanobot/data/phishing_history.db')
+        conn.row_factory = sqlite3.Row
+        c = conn.cursor()
+        
+        c.execute("""
+            SELECT full_analysis 
+            FROM phishing_analyses 
+            WHERE full_analysis IS NOT NULL 
+            ORDER BY id DESC 
+            LIMIT 20
+        """)
+        
+        rows = c.fetchall()
+        conn.close()
+        
+        comparisons = []
+        
+        for row in rows:
+            try:
+                analysis = json.loads(row['full_analysis'])
+                scoring = analysis.get('scoring', {})
+                actual = scoring.get('verdict', 'UNKNOWN')
+                
+                if actual in ['PHISHING', 'SAFE']:
+                    ml_pred = classifier.predict(analysis)
+                    
+                    if ml_pred:
+                        comparisons.append({
+                            'url': analysis.get('input', {}).get('url', 'N/A'),
+                            'rule_score': scoring.get('score', 0),
+                            'rule_verdict': actual,
+                            'ml_label': ml_pred.get('label', 'N/A'),
+                            'ml_probability': ml_pred.get('probability', 0),
+                            'ml_confidence': ml_pred.get('confidence', 0),
+                            'match': ml_pred.get('label') == actual
+                        })
+            except Exception:
+                continue
+        
+        return {
+            "status": "ok",
+            "comparisons": comparisons,
+            "summary": {
+                "total": len(comparisons),
+                "matches": sum(1 for c in comparisons if c['match']),
+                "mismatches": sum(1 for c in comparisons if not c['match']),
+                "avg_rule_score": sum(c['rule_score'] for c in comparisons) / len(comparisons) if comparisons else 0,
+                "avg_ml_probability": sum(c['ml_probability'] for c in comparisons) / len(comparisons) if comparisons else 0
+            }
+        }
+    except Exception as e:
+        logger.error(f"[ML Comparison] Errore: {e}")
+        return JSONResponse(
+            status_code=500,
+            content={"status": "error", "error": str(e)}
+        )
+
+@router.get("/api/phishing/ml/download")
+async def download_ml_model():
+    """Download del modello ML"""
+    from modules.phishing_ml import get_ml_classifier
+    from fastapi.responses import FileResponse
+    
+    try:
+        classifier = get_ml_classifier()
+        
+        if not classifier.model_path.exists():
+            return JSONResponse(
+                status_code=404,
+                content={"status": "error", "error": "Modello non trovato"}
+            )
+        
+        return FileResponse(
+            path=str(classifier.model_path),
+            filename="phishing_ml_model.pkl",
+            media_type="application/octet-stream"
+        )
+    except Exception as e:
+        logger.error(f"[ML Download] Errore: {e}")
+        return JSONResponse(
+            status_code=500,
+            content={"status": "error", "error": str(e)}
+        )
+
+@router.get("/api/phishing/ml/status")
+async def get_ml_status():
+    """Stato modello ML con metadata completo"""
+    from modules.phishing_ml import get_ml_classifier
+
+    classifier = get_ml_classifier()
+    
+    feature_importance = []
+    if classifier.is_trained:
+        feature_importance = [
+            {"feature": f['feature'], "importance": round(float(f['importance']), 3)}
+            for f in classifier.get_feature_importance()
+        ]
+
+    status = {
+        "is_trained": classifier.is_trained,
+        "model_exists": classifier.model_path.exists(),
+        "model_path": str(classifier.model_path),
+        "last_trained_at": classifier.last_trained_at,
+        "accuracy": classifier.accuracy,
+        "confusion_matrix": classifier.confusion_matrix,
+        "feature_importance": feature_importance,
+        "training_samples": classifier.training_samples,
+        "class_distribution": classifier.class_distribution,
+        "training_time_seconds": classifier.training_time_seconds,
+        "model_version": classifier.model_version
+    }
+    return JSONResponse(content={"status": "ok", "ml": status})
+
+
+@router.post("/api/phishing/ml/train")
+async def train_ml_model():
+    """Addestra modello ML su dati storici"""
+    from modules.phishing_ml import get_ml_classifier
+
+    classifier = get_ml_classifier()
+    success = classifier.train()
+
+    if success:
+        importances = classifier.get_feature_importance()
+        feature_importance = [
+            {"feature": feat, "importance": round(float(imp), 3)}
+            for feat, imp in importances
+        ]
+        
+        return JSONResponse(content={
+            "status": "ok",
+            "message": "Modello addestrato con successo",
+            "accuracy": float(classifier.accuracy) if classifier.accuracy else None,
+            "training_samples": classifier.training_samples,
+            "class_distribution": classifier.class_distribution,
+            "training_time_seconds": classifier.training_time_seconds,
+            "model_version": classifier.model_version,
+            "confusion_matrix": classifier.confusion_matrix,
+            "feature_importance": feature_importance
+        })
+    else:
+        return JSONResponse(
+            status_code=500,
+            content={"status": "error", "error": "Training fallito"}
+        )
+
+

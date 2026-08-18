@@ -25,6 +25,10 @@ class PhishingMLClassifier:
         ]
         self.confusion_matrix = None
         self.accuracy = None
+        self.training_samples = 0
+        self.class_distribution = {}
+        self.training_time_seconds = 0
+        self.model_version = "v1.0.0"
         self._load_model()
 
     def _load_model(self):
@@ -37,6 +41,10 @@ class PhishingMLClassifier:
                     self.last_trained_at = data.get('last_trained_at')
                     self.confusion_matrix = data.get('confusion_matrix')
                     self.accuracy = data.get('accuracy')
+                    self.training_samples = data.get('training_samples', 0)
+                    self.class_distribution = data.get('class_distribution', {})
+                    self.training_time_seconds = data.get('training_time_seconds', 0)
+                    self.model_version = data.get('model_version', 'v1.0.0')
                     self.is_trained = True
                     logger.info(f"Modello ML caricato (trained: {self.last_trained_at})")
             except Exception as e:
@@ -49,7 +57,11 @@ class PhishingMLClassifier:
                 'model': self.model,
                 'last_trained_at': self.last_trained_at,
                 'confusion_matrix': self.confusion_matrix,
-                'accuracy': self.accuracy
+                'accuracy': self.accuracy,
+                'training_samples': self.training_samples,
+                'class_distribution': self.class_distribution,
+                'training_time_seconds': self.training_time_seconds,
+                'model_version': self.model_version
             }
             self.model_path.parent.mkdir(parents=True, exist_ok=True)
             with open(self.model_path, 'wb') as f:
@@ -89,6 +101,9 @@ class PhishingMLClassifier:
 
     def train(self, min_samples=10):
         """Addestra modello su dati storici da phishing_history.db"""
+        import time
+        start_time = time.time()
+        
         db_path = Path('/opt/nanobot/data/phishing_history.db')
         
         if not db_path.exists():
@@ -156,11 +171,20 @@ class PhishingMLClassifier:
             self.accuracy = accuracy_score(y_test, y_pred)
             self.confusion_matrix = confusion_matrix(y_test, y_pred).tolist()
             
+            # Calcola distribuzione classi
+            unique, counts = np.unique(y, return_counts=True)
+            self.class_distribution = {
+                'SAFE': int(counts[0]) if len(counts) > 0 else 0,
+                'PHISHING': int(counts[1]) if len(counts) > 1 else 0
+            }
+            self.training_time_seconds = round(time.time() - start_time, 3)
+            
             self.last_trained_at = datetime.now().isoformat()
+            self.training_samples = len(X)
             self.is_trained = True
             self._save_model()
             
-            logger.info(f"✅ Modello addestrato: accuracy={self.accuracy:.3f}, samples={len(X)}")
+            logger.info(f"✅ Modello addestrato: accuracy={self.accuracy:.3f}, samples={len(X)}, time={self.training_time_seconds:.2f}s")
             return True
             
         except Exception as e:
