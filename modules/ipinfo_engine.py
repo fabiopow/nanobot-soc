@@ -29,84 +29,98 @@ def run_ipinfo(ip):
         return f"❌ Errore nel recupero del report per {ip}: {e}"
 
 def build_ipinfo_correlate(ip):
-    """
-    MOTORE DI CORRELAZIONE REALE (JSON-BASED).
-    Estrae relazioni tra l'IP target e la rete interna direttamente da eve.json.
-    """
+    from modules.correlation import correlate_ip
+    from logger import log_error
+    lines = []
+
+    # 1. DATA ACQUISITION
+    # Recupero info OSINT (Esterne)
     try:
-        # 1. Recupero Peer Interni (Chi ha parlato con l'IP target)
-        # Analizziamo le ultime 50.000 righe per trovare i flussi verso il target
-        safe_ip = shlex.quote(ip)
-        cmd_peers = f"tail -n 50000 {EVE_PATH} | grep {safe_ip} | jq -r 'select(.dest_ip == \"{ip}\" and (.src_ip | startswith(\"192.168.\"))) | .src_ip' | sort | uniq -c | sort -nr | head -n 5"
-        output_peers = subprocess.check_output(cmd_peers, shell=True).decode().strip()
-        
-        peers = []
-        if output_peers:
-            for line in output_peers.split('\n'):
-                parts = line.split()
-                if len(parts) >= 2:
-                    peers.append((parts[1], parts[0])) # (IP, Count)
-
-        # 2. Recupero Signature attive sul target
-        cmd_sigs = f"tail -n 20000 {EVE_PATH} | grep {safe_ip} | jq -r 'select(.event_type == \"alert\" and (.src_ip == \"{ip}\" or .dest_ip == \"{ip}\")) | .alert.signature' | sort | uniq -c | sort -nr | head -n 5"
-        output_sigs = subprocess.check_output(cmd_sigs, shell=True).decode().strip()
-        
-        sigs = []
-        if output_sigs:
-            for line in output_sigs.split('\n'):
-                parts = line.split(None, 1)
-                if len(parts) >= 2:
-                    sigs.append((parts[1], parts[0])) # (Signature, Count)
-
-        # --- COSTRUZIONE REPORT DINAMICO ---
-        report = []
-        report.append("🟦 <b>IPINFO — Analisi Correlata Live</b>")
-        report.append(f"🧠 Target: <code>{ip}</code>")
-        report.append("📂 Source: <code>eve.json</code> (Live Streaming)\n")
-
-        report.append("🔗 <b>Internal Peers (Relazioni Locali)</b>")
-        if peers:
-            for p_ip, count in peers:
-                report.append(f"  • <code>{p_ip}</code> (Eventi: {count})")
-        else:
-            report.append("  <i>Nessun peer interno rilevato negli ultimi log.</i>")
-
-        report.append("\n────────────────────────────────────")
-        report.append("🔍 <b>DEBUG — Profilo Alert</b>")
-
-        report.append("\n<b>Top Signature rilevate:</b>")
-        if sigs:
-            for s_name, count in sigs:
-                report.append(f"  • {s_name} [x{count}]")
-        else:
-            report.append("  Nessun alert specifico trovato nel buffer.")
-
-        report.append("\n────────────────────────────────────")
-        report.append("📊 <b>GRAPH — Cluster Correlazioni</b>")
-        report.append(f"<b>{ip}</b>")
-        if peers:
-            for i, (p_ip, _) in enumerate(peers):
-                char = "└──" if i == len(peers)-1 else "├──"
-                report.append(f"  {char} <code>{p_ip}</code>")
-        else:
-            report.append("  └── (Nodo Isolato)")
-
-        report.append("\n────────────────────────────────────")
-        report.append("📖 <b>ANALISI NARRATIVA</b>")
-        if len(peers) > 2:
-            report.append(f"⚠️ <b>Pattern Critico:</b> Rilevato traffico da {len(peers)} host interni verso {ip}. Sospetto movimento laterale o C2.")
-        elif len(peers) > 0:
-            report.append(f"✅ Attività limitata. L'IP interagisce con {len(peers)} host della rete.")
-        else:
-            report.append("✅ Nessuna correlazione interna rilevata. L'IP non ha interagito con host 192.168.x.x recentemente.")
-
-        report.append("\n📌 <b>Verdict:</b> " + ("🔴 SOSPETTO" if len(peers) > 2 or len(sigs) > 0 else "🟢 PULITO"))
-
-        return "\n".join(report)
-
+        # Tenta di recuperare i dati esterni (ASN, Geo, Reputation)
+        raw_ipinfo = run_ipinfo(ip)
+        header = "\n".join(raw_ipinfo.split("\n")[:12])
     except Exception as e:
-        logging.error(f"ERRORE CORRELATE JSON: {e}")
-        return f"❌ Errore nel motore di correlazione JSON: {e}"
+        # Se le API esterne falliscono, non interrompere il bot
+        log_error(f"[IPINFO-CORRELATE] OSINT Error: {e}")
+        header = f"🧠 *IP Intelligence Report — `{ip}`*\n⚠️ Info OSINT non disponibili (API Timeout/Error)"
+
+    # Recupero info Correlazione (Locali da Suricata)
+    try:
+        data = correlate_ip(ip) or {}
+    except Exception as e:
+        log_error(f"[IPINFO-CORRELATE] Correlation Error: {e}")
+        # Se fallisce la correlazione locale, restituiamo errore perché mancano i dati base
+        return f"❌ Errore critico correlazione locale: {e}"
+
+    # Estrazione dati con fallback aggressivo (Anti-NoneType)
+    summary = data.get("summary") or {}
+    t_classes = summary.get("target_classes") or {}
+    t_sigs = summary.get("target_signatures") or {}
+    related = data.get("related") or []
+
+    # Calcolo sicuro del volume: sum() solo se è un dizionario/lista
+    total_ev = sum(t_classes.values()) if hasattr(t_classes, 'values') else 0
+
+    # 2. HEADER
+    lines.append(f"🟦 *IPINFO — Profilo sintetico*\n{header}\n")
+
+    # 3. CORRELAZIONI
+    lines.append(f"{'─'*36}\n🔗 *Correlazioni multi-IP*")
+    if not related:
+        lines.append("\nL'IP non condivide pattern con altri host locali (Isolato).")
+    else:
+        # Mostriamo i primi 5 correlati
+        for r in related[:5]:
+            lines.append(f"\n• `{r.get('ip')}` (Score: {r.get('score')})")
+
+    # 4. DETTAGLIO EVENTI
+    lines.append(f"\n{'─'*36}\n🔍 *Dettaglio Eventi Rilevati*")
+    if t_sigs:
+        lines.append("\n• *Alert Signature:*")
+        # Mostriamo le prime 10 signature per non intasare Telegram
+        for sig, count in list(t_sigs.items())[:10]:
+            lines.append(f"    - `{sig}` × {count}")
+    elif t_classes:
+        lines.append("\n⚠️ Alert specifici non estratti, ma rilevate classi di traffico:")
+        for cls, count in t_classes.items():
+            lines.append(f"    - Classe `{cls}`: *{count}* eventi")
+    else:
+        lines.append("\nNessun dato di dettaglio trovato.")
+
+    # 5. RISK ASSESSMENT
+    # Calcolo base del rischio: correlazioni + varietà di signature
+    base_risk = min(100, (len(related)*10) + (len(t_sigs)*5))
+    if total_ev > 1000: base_risk += 15
+    if "suspicious" in str(t_classes).lower(): base_risk += 15
+
+    # Cap a 100
+    base_risk = min(100, base_risk)
+
+    badge = "🔴 *CRITICAL*" if base_risk >= 80 else "🟠 *HIGH*" if base_risk >= 60 else "🟡 *MEDIUM*" if base_risk >= 30 else "🟢 *LOW*"
+
+    lines.append(f"\n{'─'*36}\n🎯 *Risk Assessment*")
+    lines.append(f"\n• *Volume Analizzato:* {total_ev}")
+    lines.append(f"• *Risk Score:* *{base_risk}/100*\n• *Verdict:* {badge}")
+
+    # 6. ANALISI NARRATIVA (Presa dal modulo correlation)
+    lines.append(f"\n{'─'*36}\n📖 *Analisi Narrativa*")
+
+    narrativa_finale = summary.get("narrative")
+    if narrativa_finale:
+        lines.append(f"\n{narrativa_finale}")
+    else:
+        lines.append("\nAnalisi dinamica non disponibile per questo host.")
+
+    # 7. HOST PROFILE
+    h = summary.get("profile") or {}
+    lines.append(f"\n{'─'*36}\n🖥️ *Host Profile*")
+    lines.append(f"\n• *Hostname:* `{h.get('hostname','N/A')}`")
+    lines.append(f"• *OS Target:* {h.get('os','Unknown')}")
+
+    lines.append(f"\n{'─'*36}\n📌 *Final Verdict:* {badge}")
+
+    return "\n".join(lines)
+
 
 def get_detailed_report(ip):
     """Alias per compatibilità con nanobot.py"""
