@@ -18,6 +18,14 @@ REPORT_FILE = REPORT_DIR / "legacy_report.txt"
 
 REPORT_DIR.mkdir(exist_ok=True)
 
+
+# Tabelle legacy/opzionali da non segnalare come issues
+NON_CRITICAL_TABLES = [
+    "brand_database",    # Legacy - ora usa brand_database.db separato
+    "ml_models",         # Può essere vuota al primo avvio
+    "baseline",          # Si popola solo con traffico DNS reale (baseline.db/ip_stats è la principale)
+]
+
 class FullAuditor:
     def __init__(self):
         self.issues = defaultdict(list)
@@ -276,7 +284,7 @@ class FullAuditor:
                         cursor.execute(f"SELECT COUNT(*) FROM {table_name}")
                         count = cursor.fetchone()[0]
                         
-                        if count == 0 and table_name not in ['ml_models']:
+                        if count == 0 and table_name not in NON_CRITICAL_TABLES:
                             self.issues['database'].append(
                                 f"⚠️ Tabella vuota: {db_file.name}/{table_name}"
                             )
@@ -356,7 +364,8 @@ class FullAuditor:
                     capture_output=True, text=True, timeout=5
                 )
                 status = result.stdout.strip()
-                if status not in ['active', 'waiting']:
+                # Timer validi: active (in esecuzione), waiting (in attesa trigger), inactive (tra esecuzioni)
+                if status not in ['active', 'waiting', 'inactive']:
                     self.issues['systemd'].append(
                         f"⚠️ Timer non attivo: {timer_name} (stato: {status})"
                     )
