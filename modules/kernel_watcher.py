@@ -1,4 +1,20 @@
 # /opt/nanobot/modules/kernel_watcher.py
+#
+# ⚠️ MODULO DORMIENTE (non collegato in nanobot.py) — v14.10.145
+# Questo watcher Falco real-time è RIDONDANTE con modules/falco_engine.py,
+# già operativo con 7 comandi (/falco_alerts, /falco_critical, /falco_rules,
+# /falco_stats, /falco_watch, /falco_correlate, /falco_help).
+#
+# Differenza: questo modulo farebbe push real-time (thread in background),
+# ma NON ha whitelist rumore → genererebbe spam di alert (Falco è molto rumoroso).
+#
+# Bug fixati in v14.10.145:
+#   - typo unità systemd: falco-modern-bp → falco-modern-bpf
+#   - aggiunto flag -f per real-time follow (prima il thread moriva subito)
+#
+# Per attivarlo in futuro: aggiungere whitelist + rate-limit, poi
+#   from modules.kernel_watcher import start_kernel_watcher
+#   start_kernel_watcher(queue_obj)
 
 import json
 import subprocess
@@ -16,7 +32,7 @@ def watch_kernel(queue_obj):
     print("📡 Kernel Watcher (Falco Engine) avviato...")
 
     # Falco modern BPF service
-    cmd = ["sudo", "journalctl", "-u", "falco-modern-bp", "-", "-o", "cat"]
+    cmd = ["sudo", "journalctl", "-u", "falco-modern-bpf", "-f", "-o", "cat"]
 
     try:
         process = subprocess.Popen(
