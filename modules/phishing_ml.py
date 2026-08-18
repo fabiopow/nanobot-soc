@@ -243,6 +243,118 @@ class PhishingMLClassifier:
             logger.error(f"Errore reset modello: {e}")
             return False
 
+
+    def save_version(self, version: str = None):
+        """Salva il modello corrente come versione nel database"""
+        import sqlite3
+        import json
+        
+        if not self.is_trained:
+            return None
+        
+        if not version:
+            version = f"v{len(self.list_versions()) + 1}"
+        
+        conn = sqlite3.connect('/opt/nanobot/data/phishing_history.db')
+        c = conn.cursor()
+        
+        # Disattiva tutte le versioni precedenti
+        c.execute("UPDATE ml_models SET is_active = 0")
+        
+        # Inserisci nuova versione
+        c.execute("""
+            INSERT INTO ml_models (version, model_path, trained_at, accuracy, training_samples, 
+                                   feature_count, confusion_matrix, is_active)
+            VALUES (?, ?, ?, ?, ?, ?, ?, 1)
+        """, (
+            version,
+            str(self.model_path),
+            self.last_trained_at,
+            self.accuracy,
+            self.training_samples,
+            len(self.feature_names),
+            json.dumps(self.confusion_matrix)
+        ))
+        
+        conn.commit()
+        conn.close()
+        
+        logger.info(f"✅ Modello salvato come versione {version}")
+        return version
+    
+    def list_versions(self):
+        """Lista tutte le versioni del modello"""
+        import sqlite3
+        
+        conn = sqlite3.connect('/opt/nanobot/data/phishing_history.db')
+        c = conn.cursor()
+        
+        c.execute("""
+            SELECT version, model_path, trained_at, accuracy, training_samples, 
+                   feature_count, is_active
+            FROM ml_models
+            ORDER BY trained_at DESC
+        """)
+        
+        versions = []
+        for row in c.fetchall():
+            versions.append({
+                'version': row[0],
+                'model_path': row[1],
+                'trained_at': row[2],
+                'accuracy': row[3],
+                'training_samples': row[4],
+                'feature_count': row[5],
+                'is_active': bool(row[6])
+            })
+        
+        conn.close()
+        return versions
+    
+    def activate_version(self, version: str):
+        """Attiva una versione specifica del modello"""
+        import sqlite3
+        
+        conn = sqlite3.connect('/opt/nanobot/data/phishing_history.db')
+        c = conn.cursor()
+        
+        # Trova versione
+        c.execute("SELECT model_path FROM ml_models WHERE version = ?", (version,))
+        row = c.fetchone()
+        
+        if not row:
+            conn.close()
+            return False
+        
+        # Disattiva tutte
+        c.execute("UPDATE ml_models SET is_active = 0")
+        
+        # Attiva questa
+        c.execute("UPDATE ml_models SET is_active = 1 WHERE version = ?", (version,))
+        
+        conn.commit()
+        conn.close()
+        
+        # Ricarica modello
+        self._load_model()
+        
+        logger.info(f"✅ Versione {version} attivata")
+        return True
+    
+    def delete_version(self, version: str):
+        """Elimina una versione del modello"""
+        import sqlite3
+        
+        conn = sqlite3.connect('/opt/nanobot/data/phishing_history.db')
+        c = conn.cursor()
+        
+        c.execute("DELETE FROM ml_models WHERE version = ?", (version,))
+        conn.commit()
+        conn.close()
+        
+        logger.info(f"✅ Versione {version} eliminata")
+        return True
+
 _ml_classifier = None
 
 def get_ml_classifier():

@@ -734,6 +734,17 @@ class PhishingAnalyzer:
             ml_prediction = ml_classifier.predict(analysis)
             if ml_prediction:
                 analysis['ml_prediction'] = ml_prediction
+                
+                # Alert ML se alta confidenza
+                if ml_prediction.get('confidence', 0) > 0.85 and ml_prediction.get('label') == 'PHISHING':
+                    try:
+                        from modules.phishing_monitor import get_phishing_monitor
+                        monitor = get_phishing_monitor()
+                        alert_sent = monitor.send_alert(analysis, url=analysis.get('input', {}).get('url'))
+                        if alert_sent:
+                            analysis['ml_alert_sent'] = True
+                    except Exception as e:
+                        logger.debug(f"ML alert failed: {e}")
         
                 # Aggiungi bonus/penalty basato su ML confidence
                 ml_prob = ml_prediction.get('probability', 0.5)

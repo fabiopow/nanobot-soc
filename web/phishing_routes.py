@@ -872,3 +872,155 @@ async def train_ml_model():
         )
 
 
+
+
+# ═══════════════════════════════════════════════════════════════
+# MACHINE LEARNING - Versioning, Upload, Download
+# ═══════════════════════════════════════════════════════════════
+
+@router.get("/api/phishing/ml/versions")
+async def list_ml_versions():
+    """Lista tutte le versioni del modello"""
+    from modules.phishing_ml import get_ml_classifier
+    
+    try:
+        classifier = get_ml_classifier()
+        versions = classifier.list_versions()
+        return {"status": "ok", "versions": versions}
+    except Exception as e:
+        return JSONResponse(status_code=500, content={"status": "error", "error": str(e)})
+
+
+@router.post("/api/phishing/ml/versions/activate")
+async def activate_ml_version(request: Request):
+    """Attiva una versione specifica"""
+    from modules.phishing_ml import get_ml_classifier
+    
+    try:
+        body = await request.json()
+        version = body.get('version', '').strip()
+        
+        if not version:
+            return JSONResponse(status_code=400, content={"status": "error", "error": "Versione non specificata"})
+        
+        classifier = get_ml_classifier()
+        success = classifier.activate_version(version)
+        
+        if success:
+            return {"status": "ok", "message": f"Versione {version} attivata"}
+        else:
+            return JSONResponse(status_code=404, content={"status": "error", "error": f"Versione {version} non trovata"})
+    except Exception as e:
+        return JSONResponse(status_code=500, content={"status": "error", "error": str(e)})
+
+
+@router.post("/api/phishing/ml/versions/delete")
+async def delete_ml_version(request: Request):
+    """Elimina una versione"""
+    from modules.phishing_ml import get_ml_classifier
+    
+    try:
+        body = await request.json()
+        version = body.get('version', '').strip()
+        
+        if not version:
+            return JSONResponse(status_code=400, content={"status": "error", "error": "Versione non specificata"})
+        
+        classifier = get_ml_classifier()
+        success = classifier.delete_version(version)
+        
+        if success:
+            return {"status": "ok", "message": f"Versione {version} eliminata"}
+        else:
+            return JSONResponse(status_code=404, content={"status": "error", "error": f"Versione {version} non trovata"})
+    except Exception as e:
+        return JSONResponse(status_code=500, content={"status": "error", "error": str(e)})
+
+
+@router.post("/api/phishing/ml/upload")
+async def upload_ml_model(file: UploadFile = File(...)):
+    """Upload di un modello addestrato"""
+    from modules.phishing_ml import get_ml_classifier
+    import pickle
+    
+    try:
+        classifier = get_ml_classifier()
+        
+        # Leggi file
+        content = await file.read()
+        
+        # Valida pickle
+        try:
+            data = pickle.loads(content)
+            if 'model' not in data:
+                return JSONResponse(status_code=400, content={"status": "error", "error": "File non valido: manca 'model'"})
+        except Exception as e:
+            return JSONResponse(status_code=400, content={"status": "error", "error": f"File non valido: {str(e)}"})
+        
+        # Salva modello
+        with open(classifier.model_path, 'wb') as f:
+            f.write(content)
+        
+        # Ricarica
+        classifier._load_model()
+        
+        # Salva versione
+        version = f"v{len(classifier.list_versions()) + 1}"
+        classifier.save_version(version)
+        
+        return {"status": "ok", "message": f"Modello caricato come versione {version}"}
+    except Exception as e:
+        return JSONResponse(status_code=500, content={"status": "error", "error": str(e)})
+
+
+@router.get("/api/phishing/ml/explain")
+async def explain_ml_prediction(request: Request):
+    """Explainability SHAP per una predizione"""
+    from modules.phishing_ml import get_ml_classifier
+    from modules.anti_phishing import PhishingAnalyzer
+    
+    try:
+        body = await request.json()
+        url = body.get('url', '').strip()
+        
+        if not url:
+            return JSONResponse(status_code=400, content={"status": "error", "error": "URL non fornito"})
+        
+        classifier = get_ml_classifier()
+        
+        if not classifier.is_trained:
+            return JSONResponse(status_code=400, content={"status": "error", "error": "Modello non addestrato"})
+        
+        analyzer = PhishingAnalyzer()
+        analysis = analyzer.analyze(url=url)
+        
+        # Estrai features
+        features = classifier.extract_features(analysis)
+        
+        # Predizione
+        prediction = classifier.predict(analysis)
+        
+        # Feature importance locale (approximate SHAP)
+        feature_contributions = []
+        for i, (name, value) in enumerate(zip(classifier.feature_names, features[0])):
+            importance = classifier.model.feature_importances_[i] if hasattr(classifier.model, 'feature_importances_') else 0
+            contribution = value * importance
+            feature_contributions.append({
+                'feature': name,
+                'value': float(value),
+                'importance': float(importance),
+                'contribution': float(contribution)
+            })
+        
+        # Ordina per contributo
+        feature_contributions.sort(key=lambda x: abs(x['contribution']), reverse=True)
+        
+        return {
+            "status": "ok",
+            "url": url,
+            "prediction": prediction,
+            "feature_contributions": feature_contributions,
+            "top_factors": feature_contributions[:5]
+        }
+    except Exception as e:
+        return JSONResponse(status_code=500, content={"status": "error", "error": str(e)})

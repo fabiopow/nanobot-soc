@@ -81,6 +81,33 @@
     <canvas id="comparisonChart" style="max-height: 300px;"></canvas>
 </div>
 
+
+<!-- Model Versioning -->
+<div style="background: #161b22; padding: 24px; border-radius: 12px; border: 1px solid #30363d; margin-bottom: 30px;">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+        <h2 style="margin: 0; color: #58a6ff;">📦 Model Versioning</h2>
+        <div style="display: flex; gap: 10px;">
+            <button onclick="downloadModel()" style="padding: 8px 16px; background: #1f6feb; color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: 600; font-size: 13px;">💾 Download</button>
+            <button onclick="document.getElementById('upload-input').click()" style="padding: 8px 16px; background: #8957e5; color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: 600; font-size: 13px;">📤 Upload</button>
+            <input type="file" id="upload-input" style="display: none;" accept=".pkl" onchange="uploadModel(this)">
+        </div>
+    </div>
+    <div id="versions-list" style="max-height: 300px; overflow-y: auto;">
+        <p style="color: #8b949e;">Caricamento versioni...</p>
+    </div>
+</div>
+
+<!-- Explainability Section -->
+<div style="background: #161b22; padding: 24px; border-radius: 12px; border: 1px solid #30363d; margin-bottom: 30px;">
+    <h2 style="margin: 0 0 20px 0; color: #58a6ff;">🔍 Explainability (SHAP-like)</h2>
+    <div style="display: flex; gap: 12px; margin-bottom: 20px;">
+        <input type="text" id="explain-url" placeholder="https://paypal-verify.com/login" value="paypal-verify.com"
+               style="flex: 1; padding: 12px; background: #0d1117; color: #c9d1d9; border: 1px solid #30363d; border-radius: 8px; font-size: 14px;">
+        <button onclick="explainPrediction()" id="btn-explain" style="padding: 12px 20px; background: #8957e5; color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: 600;">🔍 Explain</button>
+    </div>
+    <div id="explain-result" style="display: none;"></div>
+</div>
+
 <!-- Training Log -->
 <div style="background: #161b22; padding: 24px; border-radius: 12px; border: 1px solid #30363d;">
     <h2 style="margin: 0 0 20px 0; color: #58a6ff;">📝 Training Log</h2>
@@ -159,11 +186,16 @@ async function loadStatus() {
 function updateFeatureChart(features) {
     const ctx = document.getElementById('featureChart').getContext('2d');
     
+    // Distruggi istanza precedente se esiste
+    if (window.featureChartInstance) {
+        window.featureChartInstance.destroy();
+    }
+    
     const sorted = [...features].sort((a, b) => b.importance - a.importance);
     const labels = sorted.map(f => f.feature);
     const values = sorted.map(f => f.importance * 100);
     
-    new Chart(ctx, {
+    window.featureChartInstance = new Chart(ctx, {
         type: 'bar',
         data: {
             labels: labels,
@@ -314,11 +346,16 @@ async function loadComparisonChart() {
         if (data.status === 'ok' && data.comparisons && data.comparisons.length > 0) {
             const ctx = document.getElementById('comparisonChart').getContext('2d');
             
+            // Distruggi istanza precedente se esiste
+            if (window.comparisonChartInstance) {
+                window.comparisonChartInstance.destroy();
+            }
+            
             const labels = data.comparisons.map(c => c.url.substring(0, 20));
             const ruleScores = data.comparisons.map(c => c.rule_score);
             const mlProbs = data.comparisons.map(c => c.ml_probability * 100);
             
-            new Chart(ctx, {
+            window.comparisonChartInstance = new Chart(ctx, {
                 type: 'bar',
                 data: {
                     labels: labels,
@@ -456,11 +493,229 @@ async function resetModel() {
     }
 }
 
+
+// ═══════════════════════════════════════════════════════════════
+// VERSIONING
+// ═══════════════════════════════════════════════════════════════
+async function loadVersions() {
+    try {
+        const response = await fetch('/api/phishing/ml/versions');
+        const data = await response.json();
+        
+        if (data.status === 'ok') {
+            displayVersions(data.versions);
+        }
+    } catch (e) {
+        console.error('Errore caricamento versioni:', e);
+    }
+}
+
+function displayVersions(versions) {
+    const container = document.getElementById('versions-list');
+    
+    if (versions.length === 0) {
+        container.innerHTML = '<p style="color: #8b949e;">Nessuna versione salvata</p>';
+        return;
+    }
+    
+    let html = '<table style="width: 100%; border-collapse: collapse;">';
+    html += '<thead><tr style="background: #21262d;">';
+    html += '<th style="padding: 12px; text-align: left; color: #58a6ff;">Version</th>';
+    html += '<th style="padding: 12px; text-align: left; color: #58a6ff;">Trained At</th>';
+    html += '<th style="padding: 12px; text-align: left; color: #58a6ff;">Accuracy</th>';
+    html += '<th style="padding: 12px; text-align: left; color: #58a6ff;">Samples</th>';
+    html += '<th style="padding: 12px; text-align: center; color: #58a6ff;">Status</th>';
+    html += '<th style="padding: 12px; text-align: center; color: #58a6ff;">Actions</th>';
+    html += '</tr></thead><tbody>';
+    
+    versions.forEach(v => {
+        const statusBadge = v.is_active 
+            ? '<span style="padding: 4px 12px; background: rgba(63, 185, 80, 0.2); color: #3fb950; border-radius: 12px; font-size: 12px;">✓ Active</span>'
+            : '<span style="padding: 4px 12px; background: rgba(210, 153, 34, 0.2); color: #d29922; border-radius: 12px; font-size: 12px;">Inactive</span>';
+        
+        html += `
+            <tr style="border-bottom: 1px solid #30363d;">
+                <td style="padding: 12px; color: #f0f6fc; font-weight: 600;">${v.version}</td>
+                <td style="padding: 12px; color: #c9d1d9; font-size: 13px;">${new Date(v.trained_at).toLocaleString('it-IT')}</td>
+                <td style="padding: 12px; color: #3fb950; font-weight: 600;">${(v.accuracy * 100).toFixed(1)}%</td>
+                <td style="padding: 12px; color: #c9d1d9;">${v.training_samples}</td>
+                <td style="padding: 12px; text-align: center;">${statusBadge}</td>
+                <td style="padding: 12px; text-align: center;">
+                    ${!v.is_active ? `<button onclick="activateVersion('${v.version}')" style="padding: 6px 12px; background: #238636; color: white; border: none; border-radius: 4px; cursor: pointer; font-size: 12px; margin-right: 4px;">✓</button>` : ''}
+                    <button onclick="deleteVersion('${v.version}')" style="padding: 6px 12px; background: #da3633; color: white; border: none; border-radius: 4px; cursor: pointer; font-size: 12px;">🗑️</button>
+                </td>
+            </tr>
+        `;
+    });
+    
+    html += '</tbody></table>';
+    container.innerHTML = html;
+}
+
+async function activateVersion(version) {
+    if (!confirm(`Attivare versione ${version}?`)) return;
+    
+    try {
+        const response = await fetch('/api/phishing/ml/versions/activate', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({version: version})
+        });
+        const data = await response.json();
+        
+        if (data.status === 'ok') {
+            logMessage(`✓ Versione ${version} attivata`, 'success');
+            await loadVersions();
+            await loadStatus();
+        }
+    } catch (e) {
+        logMessage(`✗ Errore: ${e.message}`, 'error');
+    }
+}
+
+async function deleteVersion(version) {
+    if (!confirm(`Eliminare versione ${version}?`)) return;
+    
+    try {
+        const response = await fetch('/api/phishing/ml/versions/delete', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({version: version})
+        });
+        const data = await response.json();
+        
+        if (data.status === 'ok') {
+            logMessage(`✓ Versione ${version} eliminata`, 'success');
+            await loadVersions();
+        }
+    } catch (e) {
+        logMessage(`✗ Errore: ${e.message}`, 'error');
+    }
+}
+
+async function downloadModel() {
+    window.open('/api/phishing/ml/download', '_blank');
+    logMessage('Download modello avviato', 'info');
+}
+
+async function uploadModel(input) {
+    const file = input.files[0];
+    if (!file) return;
+    
+    if (!confirm(`Upload modello ${file.name}?`)) {
+        input.value = '';
+        return;
+    }
+    
+    const formData = new FormData();
+    formData.append('file', file);
+    
+    try {
+        const response = await fetch('/api/phishing/ml/upload', {
+            method: 'POST',
+            body: formData
+        });
+        const data = await response.json();
+        
+        if (data.status === 'ok') {
+            logMessage(`✓ ${data.message}`, 'success');
+            await loadVersions();
+            await loadStatus();
+        } else {
+            logMessage(`✗ ${data.error}`, 'error');
+        }
+    } catch (e) {
+        logMessage(`✗ Errore: ${e.message}`, 'error');
+    } finally {
+        input.value = '';
+    }
+}
+
+// ═══════════════════════════════════════════════════════════════
+// EXPLAINABILITY
+// ═══════════════════════════════════════════════════════════════
+async function explainPrediction() {
+    const url = document.getElementById('explain-url').value.trim();
+    
+    if (!url) {
+        logMessage('Inserisci un URL', 'warning');
+        return;
+    }
+    
+    const btn = document.getElementById('btn-explain');
+    btn.disabled = true;
+    btn.textContent = '⏳ Explain...';
+    
+    logMessage(`Explainability su: ${url}`, 'info');
+    
+    try {
+        const response = await fetch('/api/phishing/ml/explain', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({url: url})
+        });
+        const data = await response.json();
+        
+        if (data.status === 'ok') {
+            displayExplainResult(data);
+            logMessage(`✓ Explainability completata`, 'success');
+        } else {
+            logMessage(`✗ Errore: ${data.error}`, 'error');
+        }
+    } catch (e) {
+        logMessage(`✗ Errore: ${e.message}`, 'error');
+    } finally {
+        btn.disabled = false;
+        btn.textContent = '🔍 Explain';
+    }
+}
+
+function displayExplainResult(data) {
+    const container = document.getElementById('explain-result');
+    container.style.display = 'block';
+    
+    const predColor = data.prediction.label === 'PHISHING' ? '#f85149' : '#3fb950';
+    
+    let html = `
+        <div style="background: #0d1117; padding: 16px; border-radius: 8px; margin-bottom: 20px; border-left: 4px solid ${predColor};">
+            <div style="font-size: 20px; font-weight: 700; color: ${predColor}; margin-bottom: 8px;">
+                ${data.prediction.label}
+            </div>
+            <div style="color: #8b949e;">Probability: ${(data.prediction.probability * 100).toFixed(1)}% | Confidence: ${(data.prediction.confidence * 100).toFixed(1)}%</div>
+        </div>
+        
+        <div style="background: #0d1117; padding: 16px; border-radius: 8px;">
+            <h4 style="color: #58a6ff; margin-bottom: 12px;">Top Contributing Features</h4>
+    `;
+    
+    data.top_factors.forEach((f, idx) => {
+        const barWidth = Math.min(100, Math.abs(f.contribution) * 100);
+        const barColor = f.contribution > 0 ? '#f85149' : '#3fb950';
+        
+        html += `
+            <div style="margin-bottom: 12px;">
+                <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
+                    <span style="color: #f0f6fc; font-weight: 600;">${idx + 1}. ${f.feature}</span>
+                    <span style="color: ${barColor}; font-weight: 600;">${f.contribution > 0 ? '+' : ''}${f.contribution.toFixed(3)}</span>
+                </div>
+                <div style="background: #21262d; border-radius: 4px; overflow: hidden; height: 6px;">
+                    <div style="background: ${barColor}; height: 100%; width: ${barWidth}%;"></div>
+                </div>
+                <div style="color: #6e7681; font-size: 11px; margin-top: 4px;">Value: ${f.value.toFixed(2)} | Importance: ${(f.importance * 100).toFixed(1)}%</div>
+            </div>
+        `;
+    });
+    
+    html += '</div>';
+    container.innerHTML = html;
+}
+
 // ═══════════════════════════════════════════════════════════════
 // INIT
 // ═══════════════════════════════════════════════════════════════
 loadStatus();
 loadComparisonChart();
+loadVersions();
 setInterval(loadStatus, 30000);
 </script>
 {% endblock %}
