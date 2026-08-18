@@ -355,9 +355,10 @@ class FullAuditor:
                     ['systemctl', 'is-active', timer_name],
                     capture_output=True, text=True, timeout=5
                 )
-                if result.stdout.strip() != 'active':
+                status = result.stdout.strip()
+                if status not in ['active', 'waiting']:
                     self.issues['systemd'].append(
-                        f"⚠️ Timer non attivo: {timer_name}"
+                        f"⚠️ Timer non attivo: {timer_name} (stato: {status})"
                     )
             except:
                 pass
