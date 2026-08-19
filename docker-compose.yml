@@ -22,6 +22,9 @@ services:
     - /var/log/suricata:/var/log/suricata:ro
     - /opt/nanobot/data:/opt/nanobot/data
     - /opt/nanobot/logs:/opt/nanobot/logs
+    - /var/log/journal:/var/log/journal:ro
+    - /run/systemd/journal:/run/systemd/journal:ro
+    - /etc/machine-id:/etc/machine-id:ro
     env_file: .env
     command: python3 nanobot.py
   nanobot-xdr:

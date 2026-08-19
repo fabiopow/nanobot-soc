@@ -21,6 +21,7 @@ import json
 import time
 import subprocess
 import threading
+from pathlib import Path
 
 # Riuso protezioni da falco_engine (DRY - no duplicazione)
 try:
@@ -33,7 +34,7 @@ except ImportError:
 # ============================================================
 
 # 1) Filtro severity: accetta solo priorita alte
-ALLOWED_PRIORITIES = {"emergency", "alert", "critical", "error"}
+ALLOWED_PRIORITIES = {"emergency", "alert", "critical", "error", "warning"}
 
 # 2) Deduplicazione: finestra in secondi per hash (rule + processo)
 DEDUP_WINDOW_SECONDS = 300  # stesso evento ignorato per 5 minuti
@@ -82,10 +83,21 @@ def watch_kernel(queue_obj):
       1. Filtro severity (solo alte)
       2. Whitelist processi rumorosi (da falco_engine)
       3. Rate-limit + deduplicazione
+    
+    NOTA: Se journalctl non è disponibile (container), usa fallback su file log.
     """
     print("📡 Kernel Watcher (Falco Engine) avviato con protezioni anti-spam...")
 
-    cmd = ["sudo", "journalctl", "-u", "falco-modern-bpf", "-f", "-o", "cat"]
+    # Prova journalctl, fallback su file log
+    import shutil
+    if shutil.which("journalctl") and Path("/var/log/journal").exists():
+        cmd = ["journalctl", "-u", "falco-modern-bpf", "-f", "-o", "cat"]
+        use_journalctl = True
+    else:
+        # Fallback: leggi da syslog (Falco scrive anche lì)
+        print("⚠️ journalctl non disponibile, uso fallback su /var/log/syslog")
+        cmd = ["tail", "-f", "/var/log/syslog"]
+        use_journalctl = False
 
     try:
         process = subprocess.Popen(
@@ -96,6 +108,9 @@ def watch_kernel(queue_obj):
         )
 
         for line in process.stdout:
+            # Se uso syslog, filtro solo righe Falco
+            if not use_journalctl and "falco" not in line.lower():
+                continue
             line = line.strip()
 
             # Filtra solo JSON validi

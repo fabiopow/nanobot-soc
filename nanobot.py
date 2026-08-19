@@ -1,4 +1,5 @@
 from modules.honey_cmd import get_fakehttp_status, get_fakedns_status
+from modules.kernel_watcher import start_kernel_watcher
 import logging
 from modules.ioc_engine import is_ip_blacklisted, get_blacklist_stats
 from modules.secret_loader import get_telegram_chat_id, get_openrouter_key
@@ -8323,6 +8324,13 @@ def main():
         except Exception as e:
             # Non blocchiamo tutto se il DB fallisce, ma logghiamo l'errore critico
             log_error(f"[CRITICAL] Fallimento inizializzazione DB: {e}")
+
+        # --- 📡 KERNEL WATCHER (Falco real-time push) ---
+        try:
+            start_kernel_watcher(event_queue)
+            log_info("[INIT] Kernel Watcher avviato (Falco real-time)")
+        except Exception as e:
+            log_error(f"[WARN] Kernel Watcher non avviato: {e}")
 
         # 2. Import del core engine e dipendenze
         #from modules.alerting_engine import alerting_loop
