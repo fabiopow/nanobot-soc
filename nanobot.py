@@ -1548,7 +1548,15 @@ def cmd_help():
         " `/auto_investigate track infra <ip>` 🗺️ — Mappa infrastruttura IP\n"
         " `/auto_investigate track sessions <id>` ⏱️ — Sessioni attore\n\n"
 
-      "📦 *Totale comandi disponibili:* 308\n"
+        "🛡️ *RASP Engine (Runtime Application Self-Protection)*\n"
+        " `/rasp_status` 🤖 — Status RASP engine (enabled, auto-block, cache)\n"
+        " `/rasp_rules` 📜 — Lista rules attive (patterns e actions)\n"
+        " `/rasp_enable` ✅ — Abilita RASP engine\n"
+        " `/rasp_disable` ⏸️ — Disabilita RASP engine\n"
+        " `/rasp_autoblock_on` 🔒 — Abilita auto-block IP via Wazuh AR\n"
+        " `/rasp_autoblock_off` 🔓 — Disabilita auto-block (solo notifiche)\n\n"
+
+        "📦 *Totale comandi disponibili:* 316\n"
     )
 
 def build_campaigns_message(result):
@@ -4086,6 +4094,55 @@ def handle_command(text_input, m_obj=None):
             send_message(MY_CHAT_ID, "❌ Motore Deception non inizializzato.")
 
     # --- COMANDI HONEYPOT AVANZATI (Fake HTTP & DNS) ---
+
+    # ============================================================
+    # 🛡️ RASP ENGINE (Runtime Application Self-Protection)
+    # ============================================================
+    elif cmd == "/rasp_status":
+        try:
+            from modules.rasp_engine import rasp_status
+            return rasp_status()
+        except Exception as e:
+            return f"❌ Errore RASP status: {e}"
+
+    elif cmd == "/rasp_rules":
+        try:
+            from modules.rasp_engine import rasp_rules
+            return rasp_rules()
+        except Exception as e:
+            return f"❌ Errore RASP rules: {e}"
+
+    elif cmd == "/rasp_enable":
+        try:
+            from modules.rasp_engine import RASP_CONFIG
+            RASP_CONFIG["enabled"] = True
+            return "✅ RASP Engine abilitato"
+        except Exception as e:
+            return f"❌ Errore: {e}"
+
+    elif cmd == "/rasp_disable":
+        try:
+            from modules.rasp_engine import RASP_CONFIG
+            RASP_CONFIG["enabled"] = False
+            return "⏸️ RASP Engine disabilitato"
+        except Exception as e:
+            return f"❌ Errore: {e}"
+
+    elif cmd == "/rasp_autoblock_on":
+        try:
+            from modules.rasp_engine import RASP_CONFIG
+            RASP_CONFIG["auto_block"] = True
+            return "🔒 Auto-block abilitato (richiede Wazuh AR configurato)"
+        except Exception as e:
+            return f"❌ Errore: {e}"
+
+    elif cmd == "/rasp_autoblock_off":
+        try:
+            from modules.rasp_engine import RASP_CONFIG
+            RASP_CONFIG["auto_block"] = False
+            return "🔓 Auto-block disabilitato (solo notifiche)"
+        except Exception as e:
+            return f"❌ Errore: {e}"
     elif cmd == "/fakehttp_status":
         from modules.honey_cmd import get_fakehttp_status
         send_message(MY_CHAT_ID, get_fakehttp_status())
