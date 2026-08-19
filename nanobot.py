@@ -1556,8 +1556,10 @@ def cmd_help():
         " `/rasp_autoblock_on` 🔒 — Abilita auto-block IP via Wazuh AR\n"
         " `/rasp_autoblock_off` 🔓 — Disabilita auto-block (solo notifiche)\n\n"
         " `/rasp_test` 🧪 — Test end-to-end (evento simulato)\n"
+        " `/rasp_log [N]` 📜 — Ultimi N eventi RASP (default 50)\n"
+        " `/rasp_block <IP> [sec]` 🔒 — Block manuale IP via Wazuh AR\n"
 
-        "📦 *Totale comandi disponibili:* 317\n"
+        "📦 *Totale comandi disponibili:* 319\n"
     )
 
 def build_campaigns_message(result):
@@ -4151,6 +4153,35 @@ def handle_command(text_input, m_obj=None):
             return rasp_test()
         except Exception as e:
             return f"❌ Errore RASP test: {e}"
+
+    elif cmd == "/rasp_log":
+        try:
+            from modules.rasp_engine import rasp_log
+            limit = 50
+            if len(parts) > 1:
+                try:
+                    limit = int(parts[1])
+                except:
+                    pass
+            return rasp_log(limit)
+        except Exception as e:
+            return f"❌ Errore RASP log: {e}"
+
+    elif cmd == "/rasp_block":
+        if len(parts) < 2:
+            return "⚠️ **Uso:** `/rasp_block <IP>` (es. `/rasp_block 192.168.1.99`)\nOpzionale: `/rasp_block <IP> <durata_sec>` (default 3600)"
+        ip = parts[1].strip()
+        duration = 3600
+        if len(parts) > 2:
+            try:
+                duration = int(parts[2])
+            except:
+                pass
+        try:
+            from modules.rasp_engine import rasp_block
+            return rasp_block(ip, duration)
+        except Exception as e:
+            return f"❌ Errore RASP block: {e}"
     elif cmd == "/fakehttp_status":
         from modules.honey_cmd import get_fakehttp_status
         send_message(MY_CHAT_ID, get_fakehttp_status())

@@ -37,6 +37,10 @@ _rate_window = []  # timestamp eventi ricevuti
 _RATE_LIMIT_MAX = 60  # max eventi per finestra
 _RATE_LIMIT_WINDOW = 60  # finestra in secondi
 
+# Storico eventi RASP (ultimi 100)
+_rasp_events_log = []
+_MAX_LOG_SIZE = 100
+
 def _is_rate_limited() -> bool:
     """Verifica se è stato superato il rate-limit."""
     now = time.time()
@@ -195,12 +199,20 @@ def process_falco_event(event: Dict[str, Any], telegram_queue=None) -> Optional[
             if telegram_queue and RASP_CONFIG["telegram_chat_id"]:
                 telegram_queue.put(msg)
             
-            return {
+            result = {
                 "rule": rule_name,
                 "action": rule["action"],
                 "src_ip": src_ip,
+                "container": container,
                 "timestamp": datetime.now().isoformat()
             }
+            
+            # Salva in log storico
+            _rasp_events_log.append(result)
+            if len(_rasp_events_log) > _MAX_LOG_SIZE:
+                _rasp_events_log.pop(0)
+            
+            return result
     
     return None
 
@@ -273,6 +285,80 @@ if __name__ == "__main__":
     print(rasp_rules())
 
 
+
+
+
+def rasp_log(limit: int = 50) -> str:
+    """Restituisce ultimi N eventi RASP processati."""
+    if not _rasp_events_log:
+        return "📭 **RASP Log:** Nessun evento registrato ancora."
+    
+    events = _rasp_events_log[-limit:] if len(_rasp_events_log) > limit else _rasp_events_log
+    events = list(reversed(events))  # più recenti prima
+    
+    msg = f"📜 **RASP Log** (ultimi {len(events)} eventi)\n\n"
+    
+    for i, evt in enumerate(events, 1):
+        ts = evt.get('timestamp', '?')
+        if len(ts) > 19:
+            ts = ts[:19].replace('T', ' ')
+        rule = evt.get('rule', '?')
+        action = evt.get('action', '?')
+        src_ip = evt.get('src_ip', '?')
+        container = evt.get('container', '?')[:30]
+        
+        emoji = "🚨" if "block" in action else "📢"
+        msg += f"{i}. {emoji} `{rule}`\n"
+        msg += f"   🐳 `{container}` | 🌐 `{src_ip}`\n"
+        msg += f"   ⚡ `{action}` | 🕐 {ts}\n\n"
+    
+    msg += f"📊 **Totale in buffer:** {len(_rasp_events_log)}/{_MAX_LOG_SIZE}"
+    return msg
+
+
+
+def rasp_block(src_ip: str, duration: int = 3600, agent_id: str = "001") -> str:
+    """Blocca manualmente IP via Wazuh Active Response."""
+    if not WAZUH_AVAILABLE:
+        return "❌ **Wazuh AR non disponibile**\nModulo wazuh_response non caricato."
+    
+    try:
+        # Aggiungo al log come evento manuale
+        manual_event = {
+            "rule": "MANUAL_BLOCK",
+            "action": "manual_block",
+            "src_ip": src_ip,
+            "container": "manual-trigger",
+            "timestamp": datetime.now().isoformat()
+        }
+        _rasp_events_log.append(manual_event)
+        if len(_rasp_events_log) > _MAX_LOG_SIZE:
+            _rasp_events_log.pop(0)
+        
+        # Invio comando a Wazuh
+        from modules.wazuh_response import block_ip
+        result = block_ip(agent_id, src_ip, duration)
+        
+        if result.get("error", 0) == 0:
+            affected = result.get("data", {}).get("total_affected_items", 0)
+            msg = f"🔒 **IP Bloccato Manualmente**\n\n"
+            msg += f"🌐 **IP:** `{src_ip}`\n"
+            msg += f"⏱️ **Durata:** {duration}s ({duration//3600}h)\n"
+            msg += f"🤖 **Agent:** ID {agent_id}\n"
+            msg += f"✅ **Agenti coinvolti:** {affected}\n\n"
+            msg += f"📜 Evento salvato in `/rasp_log`"
+            return msg
+        else:
+            # Spesso Wazuh ritorna affected=0 ma il comando viene eseguito
+            failed = result.get("data", {}).get("failed_items", [])
+            if failed:
+                err_msg = failed[0].get("error", {}).get("message", "sconosciuto")
+                return f"⚠️ **Block parzialmente fallito**\n\n🌐 IP: `{src_ip}`\n❌ Errore: {err_msg}"
+            else:
+                return f"✅ **Block inviato**\n\n🌐 IP: `{src_ip}`\n🤖 Agent: {agent_id}\n⏱️ Durata: {duration}s"
+    
+    except Exception as e:
+        return f"❌ **Errore block:** {e}"
 
 def rasp_test() -> str:
     """Genera evento simulato per test end-to-end."""
