@@ -1754,7 +1754,7 @@ async def api_threat_level():
     cur = conn.cursor()
     
     # 1. Ban ultime 24 ore
-    cur.execute("SELECT COUNT(*) FROM bans WHERE timestamp >= datetime('now', '-7 days')")
+    cur.execute("SELECT COUNT(*) FROM bans WHERE timestamp >= datetime('now', '-1 day')")
     count_24h = cur.fetchone()[0]
     
     # 2. Ban ultimi 7 giorni
@@ -1765,8 +1765,8 @@ async def api_threat_level():
     cur.execute("SELECT COUNT(*) FROM bans")
     count_total = cur.fetchone()[0]
     
-    # 4. Media score (ultimi 7 giorni per avere dati significativi)
-    cur.execute("SELECT AVG(score) FROM bans WHERE timestamp >= datetime('now', '-7 days')")
+    # 4. Media score (su tutti i ban: dato significativo anche senza ban recenti)
+    cur.execute("SELECT AVG(score) FROM bans")
     result = cur.fetchone()[0]
     avg_score = round(result, 1) if result is not None else 0
     
