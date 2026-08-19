@@ -1448,6 +1448,7 @@ def cmd_help():
         " `/timelinew IP compact` 🧱 — Timeline compatta\n"
         " `/timelinew IP mitre` 🛡️ — Timeline + MITRE\n"
         " `/correlate IP` 🤝 — SOC Brain (Suricata + Wazuh)\n"
+        " `/correlate_multi IP` 🕸️ — Correlazione multi-host Jaccard\n"
         " `/behavior IP` 📉 — Analisi comportamentale\n"
         " `/profile IP` 👤 — Profilo completo (Resiliente v3.0)\n"
         " `/anomalyexp IP` 🧠 — Spiegazione narrativa (AI)\n"
@@ -7205,6 +7206,26 @@ def handle_command(text_input, m_obj=None):
         msg += f"\n• /osintip {target_ip} — Reputation"
 
         return msg
+
+    # ---------------------------------------------------------
+    # /correlate_multi <IP> — Correlazione Multi-Host Jaccard (v14.10.145)
+    # Drill-down focalizzato su UN IP: host correlati, punteggi Jaccard,
+    # cluster behavior, pivot intelligence, mini-graph multi-host.
+    # Diverso da /correlate (SOC Brain/Persona) e da /campaignmulticomp (overview globale).
+    # ---------------------------------------------------------
+    if cmd == "/correlate_multi":
+        if len(parts) < 2:
+            return "❌ Uso: `/correlate_multi <IP>` — Correlazione multi-host Jaccard"
+        target = parts[1].strip()
+        try:
+            from modules.campaign_multi import build_campaign_multi
+            return build_campaign_multi(target)
+        except Exception as e:
+            try:
+                lg.error(f"[CORRELATE_MULTI] Errore per {target}: {e}")
+            except Exception:
+                pass
+            return f"⚠️ Errore correlazione multi-host per `{target}`: {e}"
 
     # ---------------------------------------------------------
     # PCAP ENGINE — V6.1 (GLOBAL PATH SYNC & MULTI-MAPPING)

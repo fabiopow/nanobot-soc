@@ -3,8 +3,23 @@
 # =========================================================
 
 from collections import defaultdict, Counter
-from modules.campaign_graph import normalize_signature, classify_ip
+from modules.net_utils import classify_ip
 from modules.intelligence_alert_es import load_events_alert_es
+
+
+
+def normalize_signature(sig):
+    """Normalizza una signature Suricata (rimossa dal codebase, reimplementata)."""
+    if not sig:
+        return "Generic Flow"
+    sig = str(sig)
+    if sig.startswith("SURICATA "):
+        sig = sig.replace("SURICATA ", "", 1)
+    if "unable to match response" in sig:
+        return "HTTP: unable to match response"
+    if "packet out of window" in sig:
+        return "STREAM ESTABLISHED (out of window)"
+    return sig
 
 
 def is_internal(ip):
@@ -155,7 +170,7 @@ def build_campaign_multi(target_ip):
     labels = []
     
     # Check per traffico verso l'esterno
-    has_external = any(classify_ip(ip) == "external" for ip in fp["ips"])
+    has_external = any(str(classify_ip(ip)).upper().startswith("EXTERNAL") for ip in fp["ips"])
     
     # Logica Pattern
     if "123" in fp["ports"]:
@@ -292,9 +307,9 @@ def build_campaign_multi(target_ip):
     for ev in features[target_ip]["events"]:
         src = ev.get("src_ip")
         dst = ev.get("dest_ip")
-        if src and classify_ip(src) == "external":
+        if src and str(classify_ip(src)).upper().startswith("EXTERNAL"):
             target_asn.add(guess_asn(src))
-        if dst and classify_ip(dst) == "external":
+        if dst and str(classify_ip(dst)).upper().startswith("EXTERNAL"):
             target_asn.add(guess_asn(dst))
 
     # ASN condivisi
@@ -305,7 +320,7 @@ def build_campaign_multi(target_ip):
             src = ev.get("src_ip")
             dst = ev.get("dest_ip")
             for ip in (src, dst):
-                if ip and classify_ip(ip) == "external":
+                if ip and str(classify_ip(ip)).upper().startswith("EXTERNAL"):
                     asn = guess_asn(ip)
                     if asn in target_asn:
                         shared_asn.update([asn])
