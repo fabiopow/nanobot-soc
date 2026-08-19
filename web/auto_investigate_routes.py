@@ -1572,7 +1572,9 @@ async def search_reports(
     target: str = "",
     date_from: str = "",
     date_to: str = "",
-    limit: int = 100
+    limit: int = 100,
+    page: int = 1,
+    page_size: int = 20
 ):
     """Ricerca report con filtri avanzati"""
     try:
@@ -1655,7 +1657,22 @@ async def search_reports(
         # Limita risultati
         reports = reports[:limit]
         
-        return {"success": True, "data": reports}
+        # Paginazione server-side
+        total_count = len(reports)
+        total_pages = max(1, (total_count + page_size - 1) // page_size)
+        page = max(1, min(page, total_pages))
+        start = (page - 1) * page_size
+        end = start + page_size
+        paginated = reports[start:end]
+
+        return {
+            "success": True,
+            "data": paginated,
+            "total_count": total_count,
+            "total_pages": total_pages,
+            "page": page,
+            "page_size": page_size
+        }
     
     except Exception as e:
         import traceback

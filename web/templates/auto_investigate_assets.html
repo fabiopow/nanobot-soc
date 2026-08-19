@@ -37,6 +37,19 @@
                     </tbody>
                 </table>
             </div>
+            <div class="pagination" id="ipsPagination">
+                <span class="pagination-info" id="ipsInfo">Caricamento...</span>
+                <div style="display:flex; align-items:center; gap:8px;">
+                    <label style="color:#8b949e; font-size:0.9em;">Per pagina:</label>
+                    <select class="pagination-select" id="ipsPageSize" onchange="changePageSize('ips', this.value)">
+                        <option value="10">10</option>
+                        <option value="20" selected>20</option>
+                        <option value="50">50</option>
+                        <option value="100">100</option>
+                    </select>
+                </div>
+                <div class="pagination-controls" id="ipsControls"></div>
+            </div>
         </div>
     </div>
 
@@ -62,6 +75,19 @@
                     </tbody>
                 </table>
             </div>
+            <div class="pagination" id="hostsPagination">
+                <span class="pagination-info" id="hostsInfo">Caricamento...</span>
+                <div style="display:flex; align-items:center; gap:8px;">
+                    <label style="color:#8b949e; font-size:0.9em;">Per pagina:</label>
+                    <select class="pagination-select" id="hostsPageSize" onchange="changePageSize('hosts', this.value)">
+                        <option value="10">10</option>
+                        <option value="20" selected>20</option>
+                        <option value="50">50</option>
+                        <option value="100">100</option>
+                    </select>
+                </div>
+                <div class="pagination-controls" id="hostsControls"></div>
+            </div>
         </div>
     </div>
 
@@ -86,6 +112,19 @@
                         <tr><td colspan="4" class="loading">Caricamento...</td></tr>
                     </tbody>
                 </table>
+            </div>
+            <div class="pagination" id="usersPagination">
+                <span class="pagination-info" id="usersInfo">Caricamento...</span>
+                <div style="display:flex; align-items:center; gap:8px;">
+                    <label style="color:#8b949e; font-size:0.9em;">Per pagina:</label>
+                    <select class="pagination-select" id="usersPageSize" onchange="changePageSize('users', this.value)">
+                        <option value="10">10</option>
+                        <option value="20" selected>20</option>
+                        <option value="50">50</option>
+                        <option value="100">100</option>
+                    </select>
+                </div>
+                <div class="pagination-controls" id="usersControls"></div>
             </div>
         </div>
     </div>
@@ -203,6 +242,58 @@ th {
     color: #8b949e;
     font-weight: 600;
     border-bottom: 2px solid #30363d;
+}
+
+/* Pagination controls */
+.pagination {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-top: 16px;
+    padding: 12px 8px;
+    background: #161b22;
+    border: 1px solid #30363d;
+    border-radius: 6px;
+}
+.pagination-info {
+    color: #8b949e;
+    font-size: 0.9em;
+}
+.pagination-controls {
+    display: flex;
+    gap: 4px;
+}
+.pagination-controls button {
+    background: #21262d;
+    color: #c9d1d9;
+    border: 1px solid #30363d;
+    padding: 6px 12px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 0.9em;
+    min-width: 36px;
+}
+.pagination-controls button:hover:not(:disabled) {
+    background: #30363d;
+    border-color: #58a6ff;
+}
+.pagination-controls button:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
+.pagination-controls button.active {
+    background: #58a6ff;
+    color: #ffffff;
+    border-color: #58a6ff;
+}
+.pagination-select {
+    background: #21262d;
+    color: #c9d1d9;
+    border: 1px solid #30363d;
+    padding: 4px 8px;
+    border-radius: 4px;
+    margin-left: 8px;
+    cursor: pointer;
 }
 
 td {
@@ -355,34 +446,20 @@ async function loadIPs() {
     try {
         const response = await fetch('/auto-investigate/api/assets/ips');
         const result = await response.json();
-        
+
         if (!result.success) throw new Error(result.error);
-        
-        const tbody = document.getElementById('ipsTableBody');
-        
-        if (result.data.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="7" class="loading">Nessun IP investigato</td></tr>';
-            return;
-        }
-        
-        tbody.innerHTML = result.data.map(ip => `
-            <tr data-ip="${ip.ip}">
-                <td><strong>${ip.ip}</strong></td>
-                <td>${ip.investigations.length}</td>
-                <td>${ip.last_investigation || 'N/A'}</td>
-                <td>${formatMetric(ip.drift, 'drift')}</td>
-                <td>${formatMetric(ip.stability, 'stability')}</td>
-                <td>${formatMetric(ip.risk, 'risk')}</td>
-                <td>
-                    <button class="btn-view" onclick="viewIPDetail('${ip.ip}')">🔍 Dettaglio</button>
-                </td>
-            </tr>
-        `).join('');
-        
+
+        paginationState.ips.allData = result.data || [];
+        paginationState.ips.currentPage = 1;
+        paginationState.ips.filter = '';
+        renderTable('ips');
+
     } catch (error) {
         console.error('Error loading IPs:', error);
-        document.getElementById('ipsTableBody').innerHTML = 
+        document.getElementById('ipsTableBody').innerHTML =
             '<tr><td colspan="7" class="loading">❌ Errore caricamento</td></tr>';
+        document.getElementById('ipsInfo').textContent = 'Errore';
+        document.getElementById('ipsControls').innerHTML = '';
     }
 }
 
@@ -393,31 +470,20 @@ async function loadHosts() {
     try {
         const response = await fetch('/auto-investigate/api/assets/hosts');
         const result = await response.json();
-        
+
         if (!result.success) throw new Error(result.error);
-        
-        const tbody = document.getElementById('hostsTableBody');
-        
-        if (result.data.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="4" class="loading">Nessun host investigato</td></tr>';
-            return;
-        }
-        
-        tbody.innerHTML = result.data.map(host => `
-            <tr data-hostname="${host.hostname}">
-                <td><strong>${host.hostname}</strong></td>
-                <td>${host.investigations.length}</td>
-                <td>${host.last_investigation || 'N/A'}</td>
-                <td>
-                    <button class="btn-view" onclick="viewHostDetail('${host.hostname}')">🔍 Dettaglio</button>
-                </td>
-            </tr>
-        `).join('');
-        
+
+        paginationState.hosts.allData = result.data || [];
+        paginationState.hosts.currentPage = 1;
+        paginationState.hosts.filter = '';
+        renderTable('hosts');
+
     } catch (error) {
         console.error('Error loading hosts:', error);
-        document.getElementById('hostsTableBody').innerHTML = 
+        document.getElementById('hostsTableBody').innerHTML =
             '<tr><td colspan="4" class="loading">❌ Errore caricamento</td></tr>';
+        document.getElementById('hostsInfo').textContent = 'Errore';
+        document.getElementById('hostsControls').innerHTML = '';
     }
 }
 
@@ -428,31 +494,20 @@ async function loadUsers() {
     try {
         const response = await fetch('/auto-investigate/api/assets/users');
         const result = await response.json();
-        
+
         if (!result.success) throw new Error(result.error);
-        
-        const tbody = document.getElementById('usersTableBody');
-        
-        if (result.data.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="4" class="loading">Nessun utente investigato</td></tr>';
-            return;
-        }
-        
-        tbody.innerHTML = result.data.map(user => `
-            <tr data-username="${user.username}">
-                <td><strong>${user.username}</strong></td>
-                <td>${user.investigations.length}</td>
-                <td>${user.last_investigation || 'N/A'}</td>
-                <td>
-                    <button class="btn-view" onclick="viewUserDetail('${user.username}')">🔍 Dettaglio</button>
-                </td>
-            </tr>
-        `).join('');
-        
+
+        paginationState.users.allData = result.data || [];
+        paginationState.users.currentPage = 1;
+        paginationState.users.filter = '';
+        renderTable('users');
+
     } catch (error) {
         console.error('Error loading users:', error);
-        document.getElementById('usersTableBody').innerHTML = 
+        document.getElementById('usersTableBody').innerHTML =
             '<tr><td colspan="4" class="loading">❌ Errore caricamento</td></tr>';
+        document.getElementById('usersInfo').textContent = 'Errore';
+        document.getElementById('usersControls').innerHTML = '';
     }
 }
 
@@ -495,33 +550,9 @@ function formatMetric(value, type) {
 // FILTER FUNCTIONS
 // ============================================================
 function filterIPs() {
-    const search = document.getElementById('ipSearch').value.toLowerCase();
-    const rows = document.querySelectorAll('#ipsTableBody tr[data-ip]');
-    
-    rows.forEach(row => {
-        const ip = row.getAttribute('data-ip').toLowerCase();
-        row.style.display = ip.includes(search) ? '' : 'none';
-    });
-}
-
-function filterHosts() {
-    const search = document.getElementById('hostSearch').value.toLowerCase();
-    const rows = document.querySelectorAll('#hostsTableBody tr[data-hostname]');
-    
-    rows.forEach(row => {
-        const hostname = row.getAttribute('data-hostname').toLowerCase();
-        row.style.display = hostname.includes(search) ? '' : 'none';
-    });
-}
-
-function filterUsers() {
-    const search = document.getElementById('userSearch').value.toLowerCase();
-    const rows = document.querySelectorAll('#usersTableBody tr[data-username]');
-    
-    rows.forEach(row => {
-        const username = row.getAttribute('data-username').toLowerCase();
-        row.style.display = username.includes(search) ? '' : 'none';
-    });
+    paginationState.ips.filter = document.getElementById('ipSearch').value.toLowerCase();
+    paginationState.ips.currentPage = 1;
+    renderTable('ips');
 }
 
 // ============================================================
@@ -716,6 +747,144 @@ window.onclick = function(event) {
 // ============================================================
 // INIT
 // ============================================================
+// ============================================================
+// PAGINATION ENGINE (stato globale per tipo)
+// ============================================================
+const paginationState = {
+    ips:   { allData: [], currentPage: 1, pageSize: 20, filter: '' },
+    hosts: { allData: [], currentPage: 1, pageSize: 20, filter: '' },
+    users: { allData: [], currentPage: 1, pageSize: 20, filter: '' }
+};
+
+function getFilteredData(type) {
+    const state = paginationState[type];
+    const f = state.filter;
+    if (!f) return state.allData;
+
+    let key = 'ip';
+    if (type === 'hosts') key = 'hostname';
+    if (type === 'users') key = 'username';
+
+    return state.allData.filter(item =>
+        (item[key] || '').toLowerCase().includes(f)
+    );
+}
+
+function renderTable(type) {
+    const state = paginationState[type];
+    const tbody = document.getElementById(type + 'TableBody');
+    const info = document.getElementById(type + 'Info');
+    const controls = document.getElementById(type + 'Controls');
+
+    const filtered = getFilteredData(type);
+    const total = state.allData.length;
+
+    if (total === 0) {
+        const cols = type === 'ips' ? 7 : 4;
+        tbody.innerHTML = `<tr><td colspan="${cols}" class="loading">Nessun dato</td></tr>`;
+        info.textContent = '0 risultati';
+        controls.innerHTML = '';
+        return;
+    }
+
+    // Paginazione
+    const totalPages = Math.max(1, Math.ceil(filtered.length / state.pageSize));
+    if (state.currentPage > totalPages) state.currentPage = totalPages;
+    const start = (state.currentPage - 1) * state.pageSize;
+    const end = start + state.pageSize;
+    const pageData = filtered.slice(start, end);
+
+    // Render righe
+    if (pageData.length === 0) {
+        const cols = type === 'ips' ? 7 : 4;
+        tbody.innerHTML = `<tr><td colspan="${cols}" class="loading">Nessun risultato per il filtro</td></tr>`;
+    } else if (type === 'ips') {
+        tbody.innerHTML = pageData.map(ip => `
+            <tr data-ip="${ip.ip}">
+                <td><strong>${ip.ip}</strong></td>
+                <td>${ip.investigations.length}</td>
+                <td>${ip.last_investigation || 'N/A'}</td>
+                <td>${formatMetric(ip.drift, 'drift')}</td>
+                <td>${formatMetric(ip.stability, 'stability')}</td>
+                <td>${formatMetric(ip.risk, 'risk')}</td>
+                <td><button class="btn-view" onclick="viewIPDetail('${ip.ip}')">🔍 Dettaglio</button></td>
+            </tr>
+        `).join('');
+    } else if (type === 'hosts') {
+        tbody.innerHTML = pageData.map(h => `
+            <tr data-hostname="${h.hostname}">
+                <td><strong>${h.hostname}</strong></td>
+                <td>${h.investigations.length}</td>
+                <td>${h.last_investigation || 'N/A'}</td>
+                <td><button class="btn-view" onclick="viewHostDetail('${h.hostname}')">🔍 Dettaglio</button></td>
+            </tr>
+        `).join('');
+    } else {
+        tbody.innerHTML = pageData.map(u => `
+            <tr data-username="${u.username}">
+                <td><strong>${u.username}</strong></td>
+                <td>${u.investigations.length}</td>
+                <td>${u.last_investigation || 'N/A'}</td>
+                <td><button class="btn-view" onclick="viewUserDetail('${u.username}')">🔍 Dettaglio</button></td>
+            </tr>
+        `).join('');
+    }
+
+    // Info
+    const showingFrom = filtered.length === 0 ? 0 : start + 1;
+    const showingTo = Math.min(end, filtered.length);
+    info.textContent = `${showingFrom}-${showingTo} di ${filtered.length}` +
+        (filtered.length !== total ? ` (filtrati da ${total})` : '');
+
+    // Controls
+    renderPagination(type, totalPages);
+}
+
+function renderPagination(type, totalPages) {
+    const controls = document.getElementById(type + 'Controls');
+    const state = paginationState[type];
+    const page = state.currentPage;
+
+    let html = '';
+    html += `<button ${page === 1 ? 'disabled' : ''} onclick="goToPage('${type}', 1)">«</button>`;
+    html += `<button ${page === 1 ? 'disabled' : ''} onclick="goToPage('${type}', ${page - 1})">‹</button>`;
+
+    // Calcolo range pagine visibili (max 5 bottoni)
+    let startPage = Math.max(1, page - 2);
+    let endPage = Math.min(totalPages, startPage + 4);
+    startPage = Math.max(1, endPage - 4);
+
+    if (startPage > 1) {
+        html += `<button onclick="goToPage('${type}', 1)">1</button>`;
+        if (startPage > 2) html += `<span style="color:#8b949e; padding:0 4px;">…</span>`;
+    }
+    for (let i = startPage; i <= endPage; i++) {
+        html += `<button class="${i === page ? 'active' : ''}" onclick="goToPage('${type}', ${i})">${i}</button>`;
+    }
+    if (endPage < totalPages) {
+        if (endPage < totalPages - 1) html += `<span style="color:#8b949e; padding:0 4px;">…</span>`;
+        html += `<button onclick="goToPage('${type}', ${totalPages})">${totalPages}</button>`;
+    }
+
+    html += `<button ${page === totalPages ? 'disabled' : ''} onclick="goToPage('${type}', ${page + 1})">›</button>`;
+    html += `<button ${page === totalPages ? 'disabled' : ''} onclick="goToPage('${type}', ${totalPages})">»</button>`;
+
+    controls.innerHTML = html;
+}
+
+function goToPage(type, page) {
+    paginationState[type].currentPage = page;
+    renderTable(type);
+    // Scroll top della tabella
+    document.getElementById('tab-' + type).scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function changePageSize(type, size) {
+    paginationState[type].pageSize = parseInt(size);
+    paginationState[type].currentPage = 1;
+    renderTable(type);
+}
+
 loadIPs();
 </script>
 {% endblock %}

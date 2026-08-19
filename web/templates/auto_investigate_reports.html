@@ -82,6 +82,19 @@
                 </tbody>
             </table>
         </div>
+        <div class="pagination" id="reportsPagination">
+            <span class="pagination-info" id="reportsInfo">Caricamento...</span>
+            <div style="display:flex; align-items:center; gap:8px;">
+                <label style="color:#8b949e; font-size:0.9em;">Per pagina:</label>
+                <select class="pagination-select" id="reportsPageSize" onchange="changeReportsPageSize(this.value)">
+                    <option value="10">10</option>
+                    <option value="20" selected>20</option>
+                    <option value="50">50</option>
+                    <option value="100">100</option>
+                </select>
+            </div>
+            <div class="pagination-controls" id="reportsControls"></div>
+        </div>
     </div>
 </div>
 
@@ -225,6 +238,58 @@ h1 {
 
 .table-container {
     overflow-x: auto;
+}
+
+/* Pagination controls */
+.pagination {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-top: 16px;
+    padding: 12px 8px;
+    background: #161b22;
+    border: 1px solid #30363d;
+    border-radius: 6px;
+}
+.pagination-info {
+    color: #8b949e;
+    font-size: 0.9em;
+}
+.pagination-controls {
+    display: flex;
+    gap: 4px;
+}
+.pagination-controls button {
+    background: #21262d;
+    color: #c9d1d9;
+    border: 1px solid #30363d;
+    padding: 6px 12px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 0.9em;
+    min-width: 36px;
+}
+.pagination-controls button:hover:not(:disabled) {
+    background: #30363d;
+    border-color: #58a6ff;
+}
+.pagination-controls button:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
+.pagination-controls button.active {
+    background: #58a6ff;
+    color: #ffffff;
+    border-color: #58a6ff;
+}
+.pagination-select {
+    background: #21262d;
+    color: #c9d1d9;
+    border: 1px solid #30363d;
+    padding: 4px 8px;
+    border-radius: 4px;
+    margin-left: 8px;
+    cursor: pointer;
 }
 
 table {
@@ -423,38 +488,46 @@ async function loadStats() {
 // ============================================================
 // SEARCH REPORTS
 // ============================================================
-async function searchReports() {
+async function searchReports(page = 1) {
     const query = document.getElementById('searchQuery').value;
     const pipeline = document.getElementById('filterPipeline').value;
     const target = document.getElementById('filterTarget').value;
     const dateFrom = document.getElementById('filterDateFrom').value;
     const dateTo = document.getElementById('filterDateTo').value;
-    
+
     const params = new URLSearchParams();
     if (query) params.append('query', query);
     if (pipeline) params.append('pipeline_type', pipeline);
     if (target) params.append('target', target);
     if (dateFrom) params.append('date_from', dateFrom);
     if (dateTo) params.append('date_to', dateTo);
-    params.append('limit', '100');
-    
+    params.append('page', page.toString());
+    params.append('page_size', reportsPagination.pageSize.toString());
+
     const tbody = document.getElementById('reportsTableBody');
     tbody.innerHTML = '<tr><td colspan="7" class="loading">🔍 Ricerca in corso...</td></tr>';
-    
+
     try {
         const response = await fetch('/auto-investigate/api/reports/search?' + params.toString());
         const result = await response.json();
-        
+
         if (!result.success) throw new Error(result.error);
-        
+
         const reports = result.data;
-        document.getElementById('resultsCount').textContent = reports.length;
-        
+        const total = result.total_count || 0;
+        const totalPages = result.total_pages || 1;
+        const currentPage = result.page || 1;
+
+        document.getElementById('resultsCount').textContent = total;
+        reportsPagination.currentPage = currentPage;
+
         if (reports.length === 0) {
             tbody.innerHTML = '<tr><td colspan="7" class="loading">Nessun report trovato</td></tr>';
+            document.getElementById('reportsInfo').textContent = '0 risultati';
+            document.getElementById('reportsControls').innerHTML = '';
             return;
         }
-        
+
         tbody.innerHTML = reports.map(report => `
             <tr>
                 <td>${report.date}<br><small style="color: #8b949e">${report.time}</small></td>
@@ -468,14 +541,24 @@ async function searchReports() {
                 </td>
             </tr>
         `).join('');
-        
+
+        // Aggiorna info paginazione
+        const pageSize = reportsPagination.pageSize;
+        const start = (currentPage - 1) * pageSize + 1;
+        const end = Math.min(currentPage * pageSize, total);
+        document.getElementById('reportsInfo').textContent = 
+            `${start}-${end} di ${total}`;
+
+        // Renderizza controlli paginazione
+        renderReportsPagination(totalPages, currentPage);
+
     } catch (error) {
         console.error('Error searching reports:', error);
         tbody.innerHTML = '<tr><td colspan="7" class="loading">❌ Errore ricerca</td></tr>';
+        document.getElementById('reportsInfo').textContent = 'Errore';
+        document.getElementById('reportsControls').innerHTML = '';
     }
-}
-
-// ============================================================
+}// ============================================================
 // RESET FILTERS
 // ============================================================
 function resetFilters() {
@@ -575,6 +658,56 @@ document.addEventListener('DOMContentLoaded', function() {
 // INIT
 // ============================================================
 loadStats();
+// ============================================================
+// REPORTS PAGINATION
+// ============================================================
+const reportsPagination = {
+    currentPage: 1,
+    pageSize: 20
+};
+
+function renderReportsPagination(totalPages, currentPage) {
+    const controls = document.getElementById('reportsControls');
+    let html = '';
+
+    html += `<button ${currentPage === 1 ? 'disabled' : ''} onclick="goToReportsPage(1)">«</button>`;
+    html += `<button ${currentPage === 1 ? 'disabled' : ''} onclick="goToReportsPage(${currentPage - 1})">‹</button>`;
+
+    // Range pagine visibili (max 5 bottoni)
+    let startPage = Math.max(1, currentPage - 2);
+    let endPage = Math.min(totalPages, startPage + 4);
+    startPage = Math.max(1, endPage - 4);
+
+    if (startPage > 1) {
+        html += `<button onclick="goToReportsPage(1)">1</button>`;
+        if (startPage > 2) html += `<span style="color:#8b949e; padding:0 4px;">…</span>`;
+    }
+    for (let i = startPage; i <= endPage; i++) {
+        html += `<button class="${i === currentPage ? 'active' : ''}" onclick="goToReportsPage(${i})">${i}</button>`;
+    }
+    if (endPage < totalPages) {
+        if (endPage < totalPages - 1) html += `<span style="color:#8b949e; padding:0 4px;">…</span>`;
+        html += `<button onclick="goToReportsPage(${totalPages})">${totalPages}</button>`;
+    }
+
+    html += `<button ${currentPage === totalPages ? 'disabled' : ''} onclick="goToReportsPage(${currentPage + 1})">›</button>`;
+    html += `<button ${currentPage === totalPages ? 'disabled' : ''} onclick="goToReportsPage(${totalPages})">»</button>`;
+
+    controls.innerHTML = html;
+}
+
+function goToReportsPage(page) {
+    reportsPagination.currentPage = page;
+    searchReports(page);
+    document.querySelector('.section h2').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function changeReportsPageSize(size) {
+    reportsPagination.pageSize = parseInt(size);
+    reportsPagination.currentPage = 1;
+    searchReports(1);
+}
+
 searchReports();
 </script>
 {% endblock %}
