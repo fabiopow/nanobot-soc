@@ -923,8 +923,10 @@ async def get_settings():
     try:
         from modules.auto_investigate import alert_config
         from modules.auto_investigate import config
+        from modules.auto_investigate.store import is_enabled as store_is_enabled
         
         settings = {
+            "enabled": store_is_enabled(),
             "MIN_ALERT_SEVERITY": alert_config.MIN_ALERT_SEVERITY,
             "MIN_INSTABILITY_SCORE": alert_config.MIN_INSTABILITY_SCORE,
             "MIN_RISK_SCORE": alert_config.MIN_RISK_SCORE,
@@ -934,7 +936,9 @@ async def get_settings():
             "ALERT_COOLDOWN_MINUTES": alert_config.ALERT_COOLDOWN_MINUTES,
             "MAX_AUTO_TARGETS": 20,  # Da auto_discovery.py
             "MIN_EVENT_COUNT": 5,
-            "LOOKBACK_HOURS": 24
+            "LOOKBACK_HOURS": 24,
+            "IGNORE_DOMAINS": getattr(alert_config, "IGNORE_DOMAINS", []),
+            "IGNORE_DOMAINS_COUNT": len(getattr(alert_config, "IGNORE_DOMAINS", []))
         }
         
         return {"success": True, "data": settings}

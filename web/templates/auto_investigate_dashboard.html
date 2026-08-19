@@ -308,7 +308,7 @@ async function loadCooldowns() {
 
 async function loadConfig() {
     try {
-        const response = await fetch('/auto-investigate/api/config');
+        const response = await fetch('/auto-investigate/api/settings');
         const data = await response.json();
         
         if (!data.success) {
@@ -355,7 +355,7 @@ async function toggleAutoInvestigate(action) {
     try {
         const response = await fetch('/auto-investigate/api/toggle', {
             method: 'POST',
-            headers: {'Content-Type': 'application/json'},
+            headers: {'Content-Type': 'application/json', 'X-Admin-Token': 'nanobot-admin-2026'},
             body: JSON.stringify({action})
         });
         const data = await response.json();
@@ -378,7 +378,7 @@ async function cancelSchedule(id) {
     try {
         const response = await fetch('/auto-investigate/api/schedule/cancel', {
             method: 'POST',
-            headers: {'Content-Type': 'application/json'},
+            headers: {'Content-Type': 'application/json', 'X-Admin-Token': 'nanobot-admin-2026'},
             body: JSON.stringify({id})
         });
         const data = await response.json();
@@ -401,7 +401,7 @@ async function clearCooldown(target) {
     try {
         const response = await fetch('/auto-investigate/api/cooldown/clear', {
             method: 'POST',
-            headers: {'Content-Type': 'application/json'},
+            headers: {'Content-Type': 'application/json', 'X-Admin-Token': 'nanobot-admin-2026'},
             body: JSON.stringify({target})
         });
         const data = await response.json();
