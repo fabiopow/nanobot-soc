@@ -32,6 +32,66 @@ RASP_CONFIG = {
 _event_cache = {}
 _CACHE_TTL = 300  # 5 minuti
 
+# Rate-limit webhook (protezione flood)
+_rate_window = []  # timestamp eventi ricevuti
+_RATE_LIMIT_MAX = 60  # max eventi per finestra
+_RATE_LIMIT_WINDOW = 60  # finestra in secondi
+
+def _is_rate_limited() -> bool:
+    """Verifica se è stato superato il rate-limit."""
+    now = time.time()
+    while _rate_window and _rate_window[0] < now - _RATE_LIMIT_WINDOW:
+        _rate_window.pop(0)
+    if len(_rate_window) >= _RATE_LIMIT_MAX:
+        return True
+    _rate_window.append(now)
+    return False
+
+
+
+# ============================================================
+# MAPPING MITRE ATT&CK
+# ============================================================
+MITRE_MAPPINGS = {
+    "Terminal shell in container": {
+        "technique": "T1610",
+        "name": "Escape to Host",
+        "tactic": "Defense Evasion",
+        "url": "https://attack.mitre.org/techniques/T1610/"
+    },
+    "Read sensitive file": {
+        "technique": "T1005",
+        "name": "Data from Local System",
+        "tactic": "Collection",
+        "url": "https://attack.mitre.org/techniques/T1005/"
+    },
+    "Contact K8S API Server": {
+        "technique": "T1078.004",
+        "name": "Valid Accounts: Cloud Accounts",
+        "tactic": "Privilege Escalation",
+        "url": "https://attack.mitre.org/techniques/T1078/004/"
+    },
+    "Write below monitored dir": {
+        "technique": "T1036",
+        "name": "Masquerading",
+        "tactic": "Defense Evasion",
+        "url": "https://attack.mitre.org/techniques/T1036/"
+    },
+    "Unexpected outbound connection": {
+        "technique": "T1048",
+        "name": "Exfiltration Over Alternative Protocol",
+        "tactic": "Exfiltration",
+        "url": "https://attack.mitre.org/techniques/T1048/"
+    }
+}
+
+def _get_mitre_info(rule_name: str) -> str:
+    """Restituisce info MITRE ATT&CK per una rule."""
+    for pattern, info in MITRE_MAPPINGS.items():
+        if pattern in rule_name:
+            return f"🎯 **MITRE ATT&CK:** [{info['technique']}]({info['url']}) - {info['name']} ({info['tactic']})"
+    return ""
+
 # ============================================================
 # RULES ENGINE
 # ============================================================
@@ -211,6 +271,59 @@ if __name__ == "__main__":
     print("Testing RASP Engine...")
     print(rasp_status())
     print(rasp_rules())
+
+
+
+def rasp_test() -> str:
+    """Genera evento simulato per test end-to-end."""
+    import socket
+    import json
+    
+    test_event = {
+        "rule": "Terminal shell in container",
+        "priority": "WARNING",
+        "output": f"Test event generated at {datetime.now().strftime('%H:%M:%S')}",
+        "output_fields": {
+            "container.name": "test-rasp-simulation",
+            "proc.name": "/bin/bash",
+            "k8s.pod.name": "test-pod-xyz",
+            "fd.cip": "192.168.1.200"
+        }
+    }
+    
+    try:
+        # Invia al webhook locale
+        import requests
+        resp = requests.post(
+            "http://localhost:2803",
+            json=test_event,
+            timeout=5
+        )
+        
+        if resp.status_code == 200:
+            # Processa anche localmente per feedback immediato
+            result = process_falco_event(test_event, telegram_queue=None)
+            
+            msg = "🧪 **RASP Test Eseguito**\n\n"
+            msg += "📡 **Evento inviato:** `Terminal shell in container`\n"
+            msg += "🐳 **Container:** `test-rasp-simulation`\n"
+            msg += "🌐 **Source IP:** `192.168.1.200`\n"
+            msg += f"✅ **Webhook response:** HTTP {resp.status_code}\n\n"
+            
+            if result:
+                msg += f"⚡ **Action eseguita:** `{result.get('action')}`\n"
+                msg += f"🔒 **IP bloccato:** `{result.get('src_ip')}`\n"
+            else:
+                msg += "ℹ️ **Nota:** evento duplicato o sotto threshold\n"
+            
+            return msg
+        else:
+            return f"❌ Errore webhook: HTTP {resp.status_code}"
+    
+    except requests.exceptions.ConnectionError:
+        return "❌ Webhook RASP non raggiungibile (porta 2803)"
+    except Exception as e:
+        return f"❌ Errore test: {e}"
 
 # ============================================================
 # MAIN (avvia webhook server quando eseguito come script)

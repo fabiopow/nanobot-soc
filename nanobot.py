@@ -1555,8 +1555,9 @@ def cmd_help():
         " `/rasp_disable` ⏸️ — Disabilita RASP engine\n"
         " `/rasp_autoblock_on` 🔒 — Abilita auto-block IP via Wazuh AR\n"
         " `/rasp_autoblock_off` 🔓 — Disabilita auto-block (solo notifiche)\n\n"
+        " `/rasp_test` 🧪 — Test end-to-end (evento simulato)\n"
 
-        "📦 *Totale comandi disponibili:* 316\n"
+        "📦 *Totale comandi disponibili:* 317\n"
     )
 
 def build_campaigns_message(result):
@@ -4143,6 +4144,13 @@ def handle_command(text_input, m_obj=None):
             return "🔓 Auto-block disabilitato (solo notifiche)"
         except Exception as e:
             return f"❌ Errore: {e}"
+
+    elif cmd == "/rasp_test":
+        try:
+            from modules.rasp_engine import rasp_test
+            return rasp_test()
+        except Exception as e:
+            return f"❌ Errore RASP test: {e}"
     elif cmd == "/fakehttp_status":
         from modules.honey_cmd import get_fakehttp_status
         send_message(MY_CHAT_ID, get_fakehttp_status())
