@@ -18,6 +18,7 @@
 #   start_kernel_watcher(queue_obj)
 
 import json
+import os
 import time
 import subprocess
 import threading
@@ -90,7 +91,7 @@ def watch_kernel(queue_obj):
 
     # Prova journalctl, fallback su file log
     import shutil
-    if shutil.which("journalctl") and Path("/var/log/journal").exists():
+    if shutil.which("journalctl") and os.path.exists("/var/log/journal"):
         cmd = ["journalctl", "-u", "falco-modern-bpf", "-f", "-o", "cat"]
         use_journalctl = True
     else:
