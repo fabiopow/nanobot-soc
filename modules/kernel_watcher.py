@@ -77,9 +77,12 @@ def _is_duplicate(event_key):
     return False
 
 
-def watch_kernel(queue_obj):
+def watch_kernel(send_callback=None):
     """
     Legge gli alert di Falco dal Journal in tempo reale.
+    
+    Args:
+        send_callback: funzione per inviare messaggi (es. send_message)
     Applica 3 protezioni anti-spam:
       1. Filtro severity (solo alte)
       2. Whitelist processi rumorosi (da falco_engine)
@@ -150,19 +153,43 @@ def watch_kernel(queue_obj):
                 else:
                     emoji = "⚠️"
 
-                # Messaggio SOC-grade
+                # Estrai campi strutturati da output_fields
+                file_path = fields.get("fd.name", "N/A")
+                user_name = fields.get("user.name", "N/A")
+                proc_exe = fields.get("proc.exepath", "")
+                container_name = fields.get("container.name", "host")
+                container_image = fields.get("container.image.repository", "")
+                container_tag = fields.get("container.image.tag", "")
+                evt_type = fields.get("evt.type", "N/A")
+                
+                # Formato immagine container
+                image_str = f"{container_image}:{container_tag}" if container_image else "N/A"
+                
+                # Formato processo
+                proc_str = f"{proc_name}" + (f" ({proc_exe})" if proc_exe else "")
+                
+                # Formato container
+                container_str = f"{container_name}" + (f" ({image_str})" if image_str != "N/A" else "")
+
+                # Messaggio SOC-grade strutturato
                 msg = (
                     f"{emoji} **KERNEL RUNTIME ALERT (Falco)**\n\n"
                     f"🛡️ **Regola:** `{rule}`\n"
-                    f"🚩 **Priorita:** `{priority}`\n"
-                    f"🔧 **Processo:** `{proc_name}`\n"
-                    f"📝 **Dettaglio:** {output}"
+                    f"🚩 **Priorità:** `{priority}`\n"
+                    f"📂 **File:** `{file_path}`\n"
+                    f"👤 **Utente:** `{user_name}`\n"
+                    f"🔧 **Processo:** `{proc_str}`\n"
+                    f"🐳 **Container:** `{container_str}`\n"
+                    f"⚡ **Tipo evento:** `{evt_type}`"
                 )
 
-                # Invio al bot + registra rate-limit
-                if queue_obj:
-                    queue_obj.put(msg)
-                    _rate_window.append(time.time())
+                # Invio diretto via callback (no queue)
+                if send_callback:
+                    try:
+                        send_callback(msg)
+                        _rate_window.append(time.time())
+                    except Exception as e:
+                        print(f"❌ Errore invio messaggio: {e}")
 
             except json.JSONDecodeError:
                 continue  # ignora righe non valide
@@ -174,14 +201,17 @@ def watch_kernel(queue_obj):
 # ============================================================
 #  THREAD WRAPPER
 # ============================================================
-def start_kernel_watcher(queue_obj):
+def start_kernel_watcher(send_callback=None):
     """
     Avvia il watcher Falco in un thread daemon.
+    
+    Args:
+        send_callback: funzione per inviare messaggi (es. send_message)
     """
     try:
         thread = threading.Thread(
             target=watch_kernel,
-            args=(queue_obj,),
+            args=(send_callback,),
             daemon=True,
             name="FalcoWatcher-Thread"
         )
