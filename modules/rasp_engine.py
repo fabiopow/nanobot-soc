@@ -412,3 +412,121 @@ def rasp_test() -> str:
 if __name__ == "__main__":
     print("🚀 Avvio RASP Engine webhook server...")
     start_webhook_server(port=2803)
+
+
+def rasp_history(limit: int = 100) -> str:
+    """Mostra gli ultimi ban/unban generati dal RASP Engine."""
+    try:
+        import sqlite3
+        from modules.persistence_mgr import DB_PATH
+        
+        conn = sqlite3.connect(DB_PATH)
+        conn.row_factory = sqlite3.Row
+        cursor = conn.cursor()
+        
+        # Query ultimi N ban (tutti, ordinati per timestamp)
+        cursor.execute("""
+            SELECT timestamp, ip, reason, status, actor_name
+            FROM bans
+            ORDER BY timestamp DESC
+            LIMIT ?
+        """, (limit,))
+        rows = cursor.fetchall()
+        conn.close()
+        
+        if not rows:
+            return "📜 **Nessun ban presente nel database RASP.**"
+        
+        msg = f"📜 **RASP History — Ultimi {len(rows)} eventi**\n\n"
+        
+        # Conta per status
+        active = sum(1 for r in rows if r['status'] == 'ACTIVE')
+        unbanned = sum(1 for r in rows if r['status'] in ['UNBANNED', 'EXPIRED'])
+        
+        msg += f"📊 **Riepilogo:** {active} attivi, {unbanned} rimossi\n\n"
+        msg += "--- --- --- --- --- ---\n"
+        
+        for r in rows[:limit]:
+            ts = r['timestamp'][:19].replace('T', ' ') if r['timestamp'] else 'N/A'
+            ip = r['ip']
+            reason = (r['reason'] or 'N/A')[:40]
+            status = r['status']
+            emoji = "🔒" if status == 'ACTIVE' else "🔓"
+            
+            msg += f"{emoji} `{ts}`\n"
+            msg += f"   🌐 `{ip}` | {reason}\n"
+            msg += f"   Stato: {status}\n\n"
+        
+        return msg
+    except Exception as e:
+        return f"❌ **Errore rasp_history:** {e}"
+
+
+def rasp_stats() -> str:
+    """Statistiche aggregate del RASP Engine."""
+    try:
+        import sqlite3
+        from datetime import datetime, timedelta
+        from modules.persistence_mgr import DB_PATH
+        
+        conn = sqlite3.connect(DB_PATH)
+        cursor = conn.cursor()
+        
+        # 1. Totale ban per status
+        cursor.execute("SELECT status, COUNT(*) FROM bans GROUP BY status")
+        status_counts = dict(cursor.fetchall())
+        
+        # 2. Ban nelle ultime 24h
+        yesterday = (datetime.utcnow() - timedelta(hours=24)).isoformat() + "Z"
+        cursor.execute("SELECT COUNT(*) FROM bans WHERE timestamp > ?", (yesterday,))
+        last_24h = cursor.fetchone()[0]
+        
+        # 3. Ban negli ultimi 7 giorni
+        week_ago = (datetime.utcnow() - timedelta(days=7)).isoformat() + "Z"
+        cursor.execute("SELECT COUNT(*) FROM bans WHERE timestamp > ?", (week_ago,))
+        last_7d = cursor.fetchone()[0]
+        
+        # 4. Top IP bloccati (recidivi)
+        cursor.execute("""
+            SELECT ip, COUNT(*) as count
+            FROM bans
+            GROUP BY ip
+            ORDER BY count DESC
+            LIMIT 10
+        """)
+        top_ips = cursor.fetchall()
+        
+        # 5. Ban manuali (RASP) vs automatici
+        cursor.execute("SELECT COUNT(*) FROM bans WHERE reason LIKE '%RASP%' OR reason LIKE '%manual%'")
+        manual_count = cursor.fetchone()[0]
+        
+        cursor.execute("SELECT COUNT(*) FROM bans")
+        total_count = cursor.fetchone()[0]
+        auto_count = total_count - manual_count
+        
+        conn.close()
+        
+        # Costruisci messaggio
+        msg = "📊 **RASP Engine — Statistiche**\n\n"
+        
+        msg += "🔢 **Totali**\n"
+        msg += f"- Attivi: {status_counts.get('ACTIVE', 0)}\n"
+        msg += f"- Rimossi/Scaduti: {status_counts.get('UNBANNED', 0) + status_counts.get('EXPIRED', 0)}\n"
+        msg += f"- Totale storico: {total_count}\n\n"
+        
+        msg += "⏱️ **Periodo**\n"
+        msg += f"- Ultime 24h: {last_24h}\n"
+        msg += f"- Ultimi 7 giorni: {last_7d}\n\n"
+        
+        msg += "🤖 **Tipo**\n"
+        msg += f"- Ban automatici: {auto_count}\n"
+        msg += f"- Ban manuali (RASP): {manual_count}\n\n"
+        
+        if top_ips:
+            msg += "🏆 **Top IP bloccati (recidivi)**\n"
+            for ip, count in top_ips:
+                msg += f"- `{ip}` → {count} ban\n"
+        
+        return msg
+    except Exception as e:
+        return f"❌ **Errore rasp_stats:** {e}"

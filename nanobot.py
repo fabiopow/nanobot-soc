@@ -1558,7 +1558,9 @@ def cmd_help():
         " `/rasp_autoblock_off` 🔓 — Disabilita auto-block (solo notifiche)\n\n"
         " `/rasp_test` 🧪 — Test end-to-end (evento simulato)\n"
         " `/rasp_log [N]` 📜 — Ultimi N eventi RASP (default 50)\n"
-        " `/rasp_block <IP> [sec]` 🔒 — Block manuale IP via Wazuh AR\n"
+        " `/rasp_block <IP> [sec]` 🔒 — Block manuale IP via CrowdSec\n"
+        " `/rasp_history [N]` 📜 — Ultimi N ban/unban RASP (default 100)\n"
+        " `/rasp_stats` 📊 — Statistiche RASP Engine\n"
 
         "📦 *Totale comandi disponibili:* 319\n"
     )
@@ -4183,6 +4185,26 @@ def handle_command(text_input, m_obj=None):
             return rasp_block(ip, duration)
         except Exception as e:
             return f"❌ Errore RASP block: {e}"
+
+    elif cmd == "/rasp_history":
+        try:
+            from modules.rasp_engine import rasp_history
+            limit = 100
+            if len(parts) > 1:
+                try:
+                    limit = int(parts[1])
+                except:
+                    pass
+            return rasp_history(limit)
+        except Exception as e:
+            return f"❌ Errore RASP history: {e}"
+
+    elif cmd == "/rasp_stats":
+        try:
+            from modules.rasp_engine import rasp_stats
+            return rasp_stats()
+        except Exception as e:
+            return f"❌ Errore RASP stats: {e}"
     elif cmd == "/fakehttp_status":
         from modules.honey_cmd import get_fakehttp_status
         send_message(MY_CHAT_ID, get_fakehttp_status())
@@ -8327,7 +8349,7 @@ def main():
 
         # --- 📡 KERNEL WATCHER (Falco real-time push) ---
         try:
-            start_kernel_watcher(event_queue)
+            start_kernel_watcher(send_message)
             log_info("[INIT] Kernel Watcher avviato (Falco real-time)")
         except Exception as e:
             log_error(f"[WARN] Kernel Watcher non avviato: {e}")
