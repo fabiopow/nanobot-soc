@@ -185,7 +185,7 @@ def process_falco_event(event: Dict[str, Any], telegram_queue=None) -> Optional[
                         # Trova agent appropriato (es. .155)
                         result = send_active_response(
                             agent_id="001",  # suricata-agent
-                            command="firewall-drop",
+                            command="!firewall-drop",
                             arguments=[src_ip, str(RASP_CONFIG["block_duration"])],
                             alert={"data": {"srcip": src_ip}}
                         )
@@ -318,45 +318,40 @@ def rasp_log(limit: int = 50) -> str:
 
 
 def rasp_block(src_ip: str, duration: int = 3600, agent_id: str = "001") -> str:
-    """Blocca manualmente IP via Wazuh Active Response."""
-    if not WAZUH_AVAILABLE:
-        return "❌ **Wazuh AR non disponibile**\nModulo wazuh_response non caricato."
+    """Blocca manualmente IP via CrowdSec (riutilizza ban_ip)."""
+    # Aggiungo al log come evento manuale
+    manual_event = {
+        "rule": "MANUAL_BLOCK",
+        "action": "manual_block",
+        "src_ip": src_ip,
+        "container": "manual-trigger",
+        "timestamp": datetime.now().isoformat()
+    }
+    _rasp_events_log.append(manual_event)
+    if len(_rasp_events_log) > _MAX_LOG_SIZE:
+        _rasp_events_log.pop(0)
+
+    # Uso ban_ip che già funziona (CrowdSec)
+    from modules.ban_manager import ban_ip
+    duration_str = f"{duration}s" if duration < 3600 else f"{duration//3600}h"
     
     try:
-        # Aggiungo al log come evento manuale
-        manual_event = {
-            "rule": "MANUAL_BLOCK",
-            "action": "manual_block",
-            "src_ip": src_ip,
-            "container": "manual-trigger",
-            "timestamp": datetime.now().isoformat()
-        }
-        _rasp_events_log.append(manual_event)
-        if len(_rasp_events_log) > _MAX_LOG_SIZE:
-            _rasp_events_log.pop(0)
+        result = ban_ip(
+            ip=src_ip,
+            reason="RASP_manual_block",
+            source="rasp_manual",
+            duration=duration_str
+        )
         
-        # Invio comando a Wazuh
-        from modules.wazuh_response import block_ip
-        result = block_ip(agent_id, src_ip, duration)
-        
-        if result.get("error", 0) == 0:
-            affected = result.get("data", {}).get("total_affected_items", 0)
-            msg = f"🔒 **IP Bloccato Manualmente**\n\n"
+        if result.get('active') or result.get('iptables'):
+            msg = f"🔒 **IP Bloccato via CrowdSec**\n\n"
             msg += f"🌐 **IP:** `{src_ip}`\n"
             msg += f"⏱️ **Durata:** {duration}s ({duration//3600}h)\n"
-            msg += f"🤖 **Agent:** ID {agent_id}\n"
-            msg += f"✅ **Agenti coinvolti:** {affected}\n\n"
+            msg += f"✅ **Stato:** Attivo\n\n"
             msg += f"📜 Evento salvato in `/rasp_log`"
             return msg
         else:
-            # Spesso Wazuh ritorna affected=0 ma il comando viene eseguito
-            failed = result.get("data", {}).get("failed_items", [])
-            if failed:
-                err_msg = failed[0].get("error", {}).get("message", "sconosciuto")
-                return f"⚠️ **Block parzialmente fallito**\n\n🌐 IP: `{src_ip}`\n❌ Errore: {err_msg}"
-            else:
-                return f"✅ **Block inviato**\n\n🌐 IP: `{src_ip}`\n🤖 Agent: {agent_id}\n⏱️ Durata: {duration}s"
-    
+            return f"⚠️ **Block fallito**\n\n🌐 IP: `{src_ip}`\n❌ CrowdSec non ha eseguito il ban"
     except Exception as e:
         return f"❌ **Errore block:** {e}"
 

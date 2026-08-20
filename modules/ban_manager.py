@@ -204,28 +204,83 @@ def _increment_violation(ip):
 
 # --- LOGICA CROWDSEC (ACTIVE RESPONSE) ---
 def _crowdsec_ban(ip, reason, duration="24h"):
-    """Esegue il ban tramite CrowdSec LAPI."""
+    """Esegue il ban tramite CrowdSec LAPI REST API (alerts endpoint)."""
     if is_whitelisted(ip): return False
     try:
-        cmd = [
-            "sudo", "cscli", "decisions", "add",
-            "--ip", ip,
-            "--reason", f"Nanobot: {reason}",
-            "--duration", duration
-        ]
-        subprocess.run(cmd, check=True, capture_output=True)
-        return True
+        import requests
+        from datetime import datetime, timedelta
+        
+        # Login per ottenere token
+        login_resp = requests.post(
+            "http://127.0.0.1:8080/v1/watchers/login",
+            json={
+                "machine_id": "6bd25f4c754b46e0960f90fbf2105341ApyKh7MQRGQ3Ew4D",
+                "password": "vwjWGOHy8pfSV2817rOJpfopJ3UTtf2jcmMmAcehAmqNlEKKzpenCWAMUmfMMabD"
+            },
+            timeout=5
+        )
+        if login_resp.status_code != 200:
+            logging.error(f"CrowdSec login failed: {login_resp.status_code}")
+            return False
+        
+        token = login_resp.json().get("token")
+        
+        # Creo alert con decisione
+        now = datetime.utcnow()
+        alert = [{
+            "scenario": "nanobot/manual_block",
+            "scenario_hash": "manual",
+            "scenario_version": "1.0",
+            "source": {"scope": "ip", "value": ip, "ip": ip},
+            "message": f"Manual block: {reason}",
+            "events_count": 1,
+            "leakspeed": "1s",
+            "capacity": 0,
+            "simulated": False,
+            "start_at": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "stop_at": (now + timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "events": [{"timestamp": now.strftime("%Y-%m-%dT%H:%M:%SZ"), "meta": [{"key": "source_ip", "value": ip}]}],
+            "decisions": [{
+                "type": "ban",
+                "scope": "ip",
+                "value": ip,
+                "duration": duration,
+                "reason": f"Nanobot: {reason}",
+                "origin": "crowdsec",
+                "scenario": "nanobot/manual_block",
+                "simulated": False
+            }]
+        }]
+        
+        resp = requests.post(
+            "http://127.0.0.1:8080/v1/alerts",
+            headers={"Authorization": f"Bearer {token}"},
+            json=alert,
+            timeout=5
+        )
+        
+        if resp.status_code in [200, 201]:
+            return True
+        logging.error(f"CrowdSec REST API error: {resp.status_code} - {resp.text}")
+        return False
     except Exception as e:
         logging.error(f"CrowdSec Ban Error per {ip}: {e}")
         return False
 
 def _crowdsec_unban(ip):
-    """Rimuove il ban da CrowdSec."""
+    """Rimuove il ban tramite CrowdSec LAPI REST API."""
     try:
-        cmd = ["sudo", "cscli", "decisions", "delete", "--ip", ip]
-        subprocess.run(cmd, check=True, capture_output=True)
-        return True
-    except:
+        import requests
+        resp = requests.delete(
+            f"http://127.0.0.1:8080/v1/decisions?scope=ip&value={ip}",
+            timeout=5
+        )
+        if resp.status_code in [200, 204]:
+            return True
+        logging.error(f"CrowdSec REST API error: {resp.status_code}")
+        return False
+    except Exception as e:
+        logging.error(f"CrowdSec Unban Error per {ip}: {e}")
         return False
 
 # --- GESTIONE DATABASE LOCALE ---
