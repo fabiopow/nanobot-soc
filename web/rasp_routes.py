@@ -415,3 +415,79 @@ async def api_detection_sources():
         data["wazuh"]["status"] = "unknown"
     
     return _store("detection_sources", data)
+
+
+# ============================================================
+# SERVER-SENT EVENTS (SSE) PER REAL-TIME
+# ============================================================
+import asyncio
+from fastapi.responses import StreamingResponse
+from typing import AsyncGenerator
+
+# Queue per notifiche SSE
+_sse_clients: list[asyncio.Queue] = []
+
+
+async def notify_sse_clients(event_type: str, data: dict):
+    """Notifica tutti i client SSE connessi."""
+    message = f"event: {event_type}\ndata: {json.dumps(data)}\n\n"
+    for queue in _sse_clients[:]:  # Copia per evitare modifiche durante iterazione
+        try:
+            await queue.put(message)
+        except:
+            _sse_clients.remove(queue)
+
+
+@router.get("/api/rasp/sse")
+async def rasp_sse_endpoint(request: Request):
+    """Server-Sent Events endpoint per aggiornamenti real-time."""
+    queue = asyncio.Queue()
+    _sse_clients.append(queue)
+    
+    async def event_stream() -> AsyncGenerator[str, None]:
+        try:
+            # Invia evento iniziale di connessione
+            yield f"event: connected\ndata: {json.dumps({'status': 'connected', 'clients': len(_sse_clients)})}\n\n"
+            
+            while True:
+                try:
+                    # Attendi messaggio con timeout per keepalive
+                    message = await asyncio.wait_for(queue.get(), timeout=30)
+                    yield message
+                except asyncio.TimeoutError:
+                    # Keepalive ogni 30s
+                    yield ": keepalive\n\n"
+        except asyncio.CancelledError:
+            pass
+        finally:
+            _sse_clients.remove(queue)
+    
+    return StreamingResponse(
+        event_stream(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no"
+        }
+    )
+
+
+# Funzione helper per notificare nuovi ban (chiamata da ban_ip)
+def notify_new_ban(ip: str, reason: str, duration: str, mitre_techniques: list = None):
+    """Notifica SSE quando un nuovo ban viene creato."""
+    asyncio.create_task(notify_sse_clients("new_ban", {
+        "ip": ip,
+        "reason": reason,
+        "duration": duration,
+        "mitre": mitre_techniques or [],
+        "timestamp": datetime.utcnow().isoformat()
+    }))
+
+
+def notify_unban(ip: str):
+    """Notifica SSE quando un ban viene rimosso."""
+    asyncio.create_task(notify_sse_clients("unban", {
+        "ip": ip,
+        "timestamp": datetime.utcnow().isoformat()
+    }))

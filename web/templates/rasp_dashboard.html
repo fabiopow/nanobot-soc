@@ -83,7 +83,13 @@
 </style>
 
 <div class="rasp-container">
-    <h1 class="rasp-title">🛡️ RASP Engine Dashboard</h1>
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+        <h1 class="rasp-title" style="margin: 0;">🛡️ RASP Engine Dashboard</h1>
+        <div id="sse-status" style="display: flex; align-items: center; gap: 8px; color: #8b949e; font-size: 0.85em;">
+            <span class="dot" style="width: 8px; height: 8px; border-radius: 50%; background: #3fb950; animation: pulse 2s infinite;"></span>
+            Real-time
+        </div>
+    </div>
     <p class="rasp-subtitle">Runtime Application Self-Protection — Ban, MITRE ATT&CK coverage, statistiche real-time</p>
 
     <!-- Stats Cards -->
@@ -600,5 +606,82 @@
 
     // Auto-refresh ogni 30 secondi
     setInterval(refreshAll, 30000);
+
+    // ============================================================
+    // SERVER-SENT EVENTS (SSE) PER REAL-TIME
+    // ============================================================
+    let eventSource = null;
+    
+    function connectSSE() {
+        if (eventSource) {
+            eventSource.close();
+        }
+        
+        eventSource = new EventSource('/api/rasp/sse');
+        
+        eventSource.addEventListener('connected', function(e) {
+            const data = JSON.parse(e.data);
+            console.log('SSE connesso, clients:', data.clients);
+        });
+        
+        eventSource.addEventListener('new_ban', function(e) {
+            const data = JSON.parse(e.data);
+            showNotification('🔒 Nuovo Ban', `IP ${data.ip} bloccato per ${data.duration}`, 'danger');
+            refreshAll();  // Aggiorna dashboard
+        });
+        
+        eventSource.addEventListener('unban', function(e) {
+            const data = JSON.parse(e.data);
+            showNotification('🔓 IP Sbloccato', `IP ${data.ip} rimosso dai ban`, 'success');
+            refreshAll();  // Aggiorna dashboard
+        });
+        
+        eventSource.onerror = function(e) {
+            console.error('SSE error, riconnessione in 5s...');
+            eventSource.close();
+            setTimeout(connectSSE, 5000);
+        };
+    }
+    
+    function showNotification(title, message, type) {
+        // Crea toast notification
+        const toast = document.createElement('div');
+        toast.style.cssText = `
+            position: fixed; top: 20px; right: 20px; z-index: 9999;
+            background: ${type === 'danger' ? '#f85149' : '#3fb950'};
+            color: white; padding: 15px 20px; border-radius: 8px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+            font-weight: 500; min-width: 300px;
+            animation: slideInRight 0.3s ease-out;
+        `;
+        toast.innerHTML = `
+            <div style="font-size: 1.1em; margin-bottom: 5px;">${title}</div>
+            <div style="font-size: 0.9em; opacity: 0.9;">${message}</div>
+        `;
+        document.body.appendChild(toast);
+        
+        // Aggiungi animazione CSS se non esiste
+        if (!document.getElementById('toast-animations')) {
+            const style = document.createElement('style');
+            style.id = 'toast-animations';
+            style.textContent = `
+                @keyframes slideInRight {
+                    from { transform: translateX(400px); opacity: 0; }
+                    to { transform: translateX(0); opacity: 1; }
+                }
+            `;
+            document.head.appendChild(style);
+        }
+        
+        // Rimuovi dopo 5 secondi
+        setTimeout(() => {
+            toast.style.animation = 'slideInRight 0.3s ease-out reverse';
+            setTimeout(() => toast.remove(), 300);
+        }, 5000);
+    }
+    
+    // Connetti SSE all'avvio
+    connectSSE();
+
 </script>
 {% endblock %}
