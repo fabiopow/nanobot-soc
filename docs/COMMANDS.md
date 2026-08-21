@@ -1,4 +1,4 @@
-# 📘 Nanobot SOC - Reference Comandi Telegram (v14.10.145)
+# 📘 Nanobot SOC - Reference Comandi Telegram (v14.10.146)
 
 Questo documento elenca tutti i **308 comandi** disponibili nel bot Telegram di Nanobot SOC, organizzati per categoria funzionale.
 
@@ -6,7 +6,7 @@ Questo documento elenca tutti i **308 comandi** disponibili nel bot Telegram di 
 
 ---
 
-## 🤖 Autonomous SOC - Auto-Investigate ⭐ *v14.10.145*
+## 🤖 Autonomous SOC - Auto-Investigate ⭐ *v14.10.146*
 
 SOAR autonomo enterprise-grade con **8 pipeline di investigazione** integrate.
 
@@ -68,6 +68,41 @@ SOAR autonomo enterprise-grade con **8 pipeline di investigazione** integrate.
 | `/auto_investigate track sessions <id>` | Sessioni di un threat actor |
 
 ---
+
+## 🛡️ RASP Engine ⭐ *v14.10.146*
+
+Runtime Application Self-Protection con integrazione CrowdSec e dashboard web.
+
+### Gestione RASP
+| Comando | Descrizione |
+| :--- | :--- |
+| `/rasp_status` | Mostra stato RASP engine (ban attivi, auto-block, detection sources) |
+| `/rasp_auto <on|off>` | Attiva/disattiva auto-block automatico su alert critici |
+
+### Ban Manuali
+| Comando | Descrizione |
+| :--- | :--- |
+| `/rasp_block <IP> [durata]` | Blocca IP manualmente (durata opzionale: 1h, 24h, 72h, 168h) |
+| `/rasp_unblock <IP>` | Rimuove ban per IP specificato |
+| `/rasp_list` | Lista tutti i ban attivi con dettagli |
+
+### Dashboard Web
+| URL | Descrizione |
+| :--- | :--- |
+| `/rasp_dashboard` | Dashboard completa con stats, MITRE, mappa geografica, export |
+| `/api/rasp/export?format=csv` | Export CSV per audit (12 campi completi) |
+| `/api/rasp/export?format=json` | Export JSON per integration BI |
+
+### SOAR Integration
+I playbook SOAR automatici triggerano ban in base a:
+- **MITRE T1610** (Container Escape) → ban 24h
+- **MITRE T1110** (Brute Force) → ban 1h
+- **Severity critical** → ban 72h
+
+**Playbook**: `playbooks/rasp_container_escape.yml`, `rasp_brute_force.yml`, `rasp_critical_threat.yml`
+
+---
+
 
 ## 🎣 Anti-Phishing ⭐ *NUOVO v14.10.144*
 | Comando | Descrizione |

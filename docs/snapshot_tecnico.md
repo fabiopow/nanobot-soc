@@ -1,5 +1,5 @@
-# 🛰️ NANOBOT SOC — SNAPSHOT TECNICO v14.10.145
-Aggiornato al: 2026-08-18 04:30
+# 🛰️ NANOBOT SOC — SNAPSHOT TECNICO v14.10.146
+Aggiornato al: 2026-08-21 06:10
 
 ## 📊 Performance Reali (Misurate)
 | Componente | Valore |
@@ -12,16 +12,17 @@ Aggiornato al: 2026-08-18 04:30
 | Code Warnings | 354 |
 | Dead Code Modules | 5 |
 
-## 📈 Statistiche Progetto (v14.10.145)
+## 📈 Statistiche Progetto (v14.10.146)
 | Metrica | Valore |
 |---------|--------|
-| File Python | 353 |
-| Righe di codice | 89.126 |
-| Moduli in modules/ | 218 |
-| API Endpoints | 107 |
-| Dashboard Pages | 39 |
+| File Python | 355 |
+| Righe di codice | 89.500 |
+| Moduli in modules/ | 220 |
+| API Endpoints | 112 |
+| Dashboard Pages | 40 |
 | Database Tables | 28 |
 | Docker Containers | 8 |
+| Playbook SOAR | 5 |
 
 ## 🔐 Audit v5.0 — Risultato
 | Categoria | Count |

@@ -1,4 +1,4 @@
-# 🤖 Nanobot SOC - XDR Engine v14.10.145
+# 🤖 Nanobot SOC - XDR Engine v14.10.146
 
 Sistema di difesa attivo enterprise-grade con integrazione OSINT multipla
 
@@ -40,6 +40,32 @@ Nanobot SOC è un sistema XDR (Extended Detection and Response) completo che int
 - **MITRE ATT&CK mapping**: Automatico su alert
 - **Campaign detection**: Identificazione attacchi coordinati
 - **Persona profiling**: Classificazione comportamento utenti
+
+
+### 🛡️ RASP Engine Dashboard ⭐ *v14.10.146*
+
+Dashboard web completa per Runtime Application Self-Protection:
+
+- **Stat cards real-time**: Ban attivi, rimossi, 24h, 7 giorni, automatici, manuali
+- **Timeline ban**: Grafico Chart.js con distribuzione 30 giorni
+- **MITRE ATT&CK coverage**: Matrix interattivo con tecniche rilevate
+- **Mappa geografica**: Leaflet con 66+ IP bloccati, marker utente, linee correlazione animate
+- **Top offenders**: Classifica IP recidivi con bar chart
+- **Export audit**: Download CSV/JSON con 12 campi completi
+- **SSE real-time**: Server-Sent Events per notifiche istantanee
+- **SOAR integration**: 3 playbook automatici (container escape, brute force, critical)
+- **Detection sources**: Suricata, Falco, Wazuh con status live
+
+**URL**: `http://localhost:8000/rasp_dashboard`
+
+**Comandi Telegram**:
+- `/rasp_status` - Stato RASP engine
+- `/rasp_block <IP> [durata]` - Ban manuale
+- `/rasp_unblock <IP>` - Rimozione ban
+- `/rasp_list` - Lista ban attivi
+- `/rasp_auto <on|off>` - Toggle auto-block
+
+---
 
 ### 🌐 Network Analysis
 

@@ -2,6 +2,28 @@
 
 Questo documento descrive l'architettura tecnica, i flussi di dati e i componenti fondamentali del sistema Nanobot SOC Enterprise.
 
+
+
+### RASP Engine (Runtime Application Self-Protection) ⭐ *v14.10.146*
+
+Modulo di protezione runtime con dashboard web completa:
+
+**Flusso**: Alert (Suricata/Wazuh/Falco) → RASP Engine → Severity+MITRE classification → SOAR Playbook → CrowdSec Ban
+
+**Componenti**:
+- `modules/rasp_engine.py` - Core engine con dedup e scoring
+- `modules/ban_manager.py` - Integrazione CrowdSec REST API
+- `web/rasp_routes.py` - API endpoints (stats, history, geo, export)
+- `web/templates/rasp_dashboard.html` - Dashboard FastAPI + Chart.js + Leaflet
+- `playbooks/rasp_*.yml` - SOAR playbook automatici
+
+**Features v14.10.146**:
+- SSE (Server-Sent Events) per real-time updates
+- Export CSV/JSON per audit compliance
+- Mappa geografica Leaflet con linee correlazione animate
+- 3 playbook SOAR (container escape, brute force, critical threat)
+
+
 ## 🎯 Panoramica di Alto Livello
 
 Nanobot SOC è progettato come un'architettura a microservizi loosely coupled, orchestrata da Systemd. Il sistema segue un flusso di dati a 5 stadi: **Ingestion → Fusion → Intelligence → Decision → Remediation**.
