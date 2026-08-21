@@ -27,6 +27,33 @@ services:
     - /etc/machine-id:/etc/machine-id:ro
     env_file: .env
     command: python3 nanobot.py
+  nanobot-detection:
+    build: .
+    container_name: nanobot-detection
+    restart: unless-stopped
+    network_mode: host
+    privileged: true
+    volumes:
+      - .:/opt/nanobot
+      - /var/log/suricata:/var/log/suricata:ro
+      - /run/systemd:/run/systemd:ro
+      - /var/run/dbus:/var/run/dbus:ro
+      - /proc:/proc:ro
+    environment:
+      - PYTHONUNBUFFERED=1
+    command: >
+      bash -c '
+        while true; do
+          /opt/nanobot/scripts/update_detection_status.sh;
+          sleep 30;
+        done
+      '
+    healthcheck:
+      test: ["CMD-SHELL", "test -f /opt/nanobot/data/detection_status.json"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+
   nanobot-xdr:
     build: .
     container_name: nanobot-xdr

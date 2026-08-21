@@ -11,6 +11,7 @@ service_manager = ServiceManager()
 from modules.secret_loader import get_secret
 from web.auto_investigate_routes import router as auto_investigate_router
 from web.phishing_routes import router as phishing_router
+from web.rasp_routes import router as rasp_router
 
 # ============================================================
 # LOCAL GEOIP HELPER (Sostituisce chiamate esterne a ip-api.com)
@@ -692,6 +693,7 @@ templates = Jinja2Templates(directory="/opt/nanobot/web/templates", auto_reload=
 # Auto-Investigate Dashboard Router
 app.include_router(auto_investigate_router)
 app.include_router(phishing_router)
+app.include_router(rasp_router)
 
 
 def _is_valid_ip(key):

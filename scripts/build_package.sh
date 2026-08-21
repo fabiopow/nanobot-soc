@@ -35,11 +35,17 @@ cat > INSTALL.txt << 'INSTALLEOF'
    cp nanobot_config.yaml.example nanobot_config.yaml
    nano config/secrets.env
 
-3. Avvia i 4 servizi:
-   sudo systemctl start nanobot.service
-   sudo systemctl start nanobot-dashboard.service
+3. Avvia i servizi:
+   sudo systemctl start nanobot-bot.service
+   sudo systemctl start nanobot-web.service
+   sudo systemctl start nanobot-worker.service
+   sudo systemctl start nanobot-sniffer.service
+   sudo systemctl start nanobot-webhook.service
    sudo systemctl start nanobot-xdr.service
-   sudo systemctl start nanobot-soc.service
+   sudo systemctl start nanobot-detection.service
+   sudo systemctl start nanobot-ja3-enricher.timer
+   sudo systemctl start nanobot-uba.timer
+   sudo systemctl start nanobot-auto-hunter.timer
 INSTALLEOF
 
 # Comprimi

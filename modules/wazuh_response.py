@@ -58,6 +58,7 @@ def send_active_response(
     if alert:
         payload["alert"] = alert
     
+        print(f"[DEBUG-WAZUH] Payload completo: {json.dumps(payload, indent=2)}")
     resp = requests.put(
         f"{WAZUH_API_URL}/active-response",
         params={"agents_list": agent_id},
@@ -80,8 +81,8 @@ def block_ip(agent_id: str, srcip: str, duration: int = 3600) -> Dict[str, Any]:
     }
     return send_active_response(
         agent_id=agent_id,
-        command="firewall-drop",
-        arguments=[f"-(from_the_server)", "(from_the_server)", str(duration)],
+        command="!firewall-drop",
+        arguments=["-", "-", "-"],
         alert=alert
     )
 
