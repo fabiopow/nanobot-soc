@@ -491,3 +491,38 @@ def notify_unban(ip: str):
         "ip": ip,
         "timestamp": datetime.utcnow().isoformat()
     }))
+
+@router.get("/api/rasp/geo")
+async def api_rasp_geo():
+    """Dati geografici per mappa Leaflet."""
+    cached = _cached("rasp_geo", ttl=60)
+    if cached:
+        return cached
+    
+    # Query IP con coordinate
+    rows = _query_db("""
+        SELECT ip, lat, lon, geo, asn, status, timestamp, reason, score
+        FROM bans
+        WHERE lat IS NOT NULL AND lon IS NOT NULL
+        ORDER BY timestamp DESC
+        LIMIT 500
+    """)
+    
+    if not rows:
+        return _store("rasp_geo", {"markers": [], "total": 0})
+    
+    markers = []
+    for r in rows:
+        markers.append({
+            "ip": r["ip"],
+            "lat": float(r["lat"]),
+            "lon": float(r["lon"]),
+            "geo": r["geo"],
+            "asn": r["asn"],
+            "status": r["status"],
+            "timestamp": r["timestamp"],
+            "reason": r["reason"],
+            "score": r["score"]
+        })
+    
+    return _store("rasp_geo", {"markers": markers, "total": len(markers)})

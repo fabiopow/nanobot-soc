@@ -80,6 +80,19 @@
     .rasp-btn-success { background: #238636; color: white; }
     .rasp-btn-success:hover { background: #2ea043; }
 
+
+    /* Mappa Leaflet */
+    .rasp-map { height: 500px; width: 100%; border-radius: 8px; border: 1px solid #30363d; }
+    .leaflet-popup-content-wrapper { background: #161b22; color: #c9d1d9; border-radius: 8px; }
+    .leaflet-popup-content { margin: 12px; }
+    .leaflet-popup-tip { background: #161b22; }
+    .map-popup-title { font-size: 1.1em; font-weight: bold; color: #58a6ff; margin-bottom: 8px; }
+    .map-popup-ip { font-family: 'Courier New', monospace; font-size: 1.2em; color: #f0f6fc; margin-bottom: 10px; }
+    .map-popup-detail { margin: 5px 0; font-size: 0.9em; }
+    .map-popup-label { color: #8b949e; font-weight: 500; }
+    .map-popup-status-active { color: #3fb950; font-weight: bold; }
+    .map-popup-status-inactive { color: #8b949e; }
+
 </style>
 
 <div class="rasp-container">
@@ -217,6 +230,26 @@
             <div class="rasp-section-title">🗺️ MITRE ATT&CK Coverage</div>
             <div id="mitre-matrix">
                 <div class="rasp-loading"><div class="spinner"></div></div>
+            </div>
+        </div>
+    </div>
+
+    
+    <!-- Mappa Geografica -->
+    <div class="rasp-section">
+        <div class="rasp-section-title">🗺️ Mappa Geografica Ban</div>
+        <div id="rasp-map" class="rasp-map"></div>
+        <div style="margin-top: 15px; display: flex; gap: 15px; flex-wrap: wrap;">
+            <div style="color: #8b949e; font-size: 0.9em;">
+                <span style="display: inline-block; width: 12px; height: 12px; border-radius: 50%; background: #3fb950; margin-right: 5px;"></span>
+                Attivi
+            </div>
+            <div style="color: #8b949e; font-size: 0.9em;">
+                <span style="display: inline-block; width: 12px; height: 12px; border-radius: 50%; background: #8b949e; margin-right: 5px;"></span>
+                Inattivi
+            </div>
+            <div style="color: #8b949e; font-size: 0.9em;">
+                <span id="map-marker-count">0</span> IP totali sulla mappa
             </div>
         </div>
     </div>
@@ -594,11 +627,87 @@
         });
     };
 
+
+    // ============================================================
+    // MAPPA LEAFLET
+    // ============================================================
+    let raspMap = null;
+    let mapMarkers = [];
+    
+    async function loadMap() {
+        try {
+            const resp = await fetch('/api/rasp/geo');
+            const data = await resp.json();
+            
+            if (!raspMap) {
+                // Inizializza mappa
+                raspMap = L.map('rasp-map').setView([20, 0], 2);
+                
+                // Tile layer scuro (dark mode)
+                L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+                    attribution: '© OpenStreetMap © CARTO',
+                    maxZoom: 19
+                }).addTo(raspMap);
+            }
+            
+            // Rimuovi marker esistenti
+            mapMarkers.forEach(m => raspMap.removeLayer(m));
+            mapMarkers = [];
+            
+            // Aggiungi nuovi marker
+            data.markers.forEach(marker => {
+                const color = marker.status === 'ACTIVE' ? '#3fb950' : '#8b949e';
+                const statusClass = marker.status === 'ACTIVE' ? 'map-popup-status-active' : 'map-popup-status-inactive';
+                
+                const popupContent = `
+                    <div class="map-popup-title">🌍 ${marker.geo || 'Unknown'}</div>
+                    <div class="map-popup-ip">${marker.ip}</div>
+                    <div class="map-popup-detail">
+                        <span class="map-popup-label">Status:</span>
+                        <span class="${statusClass}">${marker.status}</span>
+                    </div>
+                    <div class="map-popup-detail">
+                        <span class="map-popup-label">ASN:</span> ${marker.asn || 'N/A'}
+                    </div>
+                    <div class="map-popup-detail">
+                        <span class="map-popup-label">Score:</span> ${marker.score || 0}
+                    </div>
+                    <div class="map-popup-detail">
+                        <span class="map-popup-label">Reason:</span><br>
+                        ${marker.reason || 'N/A'}
+                    </div>
+                    <div class="map-popup-detail">
+                        <span class="map-popup-label">Timestamp:</span><br>
+                        ${marker.timestamp || 'N/A'}
+                    </div>
+                `;
+                
+                const leafletMarker = L.circleMarker([marker.lat, marker.lon], {
+                    radius: 8,
+                    fillColor: color,
+                    color: '#fff',
+                    weight: 2,
+                    opacity: 1,
+                    fillOpacity: 0.8
+                }).addTo(raspMap);
+                
+                leafletMarker.bindPopup(popupContent);
+                mapMarkers.push(leafletMarker);
+            });
+            
+            // Aggiorna counter
+            document.getElementById('map-marker-count').textContent = data.total;
+            
+        } catch (e) {
+            console.error('Error loading map:', e);
+        }
+    }
+
     // ============================================================
     // INIT + AUTO-REFRESH
     // ============================================================
     async function refreshAll() {
-        await Promise.all([fetchStats(), fetchTimeline(), fetchHistory(), fetchMitre(), loadConfig(), loadDetectionSources()]);
+        await Promise.all([fetchStats(), fetchTimeline(), fetchHistory(), fetchMitre(), loadConfig(), loadDetectionSources(), loadMap()]);
     }
 
     // Init
