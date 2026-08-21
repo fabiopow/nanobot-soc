@@ -255,6 +255,19 @@ def process_falco_event(event: Dict[str, Any], telegram_queue=None) -> Optional[
                 "timestamp": datetime.now().isoformat()
             }
             
+            # Trigger SOAR playbook automatici
+            try:
+                soar_actions = trigger_soar_from_rasp(src_ip, rule, rule.get("severity", "medium"))
+                if soar_actions:
+                    msg += f"\n🤖 **SOAR Actions:** {len(soar_actions)} eseguite\n"
+                    for action in soar_actions:
+                        if "error" in action:
+                            msg += f"   ❌ {action['action']}: {action['error']}\n"
+                        else:
+                            msg += f"   ✅ {action['action']}\n"
+            except Exception as e:
+                msg += f"\n⚠️ SOAR error: {str(e)}\n"
+            
             # Salva in log storico
             _rasp_events_log.append(result)
             if len(_rasp_events_log) > _MAX_LOG_SIZE:
@@ -301,6 +314,135 @@ def start_webhook_server(port: int = 2803):
     server = HTTPServer(('0.0.0.0', port), RASPHandler)
     print(f"🚀 RASP webhook server listening on port {port}")
     server.serve_forever()
+
+
+
+# ============================================================
+# SOAR INTEGRATION (Auto-ban dai playbook)
+# ============================================================
+def trigger_soar_from_rasp(src_ip: str, rule: dict, severity: str) -> list:
+    """Trigger SOAR playbook basato su alert RASP.
+    
+    Args:
+        src_ip: IP sorgente dell'attacco
+        rule: Regola RASP che ha triggerato l'alert
+        severity: Severity dell'alert (low, medium, high, critical)
+    
+    Returns:
+        Lista di azioni SOAR eseguite
+    """
+    import yaml
+    from pathlib import Path
+    
+    playbook_dir = Path("playbooks")
+    if not playbook_dir.exists():
+        return []
+    
+    executed_actions = []
+    
+    # Carica tutti i playbook RASP
+    for playbook_file in playbook_dir.glob("rasp_*.yml"):
+        try:
+            with open(playbook_file, 'r') as f:
+                playbook = yaml.safe_load(f)
+            
+            if not playbook.get("enabled", True):
+                continue
+            
+            trigger = playbook.get("trigger", {})
+            
+            # Verifica condizioni trigger
+            if trigger.get("source") != "rasp":
+                continue
+            
+            # Verifica severity minima
+            min_severity = trigger.get("min_severity", "low")
+            severity_levels = {"low": 0, "medium": 1, "high": 2, "critical": 3}
+            if severity_levels.get(severity, 0) < severity_levels.get(min_severity, 0):
+                continue
+            
+            # Verifica MITRE techniques (se specificate)
+            required_mitre = trigger.get("mitre_techniques", [])
+            if required_mitre:
+                rule_mitre = [rule.get("mitre_technique", "")]
+                if not any(m in rule_mitre for m in required_mitre):
+                    continue
+            
+            # Verifica esclusione MITRE
+            exclude_mitre = trigger.get("exclude_mitre", [])
+            if exclude_mitre:
+                rule_mitre = rule.get("mitre_technique", "")
+                if rule_mitre in exclude_mitre:
+                    continue
+            
+            # Verifica pattern (se specificato)
+            pattern = trigger.get("pattern", "")
+            if pattern:
+                import re
+                rule_name = rule.get("name", "")
+                if not re.search(pattern, rule_name, re.IGNORECASE):
+                    continue
+            
+            # Esegui azioni del playbook
+            actions = playbook.get("actions", [])
+            for action in actions:
+                action_type = action.get("type")
+                params = action.get("params", {})
+                
+                # Sostituisci {ip} nei parametri
+                for key, value in params.items():
+                    if isinstance(value, str):
+                        params[key] = value.replace("{ip}", src_ip)
+                
+                # Esegui azione
+                try:
+                    if action_type == "block_ip":
+                        from modules.telegram_playbooks import action_block_ip
+                        result = action_block_ip(
+                            ip=src_ip,
+                            reason=params.get("reason", "SOAR Auto-Ban"),
+                            duration=params.get("duration", "24h")
+                        )
+                        executed_actions.append({
+                            "playbook": playbook["id"],
+                            "action": "block_ip",
+                            "result": result
+                        })
+                    
+                    elif action_type == "send_telegram_alert":
+                        from modules.telegram_playbooks import action_send_telegram_alert
+                        result = action_send_telegram_alert(
+                            message=params.get("message", f"RASP Alert: IP {src_ip}")
+                        )
+                        executed_actions.append({
+                            "playbook": playbook["id"],
+                            "action": "send_telegram_alert",
+                            "result": result
+                        })
+                    
+                    elif action_type == "tag_actor_high_priority":
+                        from modules.telegram_playbooks import action_tag_actor_high_priority
+                        result = action_tag_actor_high_priority(
+                            actor_name=params.get("actor_name", "Unknown_Actor")
+                        )
+                        executed_actions.append({
+                            "playbook": playbook["id"],
+                            "action": "tag_actor",
+                            "result": result
+                        })
+                
+                except Exception as e:
+                    executed_actions.append({
+                        "playbook": playbook["id"],
+                        "action": action_type,
+                        "error": str(e)
+                    })
+        
+        except Exception as e:
+            continue
+    
+    return executed_actions
+
 
 # ============================================================
 # TELEGRAM COMMANDS

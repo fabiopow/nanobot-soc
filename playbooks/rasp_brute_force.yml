@@ -1,0 +1,21 @@
+id: rasp_brute_force
+name: "RASP Auto-Ban: Brute Force"
+description: "Ban automatico 1h per attacchi brute force (5+ tentativi)"
+version: "1.0"
+author: "Nanobot SOAR"
+enabled: true
+trigger:
+  source: "rasp"
+  mitre_techniques: ["T1110"]
+  min_severity: "medium"
+  pattern: "brute.*force|failed.*login|authentication.*fail"
+actions:
+  - type: block_ip
+    params:
+      duration: "1h"
+      reason: "RASP Auto-Ban: Brute Force Attack (T1110)"
+      mitre_techniques: ["T1110"]
+  - type: send_telegram_alert
+    params:
+      message: "⚠️ Brute Force rilevato! IP {ip} bloccato per 1h"
+cooldown_minutes: 30

@@ -1,0 +1,23 @@
+id: rasp_container_escape
+name: "RASP Auto-Ban: Container Escape"
+description: "Ban automatico 24h per tentativi di escape da container (MITRE T1610)"
+version: "1.0"
+author: "Nanobot SOAR"
+enabled: true
+trigger:
+  source: "rasp"
+  mitre_techniques: ["T1610"]
+  min_severity: "high"
+actions:
+  - type: block_ip
+    params:
+      duration: "24h"
+      reason: "RASP Auto-Ban: Container Escape (T1610)"
+      mitre_techniques: ["T1610"]
+  - type: send_telegram_alert
+    params:
+      message: "🚨 CRITICAL: Container Escape rilevato! IP {ip} bloccato per 24h (MITRE T1610)"
+  - type: tag_actor_high_priority
+    params:
+      actor_name: "Container_Escape_Attempt"
+cooldown_minutes: 60

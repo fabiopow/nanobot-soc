@@ -1,0 +1,22 @@
+id: rasp_critical_threat
+name: "RASP Auto-Ban: Critical Threat"
+description: "Ban automatico 72h per minacce critiche generiche"
+version: "1.0"
+author: "Nanobot SOAR"
+enabled: true
+trigger:
+  source: "rasp"
+  min_severity: "critical"
+  exclude_mitre: ["T1610", "T1110"]  # Già gestiti da altri playbook
+actions:
+  - type: block_ip
+    params:
+      duration: "72h"
+      reason: "RASP Auto-Ban: Critical Threat Detected"
+  - type: send_telegram_alert
+    params:
+      message: "🔥 CRITICAL THREAT! IP {ip} bloccato per 72h"
+  - type: tag_actor_high_priority
+    params:
+      actor_name: "Critical_Threat_Actor"
+cooldown_minutes: 120
