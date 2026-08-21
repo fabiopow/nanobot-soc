@@ -15,6 +15,36 @@ from datetime import datetime
 WAZUH_AVAILABLE = False  # Non più usato per response
 print("⚠️  Wazuh module non disponibile")
 
+
+
+# ============================================================
+# HELPER FUNCTIONS (Severity, MITRE, Duration)
+# ============================================================
+def _get_duration_from_severity(severity: str) -> int:
+    """Calcola durata ban dinamica basata su severity."""
+    mapping = {
+        "low": 3600,        # 1h
+        "medium": 14400,    # 4h
+        "high": 43200,      # 12h
+        "critical": 86400   # 24h
+    }
+    return mapping.get(severity, 3600)
+
+
+def _get_mitre_from_rule(rule_name: str) -> dict:
+    """Estrae MITRE mapping dal nome della regola."""
+    if rule_name in MITRE_MAPPINGS:
+        return MITRE_MAPPINGS[rule_name]
+    return {"technique": "T1049", "tactic": "Discovery", "url": ""}
+
+
+def _build_event_hash(src_ip: str, rule_name: str, container: str) -> str:
+    """Costruisce hash evento per dedup avanzato."""
+    import hashlib
+    raw = f"{src_ip}|{rule_name}|{container}"
+    return hashlib.sha256(raw.encode()).hexdigest()[:16]
+
+
 # ============================================================
 # CONFIGURAZIONE
 # ============================================================
@@ -28,7 +58,7 @@ RASP_CONFIG = {
 
 # Cache eventi (deduplicazione)
 _event_cache = {}
-_CACHE_TTL = 300  # 5 minuti
+_CACHE_TTL = 3600  # 1 ora (dedup avanzato)
 
 # Rate-limit webhook (protezione flood)
 _rate_window = []  # timestamp eventi ricevuti
@@ -177,16 +207,33 @@ def process_falco_event(event: Dict[str, Any], telegram_queue=None) -> Optional[
             
             # Action
             if rule["action"] == "notify_and_block" and RASP_CONFIG["auto_block"]:
-                msg += f"⚡ **Action:** Blocking IP {src_ip} for {RASP_CONFIG['block_duration']}s\n"
+                # Calcola durata dinamica basata su severity
+                severity = rule.get("severity", "medium")
+                base_duration = _get_duration_from_severity(severity)
+                
+                # Estrai MITRE mapping
+                rule_name_key = rule.get("rule", "unknown")
+                mitre_info = _get_mitre_from_rule(rule_name_key)
+                mitre_techniques = [mitre_info["technique"]]
+                
+                msg += f"⚡ **Action:** Blocking IP {src_ip}\n"
+                msg += f"   ⏱️  Durata base: {base_duration}s ({severity})\n"
+                msg += f"   🎯 MITRE: {mitre_info['technique']} ({mitre_info['tactic']})\n"
+                
                 try:
                     from modules.ban_manager import ban_ip
-                    duration_str = f"{RASP_CONFIG['block_duration']}s"
+                    # ban_ip gestisce automaticamente escalation recidivi
+                    # (raddoppia durata per ogni violazione precedente)
+                    duration_str = f"{base_duration}s"
                     result = ban_ip(
                         ip=src_ip,
-                        reason=f"RASP_auto_block: {rule.get('rule', 'unknown')}",
+                        reason=f"RASP_auto_block: {rule_name_key}",
                         source="rasp_auto",
-                        duration=duration_str
+                        duration=duration_str,
+                        mitre_techniques=mitre_techniques,
+                        actor_name="RASP_Engine"
                     )
+                    
                     if result.get('active') or result.get('iptables'):
                         msg += f"✅ Block inviato a CrowdSec\n"
                     else:
