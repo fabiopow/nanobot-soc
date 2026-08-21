@@ -1,0 +1,407 @@
+"""
+RASP Dashboard Routes - API endpoints per la pagina RASP Engine.
+Segue lo stesso pattern di auto_investigate_routes.py e phishing_routes.py.
+"""
+import sqlite3
+import time
+from datetime import datetime, timedelta
+from fastapi import APIRouter, Request
+from fastapi.responses import HTMLResponse
+from fastapi.templating import Jinja2Templates
+
+router = APIRouter()
+templates = Jinja2Templates(directory="web/templates")
+
+# Path DB
+DB_PATH = "data/nanobot_soc.db"
+
+# Cache semplice per evitare query eccessive
+_cache = {}
+_CACHE_TTL = 10  # 10 secondi
+
+
+def _cached(key, ttl=_CACHE_TTL):
+    """Ritorna dati dalla cache se ancora validi."""
+    if key in _cache:
+        ts, data = _cache[key]
+        if time.time() - ts < ttl:
+            return data
+    return None
+
+
+def _store(key, data):
+    """Salva dati nella cache."""
+    _cache[key] = (time.time(), data)
+    return data
+
+
+def _query_db(query, params=(), fetchone=False):
+    """Esegue una query SQLite in modo sicuro."""
+    try:
+        conn = sqlite3.connect(DB_PATH)
+        conn.row_factory = sqlite3.Row
+        cursor = conn.cursor()
+        cursor.execute(query, params)
+        result = cursor.fetchone() if fetchone else cursor.fetchall()
+        conn.close()
+        return result
+    except Exception as e:
+        return None
+
+
+# ============================================================
+# PAGINA HTML
+# ============================================================
+@router.get("/rasp_dashboard", response_class=HTMLResponse)
+async def rasp_dashboard(request: Request):
+    """Pagina RASP Dashboard."""
+    return templates.TemplateResponse("rasp_dashboard.html", {"request": request})
+
+
+# ============================================================
+# API JSON ENDPOINTS
+# ============================================================
+@router.get("/api/rasp/stats")
+async def api_rasp_stats():
+    """Statistiche aggregate RASP Engine."""
+    cached = _cached("rasp_stats")
+    if cached:
+        return cached
+
+    now = datetime.utcnow()
+    yesterday = (now - timedelta(hours=24)).isoformat() + "Z"
+    week_ago = (now - timedelta(days=7)).isoformat() + "Z"
+
+    # Totali per status
+    rows = _query_db("SELECT status, COUNT(*) as cnt FROM bans GROUP BY status")
+    status_counts = {r["status"]: r["cnt"] for r in rows} if rows else {}
+
+    # Ultime 24h
+    row = _query_db("SELECT COUNT(*) as cnt FROM bans WHERE timestamp > ?", (yesterday,), fetchone=True)
+    last_24h = row["cnt"] if row else 0
+
+    # Ultimi 7 giorni
+    row = _query_db("SELECT COUNT(*) as cnt FROM bans WHERE timestamp > ?", (week_ago,), fetchone=True)
+    last_7d = row["cnt"] if row else 0
+
+    # Totale
+    row = _query_db("SELECT COUNT(*) as cnt FROM bans", fetchone=True)
+    total = row["cnt"] if row else 0
+
+    # Manuali vs automatici
+    row = _query_db("SELECT COUNT(*) as cnt FROM bans WHERE reason LIKE '%RASP%' OR reason LIKE '%manual%'", fetchone=True)
+    manual = row["cnt"] if row else 0
+
+    # Top IP
+    top_ips = _query_db("""
+        SELECT ip, COUNT(*) as cnt, MAX(timestamp) as last_seen
+        FROM bans GROUP BY ip ORDER BY cnt DESC LIMIT 10
+    """)
+
+    # Severity distribution (basata sulla reason)
+    severity = {"critical": 0, "high": 0, "medium": 0, "low": 0}
+    all_bans = _query_db("SELECT reason FROM bans")
+    if all_bans:
+        for b in all_bans:
+            r = (b["reason"] or "").lower()
+            if "critical" in r or "massive" in r:
+                severity["critical"] += 1
+            elif "recidivo" in r or "high" in r:
+                severity["high"] += 1
+            elif "manual" in r or "rasp" in r:
+                severity["medium"] += 1
+            else:
+                severity["low"] += 1
+
+    data = {
+        "active": status_counts.get("ACTIVE", 0),
+        "inactive": status_counts.get("INACTIVE", 0) + status_counts.get("UNBANNED", 0) + status_counts.get("EXPIRED", 0),
+        "total": total,
+        "last_24h": last_24h,
+        "last_7d": last_7d,
+        "manual": manual,
+        "auto": total - manual,
+        "top_ips": [{"ip": r["ip"], "count": r["cnt"], "last_seen": r["last_seen"]} for r in top_ips] if top_ips else [],
+        "severity": severity
+    }
+
+    return _store("rasp_stats", data)
+
+
+@router.get("/api/rasp/history")
+async def api_rasp_history(limit: int = 50):
+    """Ultimi N ban/unban."""
+    cached = _cached(f"rasp_history_{limit}")
+    if cached:
+        return cached
+
+    rows = _query_db("""
+        SELECT timestamp, ip, reason, status, actor_name, score,
+               geo, asn, mitre_techniques
+        FROM bans ORDER BY timestamp DESC LIMIT ?
+    """, (limit,))
+
+    if not rows:
+        return _store(f"rasp_history_{limit}", {"events": [], "total": 0})
+
+    events = []
+    for r in rows:
+        events.append({
+            "timestamp": r["timestamp"],
+            "ip": r["ip"],
+            "reason": r["reason"],
+            "status": r["status"],
+            "actor": r["actor_name"],
+            "score": r["score"],
+            "geo": r["geo"],
+            "asn": r["asn"],
+            "mitre": r["mitre_techniques"]
+        })
+
+    return _store(f"rasp_history_{limit}", {"events": events, "total": len(events)})
+
+
+@router.get("/api/rasp/mitre")
+async def api_rasp_mitre():
+    """MITRE ATT&CK coverage map."""
+    cached = _cached("rasp_mitre")
+    if cached:
+        return cached
+
+    # Importa MITRE_MAPPINGS dal rasp_engine
+    try:
+        from modules.rasp_engine import MITRE_MAPPINGS
+    except ImportError:
+        MITRE_MAPPINGS = {}
+
+    # Conta ban per tecnica MITRE
+    rows = _query_db("SELECT mitre_techniques, COUNT(*) as cnt FROM bans WHERE mitre_techniques IS NOT NULL GROUP BY mitre_techniques")
+    technique_counts = {}
+    if rows:
+        for r in rows:
+            techs = r["mitre_techniques"]
+            if techs:
+                for t in techs.split(","):
+                    t = t.strip()
+                    technique_counts[t] = technique_counts.get(t, 0) + r["cnt"]
+
+    # Costruisci matrice
+    tactics = {
+        "Initial Access": [],
+        "Execution": [],
+        "Persistence": [],
+        "Privilege Escalation": [],
+        "Defense Evasion": [],
+        "Credential Access": [],
+        "Discovery": [],
+        "Lateral Movement": [],
+        "Collection": [],
+        "Exfiltration": [],
+        "Command and Control": [],
+        "Impact": []
+    }
+
+    for name, info in MITRE_MAPPINGS.items():
+        tactic = info.get("tactic", "Discovery")
+        technique = info.get("technique", "")
+        count = technique_counts.get(technique, 0)
+        if tactic in tactics:
+            tactics[tactic].append({
+                "id": technique,
+                "name": info.get("name", name),
+                "rule": name,
+                "count": count,
+                "url": info.get("url", "")
+            })
+
+    data = {
+        "tactics": tactics,
+        "total_techniques": len(MITRE_MAPPINGS),
+        "triggered_techniques": len([t for t in technique_counts if technique_counts[t] > 0])
+    }
+
+    return _store("rasp_mitre", data)
+
+
+@router.get("/api/rasp/timeline")
+async def api_rasp_timeline():
+    """Timeline ban per grafico temporale (ultimi 30 giorni)."""
+    cached = _cached("rasp_timeline")
+    if cached:
+        return cached
+
+    thirty_days_ago = (datetime.utcnow() - timedelta(days=30)).isoformat() + "Z"
+
+    rows = _query_db("""
+        SELECT DATE(timestamp) as day, COUNT(*) as cnt
+        FROM bans
+        WHERE timestamp > ?
+        GROUP BY DATE(timestamp)
+        ORDER BY day ASC
+    """, (thirty_days_ago,))
+
+    data = {
+        "labels": [r["day"] for r in rows] if rows else [],
+        "values": [r["cnt"] for r in rows] if rows else []
+    }
+
+    return _store("rasp_timeline", data)
+
+
+# ============================================================
+# CONTROLLI INTERATTIVI (block/unblock/config)
+# ============================================================
+@router.get("/api/rasp/config")
+async def api_rasp_config():
+    """Ritorna configurazione RASP attuale."""
+    try:
+        from modules.rasp_engine import RASP_CONFIG
+        return RASP_CONFIG
+    except Exception as e:
+        return {"error": str(e)}
+
+
+@router.post("/api/rasp/autoblock")
+async def api_rasp_toggle_autoblock(request: Request):
+    """Toggle auto-block ON/OFF."""
+    try:
+        data = await request.json()
+        enabled = data.get("enabled", True)
+        
+        from modules.rasp_engine import RASP_CONFIG
+        RASP_CONFIG["auto_block"] = enabled
+        
+        return {
+            "success": True,
+            "auto_block": RASP_CONFIG["auto_block"],
+            "message": f"Auto-block {'abilitato' if enabled else 'disabilitato'}"
+        }
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+@router.post("/api/rasp/block")
+async def api_rasp_block_ip(request: Request):
+    """Blocca IP manualmente."""
+    try:
+        data = await request.json()
+        ip = data.get("ip")
+        duration = data.get("duration", 3600)
+        reason = data.get("reason", "Manual block from dashboard")
+        
+        if not ip:
+            return {"success": False, "error": "IP mancante"}
+        
+        from modules.ban_manager import ban_ip
+        result = ban_ip(
+            ip=ip,
+            reason=reason,
+            source="dashboard",
+            duration=f"{duration}s",
+            actor_name="Dashboard User"
+        )
+        
+        if result.get('active') or result.get('iptables'):
+            return {
+                "success": True,
+                "message": f"IP {ip} bloccato per {duration}s",
+                "result": result
+            }
+        else:
+            return {"success": False, "error": "Ban non confermato da CrowdSec"}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+@router.post("/api/rasp/unblock")
+async def api_rasp_unblock_ip(request: Request):
+    """Sblocca IP."""
+    try:
+        data = await request.json()
+        ip = data.get("ip")
+        
+        if not ip:
+            return {"success": False, "error": "IP mancante"}
+        
+        from modules.ban_manager import unban_ip
+        success = unban_ip(ip)
+        
+        if success:
+            return {"success": True, "message": f"IP {ip} sbloccato"}
+        else:
+            return {"success": False, "error": f"IP {ip} non trovato nei ban attivi"}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+# ============================================================
+# DETECTION SOURCES (Suricata, Falco, Wazuh)
+# ============================================================
+@router.get("/api/rasp/detection-sources")
+async def api_detection_sources():
+    """Statistiche da tutte le sorgenti detection."""
+    cached = _cached("detection_sources", ttl=30)
+    if cached:
+        return cached
+    
+    data = {
+        "suricata": {"status": "unknown", "alerts_24h": 0, "top_signatures": []},
+        "falco": {"status": "unknown", "events_24h": 0},
+        "wazuh": {"status": "unknown", "alerts_24h": 0}
+    }
+    
+    # 1. Suricata (legge eve.json)
+    try:
+        import json
+        from pathlib import Path
+        
+        eve_path = Path("/var/log/suricata/eve.json")
+        if eve_path.exists():
+            data["suricata"]["status"] = "active"
+            
+            # Conta alert ultime 24h
+            yesterday = datetime.utcnow() - timedelta(hours=24)
+            alert_count = 0
+            signatures = {}
+            
+            with open(eve_path, 'r') as f:
+                for line in f:
+                    try:
+                        event = json.loads(line)
+                        if event.get("event_type") == "alert":
+                            ts = event.get("timestamp", "")
+                            if ts:
+                                event_time = datetime.fromisoformat(ts.replace('Z', '+00:00').replace('+00:00', ''))
+                                if event_time > yesterday:
+                                    alert_count += 1
+                                    sig = event.get("alert", {}).get("signature", "Unknown")
+                                    signatures[sig] = signatures.get(sig, 0) + 1
+                    except:
+                        continue
+            
+            data["suricata"]["alerts_24h"] = alert_count
+            # Top 5 signatures
+            top_sigs = sorted(signatures.items(), key=lambda x: x[1], reverse=True)[:5]
+            data["suricata"]["top_signatures"] = [{"name": s, "count": c} for s, c in top_sigs]
+    except Exception as e:
+        data["suricata"]["status"] = f"error: {str(e)}"
+    
+    # 2. Falco (verifica se processo attivo)
+    try:
+        import subprocess
+        result = subprocess.run(['pgrep', '-f', 'falco'], capture_output=True, timeout=2)
+        data["falco"]["status"] = "active" if result.returncode == 0 else "inactive"
+        data["falco"]["events_24h"] = 0  # Falco è pull-based, non ha stats persistenti
+    except:
+        data["falco"]["status"] = "unknown"
+    
+    # 3. Wazuh (verifica agent)
+    try:
+        import subprocess
+        result = subprocess.run(['systemctl', 'is-active', 'wazuh-agent'], capture_output=True, timeout=2)
+        data["wazuh"]["status"] = "active" if result.returncode == 0 else "inactive"
+        data["wazuh"]["alerts_24h"] = 0  # Richiederebbe API Wazuh
+    except:
+        data["wazuh"]["status"] = "unknown"
+    
+    return _store("detection_sources", data)
