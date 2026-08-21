@@ -526,3 +526,95 @@ async def api_rasp_geo():
         })
     
     return _store("rasp_geo", {"markers": markers, "total": len(markers)})
+
+# ============================================================
+# EXPORT CSV/JSON PER AUDIT
+# ============================================================
+from fastapi.responses import Response
+import csv
+import io
+import json
+
+
+@router.get("/api/rasp/export")
+async def api_rasp_export(format: str = "csv"):
+    """Esporta tutti i ban in CSV o JSON per audit.
+    
+    Args:
+        format: 'csv' o 'json' (default: csv)
+    
+    Returns:
+        File scaricabile con tutti i ban
+    """
+    cached = _cached("rasp_export", ttl=30)
+    if cached:
+        rows = cached
+    else:
+        # Query completa con tutti i campi
+        rows = _query_db("""
+            SELECT
+                timestamp,
+                ip,
+                reason,
+                status,
+                actor_name as actor,
+                score,
+                geo,
+                asn,
+                mitre_techniques,
+                campaign_id,
+                duration_minutes,
+                expires_at
+            FROM bans
+            ORDER BY timestamp DESC
+        """)
+        rows = [dict(r) for r in rows]
+        _store("rasp_export", rows)
+    
+    if format == "json":
+        # Export JSON
+        json_data = json.dumps(rows, indent=2, ensure_ascii=False)
+        return Response(
+            content=json_data,
+            media_type="application/json",
+            headers={
+                "Content-Disposition": "attachment; filename=nanobot_rasp_export.json"
+            }
+        )
+    elif format == "csv":
+        # Export CSV
+        output = io.StringIO()
+        writer = csv.writer(output)
+        
+        # Header
+        writer.writerow([
+            "timestamp", "ip", "reason", "status", "actor", "score",
+            "geo", "asn", "mitre_techniques", "severity", "duration"
+        ])
+        
+        # Dati
+        for row in rows:
+            writer.writerow([
+                row.get("timestamp", ""),
+                row.get("ip", ""),
+                row.get("reason", ""),
+                row.get("status", ""),
+                row.get("actor", ""),
+                row.get("score", ""),
+                row.get("geo", ""),
+                row.get("asn", ""),
+                row.get("mitre_techniques", ""),
+                row.get("severity", ""),
+                row.get("duration", "")
+            ])
+        
+        csv_data = output.getvalue()
+        return Response(
+            content=csv_data,
+            media_type="text/csv",
+            headers={
+                "Content-Disposition": "attachment; filename=nanobot_rasp_export.csv"
+            }
+        )
+    else:
+        return {"error": f"Formato non supportato: {format}. Usa 'csv' o 'json'."}

@@ -172,6 +172,38 @@
         transform: translateY(-1px);
     }
 
+
+    /* Pulsante Export */
+    .export-controls {
+        display: flex;
+        gap: 10px;
+        margin-top: 15px;
+        padding-top: 15px;
+        border-top: 1px solid #30363d;
+    }
+    .export-btn {
+        padding: 8px 16px;
+        background: #238636;
+        color: white;
+        border: none;
+        border-radius: 6px;
+        cursor: pointer;
+        font-weight: 500;
+        transition: all 0.2s;
+        text-decoration: none;
+        display: inline-block;
+    }
+    .export-btn:hover {
+        background: #2ea043;
+        transform: translateY(-1px);
+    }
+    .export-btn.json {
+        background: #1f6feb;
+    }
+    .export-btn.json:hover {
+        background: #388bfd;
+    }
+
 </style>
 
 <div class="rasp-container">
@@ -358,6 +390,15 @@
             <span class="page-info">Pagina <span id="current-page">1</span> di <span id="total-pages">1</span></span>
             <button id="next-page" onclick="changePage(1)">Successiva →</button>
         </div>
+        <div class="export-controls">
+            <span style="color: #8b949e; font-size: 0.9em; align-self: center;">📤 Export per audit:</span>
+            <a href="/api/rasp/export?format=csv" class="export-btn" download>
+                📊 CSV
+            </a>
+            <a href="/api/rasp/export?format=json" class="export-btn json" download>
+                📋 JSON
+            </a>
+        </div>
         </div>
     </div>
 </div>
@@ -368,6 +409,8 @@
 </div>
 
 <script>
+    // Cache-busting timestamp: 1787284543
+    console.log("🗺️ Map loading at 1787284543");
     let timelineChart = null;
     let severityChart = null;
 
@@ -750,8 +793,10 @@
             
             // Aggiungi nuovi marker
             // Aggiungi marker utente (IP pubblico)
+            console.log("📍 Adding user marker...");
             try {
                 const userIpResp = await fetch('https://api.ipify.org?format=json');
+                console.log("📡 User IP fetched:", userIpResp.status);
                 const userIpData = await userIpResp.json();
                 const userIp = userIpData.ip;
                 
@@ -777,6 +822,7 @@
                     mapMarkers.push(userMarker);
                     
                     // Linee di correlazione
+                    console.log("📏 Drawing correlation lines to", data.markers.length, "bans");
                     data.markers.forEach(banMarker => {
                         const line = L.polyline([userLatLng, [banMarker.lat, banMarker.lon]], {
                             className: 'correlation-line',
