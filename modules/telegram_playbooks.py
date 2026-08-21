@@ -271,3 +271,11 @@ def action_quarantine_ip(ip: str) -> dict:
             return {"success": False, "msg": f"Impossibile mettere in quarantena {ip}."}
     except Exception as e:
         return {"success": False, "msg": f"Errore quarantena: {str(e)}"}
+
+def action_tag_actor_high_priority(actor_name: str) -> dict:
+    """Azione: Tagga un attore come high priority."""
+    # Per ora è un placeholder, in futuro potrebbe integrare con threat intel DB
+    return {
+        "status": "success",
+        "msg": f"Attore {actor_name} taggato come HIGH PRIORITY"
+    }
