@@ -1562,7 +1562,7 @@ def cmd_help():
         " `/rasp_history [N]` 📜 — Ultimi N ban/unban RASP (default 100)\n"
         " `/rasp_stats` 📊 — Statistiche RASP Engine\n"
 
-        "📦 *Totale comandi disponibili:* 319\n"
+        "📦 *Totale comandi disponibili:* 321\n"
     )
 
 def build_campaigns_message(result):
@@ -8102,7 +8102,7 @@ def get_help_fast():
         " • `/confirm TOKEN` ✅ — **Esegui azione pendente**\n"
         " • `/isolate IP` 🚧 — **Isolamento Host Totale**\n"
         " • `/kill IP PID` 💀 — Terminazione forzata processo\n\n"
-        "📦 `/help` — Manuale completo (**302 comandi**)"
+        "📦 `/help` — Manuale completo (**321 comandi**)"
     )
 
     # Tastiera ottimizzata: "Il Quadrante Investigativo"

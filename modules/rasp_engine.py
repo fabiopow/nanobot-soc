@@ -10,12 +10,10 @@ from typing import Dict, Any, Optional
 from datetime import datetime
 
 # Import Wazuh AR module
-try:
-    from modules.wazuh_response import send_active_response, list_agents
-    WAZUH_AVAILABLE = True
-except ImportError:
-    WAZUH_AVAILABLE = False
-    print("⚠️  Wazuh module non disponibile")
+# Wazuh AR rimosso: il response ora usa CrowdSec (ban_ip)
+# Wazuh rimane attivo come detection engine (agent + regole)
+WAZUH_AVAILABLE = False  # Non più usato per response
+print("⚠️  Wazuh module non disponibile")
 
 # ============================================================
 # CONFIGURAZIONE
@@ -180,18 +178,21 @@ def process_falco_event(event: Dict[str, Any], telegram_queue=None) -> Optional[
             # Action
             if rule["action"] == "notify_and_block" and RASP_CONFIG["auto_block"]:
                 msg += f"⚡ **Action:** Blocking IP {src_ip} for {RASP_CONFIG['block_duration']}s\n"
-                if WAZUH_AVAILABLE:
-                    try:
-                        # Trova agent appropriato (es. .155)
-                        result = send_active_response(
-                            agent_id="001",  # suricata-agent
-                            command="!firewall-drop",
-                            arguments=[src_ip, str(RASP_CONFIG["block_duration"])],
-                            alert={"data": {"srcip": src_ip}}
-                        )
-                        msg += f"✅ Block inviato a Wazuh\n"
-                    except Exception as e:
-                        msg += f"❌ Errore block: {e}\n"
+                try:
+                    from modules.ban_manager import ban_ip
+                    duration_str = f"{RASP_CONFIG['block_duration']}s"
+                    result = ban_ip(
+                        ip=src_ip,
+                        reason=f"RASP_auto_block: {rule.get('rule', 'unknown')}",
+                        source="rasp_auto",
+                        duration=duration_str
+                    )
+                    if result.get('active') or result.get('iptables'):
+                        msg += f"✅ Block inviato a CrowdSec\n"
+                    else:
+                        msg += f"⚠️ Block non confermato da CrowdSec\n"
+                except Exception as e:
+                    msg += f"❌ Errore block: {e}\n"
             else:
                 msg += f"⏸️ **Action:** Notification only (auto_block disabled)\n"
             
@@ -265,7 +266,7 @@ def rasp_status() -> str:
     status += f"⏱️ **Block duration:** {RASP_CONFIG['block_duration']}s\n"
     status += f"🚨 **Severity threshold:** {RASP_CONFIG['severity_threshold']}\n"
     status += f"📊 **Cached events:** {len(_event_cache)}\n"
-    status += f"🔌 **Wazuh AR:** {'✅ Available' if WAZUH_AVAILABLE else '❌ Unavailable'}\n"
+    status += f"🔌 **Response Engine:** CrowdSec (REST API) ✅\n"
     return status
 
 def rasp_rules() -> str:
