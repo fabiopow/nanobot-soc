@@ -5,6 +5,7 @@ Segue lo stesso pattern di auto_investigate_routes.py e phishing_routes.py.
 import sqlite3
 import time
 from datetime import datetime, timedelta
+from pathlib import Path
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
@@ -337,6 +338,10 @@ async def api_rasp_unblock_ip(request: Request):
 # ============================================================
 # DETECTION SOURCES (Suricata, Falco, Wazuh)
 # ============================================================
+
+# ============================================================
+# DETECTION SOURCES (Suricata, Falco, Wazuh)
+# ============================================================
 @router.get("/api/rasp/detection-sources")
 async def api_detection_sources():
     """Statistiche da tutte le sorgenti detection."""
@@ -344,26 +349,35 @@ async def api_detection_sources():
     if cached:
         return cached
     
+    # Prova a leggere file status (generato da script host)
+    status_file = Path("data/detection_status.json")
+    if status_file.exists():
+        try:
+            import json
+            with open(status_file, 'r') as f:
+                data = json.load(f)
+            # Rimuovi timestamp dal response
+            data.pop('timestamp', None)
+            return _store("detection_sources", data)
+        except Exception as e:
+            pass  # Fallback a subprocess
+    
+    # Fallback: subprocess dirette (se eseguito da sistema, non Docker)
     data = {
         "suricata": {"status": "unknown", "alerts_24h": 0, "top_signatures": []},
         "falco": {"status": "unknown", "events_24h": 0},
         "wazuh": {"status": "unknown", "alerts_24h": 0}
     }
     
-    # 1. Suricata (legge eve.json)
+    # 1. Suricata
     try:
         import json
-        from pathlib import Path
-        
         eve_path = Path("/var/log/suricata/eve.json")
         if eve_path.exists():
             data["suricata"]["status"] = "active"
-            
-            # Conta alert ultime 24h
             yesterday = datetime.utcnow() - timedelta(hours=24)
             alert_count = 0
             signatures = {}
-            
             with open(eve_path, 'r') as f:
                 for line in f:
                     try:
@@ -378,29 +392,25 @@ async def api_detection_sources():
                                     signatures[sig] = signatures.get(sig, 0) + 1
                     except:
                         continue
-            
             data["suricata"]["alerts_24h"] = alert_count
-            # Top 5 signatures
             top_sigs = sorted(signatures.items(), key=lambda x: x[1], reverse=True)[:5]
             data["suricata"]["top_signatures"] = [{"name": s, "count": c} for s, c in top_sigs]
     except Exception as e:
         data["suricata"]["status"] = f"error: {str(e)}"
     
-    # 2. Falco (verifica se processo attivo)
+    # 2. Falco
     try:
         import subprocess
         result = subprocess.run(['pgrep', '-f', 'falco'], capture_output=True, timeout=2)
         data["falco"]["status"] = "active" if result.returncode == 0 else "inactive"
-        data["falco"]["events_24h"] = 0  # Falco è pull-based, non ha stats persistenti
     except:
         data["falco"]["status"] = "unknown"
     
-    # 3. Wazuh (verifica agent)
+    # 3. Wazuh
     try:
         import subprocess
         result = subprocess.run(['systemctl', 'is-active', 'wazuh-agent'], capture_output=True, timeout=2)
         data["wazuh"]["status"] = "active" if result.returncode == 0 else "inactive"
-        data["wazuh"]["alerts_24h"] = 0  # Richiederebbe API Wazuh
     except:
         data["wazuh"]["status"] = "unknown"
     
