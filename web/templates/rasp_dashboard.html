@@ -93,6 +93,85 @@
     .map-popup-status-active { color: #3fb950; font-weight: bold; }
     .map-popup-status-inactive { color: #8b949e; }
 
+
+    /* Marker utente (pulsante) */
+    .user-marker {
+        background: radial-gradient(circle, #00ff88 0%, #00ff8800 70%);
+        border: 2px solid #00ff88;
+        border-radius: 50%;
+        animation: userPulse 2s infinite;
+    }
+    @keyframes userPulse {
+        0%, 100% { box-shadow: 0 0 0 0 rgba(0, 255, 136, 0.7); }
+        50% { box-shadow: 0 0 0 15px rgba(0, 255, 136, 0); }
+    }
+    
+    /* Linee correlazione animate */
+    .correlation-line {
+        stroke: #00ff88;
+        stroke-width: 1.5;
+        stroke-opacity: 0.6;
+        stroke-dasharray: 5, 5;
+        animation: dashFlow 2s linear infinite;
+    }
+    @keyframes dashFlow {
+        to { stroke-dashoffset: -10; }
+    }
+
+    /* Paginazione */
+    .pagination {
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        gap: 10px;
+        margin-top: 20px;
+        padding: 15px;
+    }
+    .pagination button {
+        padding: 8px 16px;
+        background: #21262d;
+        color: #c9d1d9;
+        border: 1px solid #30363d;
+        border-radius: 6px;
+        cursor: pointer;
+        transition: all 0.2s;
+    }
+    .pagination button:hover:not(:disabled) {
+        background: #30363d;
+        border-color: #58a6ff;
+    }
+    .pagination button:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+    }
+    .pagination .page-info {
+        color: #8b949e;
+        font-size: 0.9em;
+    }
+
+    /* Colonna Actions */
+    .rasp-events th:last-child,
+    .rasp-events td:last-child {
+        width: 120px;
+        min-width: 120px;
+        text-align: center;
+        white-space: nowrap;
+    }
+    .rasp-events .btn-unblock {
+        padding: 4px 12px;
+        font-size: 0.85em;
+        background: #da3633;
+        color: white;
+        border: none;
+        border-radius: 4px;
+        cursor: pointer;
+        transition: all 0.2s;
+    }
+    .rasp-events .btn-unblock:hover {
+        background: #f85149;
+        transform: translateY(-1px);
+    }
+
 </style>
 
 <div class="rasp-container">
@@ -267,12 +346,18 @@
                         <th>Status</th>
                         <th>Actor</th>
                         <th>Score</th>
+                        <th>Actions</th>
                     </tr>
                 </thead>
                 <tbody id="events-body">
                     <tr><td colspan="6" class="rasp-loading"><div class="spinner"></div></td></tr>
                 </tbody>
             </table>
+        <div class="pagination">
+            <button id="prev-page" onclick="changePage(-1)">← Precedente</button>
+            <span class="page-info">Pagina <span id="current-page">1</span> di <span id="total-pages">1</span></span>
+            <button id="next-page" onclick="changePage(1)">Successiva →</button>
+        </div>
         </div>
     </div>
 </div>
@@ -325,7 +410,9 @@
         try {
             const resp = await fetch('/api/rasp/history?limit=50');
             const data = await resp.json();
-            renderEvents(data.events || []);
+            allEvents = data.events || [];
+            currentPage = 1;
+            renderEventsPaginated();
         } catch (e) {
             console.error('Error fetching history:', e);
         }
@@ -641,7 +728,14 @@
             
             if (!raspMap) {
                 // Inizializza mappa
-                raspMap = L.map('rasp-map').setView([20, 0], 2);
+                raspMap = L.map('rasp-map', {
+                    zoomControl: false
+                }).setView([20, 0], 2);
+                
+                // Aggiungo zoom control a destra
+                L.control.zoom({
+                    position: 'topright'
+                }).addTo(raspMap);
                 
                 // Tile layer scuro (dark mode)
                 L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
@@ -655,6 +749,47 @@
             mapMarkers = [];
             
             // Aggiungi nuovi marker
+            // Aggiungi marker utente (IP pubblico)
+            try {
+                const userIpResp = await fetch('https://api.ipify.org?format=json');
+                const userIpData = await userIpResp.json();
+                const userIp = userIpData.ip;
+                
+                const geoResp = await fetch(`https://ipapi.co/${userIp}/json/`);
+                const geoData = await geoResp.json();
+                
+                if (geoData.latitude && geoData.longitude) {
+                    const userLatLng = [geoData.latitude, geoData.longitude];
+                    const userIcon = L.divIcon({
+                        className: 'user-marker',
+                        iconSize: [20, 20],
+                        iconAnchor: [10, 10]
+                    });
+                    
+                    const userMarker = L.marker(userLatLng, {icon: userIcon}).addTo(raspMap);
+                    userMarker.bindPopup(`
+                        <div class="map-popup-title">📍 La tua posizione</div>
+                        <div class="map-popup-ip">${userIp}</div>
+                        <div class="map-popup-detail">
+                            <span class="map-popup-label">Località:</span> ${geoData.city || 'N/A'}, ${geoData.country_name || 'N/A'}
+                        </div>
+                    `);
+                    mapMarkers.push(userMarker);
+                    
+                    // Linee di correlazione
+                    data.markers.forEach(banMarker => {
+                        const line = L.polyline([userLatLng, [banMarker.lat, banMarker.lon]], {
+                            className: 'correlation-line',
+                            weight: 1.5,
+                            opacity: 0.4
+                        }).addTo(raspMap);
+                        mapMarkers.push(line);
+                    });
+                }
+            } catch (e) {
+                console.warn('Impossibile geolocalizzare IP utente:', e);
+            }
+            
             data.markers.forEach(marker => {
                 const color = marker.status === 'ACTIVE' ? '#3fb950' : '#8b949e';
                 const statusClass = marker.status === 'ACTIVE' ? 'map-popup-status-active' : 'map-popup-status-inactive';
@@ -701,6 +836,56 @@
         } catch (e) {
             console.error('Error loading map:', e);
         }
+    }
+
+
+    // ============================================================
+    // PAGINAZIONE EVENTI
+    // ============================================================
+    let currentPage = 1;
+    const eventsPerPage = 20;
+    let allEvents = [];
+    
+    function renderEventsPaginated() {
+        const tbody = document.getElementById('events-body');
+        const start = (currentPage - 1) * eventsPerPage;
+        const end = start + eventsPerPage;
+        const pageEvents = allEvents.slice(start, end);
+        
+        tbody.innerHTML = pageEvents.map(e => `
+            <tr>
+                <td>${e.timestamp || ''}</td>
+                <td class="ip">${e.ip || ''}</td>
+                <td class="reason">${e.reason || ''}</td>
+                <td>
+                    <span class="${e.status === 'ACTIVE' ? 'status-active' : 'status-inactive'}">
+                        ${e.status}
+                    </span>
+                </td>
+                <td>${e.actor || '-'}</td>
+                <td>${e.score || '-'}</td>
+                <td>
+                    ${e.status === 'ACTIVE' ? `
+                        <button class="btn-unblock" onclick="unblockIP('${e.ip}')">
+                            🔓 Unblock
+                        </button>
+                    ` : ''}
+                </td>
+            </tr>
+        `).join('');
+        
+        // Aggiorna controlli paginazione
+        const totalPages = Math.ceil(allEvents.length / eventsPerPage);
+        document.getElementById('current-page').textContent = currentPage;
+        document.getElementById('total-pages').textContent = totalPages || 1;
+        document.getElementById('prev-page').disabled = currentPage === 1;
+        document.getElementById('next-page').disabled = currentPage >= totalPages;
+    }
+    
+    function changePage(delta) {
+        const totalPages = Math.ceil(allEvents.length / eventsPerPage);
+        currentPage = Math.max(1, Math.min(totalPages, currentPage + delta));
+        renderEventsPaginated();
     }
 
     // ============================================================
