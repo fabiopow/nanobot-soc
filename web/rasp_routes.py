@@ -6,6 +6,68 @@ import sqlite3
 import time
 from datetime import datetime, timedelta
 from pathlib import Path
+from fastapi import APIRouter, Query
+from functools import lru_cache
+
+# GeoIP enrichment
+try:
+    from geoip2.database import Reader
+    import atexit
+    
+    CITY_DB_PATH = "/opt/nanobot/data/GeoLite2-City.mmdb"
+    ASN_DB_PATH = "/opt/nanobot/data/GeoLite2-ASN.mmdb"
+    
+    CITY_DB = None
+    ASN_DB = None
+    
+    try:
+        CITY_DB = Reader(CITY_DB_PATH)
+        atexit.register(CITY_DB.close)
+    except Exception as e:
+        print(f"⚠️  GeoLite2-City non disponibile: {e}")
+    
+    try:
+        ASN_DB = Reader(ASN_DB_PATH)
+        atexit.register(ASN_DB.close)
+    except Exception as e:
+        print(f"⚠️  GeoLite2-ASN non disponibile: {e}")
+        
+except ImportError:
+    CITY_DB = None
+    ASN_DB = None
+
+@lru_cache(maxsize=8192)
+def get_geo_info(ip: str) -> dict:
+    """Ottiene paese e ASN da MaxMind GeoLite2."""
+    result = {"geo": None, "asn": None}
+    
+    # City/Country
+    if CITY_DB:
+        try:
+            resp = CITY_DB.city(ip)
+            country = resp.country.name or resp.country.iso_code
+            city = resp.city.name
+            if city and country:
+                result["geo"] = f"{city}, {country}"
+            elif country:
+                result["geo"] = country
+        except Exception:
+            pass
+    
+    # ASN
+    if ASN_DB:
+        try:
+            resp = ASN_DB.asn(ip)
+            asn_num = resp.autonomous_system_number
+            org = resp.autonomous_system_organization
+            if asn_num and org:
+                result["asn"] = f"AS{asn_num} - {org}"
+            elif asn_num:
+                result["asn"] = f"AS{asn_num}"
+        except Exception:
+            pass
+    
+    return result
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
@@ -531,11 +593,11 @@ def notify_unban(ip: str):
 
 @router.get("/api/rasp/geo")
 async def api_rasp_geo():
-    """Dati geografici per mappa Leaflet."""
+    """Dati geografici per mappa Leaflet con enrichment GeoIP."""
     cached = _cached("rasp_geo", ttl=60)
     if cached:
         return cached
-    
+
     # Query IP con coordinate
     rows = _query_db("""
         SELECT ip, lat, lon, geo, asn, status, timestamp, reason, score
@@ -544,24 +606,37 @@ async def api_rasp_geo():
         ORDER BY timestamp DESC
         LIMIT 500
     """)
-    
+
     if not rows:
         return _store("rasp_geo", {"markers": [], "total": 0})
-    
+
     markers = []
     for r in rows:
+        ip = r["ip"]
+        
+        # Se geo/asn sono null nel DB, faccio enrichment real-time
+        geo = r["geo"]
+        asn = r["asn"]
+        
+        if not geo or not asn:
+            geo_info = get_geo_info(ip)
+            if not geo:
+                geo = geo_info["geo"]
+            if not asn:
+                asn = geo_info["asn"]
+        
         markers.append({
-            "ip": r["ip"],
+            "ip": ip,
             "lat": float(r["lat"]),
             "lon": float(r["lon"]),
-            "geo": r["geo"],
-            "asn": r["asn"],
+            "geo": geo or "Unknown",
+            "asn": asn or "N/A",
             "status": r["status"],
             "timestamp": r["timestamp"],
             "reason": r["reason"],
             "score": r["score"]
         })
-    
+
     return _store("rasp_geo", {"markers": markers, "total": len(markers)})
 
 # ============================================================

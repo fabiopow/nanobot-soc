@@ -1101,6 +1101,17 @@ async function showBanModal(filter) {
     const h24 = new Date(now - 24*3600*1000);
     const d7 = new Date(now - 7*24*3600*1000);
     
+    // Helper: interpreta timestamp DB come UTC (aggiungendo Z)
+    function parseUTC(ts) {
+        if (!ts) return new Date(0);
+        // Se manca Z o offset timezone, assumi UTC
+        if (!ts.endsWith('Z') && !ts.includes('+') && !ts.includes('T') === false) {
+            // formato ISO senza tz → aggiungi Z
+            if (ts.includes('T') && !ts.includes('Z')) ts += 'Z';
+        }
+        return new Date(ts);
+    }
+
     let filtered = [];
     switch(filter) {
         case 'active':
@@ -1110,10 +1121,10 @@ async function showBanModal(filter) {
             filtered = bans.filter(b => b.status === 'INACTIVE' || b.active === false);
             break;
         case '24h':
-            filtered = bans.filter(b => new Date(b.timestamp || b.created_at) >= h24);
+            filtered = bans.filter(b => parseUTC(b.timestamp || b.created_at) >= h24);
             break;
         case '7d':
-            filtered = bans.filter(b => new Date(b.timestamp || b.created_at) >= d7);
+            filtered = bans.filter(b => parseUTC(b.timestamp || b.created_at) >= d7);
             break;
         case 'auto':
             filtered = bans.filter(b => {
