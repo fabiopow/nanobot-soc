@@ -1,5 +1,25 @@
 version: '3.8'
 services:
+
+  falco:
+    image: falcosecurity/falco:latest
+    container_name: nanobot-falco
+    restart: unless-stopped
+    privileged: true
+    pid: host
+    network_mode: host
+    volumes:
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+      - /dev:/host/dev:ro
+      - /etc:/host/etc:ro
+      - /var/run/docker.sock:/host/var/run/docker.sock:ro
+      - /var/log/falco:/var/log/falco
+      - ./config/falco/falco.yaml:/etc/falco/falco.yaml:ro
+    environment:
+      - TZ=Europe/Rome
+    command: ["/usr/bin/falco", "-c", "/etc/falco/falco.yaml"]
+
   nanobot-web:
     build: .
     container_name: nanobot-web
@@ -8,6 +28,7 @@ services:
     volumes:
     - .:/opt/nanobot
     - /var/log/suricata:/var/log/suricata:ro
+    - /var/log/falco:/var/log/falco:ro
     - /opt/nanobot/data:/opt/nanobot/data
     - /opt/nanobot/logs:/opt/nanobot/logs
     env_file: .env
@@ -20,6 +41,7 @@ services:
     volumes:
     - .:/opt/nanobot
     - /var/log/suricata:/var/log/suricata:ro
+    - /var/log/falco:/var/log/falco:ro
     - /opt/nanobot/data:/opt/nanobot/data
     - /opt/nanobot/logs:/opt/nanobot/logs
     - /var/log/journal:/var/log/journal:ro
@@ -62,6 +84,7 @@ services:
     volumes:
     - .:/opt/nanobot
     - /var/log/suricata:/var/log/suricata:ro
+    - /var/log/falco:/var/log/falco:ro
     - /opt/nanobot/data:/opt/nanobot/data
     - /opt/nanobot/logs:/opt/nanobot/logs
     env_file: .env
@@ -111,6 +134,7 @@ services:
     - .:/opt/nanobot
     - ./crontab:/etc/cron.d/nanobot:ro
     - /var/log/suricata:/var/log/suricata:ro
+    - /var/log/falco:/var/log/falco:ro
     - /opt/nanobot/data:/opt/nanobot/data
     - /opt/nanobot/logs:/opt/nanobot/logs
     env_file: .env

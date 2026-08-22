@@ -348,75 +348,112 @@ async def api_detection_sources():
     cached = _cached("detection_sources", ttl=30)
     if cached:
         return cached
-    
-    # Prova a leggere file status (generato da script host)
-    status_file = Path("data/detection_status.json")
-    if status_file.exists():
-        try:
-            import json
-            with open(status_file, 'r') as f:
-                data = json.load(f)
-            # Rimuovi timestamp dal response
-            data.pop('timestamp', None)
-            return _store("detection_sources", data)
-        except Exception as e:
-            pass  # Fallback a subprocess
-    
-    # Fallback: subprocess dirette (se eseguito da sistema, non Docker)
+
+    # Struttura base di default
     data = {
         "suricata": {"status": "unknown", "alerts_24h": 0, "top_signatures": []},
         "falco": {"status": "unknown", "events_24h": 0},
         "wazuh": {"status": "unknown", "alerts_24h": 0}
     }
-    
-    # 1. Suricata
+
+    # ── 1. Prova a leggere file status (generato da script host ogni 30s) ──
+    # Il file contiene dati CORRETTI per Suricata e Wazuh,
+    # ma Falco è spesso sbagliato (lo script non sa del container Docker)
+    status_file = Path("data/detection_status.json")
+    if status_file.exists():
+        try:
+            import json as _json
+            with open(status_file, 'r') as f:
+                static = _json.load(f)
+            static.pop('timestamp', None)
+            # Usa i dati statici per Suricata e Wazuh (sono affidabili)
+            if 'suricata' in static:
+                data['suricata'] = static['suricata']
+            if 'wazuh' in static:
+                data['wazuh'] = static['wazuh']
+        except Exception:
+            pass
+
+    # ── 2. Suricata: parsing diretto SOLO se il file statico non ha dati ──
+    if data['suricata'].get('status') == 'unknown':
+        try:
+            import json
+            from datetime import datetime, timedelta
+            eve_path = Path("/var/log/suricata/eve.json")
+            if eve_path.exists():
+                data["suricata"]["status"] = "active"
+                yesterday = datetime.utcnow() - timedelta(hours=24)
+                alert_count = 0
+                signatures = {}
+                with open(eve_path, 'r') as f:
+                    for line in f:
+                        try:
+                            event = json.loads(line)
+                            if event.get("event_type") == "alert":
+                                ts = event.get("timestamp", "")
+                                if ts:
+                                    event_time = datetime.fromisoformat(ts.replace('Z', '+00:00').replace('+00:00', ''))
+                                    if event_time > yesterday:
+                                        alert_count += 1
+                                        sig = event.get("alert", {}).get("signature", "Unknown")
+                                        signatures[sig] = signatures.get(sig, 0) + 1
+                        except:
+                            continue
+                data["suricata"]["alerts_24h"] = alert_count
+                top_sigs = sorted(signatures.items(), key=lambda x: x[1], reverse=True)[:5]
+                data["suricata"]["top_signatures"] = [{"name": s, "count": c} for s, c in top_sigs]
+        except Exception as e:
+            data["suricata"]["status"] = f"error: {str(e)}"
+
+    # ── 3. Falco: SEMPRE parsing diretto (il file statico non sa del container) ──
     try:
         import json
-        eve_path = Path("/var/log/suricata/eve.json")
-        if eve_path.exists():
-            data["suricata"]["status"] = "active"
+        falco_log = Path("/var/log/falco/alerts.json")
+        if falco_log.exists() and falco_log.stat().st_size > 0:
+            data["falco"]["status"] = "active"
+            from datetime import datetime, timedelta
             yesterday = datetime.utcnow() - timedelta(hours=24)
-            alert_count = 0
-            signatures = {}
-            with open(eve_path, 'r') as f:
-                for line in f:
-                    try:
-                        event = json.loads(line)
-                        if event.get("event_type") == "alert":
-                            ts = event.get("timestamp", "")
+            event_count = 0
+            try:
+                with open(falco_log, 'r') as f:
+                    for line in f:
+                        line = line.strip()
+                        if not line:
+                            continue
+                        try:
+                            evt = json.loads(line)
+                            ts = evt.get("time", "")
                             if ts:
-                                event_time = datetime.fromisoformat(ts.replace('Z', '+00:00').replace('+00:00', ''))
+                                ts_clean = ts.replace('Z', '+00:00').replace('+00:00', '')
+                                event_time = datetime.fromisoformat(ts_clean)
                                 if event_time > yesterday:
-                                    alert_count += 1
-                                    sig = event.get("alert", {}).get("signature", "Unknown")
-                                    signatures[sig] = signatures.get(sig, 0) + 1
-                    except:
-                        continue
-            data["suricata"]["alerts_24h"] = alert_count
-            top_sigs = sorted(signatures.items(), key=lambda x: x[1], reverse=True)[:5]
-            data["suricata"]["top_signatures"] = [{"name": s, "count": c} for s, c in top_sigs]
-    except Exception as e:
-        data["suricata"]["status"] = f"error: {str(e)}"
-    
-    # 2. Falco
-    try:
-        import subprocess
-        result = subprocess.run(['pgrep', '-f', 'falco'], capture_output=True, timeout=2)
-        data["falco"]["status"] = "active" if result.returncode == 0 else "inactive"
-    except:
+                                    event_count += 1
+                        except:
+                            continue
+            except:
+                pass
+            data["falco"]["events_24h"] = event_count
+        else:
+            # Fallback: verifica processo (modalità systemd)
+            import subprocess
+            try:
+                result = subprocess.run(['pgrep', '-f', 'falco'], capture_output=True, timeout=2)
+                data["falco"]["status"] = "active" if result.returncode == 0 else "inactive"
+            except:
+                data["falco"]["status"] = "inactive"
+    except Exception:
         data["falco"]["status"] = "unknown"
-    
-    # 3. Wazuh
-    try:
-        import subprocess
-        result = subprocess.run(['systemctl', 'is-active', 'wazuh-agent'], capture_output=True, timeout=2)
-        data["wazuh"]["status"] = "active" if result.returncode == 0 else "inactive"
-    except:
-        data["wazuh"]["status"] = "unknown"
-    
+
+    # ── 4. Wazuh: parsing diretto SOLO se il file statico non ha dati ──
+    if data['wazuh'].get('status') == 'unknown':
+        try:
+            import subprocess
+            result = subprocess.run(['systemctl', 'is-active', 'wazuh-agent'], capture_output=True, timeout=2)
+            data["wazuh"]["status"] = "active" if result.returncode == 0 else "inactive"
+        except:
+            data["wazuh"]["status"] = "unknown"
+
     return _store("detection_sources", data)
-
-
 # ============================================================
 # SERVER-SENT EVENTS (SSE) PER REAL-TIME
 # ============================================================

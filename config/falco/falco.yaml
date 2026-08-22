@@ -1,0 +1,43 @@
+# Config Falco v0.44.1 per Nanobot SOC
+
+# Plugin obbligatorio in Falco 0.44+ (monitoraggio container)
+load_plugins:
+  - container
+
+plugins:
+  - name: container
+    library_path: libcontainer.so
+
+# Regole
+rules_files:
+  - /etc/falco/falco_rules.yaml
+
+# Output JSON
+json_output: true
+json_include_output_property: true
+json_include_output_fields_property: true
+
+# ABILITO ENTRAMBI GLI OUTPUT
+stdout_output:
+  enabled: true
+
+file_output:
+  enabled: true
+  keep_alive: false
+  filename: /var/log/falco/alerts.json
+
+syslog_output:
+  enabled: false
+
+http_output:
+  enabled: false
+
+# Logging
+log_level: info
+log_stderr: true
+log_syslog: false
+buffered_outputs: false
+
+# Engine eBPF
+engine:
+  kind: modern_ebpf
