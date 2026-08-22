@@ -204,6 +204,27 @@
         background: #388bfd;
     }
 
+
+    /* === CARD CLICCABILI + MODAL === */
+    .rasp-stat-card { cursor: pointer; transition: all 0.2s ease; position: relative; }
+    .rasp-stat-card:hover { transform: translateY(-2px); box-shadow: 0 4px 12px rgba(0, 255, 136, 0.2); border-color: #58a6ff !important; }
+    .rasp-stat-card::after { content: "🔍"; position: absolute; top: 8px; right: 10px; font-size: 0.8em; opacity: 0; transition: opacity 0.2s; }
+    .rasp-stat-card:hover::after { opacity: 0.6; }
+    .ban-modal-overlay { display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.8); z-index: 10000; justify-content: center; align-items: center; }
+    .ban-modal-overlay.active { display: flex; }
+    .ban-modal { background: #161b22; border: 1px solid #30363d; border-radius: 12px; width: 90%; max-width: 900px; max-height: 85vh; display: flex; flex-direction: column; }
+    .ban-modal-header { padding: 16px 20px; border-bottom: 1px solid #30363d; display: flex; justify-content: space-between; align-items: center; }
+    .ban-modal-title { font-size: 1.3em; font-weight: bold; color: #f0f6fc; margin: 0; }
+    .ban-modal-close { background: transparent; border: none; color: #8b949e; font-size: 1.5em; cursor: pointer; padding: 0 8px; }
+    .ban-modal-close:hover { color: #f0f6fc; }
+    .ban-modal-body { padding: 20px; overflow-y: auto; flex: 1; }
+    .ban-table { width: 100%; border-collapse: collapse; font-size: 0.85em; }
+    .ban-table th { background: #0d1117; color: #8b949e; padding: 8px 10px; text-align: left; border-bottom: 1px solid #30363d; position: sticky; top: 0; }
+    .ban-table td { padding: 8px 10px; border-bottom: 1px solid #21262d; color: #c9d1d9; }
+    .ban-table tr:hover td { background: rgba(88, 166, 255, 0.05); }
+    .ban-status-active { color: #3fb950; font-weight: bold; }
+    .ban-status-inactive { color: #8b949e; }
+
 </style>
 
 <div class="rasp-container">
@@ -218,27 +239,27 @@
 
     <!-- Stats Cards -->
     <div class="rasp-stats" id="stats-cards">
-        <div class="rasp-stat-card">
+        <div class="rasp-stat-card" onclick='showBanModal("active")'>
             <div class="rasp-stat-label">🔒 Ban Attivi</div>
             <div class="rasp-stat-value" id="stat-active">-</div>
         </div>
-        <div class="rasp-stat-card" style="border-left-color: #3fb950;">
+        <div class="rasp-stat-card" onclick='showBanModal("removed")' style="border-left-color: #3fb950;">
             <div class="rasp-stat-label">🔓 Rimossi</div>
             <div class="rasp-stat-value" id="stat-inactive">-</div>
         </div>
-        <div class="rasp-stat-card" style="border-left-color: #d29922;">
+        <div class="rasp-stat-card" onclick='showBanModal("24h")' style="border-left-color: #d29922;">
             <div class="rasp-stat-label">⏱️ Ultime 24h</div>
             <div class="rasp-stat-value" id="stat-24h">-</div>
         </div>
-        <div class="rasp-stat-card" style="border-left-color: #58a6ff;">
+        <div class="rasp-stat-card" onclick='showBanModal("7d")' style="border-left-color: #58a6ff;">
             <div class="rasp-stat-label">📅 Ultimi 7 Giorni</div>
             <div class="rasp-stat-value" id="stat-7d">-</div>
         </div>
-        <div class="rasp-stat-card" style="border-left-color: #bc8cff;">
+        <div class="rasp-stat-card" onclick='showBanModal("auto")' style="border-left-color: #bc8cff;">
             <div class="rasp-stat-label">🤖 Automatici</div>
             <div class="rasp-stat-value" id="stat-auto">-</div>
         </div>
-        <div class="rasp-stat-card" style="border-left-color: #f778ba;">
+        <div class="rasp-stat-card" onclick='showBanModal("manual")' style="border-left-color: #f778ba;">
             <div class="rasp-stat-label">👤 Manuali</div>
             <div class="rasp-stat-value" id="stat-manual">-</div>
         </div>
@@ -800,9 +821,14 @@
                 const userIpData = await userIpResp.json();
                 const userIp = userIpData.ip;
                 
-                const geoResp = await fetch(`https://ipapi.co/${userIp}/json/`);
+                const geoResp = await fetch(`https://ipwho.is/${userIp}`);
                 const geoData = await geoResp.json();
                 
+                if (!geoData.success) {
+                    throw new Error('Geolocalizzazione fallita: ' + (geoData.message || 'Unknown error'));
+                }
+                
+                console.log("📍 Geolocation data:", geoData);
                 if (geoData.latitude && geoData.longitude) {
                     const userLatLng = [geoData.latitude, geoData.longitude];
                     const userIcon = L.divIcon({
@@ -811,6 +837,7 @@
                         iconAnchor: [10, 10]
                     });
                     
+                    window.userLatLng = userLatLng;
                     const userMarker = L.marker(userLatLng, {icon: userIcon}).addTo(raspMap);
                     userMarker.bindPopup(`
                         <div class="map-popup-title">📍 La tua posizione</div>
@@ -821,19 +848,11 @@
                     `);
                     mapMarkers.push(userMarker);
                     
-                    // Linee di correlazione
-                    console.log("📏 Drawing correlation lines to", data.markers.length, "bans");
-                    data.markers.forEach(banMarker => {
-                        const line = L.polyline([userLatLng, [banMarker.lat, banMarker.lon]], {
-                            className: 'correlation-line',
-                            weight: 1.5,
-                            opacity: 0.4
-                        }).addTo(raspMap);
-                        mapMarkers.push(line);
-                    });
+                    console.log("📏 Linee di correlazione verranno disegnate dopo i marker");
                 }
             } catch (e) {
                 console.warn('Impossibile geolocalizzare IP utente:', e);
+                console.warn('Le linee di correlazione non saranno disegnate');
             }
             
             data.markers.forEach(marker => {
@@ -875,6 +894,21 @@
                 leafletMarker.bindPopup(popupContent);
                 mapMarkers.push(leafletMarker);
             });
+
+            // Linee di correlazione (disegnate DOPO i marker per essere sopra)
+            if (window.userLatLng && data.markers.length > 0) {
+                console.log("📏 Drawing correlation lines to", data.markers.length, "bans");
+                data.markers.forEach(banMarker => {
+                    if (banMarker.lat && banMarker.lon) {
+                        const line = L.polyline([window.userLatLng, [banMarker.lat, banMarker.lon]], {
+                            className: 'correlation-line',
+                            weight: 2,
+                            opacity: 0.7
+                        }).addTo(raspMap);
+                        mapMarkers.push(line);
+                    }
+                });
+            }
             
             // Aggiorna counter
             document.getElementById('map-marker-count').textContent = data.total;
@@ -1023,5 +1057,127 @@
     // Connetti SSE all'avvio
     connectSSE();
 
+
+// ============================================================
+// MODAL BAN DETAILS (nomi univoci: modalBansData)
+// ============================================================
+let modalBansData = null;
+let modalBansTime = 0;
+
+async function loadBansForModal() {
+    const now = Date.now();
+    if (modalBansData && (now - modalBansTime) < 30000) return modalBansData;
+    try {
+        const resp = await fetch('/api/bans');
+        modalBansData = await resp.json();
+        modalBansTime = now;
+        return modalBansData;
+    } catch (e) {
+        console.error('Errore fetch bans:', e);
+        return [];
+    }
+}
+
+async function showBanModal(filter) {
+    document.getElementById('banModalOverlay').classList.add('active');
+    const tbody = document.getElementById('banModalTbody');
+    const title = document.getElementById('banModalTitle');
+    tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;color:#8b949e;">Caricamento...</td></tr>';
+    
+    const titles = {
+        'active': '🔒 Ban Attivi',
+        'removed': '🔓 Ban Rimossi',
+        '24h': '⏱️ Ban Ultime 24h',
+        '7d': '📅 Ban Ultimi 7 Giorni',
+        'auto': '🤖 Ban Automatici',
+        'manual': '👤 Ban Manuali'
+    };
+    title.textContent = titles[filter] || 'Ban';
+    
+    let data = await loadBansForModal();
+    let bans = Array.isArray(data) ? data : (data.bans || []);
+    
+    const now = new Date();
+    const h24 = new Date(now - 24*3600*1000);
+    const d7 = new Date(now - 7*24*3600*1000);
+    
+    let filtered = [];
+    switch(filter) {
+        case 'active':
+            filtered = bans.filter(b => b.status === 'ACTIVE' || b.active === true);
+            break;
+        case 'removed':
+            filtered = bans.filter(b => b.status === 'INACTIVE' || b.active === false);
+            break;
+        case '24h':
+            filtered = bans.filter(b => new Date(b.timestamp || b.created_at) >= h24);
+            break;
+        case '7d':
+            filtered = bans.filter(b => new Date(b.timestamp || b.created_at) >= d7);
+            break;
+        case 'auto':
+            filtered = bans.filter(b => {
+                const r = (b.reason || '').toLowerCase();
+                return r.includes('rasp') || r.includes('auto') || r.includes('crowdsec');
+            });
+            break;
+        case 'manual':
+            filtered = bans.filter(b => {
+                const r = (b.reason || '').toLowerCase();
+                return r.includes('manual');
+            });
+            break;
+    }
+    
+    if (filtered.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;color:#8b949e;padding:20px;">Nessun ban trovato</td></tr>';
+        return;
+    }
+    
+    tbody.innerHTML = filtered.slice(0, 100).map(b => {
+        const isActive = b.status === 'ACTIVE' || b.active === true;
+        return `<tr>
+            <td><code>${b.ip}</code></td>
+            <td><span class="${isActive?'ban-status-active':'ban-status-inactive'}">${isActive?'● ATTIVO':'○ RIMOSSO'}</span></td>
+            <td>${b.reason || '-'}</td>
+            <td>${b.timestamp || b.created_at || '-'}</td>
+        </tr>`;
+    }).join('');
+}
+
+function closeBanModal() {
+    document.getElementById('banModalOverlay').classList.remove('active');
+}
+
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeBanModal(); });
+
 </script>
+
+<!-- Modal Ban Details -->
+<div class="ban-modal-overlay" id="banModalOverlay" onclick="if(event.target===this)closeBanModal()">
+    <div class="ban-modal">
+        <div class="ban-modal-header">
+            <h3 class="ban-modal-title" id="banModalTitle">Dettagli Ban</h3>
+            <button class="ban-modal-close" onclick="closeBanModal()">&times;</button>
+        </div>
+        <div class="ban-modal-body">
+            <div style="overflow-x:auto;">
+                <table class="ban-table">
+                    <thead>
+                        <tr>
+                            <th>IP</th>
+                            <th>Status</th>
+                            <th>Reason</th>
+                            <th>Timestamp</th>
+                        </tr>
+                    </thead>
+                    <tbody id="banModalTbody">
+                        <tr><td colspan="4" style="text-align:center;color:#8b949e;">Caricamento...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
 {% endblock %}
