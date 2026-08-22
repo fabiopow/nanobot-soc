@@ -127,9 +127,14 @@ def process_pending_autobans():
         if now >= execute_at:
             # Filtra i parametri non accettati da ban_ip()
             ban_kwargs = entry.get("ban_kwargs", {})
-            # Rimuovi parametri che ban_ip() non accetta
-            ban_kwargs.pop('score', None)
-            ban_kwargs.pop('campaign_id', None)
+            # Filtro robusto: mantieni SOLO i parametri accettati da ban_ip()
+            # (evita TypeError per qualsiasi parametro extra aggiunto dai moduli upstream)
+            import inspect as _inspect
+            _allowed = set(_inspect.signature(ban_ip).parameters.keys()) - {'ip', 'reason', 'source'}
+            _dropped = {k: v for k, v in ban_kwargs.items() if k not in _allowed}
+            if _dropped:
+                logging.debug(f"[PENDING_AUTOBAN] {ip}: filtrati parametri non supportati: {list(_dropped.keys())}")
+            ban_kwargs = {k: v for k, v in ban_kwargs.items() if k in _allowed}
             
             result = ban_ip(
                 ip=ip,

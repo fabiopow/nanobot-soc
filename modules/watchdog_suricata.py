@@ -72,7 +72,7 @@ def _detect_sensor_state(size, mtime, now):
 # ---------------------------------------------------------
 def _detect_system_state():
     try:
-        if os.path.exists(EVE_PATH) and not os.access(EVE_PATH, os.W_OK):
+        if os.path.exists(EVE_PATH) and not os.access(EVE_PATH, os.R_OK):
             return SystemState.PERM_ISSUE
 
         st = os.statvfs("/")
