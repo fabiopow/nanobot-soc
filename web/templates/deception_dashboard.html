@@ -1,3 +1,159 @@
+
+<style>
+/* Correlation Badges */
+.correlation-cell { text-align: center; }
+.badge {
+    display: inline-block;
+    padding: 4px 8px;
+    border-radius: 4px;
+    font-size: 0.85em;
+    font-weight: 600;
+}
+.badge-loading { background: #6b7280; color: white; }
+.badge-success { background: #10b981; color: white; }
+.badge-warning { background: #f59e0b; color: white; }
+.badge-danger { background: #ef4444; color: white; }
+
+/* Correlation Modal */
+.modal-overlay {
+    position: fixed;
+    top: 0; left: 0; right: 0; bottom: 0;
+    background: rgba(0, 0, 0, 0.7);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 10000;
+}
+.modal-content {
+    background: #1f2937;
+    border-radius: 8px;
+    padding: 24px;
+    max-width: 600px;
+    width: 90%;
+    max-height: 80vh;
+    overflow-y: auto;
+}
+.modal-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 20px;
+}
+.modal-close {
+    background: none;
+    border: none;
+    font-size: 24px;
+    color: #9ca3af;
+    cursor: pointer;
+}
+.correlation-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+}
+.correlation-item {
+    padding: 12px;
+    background: rgba(255, 255, 255, 0.05);
+    border-radius: 6px;
+}
+.risk-score {
+    display: inline-block;
+    padding: 4px 12px;
+    border-radius: 4px;
+    font-weight: 600;
+    margin-left: 8px;
+}
+.risk-high { background: #ef4444; color: white; }
+.risk-medium { background: #f59e0b; color: white; }
+.risk-low { background: #10b981; color: white; }
+.kill-chain-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 8px;
+}
+.mitre-tag {
+    background: #3b82f6;
+    color: white;
+    padding: 4px 8px;
+    border-radius: 4px;
+    font-size: 0.8em;
+    font-family: monospace;
+}
+
+/* ============================================
+   CORRELATION BADGES & MODAL (FASE 2)
+   ============================================ */
+.correlation-cell { text-align: center; }
+.badge {
+    display: inline-block;
+    padding: 4px 8px;
+    border-radius: 4px;
+    font-size: 0.85em;
+    font-weight: 600;
+    cursor: pointer;
+}
+.badge-loading { background: #6b7280; color: white; }
+.badge-success { background: #10b981; color: white; }
+.badge-warning { background: #f59e0b; color: white; }
+.badge-danger { background: #ef4444; color: white; }
+
+.correlation-modal {
+    position: fixed;
+    top: 0; left: 0; right: 0; bottom: 0;
+    background: rgba(0, 0, 0, 0.8);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 10000;
+}
+.correlation-modal-content {
+    background: #1f2937;
+    border-radius: 8px;
+    padding: 24px;
+    max-width: 700px;
+    width: 90%;
+    max-height: 80vh;
+    overflow-y: auto;
+}
+.correlation-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    margin-top: 16px;
+}
+.correlation-item {
+    padding: 12px;
+    background: rgba(255, 255, 255, 0.05);
+    border-radius: 6px;
+}
+.risk-score {
+    display: inline-block;
+    padding: 4px 12px;
+    border-radius: 4px;
+    font-weight: 600;
+    margin-left: 8px;
+}
+.risk-high { background: #ef4444; color: white; }
+.risk-medium { background: #f59e0b; color: white; }
+.risk-low { background: #10b981; color: white; }
+.kill-chain-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 8px;
+}
+.mitre-tag {
+    background: #3b82f6;
+    color: white;
+    padding: 4px 8px;
+    border-radius: 4px;
+    font-size: 0.8em;
+    font-family: monospace;
+}
+
+</style>
+
 {% extends "base.html" %}
 
 {% block content %}
@@ -270,6 +426,69 @@
         border-color: #d29922;
         font-weight: 600;
     }
+    
+    .triggered-token-card {
+        background: #0d1117;
+        border: 1px solid #30363d;
+        border-left: 4px solid #f85149;
+        border-radius: 8px;
+        padding: 20px;
+        margin-bottom: 15px;
+    }
+    .triggered-token-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 15px;
+    }
+    .triggered-token-id {
+        font-family: 'Courier New', monospace;
+        color: #58a6ff;
+        font-size: 0.9em;
+    }
+    .triggered-token-type {
+        background: rgba(248, 81, 73, 0.2);
+        color: #f85149;
+        padding: 4px 12px;
+        border-radius: 12px;
+        font-size: 0.8em;
+        font-weight: 600;
+        text-transform: uppercase;
+    }
+    .triggered-hits-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 0.85em;
+    }
+    .triggered-hits-table th {
+        background: #161b22;
+        padding: 8px;
+        text-align: left;
+        color: #8b949e;
+        font-size: 0.75em;
+        text-transform: uppercase;
+    }
+    .triggered-hits-table td {
+        padding: 8px;
+        border-bottom: 1px solid #21262d;
+    }
+    
+    @keyframes pulse {
+        0%, 100% { opacity: 1; }
+        50% { opacity: 0.3; }
+    }
+    .feed-item {
+        padding: 8px;
+        border-left: 3px solid #f85149;
+        background: #0d1117;
+        margin-bottom: 8px;
+        border-radius: 4px;
+        animation: slideIn 0.3s ease-out;
+    }
+    @keyframes slideIn {
+        from { transform: translateX(100%); opacity: 0; }
+        to { transform: translateX(0); opacity: 1; }
+    }
     .empty-state-icon { font-size: 3em; margin-bottom: 12px; opacity: 0.5; }
     
     .attacker-row {
@@ -335,6 +554,78 @@
         font-size: 0.9em;
     }
     .port-tag button:hover { color: #f85149; }
+
+/* ============================================
+   CORRELATION BADGES & MODAL (FASE 2)
+   ============================================ */
+.correlation-cell { text-align: center; }
+.badge {
+    display: inline-block;
+    padding: 4px 8px;
+    border-radius: 4px;
+    font-size: 0.85em;
+    font-weight: 600;
+    cursor: pointer;
+}
+.badge-loading { background: #6b7280; color: white; }
+.badge-success { background: #10b981; color: white; }
+.badge-warning { background: #f59e0b; color: white; }
+.badge-danger { background: #ef4444; color: white; }
+
+.correlation-modal {
+    position: fixed;
+    top: 0; left: 0; right: 0; bottom: 0;
+    background: rgba(0, 0, 0, 0.8);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 10000;
+}
+.correlation-modal-content {
+    background: #1f2937;
+    border-radius: 8px;
+    padding: 24px;
+    max-width: 700px;
+    width: 90%;
+    max-height: 80vh;
+    overflow-y: auto;
+}
+.correlation-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    margin-top: 16px;
+}
+.correlation-item {
+    padding: 12px;
+    background: rgba(255, 255, 255, 0.05);
+    border-radius: 6px;
+}
+.risk-score {
+    display: inline-block;
+    padding: 4px 12px;
+    border-radius: 4px;
+    font-weight: 600;
+    margin-left: 8px;
+}
+.risk-high { background: #ef4444; color: white; }
+.risk-medium { background: #f59e0b; color: white; }
+.risk-low { background: #10b981; color: white; }
+.kill-chain-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 8px;
+}
+.mitre-tag {
+    background: #3b82f6;
+    color: white;
+    padding: 4px 8px;
+    border-radius: 4px;
+    font-size: 0.8em;
+    font-family: monospace;
+}
+
 </style>
 
 <div class="deception-container">
@@ -348,6 +639,7 @@
         <button class="tab" onclick="switchTab('honeyports')">🚪 Honey Ports</button>
         <button class="tab" onclick="switchTab('fakehttp')">🌐 Fake HTTP</button>
         <button class="tab" onclick="switchTab('fakedns')">🔍 Fake DNS</button>
+        <button class="tab" onclick="switchTab('triggered')">🚨 Triggered Tokens</button>
     </div>
 
     <!-- OVERVIEW TAB -->
@@ -607,7 +899,48 @@
             </table>
         </div>
     </div>
+
+    <!-- TRIGGERED TOKENS TAB -->
+    <div id="triggered-tab" class="tab-content">
+        <div class="stats-grid">
+            <div class="stat-card" style="border-left-color: #f85149;">
+                <div class="stat-label">Tokens Triggered</div>
+                <div class="stat-value" id="triggered-count">0</div>
+            </div>
+            <div class="stat-card" style="border-left-color: #f85149;">
+                <div class="stat-label">Total Hits</div>
+                <div class="stat-value" id="triggered-hits">0</div>
+            </div>
+        </div>
+        
+        <div class="section">
+            <div class="section-title">🚨 Triggered Tokens (Audit Log)</div>
+            <div style="margin-bottom: 15px; color: #8b949e; font-size: 0.9em;">
+                Token che sono stati effettivamente usati da attaccanti. Ogni hit indica un tentativo di lateral movement o credential theft.
+            </div>
+            <div id="triggered-tokens-list">
+                <div class="empty-state">Caricamento...</div>
+            </div>
+        </div>
+    </div>
+
 </div>
+
+
+    <!-- REAL-TIME FEED (mostrato in tutti i tab) -->
+    <div id="realtime-feed" style="position: fixed; bottom: 20px; right: 20px; width: 350px; max-height: 400px; overflow-y: auto; background: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 15px; box-shadow: 0 4px 12px rgba(0,0,0,0.5); z-index: 999; display: none;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+            <div style="color: #f85149; font-weight: bold; font-size: 0.9em;">🚨 Live Feed</div>
+            <button onclick="document.getElementById('realtime-feed').style.display='none'" style="background: none; border: none; color: #8b949e; cursor: pointer; font-size: 1.2em;">×</button>
+        </div>
+        <div id="feed-content" style="font-size: 0.85em;">
+            <div style="color: #8b949e; text-align: center;">In attesa di eventi...</div>
+        </div>
+    </div>
+    
+    <button onclick="document.getElementById('realtime-feed').style.display='block'" style="position: fixed; bottom: 20px; right: 20px; padding: 10px 16px; background: #f85149; color: white; border: none; border-radius: 20px; cursor: pointer; font-weight: 600; box-shadow: 0 2px 8px rgba(248, 81, 73, 0.4); z-index: 998;">
+        📡 Live Feed
+    </button>
 
 <!-- Token Details Modal -->
 <div id="token-modal" class="modal">
@@ -634,6 +967,7 @@
         if (tabName === 'honeyports') { loadHoneyPorts(); }
         if (tabName === 'fakehttp') { loadFakeHTTP(); }
         if (tabName === 'fakedns') { loadFakeDNS(); }
+        if (tabName === 'triggered') { loadTriggeredTokens(); }
     }
 
     // Overview
@@ -691,6 +1025,7 @@
                     <td>${new Date(token.created_at).toLocaleString('it-IT')}</td>
                     <td><span class="status-badge status-${token.status}">${token.status}</span></td>
                     <td>${token.triggered_by ? `<code style="color: #f85149;">${token.triggered_by}</code>` : '-'}</td>
+                    <td data-ip="${token.triggered_by}"><span class="correlation-badge badge-loading">⏳</span></td>
                     <td>
                         <button class="btn btn-primary btn-sm" onclick="viewToken('${token.id}')" title="Mostra dettagli">👁️</button>
                         <button class="btn btn-sm" style="background: #58a6ff; color: white;" onclick="regenerateToken('${token.id}', '${token.type}')" title="Rigenera token">🔄</button>
@@ -1325,6 +1660,444 @@
         body.innerHTML = content;
         modal.classList.add('active');
     };
+
+
+
+    // ============================================================
+    // TRIGGERED TOKENS
+    // ============================================================
+    
+    async function loadTriggeredTokens() {
+        try {
+            const response = await fetch('/api/deception/triggered?limit=50');
+            const data = await response.json();
+            
+            document.getElementById('triggered-count').textContent = data.total;
+            const totalHits = data.triggered_tokens.reduce((sum, t) => sum + t.hits_count, 0);
+            document.getElementById('triggered-hits').textContent = totalHits;
+            
+            const list = document.getElementById('triggered-tokens-list');
+            
+            if (data.triggered_tokens.length === 0) {
+                list.innerHTML = '<div class="empty-state"><div class="empty-state-icon">✅</div>Nessun token è stato ancora triggered. Questo è un buon segno!</div>';
+                return;
+            }
+            
+            list.innerHTML = data.triggered_tokens.map(token => {
+                const hitsTable = token.hits.length > 0 ? `
+                    <table class="triggered-hits-table">
+                        <thead>
+                            <tr>
+                                <th>Timestamp</th>
+                                <th>Source IP</th>
+                                <th>Geo</th>
+                                <th>Endpoint</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            ${token.hits.slice(0, 5).map(hit => `
+                                <tr>
+                                    <td>${new Date(hit.timestamp).toLocaleString('it-IT')}</td>
+                                    <td><code style="color: #f85149;">${hit.src_ip}</code></td>
+                                    <td>${hit.geo || 'Unknown'}</td>
+                                    <td><code style="font-size: 0.8em;">${hit.endpoint}</code></td>
+                                </tr>
+                            `).join('')}
+                        </tbody>
+                    </table>
+                    ${token.hits.length > 5 ? `<div style="text-align: center; color: #8b949e; margin-top: 10px; font-size: 0.85em;">+ ${token.hits.length - 5} altri hits</div>` : ''}
+                ` : '<div style="color: #8b949e; font-size: 0.9em;">Nessun hit registrato</div>';
+                
+                return `
+                    <div class="triggered-token-card">
+                        <div class="triggered-token-header">
+                            <div>
+                                <div class="triggered-token-id">${token.id}</div>
+                                <div style="color: #8b949e; font-size: 0.85em; margin-top: 4px;">
+                                    Creato: ${new Date(token.created_at).toLocaleString('it-IT')}
+                                </div>
+                            </div>
+                            <div style="text-align: right;">
+                                <span class="triggered-token-type">${token.type}</span>
+                                <div style="color: #f85149; font-size: 1.2em; font-weight: bold; margin-top: 5px;">
+                                    ${token.hits_count} hit${token.hits_count !== 1 ? 's' : ''}
+                                </div>
+                            </div>
+                        </div>
+                        <div style="margin-top: 10px;">
+                            <div style="color: #8b949e; font-size: 0.85em; margin-bottom: 8px;">
+                                <strong>Primo trigger:</strong> ${new Date(token.triggered_at).toLocaleString('it-IT')} da <code style="color: #f85149;">${token.triggered_by}</code>
+                            </div>
+                            ${hitsTable}
+                        </div>
+                    </div>
+                `;
+            }).join('');
+            
+        } catch (error) {
+            console.error('Error loading triggered tokens:', error);
+        }
+    }
+
+
+
+    // ============================================================
+    // SSE REAL-TIME FEED
+    // ============================================================
+    
+    function connectSSE() {
+        const eventSource = new EventSource('/api/deception/sse');
+        
+        eventSource.onmessage = function(event) {
+            try {
+                const data = JSON.parse(event.data);
+                
+                if (data.error) {
+                    console.error('SSE error:', data.error);
+                    return;
+                }
+                
+                if (data.hits && data.hits.length > 0) {
+                    updateFeed(data.hits);
+                    
+                    // Mostra toast notification per nuovi hits
+                    if (data.hits[0].timestamp === new Date().toISOString().slice(0, 19)) {
+                        showToast('🚨 Canary Token Triggered!', `IP: ${data.hits[0].src_ip}`);
+                    }
+                }
+            } catch (e) {
+                console.error('SSE parse error:', e);
+            }
+        };
+        
+        eventSource.onerror = function() {
+            console.log('SSE disconnected, reconnecting...');
+            setTimeout(connectSSE, 5000);
+        };
+    }
+    
+    function updateFeed(hits) {
+        const feed = document.getElementById('feed-content');
+        
+        feed.innerHTML = hits.map(hit => `
+            <div class="feed-item">
+                <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
+                    <span style="color: #f85149; font-weight: bold;">${hit.token_type.toUpperCase()}</span>
+                    <span style="color: #8b949e; font-size: 0.85em;">${new Date(hit.timestamp).toLocaleTimeString('it-IT')}</span>
+                </div>
+                <div style="color: #c9d1d9; font-size: 0.85em;">
+                    <strong>IP:</strong> <code style="color: #f85149;">${hit.src_ip}</code>
+                </div>
+                <div style="color: #8b949e; font-size: 0.8em; margin-top: 2px;">
+                    ${hit.geo || 'Unknown'} | ${hit.asn || 'Unknown'}
+                </div>
+            </div>
+        `).join('');
+    }
+    
+    function showToast(title, message) {
+        // Browser notification (se permesso)
+        if ('Notification' in window && Notification.permission === 'granted') {
+            new Notification(title, { body: message, icon: '🚨' });
+        }
+        
+        // Toast in-page
+        const toast = document.createElement('div');
+        toast.style.cssText = `
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            background: #f85149;
+            color: white;
+            padding: 15px 20px;
+            border-radius: 8px;
+            box-shadow: 0 4px 12px rgba(248, 81, 73, 0.4);
+            z-index: 10000;
+            animation: slideIn 0.3s ease-out;
+        `;
+        toast.innerHTML = `
+            <div style="font-weight: bold; margin-bottom: 4px;">${title}</div>
+            <div style="font-size: 0.9em;">${message}</div>
+        `;
+        document.body.appendChild(toast);
+        
+        setTimeout(() => toast.remove(), 5000);
+    }
+    
+    // Richiedi permesso notifiche
+    if ('Notification' in window && Notification.permission === 'default') {
+        Notification.requestPermission();
+    }
+    
+    // Avvia SSE connection
+    connectSSE();
+
+
+
+// ============================================================
+// CORRELAZIONE CROSS-MODULO (FASE 2)
+// ============================================================
+
+async function loadCorrelationBadges() {
+    const cells = document.querySelectorAll('.correlation-cell');
+    
+    for (const cell of cells) {
+        const ip = cell.dataset.ip;
+        const badge = cell.querySelector('.badge');
+        
+        if (!ip || ip === 'N/A') {
+            badge.textContent = '❓';
+            badge.title = 'IP non disponibile';
+            continue;
+        }
+        
+        try {
+            const response = await fetch(`/api/deception/correlate/${ip}`);
+            const data = await response.json();
+            
+            // Determina badge in base al risk score
+            let badgeClass = 'badge-success';
+            let badgeText = '✅';
+            let tooltip = `Risk: ${data.risk_score}/100`;
+            
+            if (data.risk_score >= 70) {
+                badgeClass = 'badge-danger';
+                badgeText = '🔴';
+                tooltip = `ALTO RISCHIO: ${data.risk_score}/100`;
+            } else if (data.risk_score >= 40) {
+                badgeClass = 'badge-warning';
+                badgeText = '🟡';
+                tooltip = `RISCHIO MEDIO: ${data.risk_score}/100`;
+            }
+            
+            // Aggiungi dettagli al tooltip
+            if (data.is_banned) {
+                tooltip += ` | 🚫 Bannato (${data.ban_source})`;
+            }
+            if (data.canary_hits > 0) {
+                tooltip += ` | 🍯 ${data.canary_hits} canary hits`;
+            }
+            if (data.rasp_events > 0) {
+                tooltip += ` | 🛡️ ${data.rasp_events} RASP events`;
+            }
+            if (data.kill_chain.length > 0) {
+                tooltip += ` | ⛓️ ${data.kill_chain.join(', ')}`;
+            }
+            
+            badge.className = `badge ${badgeClass}`;
+            badge.textContent = badgeText;
+            badge.title = tooltip;
+            
+            // Aggiungi click handler per mostrare dettagli
+            badge.style.cursor = 'pointer';
+            badge.onclick = () => showCorrelationModal(data);
+            
+        } catch (error) {
+            badge.textContent = '❌';
+            badge.title = 'Errore caricamento correlazione';
+        }
+    }
+}
+
+function showCorrelationModal(data) {
+    const modal = document.createElement('div');
+    modal.className = 'modal-overlay';
+    modal.innerHTML = `
+        <div class="modal-content" style="max-width: 600px;">
+            <div class="modal-header">
+                <h3>📊 Correlation Report: ${data.ip}</h3>
+                <button onclick="this.closest('.modal-overlay').remove()" class="modal-close">×</button>
+            </div>
+            <div class="modal-body">
+                <div class="correlation-grid">
+                    <div class="correlation-item">
+                        <strong>🎯 Risk Score:</strong>
+                        <span class="risk-score risk-${data.risk_score >= 70 ? 'high' : data.risk_score >= 40 ? 'medium' : 'low'}">
+                            ${data.risk_score}/100
+                        </span>
+                    </div>
+                    <div class="correlation-item">
+                        <strong>🚫 Status:</strong>
+                        ${data.is_banned ? `<span class="badge badge-danger">BANNATO (${data.ban_source})</span>` : '<span class="badge badge-success">Attivo</span>'}
+                    </div>
+                    <div class="correlation-item">
+                        <strong>🍯 Canary Hits:</strong>
+                        ${data.canary_hits}
+                    </div>
+                    <div class="correlation-item">
+                        <strong>🛡️ RASP Events:</strong>
+                        ${data.rasp_events}
+                    </div>
+                    <div class="correlation-item" style="grid-column: 1 / -1;">
+                        <strong>⛓️ Kill Chain (MITRE):</strong>
+                        <div class="kill-chain-tags">
+                            ${data.kill_chain.map(t => `<span class="mitre-tag">${t}</span>`).join('')}
+                        </div>
+                    </div>
+                    <div class="correlation-item">
+                        <strong>📅 First Seen:</strong>
+                        ${data.first_seen || 'N/A'}
+                    </div>
+                    <div class="correlation-item">
+                        <strong>📅 Last Seen:</strong>
+                        ${data.last_seen || 'N/A'}
+                    </div>
+                </div>
+                
+                ${data.rasp_details && data.rasp_details.length > 0 ? `
+                    <div style="margin-top: 20px;">
+                        <h4>🛡️ RASP Details</h4>
+                        <div style="max-height: 200px; overflow-y: auto;">
+                            ${data.rasp_details.slice(0, 5).map(d => `
+                                <div style="padding: 8px; border-left: 3px solid #3b82f6; margin-bottom: 8px; background: rgba(59, 130, 246, 0.1);">
+                                    <div style="font-size: 0.85em; color: #8b949e;">${d.timestamp}</div>
+                                    <div>${d.reason}</div>
+                                </div>
+                            `).join('')}
+                        </div>
+                    </div>
+                ` : ''}
+            </div>
+        </div>
+    `;
+    document.body.appendChild(modal);
+}
+
+// Carica badges dopo il render della tabella
+const originalLoadTriggeredTokens = loadTriggeredTokens;
+loadTriggeredTokens = async function() {
+    await originalLoadTriggeredTokens();
+    setTimeout(loadCorrelationBadges, 100);
+};
+
+
+
+
+// ============================================================
+// CORRELAZIONE CROSS-MODULO (FASE 2)
+// ============================================================
+
+async function loadCorrelationBadges() {
+    const cells = document.querySelectorAll('[data-ip]');
+    
+    for (const cell of cells) {
+        const ip = cell.dataset.ip;
+        const badge = cell.querySelector('.correlation-badge');
+        
+        if (!badge || !ip || ip === 'N/A') continue;
+        
+        try {
+            const response = await fetch(`/api/deception/correlate/${ip}`);
+            const data = await response.json();
+            
+            let badgeClass = 'badge-success';
+            let badgeText = '✅';
+            let tooltip = `Risk: ${data.risk_score}/100`;
+            
+            if (data.risk_score >= 70) {
+                badgeClass = 'badge-danger';
+                badgeText = '🔴';
+                tooltip = `ALTO RISCHIO: ${data.risk_score}/100`;
+            } else if (data.risk_score >= 40) {
+                badgeClass = 'badge-warning';
+                badgeText = '🟡';
+                tooltip = `RISCHIO MEDIO: ${data.risk_score}/100`;
+            }
+            
+            if (data.is_banned) {
+                tooltip += ` | 🚫 Bannato (${data.ban_source})`;
+            }
+            if (data.canary_hits > 0) {
+                tooltip += ` | 🍯 ${data.canary_hits} canary`;
+            }
+            if (data.rasp_events > 0) {
+                tooltip += ` | 🛡️ ${data.rasp_events} RASP`;
+            }
+            
+            badge.className = `badge correlation-badge ${badgeClass}`;
+            badge.textContent = badgeText;
+            badge.title = tooltip;
+            badge.onclick = () => showCorrelationModal(data);
+            
+        } catch (error) {
+            badge.textContent = '❌';
+            badge.title = 'Errore caricamento';
+        }
+    }
+}
+
+function showCorrelationModal(data) {
+    const modal = document.createElement('div');
+    modal.className = 'correlation-modal';
+    modal.onclick = (e) => { if (e.target === modal) modal.remove(); };
+    
+    modal.innerHTML = `
+        <div class="correlation-modal-content">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+                <h3 style="margin: 0;">📊 Correlation: ${data.ip}</h3>
+                <button onclick="this.closest('.correlation-modal').remove()" style="background: none; border: none; font-size: 24px; color: #9ca3af; cursor: pointer;">×</button>
+            </div>
+            
+            <div class="correlation-grid">
+                <div class="correlation-item">
+                    <strong>🎯 Risk Score:</strong>
+                    <span class="risk-score risk-${data.risk_score >= 70 ? 'high' : data.risk_score >= 40 ? 'medium' : 'low'}">
+                        ${data.risk_score}/100
+                    </span>
+                </div>
+                <div class="correlation-item">
+                    <strong>🚫 Status:</strong>
+                    ${data.is_banned ? `<span class="badge badge-danger">BANNATO (${data.ban_source})</span>` : '<span class="badge badge-success">Attivo</span>'}
+                </div>
+                <div class="correlation-item">
+                    <strong>🍯 Canary Hits:</strong> ${data.canary_hits}
+                </div>
+                <div class="correlation-item">
+                    <strong>🛡️ RASP Events:</strong> ${data.rasp_events}
+                </div>
+                <div class="correlation-item" style="grid-column: 1 / -1;">
+                    <strong>⛓️ Kill Chain (MITRE):</strong>
+                    <div class="kill-chain-tags">
+                        ${data.kill_chain.length > 0 ? data.kill_chain.map(t => `<span class="mitre-tag">${t}</span>`).join('') : '<em>Nessuna tecnica</em>'}
+                    </div>
+                </div>
+                <div class="correlation-item">
+                    <strong>📅 First Seen:</strong><br>
+                    ${data.first_seen || 'N/A'}
+                </div>
+                <div class="correlation-item">
+                    <strong>📅 Last Seen:</strong><br>
+                    ${data.last_seen || 'N/A'}
+                </div>
+            </div>
+            
+            ${data.rasp_details && data.rasp_details.length > 0 ? `
+                <div style="margin-top: 20px;">
+                    <h4>🛡️ RASP Details</h4>
+                    <div style="max-height: 200px; overflow-y: auto;">
+                        ${data.rasp_details.slice(0, 5).map(d => `
+                            <div style="padding: 8px; border-left: 3px solid #3b82f6; margin-bottom: 8px; background: rgba(59, 130, 246, 0.1);">
+                                <div style="font-size: 0.85em; color: #8b949e;">${d.timestamp}</div>
+                                <div>${d.reason}</div>
+                            </div>
+                        `).join('')}
+                    </div>
+                </div>
+            ` : ''}
+        </div>
+    `;
+    document.body.appendChild(modal);
+}
+
+// Hook per caricare badges dopo render tabella triggered
+if (typeof originalLoadTriggeredTokens === 'undefined') {
+    const originalLoadTriggeredTokens = loadTriggeredTokens;
+    loadTriggeredTokens = async function() {
+        await originalLoadTriggeredTokens();
+        setTimeout(loadCorrelationBadges, 200);
+    };
+}
+
 
 </script>
 {% endblock %}
