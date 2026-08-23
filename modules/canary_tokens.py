@@ -526,6 +526,119 @@ users:
             "metadata": metadata
         }
 
+
+    # ============================================================
+    # NOISE CONTROL: Rate Limit & Whitelist
+    # ============================================================
+    
+    def _is_whitelisted(self, ip: str) -> bool:
+        """Controlla se un IP è nella whitelist canary."""
+        import ipaddress
+        try:
+            conn = sqlite3.connect(self.db_path)
+            cursor = conn.cursor()
+            cursor.execute("SELECT ip_or_subnet FROM canary_whitelist")
+            entries = [row[0] for row in cursor.fetchall()]
+            conn.close()
+            
+            ip_obj = ipaddress.ip_address(ip)
+            for entry in entries:
+                try:
+                    if "/" in entry:
+                        if ip_obj in ipaddress.ip_network(entry, strict=False):
+                            return True
+                    else:
+                        if ip_obj == ipaddress.ip_address(entry):
+                            return True
+                except:
+                    pass
+            return False
+        except Exception as e:
+            print(f"Whitelist check error: {e}")
+            return False
+    
+    def check_rate_limit(self, token_id: str, src_ip: str, window_seconds: int = 300, max_alerts: int = 1) -> bool:
+        """
+        Verifica se un alert può essere inviato.
+        Returns True se alert consentito, False se rate-limited
+        """
+        import time
+        now = int(time.time())
+        window_start = now - window_seconds
+        
+        try:
+            conn = sqlite3.connect(self.db_path)
+            cursor = conn.cursor()
+            
+            cursor.execute("""
+                SELECT first_alert_ts, alert_count
+                FROM canary_rate_limits
+                WHERE token_id = ? AND src_ip = ?
+            """, (token_id, src_ip))
+            row = cursor.fetchone()
+            
+            if not row:
+                cursor.execute("""
+                    INSERT INTO canary_rate_limits (token_id, src_ip, first_alert_ts, last_alert_ts, alert_count)
+                    VALUES (?, ?, ?, ?, 1)
+                """, (token_id, src_ip, now, now))
+                conn.commit()
+                conn.close()
+                return True
+            
+            first_ts, count = row
+            
+            if first_ts < window_start:
+                cursor.execute("""
+                    UPDATE canary_rate_limits 
+                    SET first_alert_ts = ?, last_alert_ts = ?, alert_count = 1
+                    WHERE token_id = ? AND src_ip = ?
+                """, (now, now, token_id, src_ip))
+                conn.commit()
+                conn.close()
+                return True
+            
+            cursor.execute("""
+                UPDATE canary_rate_limits 
+                SET last_alert_ts = ?, alert_count = alert_count + 1
+                WHERE token_id = ? AND src_ip = ?
+            """, (now, token_id, src_ip))
+            conn.commit()
+            conn.close()
+            
+            return count < max_alerts
+            
+        except Exception as e:
+            print(f"Rate limit error: {e}")
+            return True
+    
+    def get_whitelist(self) -> list:
+        """Ritorna whitelist canary."""
+        try:
+            conn = sqlite3.connect(self.db_path)
+            cursor = conn.cursor()
+            cursor.execute("SELECT ip_or_subnet, reason, added_at FROM canary_whitelist")
+            result = [{"ip": r[0], "reason": r[1], "added_at": r[2]} for r in cursor.fetchall()]
+            conn.close()
+            return result
+        except:
+            return []
+
+
+    def get_mitre_technique(self, token_type: str) -> str:
+        """Ritorna tecnica MITRE ATT&CK per tipo token."""
+        mapping = {
+            "aws": "T1552.001",
+            "kubeconfig": "T1552.001",
+            "vault": "T1552.001",
+            "docker": "T1552.001",
+            "ssh": "T1552.004",
+            "known_hosts": "T1552.004",
+            "jwt": "T1550.001",
+            "env": "T1552",
+            "pgpass": "T1552",
+        }
+        return mapping.get(token_type, "T1552")
     # ============================================================
     # DATABASE OPERATIONS
     # ============================================================

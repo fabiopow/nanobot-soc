@@ -797,10 +797,13 @@ async def canary_trap(token_type: str, token_id: str, request: Request):
     try:
         conn = sqlite3.connect(engine.db_path)
         cursor = conn.cursor()
+        # MITRE mapping
+        mitre_technique = engine.get_mitre_technique(token_type)
+
         cursor.execute("""
-            INSERT INTO canary_hits (token_id, timestamp, src_ip, user_agent, validation_endpoint, geo, asn)
-            VALUES (?, datetime('now'), ?, ?, ?, ?, ?)
-        """, (token_id, src_ip, user_agent, str(request.url), geo_info, asn_info))
+            INSERT INTO canary_hits (token_id, timestamp, src_ip, user_agent, validation_endpoint, geo, asn, mitre_technique)
+            VALUES (?, datetime('now'), ?, ?, ?, ?, ?, ?)
+        """, (token_id, src_ip, user_agent, str(request.url), geo_info, asn_info, mitre_technique))
         conn.commit()
         conn.close()
     except Exception as e:
@@ -811,6 +814,15 @@ async def canary_trap(token_type: str, token_id: str, request: Request):
         engine._mark_triggered(token_id, src_ip)
     except Exception as e:
         logger.error(f"Failed to mark token as triggered: {e}")
+    
+    # NOISE CONTROL: verifica whitelist e rate-limit
+    if engine._is_whitelisted(src_ip):
+        logger.info(f"Canary hit from whitelisted IP {src_ip}, skipping alert")
+        return _get_fake_response(token_type, token)
+    
+    if not engine.check_rate_limit(token_id, src_ip, window_seconds=300, max_alerts=1):
+        logger.info(f"Canary hit rate-limited: {src_ip} -> {token_id}")
+        return _get_fake_response(token_type, token)
     
     # Invia alert Telegram CRITICAL
     try:
