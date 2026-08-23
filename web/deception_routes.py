@@ -12,6 +12,8 @@ import os
 import sqlite3
 import logging
 
+from modules.canary_tokens import get_canary_engine
+
 logger = logging.getLogger("nanobot")
 
 router = APIRouter()
@@ -761,102 +763,84 @@ async def get_top_attackers(limit: int = 10):
 async def canary_trap(token_type: str, token_id: str, request: Request):
     """
     Endpoint civetta per canary tokens.
-    Quando qualcuno accede a questo URL → trigger alert CRITICAL + auto-ban.
-    
-    Risposte realistiche per tipo:
-    - aws: 403 Forbidden (AWS S3 style)
-    - ssh: Connection refused
-    - docker: 401 Unauthorized
-    - kubeconfig: 403 Forbidden (K8s style)
-    - vault: 403 Forbidden (Vault style)
-    - jwt: 401 Unauthorized
-    - env: 200 OK con contenuto fake
-    - known_hosts: contenuto file
-    - pgpass: contenuto file
+    Quando qualcuno accede a questo URL -> trigger alert CRITICAL + auto-ban.
     """
-    from modules.canary_tokens import get_canary_engine
+    from datetime import datetime
+    
+    logger.info(f"Canary trap called: type={token_type}, id={token_id}, ip={request.client.host if request.client else 'unknown'}")
     
     engine = get_canary_engine()
-    
-    # Estrai info richiesta
     src_ip = request.client.host if request.client else "unknown"
     user_agent = request.headers.get("user-agent", "unknown")
-    method = request.method
     
-    # Verifica se il token esiste
+    # Verifica se token esiste
     token = engine.get_token(token_id)
-    
-    if not token:
-        # Token non esiste → risposta generica (non rivelare che è canary)
-        return JSONResponse(
-            status_code=404,
-            content={"error": "Not Found"}
-        )
-    
-    if token["type"] != token_type:
-        # Tipo sbagliato
-        return JSONResponse(
-            status_code=404,
-            content={"error": "Not Found"}
-        )
+    if not token or token["type"] != token_type:
+        return JSONResponse(status_code=404, content={"error": "Not Found"})
     
     if token["status"] == "disabled":
-        # Token disabilitato → non triggerare alert
         return _get_fake_response(token_type, token)
     
-    # 🚨 TRIGGER ALERT CRITICAL!
-    # Logga l'hit
+    # TRIGGER ALERT CRITICAL!
+    # Arricchimento GeoIP
     geo_info = None
     asn_info = None
     try:
-        from modules.net_utils import get_geo_info
-        info = get_geo_info(src_ip)
-        geo_info = info.get("geo")
-        asn_info = info.get("asn")
-    except:
-        pass
+        from modules.geoip import get_geoip_info
+        geo_data = get_geoip_info(src_ip)
+        geo_info = geo_data.get("geo", "Unknown")
+        asn_info = geo_data.get("asn", "Unknown")
+    except Exception as e:
+        logger.debug(f"GeoIP enrichment failed: {e}")
     
     # Registra hit nel DB
-    conn = sqlite3.connect(engine.db_path)
-    cursor = conn.cursor()
-    cursor.execute("""
-        INSERT INTO canary_hits (token_id, timestamp, src_ip, user_agent, validation_endpoint, geo, asn)
-        VALUES (?, datetime('now'), ?, ?, ?, ?, ?)
-    """, (token_id, src_ip, user_agent, str(request.url), geo_info, asn_info))
-    conn.commit()
-    conn.close()
+    try:
+        conn = sqlite3.connect(engine.db_path)
+        cursor = conn.cursor()
+        cursor.execute("""
+            INSERT INTO canary_hits (token_id, timestamp, src_ip, user_agent, validation_endpoint, geo, asn)
+            VALUES (?, datetime('now'), ?, ?, ?, ?, ?)
+        """, (token_id, src_ip, user_agent, str(request.url), geo_info, asn_info))
+        conn.commit()
+        conn.close()
+    except Exception as e:
+        logger.error(f"Failed to save canary hit: {e}")
     
     # Aggiorna token come triggered
-    engine._mark_triggered(token_id, src_ip)
+    try:
+        engine._mark_triggered(token_id, src_ip)
+    except Exception as e:
+        logger.error(f"Failed to mark token as triggered: {e}")
     
     # Invia alert Telegram CRITICAL
     try:
         from modules.telegram_alert import send_alert
         
-        alert_msg = f"""
-🚨 <b>CANARY TOKEN TRIGGERED!</b>
-
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-🎯 <b>Token:</b> <code>{token_id}</code>
-📋 <b>Tipo:</b> {token_type.upper()}
-🌐 <b>Source IP:</b> <code>{src_ip}</code>
-🗺️ <b>Geo:</b> {geo_info or 'Unknown'}
-🏢 <b>ASN:</b> {asn_info or 'Unknown'}
-🔗 <b>Endpoint:</b> <code>{request.url.path}</code>
-🕐 <b>Timestamp:</b> {datetime.utcnow().isoformat()}
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-
-⚠️ <b>SEVERITY: CRITICAL</b>
-
-Un attaccante ha tentato di accedere a un canary token!
-Questo indica <b>lateral movement</b> o <b>credential theft</b>.
-
-🔍 <b>Azioni immediate:</b>
-• Isola l'host sorgente
-• Analizza timeline attività
-• Verifica altri sistemi compromessi
-• Controlla se credenziali sono state esfiltrate
-        """.strip()
+        alert_lines = [
+            "🚨 CANARY TOKEN TRIGGERED!",
+            "",
+            "━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
+            f"🎯 Token: {token_id}",
+            f"📋 Tipo: {token_type.upper()}",
+            f"🌐 Source IP: {src_ip}",
+            f"🗺️ Geo: {geo_info or 'Unknown'}",
+            f"🏢 ASN: {asn_info or 'Unknown'}",
+            f"🔗 Endpoint: {request.url.path}",
+            f"🕐 Timestamp: {datetime.utcnow().isoformat()}",
+            "━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
+            "",
+            "⚠️ SEVERITY: CRITICAL",
+            "",
+            "Un attaccante ha tentato di accedere a un canary token!",
+            "Questo indica lateral movement o credential theft.",
+            "",
+            "🔍 Azioni immediate:",
+            "• Isola l'host sorgente",
+            "• Analizza timeline attività",
+            "• Verifica altri sistemi compromessi",
+            "• Controlla se credenziali sono state esfiltrate"
+        ]
+        alert_msg = "\n".join(alert_lines)
         
         send_alert(alert_msg)
     except Exception as e:
@@ -864,113 +848,25 @@ Questo indica <b>lateral movement</b> o <b>credential theft</b>.
     
     # Trigger SOAR playbook (opzionale)
     try:
-        from modules.playbook_engine import trigger_playbook
-        trigger_playbook("canary_triggered", {
+        from modules.playbook_engine import process_event_with_playbooks
+        event = {
+            "type": "canary_triggered",
+            "severity": "critical",
             "src_ip": src_ip,
             "token_id": token_id,
             "token_type": token_type,
-            "severity": "critical"
-        })
+            "timestamp": datetime.utcnow().isoformat()
+        }
+        process_event_with_playbooks(event)
+    except ImportError:
+        logger.debug("Playbook engine not available")
     except Exception as e:
         logger.debug(f"SOAR playbook not triggered: {e}")
     
-    # Ritorna risposta realistica per il tipo
-    try:
-        return _get_fake_response(token_type, token)
-    except Exception as e:
-        logger.error(f"Error in _get_fake_response for {token_type}: {e}")
-        import traceback
-        traceback.print_exc()
-        # Fallback: ritorna 500 con dettagli errore
-        return JSONResponse(
-            status_code=500,
-            content={"error": str(e), "token_type": token_type}
-        )
+    # Risposta realistica basata sul tipo di token
+    return _get_fake_response(token_type, token)
 
 
-def _get_fake_response(token_type: str, token: dict):
-    """Ritorna una risposta realistica per il tipo di token."""
-    
-    if token_type == "aws":
-        # AWS S3 style 403
-        return Response(
-            content="""<?xml version="1.0" encoding="UTF-8"?>
-<Error>
-  <Code>AccessDenied</Code>
-  <Message>Access Denied</Message>
-  <RequestId>TX1234567890</RequestId>
-</Error>""",
-            status_code=403,
-            media_type="application/xml"
-        )
-    
-    elif token_type == "ssh":
-        # SSH connection refused (simulato)
-        return Response(
-            content="ssh_exchange_identification: Connection closed by remote host\n",
-            status_code=200,
-            media_type="text/plain"
-        )
-    
-    elif token_type == "docker":
-        # Docker registry 401
-        return JSONResponse(
-            status_code=401,
-            content={"errors": [{"code": "UNAUTHORIZED", "message": "authentication required"}]}
-        )
-    
-    elif token_type == "kubeconfig":
-        # Kubernetes 403
-        return JSONResponse(
-            status_code=403,
-            content={"kind": "Status", "apiVersion": "v1", "status": "Failure", "message": "forbidden", "reason": "Forbidden", "code": 403}
-        )
-    
-    elif token_type == "vault":
-        # Vault 403
-        return JSONResponse(
-            status_code=403,
-            content={"errors": ["permission denied"]}
-        )
-    
-    elif token_type == "jwt":
-        # JWT 401
-        return JSONResponse(
-            status_code=401,
-            content={"error": "invalid_token", "error_description": "Token validation failed"}
-        )
-    
-    elif token_type == "env":
-        # .env file content (fake)
-        return Response(
-            content=token.get("metadata", {}).get("env_content", "# Environment variables\n"),
-            status_code=200,
-            media_type="text/plain"
-        )
-    
-    elif token_type == "known_hosts":
-        # SSH known_hosts file
-        return Response(
-            content=token.get("metadata", {}).get("known_hosts_content", ""),
-            status_code=200,
-            media_type="text/plain"
-        )
-    
-    elif token_type == "pgpass":
-        # PostgreSQL password file
-        return Response(
-            content=token.get("metadata", {}).get("pgpass_content", ""),
-            status_code=200,
-            media_type="text/plain"
-        )
-    
-    # Default: 404
-    return JSONResponse(status_code=404, content={"error": "Not Found"})
-
-
-# ============================================================
-# API: TRIGGERED TOKENS (per tabella audit)
-# ============================================================
 
 @router.get("/api/deception/triggered")
 async def get_triggered_tokens(limit: int = 50):
