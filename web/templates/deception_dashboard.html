@@ -1052,7 +1052,24 @@ async function loadCorrelationBadge(badgeElement) {
         
         badgeElement.className = `correlation-badge ${badgeClass}`;
         badgeElement.textContent = badgeText;
-        badgeElement.title = `Risk: ${data.risk_score}/100 | ${data.canary_hits} canary | ${data.rasp_events} RASP`;
+        const tokenHits = data.canary_tokens.length;
+badgeElement.title = `
+🎯 Risk Score: \${data.risk_score}/100 (\${riskLabel})
+
+📊 Analisi IP \${data.ip}:
+   • Totale hits da questo IP: \${data.canary_hits}
+   • Token unici triggerati: \${tokenHits}
+   • Tecniche MITRE: \${data.kill_chain.length}
+
+📅 Timeline:
+   • Primo avvistamento: \${data.first_seen || 'N/A'}
+   • Ultimo avvistamento: \${data.last_seen || 'N/A'}
+
+💡 Questo badge mostra il rischio dell'IP che ha
+   triggerato questo token, basato su TUTTI gli
+   hits da questo IP attraverso tutti i moduli.
+
+Click per dettagli completi`;
         badgeElement.onclick = () => showCorrelationModal(data);
         
     } catch (error) {
