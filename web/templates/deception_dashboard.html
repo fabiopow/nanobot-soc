@@ -152,6 +152,73 @@
     font-family: monospace;
 }
 
+
+/* CORRELATION BADGES */
+.correlation-badge {
+    display: inline-block;
+    padding: 4px 8px;
+    border-radius: 4px;
+    font-size: 0.85em;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s;
+}
+.correlation-badge:hover { transform: scale(1.1); }
+.badge-loading { background: #6b7280; color: white; }
+.badge-success { background: #10b981; color: white; }
+.badge-warning { background: #f59e0b; color: white; }
+.badge-danger { background: #ef4444; color: white; }
+
+.correlation-modal {
+    position: fixed;
+    top: 0; left: 0; right: 0; bottom: 0;
+    background: rgba(0, 0, 0, 0.8);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 10000;
+}
+.correlation-modal-content {
+    background: #1f2937;
+    border-radius: 8px;
+    padding: 24px;
+    max-width: 700px;
+    width: 90%;
+    max-height: 80vh;
+    overflow-y: auto;
+}
+.correlation-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    margin-top: 16px;
+}
+.correlation-item {
+    padding: 12px;
+    background: rgba(255, 255, 255, 0.05);
+    border-radius: 6px;
+}
+.risk-score {
+    display: inline-block;
+    padding: 4px 12px;
+    border-radius: 4px;
+    font-weight: 600;
+    margin-left: 8px;
+}
+.risk-high { background: #ef4444; color: white; }
+.risk-medium { background: #f59e0b; color: white; }
+.risk-low { background: #10b981; color: white; }
+.mitre-tag {
+    display: inline-block;
+    background: #3b82f6;
+    color: white;
+    padding: 4px 8px;
+    border-radius: 4px;
+    font-size: 0.8em;
+    font-family: monospace;
+    margin: 2px;
+}
+
 </style>
 
 {% extends "base.html" %}
@@ -1025,6 +1092,7 @@
                     <td>${new Date(token.created_at).toLocaleString('it-IT')}</td>
                     <td><span class="status-badge status-${token.status}">${token.status}</span></td>
                     <td>${token.triggered_by ? `<code style="color: #f85149;">${token.triggered_by}</code>` : '-'}</td>
+                            <td data-ip="${token.triggered_by}"><span class="correlation-badge badge-loading">⏳</span></td>
                     <td data-ip="${token.triggered_by}"><span class="correlation-badge badge-loading">⏳</span></td>
                     <td>
                         <button class="btn btn-primary btn-sm" onclick="viewToken('${token.id}')" title="Mostra dettagli">👁️</button>
@@ -2095,6 +2163,103 @@ if (typeof originalLoadTriggeredTokens === 'undefined') {
     loadTriggeredTokens = async function() {
         await originalLoadTriggeredTokens();
         setTimeout(loadCorrelationBadges, 200);
+    };
+}
+
+
+
+
+// CORRELATION BADGES (FASE 2)
+async function loadCorrelationBadges() {
+    const cells = document.querySelectorAll('[data-ip]');
+    console.log('Loading correlation badges for', cells.length, 'cells');
+    
+    for (const cell of cells) {
+        const ip = cell.dataset.ip;
+        const badge = cell.querySelector('.correlation-badge');
+        
+        if (!badge || !ip || ip === 'N/A') continue;
+        
+        try {
+            const response = await fetch(`/api/deception/correlate/${ip}`);
+            const data = await response.json();
+            
+            let badgeClass = 'badge-success';
+            let badgeText = '✅';
+            
+            if (data.risk_score >= 70) {
+                badgeClass = 'badge-danger';
+                badgeText = '🔴';
+            } else if (data.risk_score >= 40) {
+                badgeClass = 'badge-warning';
+                badgeText = '🟡';
+            }
+            
+            badge.className = `correlation-badge ${badgeClass}`;
+            badge.textContent = badgeText;
+            badge.title = `Risk: ${data.risk_score}/100 | Canary: ${data.canary_hits} | RASP: ${data.rasp_events}`;
+            badge.onclick = () => showCorrelationModal(data);
+            
+        } catch (error) {
+            console.error('Error loading correlation:', error);
+            badge.textContent = '❌';
+            badge.title = 'Errore caricamento';
+        }
+    }
+}
+
+function showCorrelationModal(data) {
+    const modal = document.createElement('div');
+    modal.className = 'correlation-modal';
+    modal.onclick = (e) => { if (e.target === modal) modal.remove(); };
+    
+    modal.innerHTML = `
+        <div class="correlation-modal-content">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+                <h3 style="margin: 0;">📊 Correlation: ${data.ip}</h3>
+                <button onclick="this.closest('.correlation-modal').remove()" style="background: none; border: none; font-size: 24px; color: #9ca3af; cursor: pointer;">×</button>
+            </div>
+            
+            <div class="correlation-grid">
+                <div class="correlation-item">
+                    <strong>🎯 Risk Score:</strong>
+                    <span class="risk-score risk-${data.risk_score >= 70 ? 'high' : data.risk_score >= 40 ? 'medium' : 'low'}">
+                        ${data.risk_score}/100
+                    </span>
+                </div>
+                <div class="correlation-item">
+                    <strong>🚫 Status:</strong>
+                    ${data.is_banned ? `<span class="badge badge-danger">BANNATO</span>` : '<span class="badge badge-success">Attivo</span>'}
+                </div>
+                <div class="correlation-item">
+                    <strong>🍯 Canary Hits:</strong> ${data.canary_hits}
+                </div>
+                <div class="correlation-item">
+                    <strong>🛡️ RASP Events:</strong> ${data.rasp_events}
+                </div>
+                <div class="correlation-item" style="grid-column: 1 / -1;">
+                    <strong>⛓️ Kill Chain (MITRE):</strong><br>
+                    ${data.kill_chain.length > 0 ? data.kill_chain.map(t => `<span class="mitre-tag">${t}</span>`).join('') : '<em>Nessuna</em>'}
+                </div>
+                <div class="correlation-item">
+                    <strong>📅 First Seen:</strong><br>${data.first_seen || 'N/A'}
+                </div>
+                <div class="correlation-item">
+                    <strong>📅 Last Seen:</strong><br>${data.last_seen || 'N/A'}
+                </div>
+            </div>
+        </div>
+    `;
+    document.body.appendChild(modal);
+}
+
+// Hook: carica badges dopo che la tabella è stata popolata
+if (typeof loadTriggeredTokens !== 'undefined') {
+    const _origLoadTriggered = loadTriggeredTokens;
+    window.loadTriggeredTokens = async function() {
+        const result = await _origLoadTriggered();
+        setTimeout(loadCorrelationBadges, 500);
+        return result;
     };
 }
 

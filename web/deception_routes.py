@@ -38,6 +38,7 @@ class ValidateTokenRequest(BaseModel):
 # DASHBOARD
 # ============================================================
 
+@router.get("/deception_dashboard", response_class=HTMLResponse)
 @router.get("/deception", response_class=HTMLResponse)
 async def deception_dashboard(request: Request):
     """Dashboard principale Deception."""
