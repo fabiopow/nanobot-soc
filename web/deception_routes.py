@@ -945,6 +945,35 @@ async def get_triggered_tokens(limit: int = 50):
     return {"triggered_tokens": tokens, "total": len(tokens)}
 
 
+
+
+# ============================================================
+# API CORRELAZIONE CROSS-MODULO (FASE 2)
+# ============================================================
+
+@router.get("/api/deception/correlate/{ip}")
+async def api_correlate_ip(ip: str):
+    """
+    Correla un IP con tutti i moduli (canary, RASP, CrowdSec).
+    """
+    engine = get_canary_engine()
+    return engine.get_ip_correlation(ip)
+
+
+@router.get("/api/deception/deployment-hints/{token_type}")
+async def api_deployment_hints(token_type: str):
+    """
+    Ritorna deployment hints per un tipo di token.
+    """
+    from modules.canary_tokens import DEPLOYMENT_HINTS
+    
+    hints = DEPLOYMENT_HINTS.get(token_type)
+    if not hints:
+        raise HTTPException(status_code=404, detail=f"Unknown token type: {token_type}")
+    
+    return {"token_type": token_type, **hints}
+
+
 # ============================================================
 # SSE (Server-Sent Events) PER REAL-TIME FEED
 # ============================================================

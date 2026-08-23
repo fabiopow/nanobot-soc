@@ -23,28 +23,94 @@ import string
 import base64
 from datetime import datetime, timedelta
 from typing import Optional, Dict, List, Tuple
+
 import logging
-
-# Crypto libraries
-try:
-    from cryptography.hazmat.primitives.asymmetric import rsa, ed25519
-    from cryptography.hazmat.primitives import serialization
-    from cryptography.hazmat.backends import default_backend
-    CRYPTO_AVAILABLE = True
-except ImportError:
-    CRYPTO_AVAILABLE = False
-
-# JWT library
-try:
-    import jwt
-    JWT_AVAILABLE = True
-except ImportError:
-    JWT_AVAILABLE = False
-
 logger = logging.getLogger("nanobot.canary")
 
-# Database path
-DB_PATH = "/opt/nanobot/data/canary_tokens.db"
+
+# ============================================================
+# DEPLOYMENT HINTS - Guida al posizionamento dei token
+# ============================================================
+
+
+# ============================================================
+# DEPLOYMENT HINTS - Guida al posizionamento dei token
+# ============================================================
+
+DEPLOYMENT_HINTS = {
+    "aws": {
+        "path": "~/.aws/credentials",
+        "environment": "Developer workstations, CI/CD runners, backup servers",
+        "risk": "Credential theft + cloud pivot",
+        "description": "Credenziali AWS archiviate in file di configurazione. Se triggerato, indica che un attaccante ha ottenuto accesso al filesystem e sta cercando credenziali cloud.",
+        "mitre": "T1552.001 - Credentials In Files",
+        "detection_value": "HIGH - Indica lateral movement verso cloud infrastructure"
+    },
+    "kubeconfig": {
+        "path": "~/.kube/config",
+        "environment": "CI/CD runners, developer laptops, admin workstations",
+        "risk": "Container escape + cluster takeover",
+        "description": "Configurazione Kubernetes con credenziali di accesso al cluster. Se triggerato, indica tentativo di accesso non autorizzato a infrastrutture containerizzate.",
+        "mitre": "T1552.001 - Credentials In Files",
+        "detection_value": "CRITICAL - Indica possibile compromissione completa del cluster"
+    },
+    "vault": {
+        "path": "/etc/vault/token o ~/.vault-token",
+        "environment": "Application servers, config management systems",
+        "risk": "Secrets exfiltration",
+        "description": "Token HashiCorp Vault per accesso a secrets management. Se triggerato, indica tentativo di furto di segreti aziendali.",
+        "mitre": "T1552.001 - Credentials In Files",
+        "detection_value": "CRITICAL - Indica accesso a secrets sensibili"
+    },
+    "docker": {
+        "path": "~/.docker/config.json",
+        "environment": "Developer workstations, CI/CD runners, build servers",
+        "risk": "Registry access + image poisoning",
+        "description": "Configurazione Docker con credenziali registry. Se triggerato, indica tentativo di accesso a container registry privati.",
+        "mitre": "T1552.001 - Credentials In Files",
+        "detection_value": "HIGH - Indica possibile supply chain attack"
+    },
+    "ssh": {
+        "path": "~/.ssh/id_rsa o ~/.ssh/id_ed25519",
+        "environment": "Backup servers, admin workstations, jump hosts",
+        "risk": "Lateral movement via SSH",
+        "description": "Chiave privata SSH per accesso remoto. Se triggerato, indica che un attaccante ha copiato la chiave e sta tentando di usarla per muoversi lateralmente.",
+        "mitre": "T1552.004 - Private Keys",
+        "detection_value": "CRITICAL - Indica lateral movement attivo"
+    },
+    "known_hosts": {
+        "path": "~/.ssh/known_hosts",
+        "environment": "Any system with SSH client",
+        "risk": "Reconnaissance + trust relationship mapping",
+        "description": "File known_hosts con lista di host attendibili. Se triggerato, indica reconnaissance per mappare relazioni di trust tra sistemi.",
+        "mitre": "T1552.004 - Private Keys",
+        "detection_value": "MEDIUM - Indica reconnaissance attiva"
+    },
+    "jwt": {
+        "path": "Application config, environment variables, cookies",
+        "environment": "Web applications, API gateways, mobile backends",
+        "risk": "Session hijacking + privilege escalation",
+        "description": "JSON Web Token per autenticazione applicativa. Se triggerato, indica tentativo di riuso di token rubati.",
+        "mitre": "T1550.001 - Application Access Token",
+        "detection_value": "HIGH - Indica uso di credenziali rubate"
+    },
+    "env": {
+        "path": "/app/.env, ~/.env, /etc/environment",
+        "environment": "Web applications, microservices, containers",
+        "risk": "Configuration disclosure + credential theft",
+        "description": "File .env con variabili d'ambiente contenenti secrets. Se triggerato, indica che un attaccante sta cercando di leggere configurazioni sensibili.",
+        "mitre": "T1552 - Unsecured Credentials",
+        "detection_value": "MEDIUM - Indica ricerca di secrets"
+    },
+    "pgpass": {
+        "path": "~/.pgpass",
+        "environment": "Database clients, admin workstations, ETL servers",
+        "risk": "Database access + data exfiltration",
+        "description": "File password PostgreSQL con credenziali in chiaro. Se triggerato, indica tentativo di accesso non autorizzato a database.",
+        "mitre": "T1552 - Unsecured Credentials",
+        "detection_value": "HIGH - Indica tentativo di accesso a dati sensibili"
+    }
+}
 
 
 class CanaryTokensEngine:
@@ -56,7 +122,7 @@ class CanaryTokensEngine:
     """
     
     def __init__(self):
-        self.db_path = DB_PATH
+        self.db_path = "/opt/nanobot/data/canary_tokens.db"
         self._init_db()
         
     def _init_db(self):
@@ -639,6 +705,143 @@ users:
             "pgpass": "T1552",
         }
         return mapping.get(token_type, "T1552")
+
+    def get_ip_correlation(self, ip: str) -> dict:
+        """
+        Correla un IP con tutti i moduli (canary, RASP, CrowdSec).
+        Ritorna un report completo con kill chain MITRE.
+        """
+        import subprocess
+        import json
+        import ipaddress
+        
+        result = {
+            "ip": ip,
+            "is_valid_ip": True,
+            "canary_hits": 0,
+            "canary_tokens": [],
+            "rasp_events": 0,
+            "rasp_details": [],
+            "is_banned": False,
+            "ban_source": None,
+            "ban_reason": None,
+            "kill_chain": [],
+            "first_seen": None,
+            "last_seen": None,
+            "risk_score": 0
+        }
+        
+        # 1. Verifica se è un IP valido (alcuni bans sono per domini)
+        try:
+            ipaddress.ip_address(ip)
+        except ValueError:
+            result["is_valid_ip"] = False
+            # Continua comunque (potrebbe essere un dominio)
+        
+        # 2. Canary hits
+        try:
+            conn = sqlite3.connect(self.db_path)
+            cursor = conn.cursor()
+            cursor.execute("""
+                SELECT token_id, timestamp, mitre_technique, user_agent, geo, asn
+                FROM canary_hits
+                WHERE src_ip = ?
+                ORDER BY timestamp DESC
+            """, (ip,))
+            hits = cursor.fetchall()
+            result["canary_hits"] = len(hits)
+            
+            if hits:
+                result["first_seen"] = hits[-1][1]
+                result["last_seen"] = hits[0][1]
+                
+                # Collect MITRE techniques
+                for hit in hits:
+                    if hit[2] and hit[2] not in result["kill_chain"]:
+                        result["kill_chain"].append(hit[2])
+                    
+                    # Collect token IDs
+                    if hit[0] not in result["canary_tokens"]:
+                        result["canary_tokens"].append(hit[0])
+            
+            conn.close()
+        except Exception as e:
+            print(f"Canary correlation error: {e}")
+        
+        # 3. RASP events (via API interna per evitare dipendenze dirette)
+        try:
+            import urllib.request
+            import urllib.parse
+            
+            # Chiamo API RASP history con filter per IP
+            rasp_url = f"http://127.0.0.1:8000/api/rasp/history?limit=100"
+            with urllib.request.urlopen(rasp_url, timeout=5) as resp:
+                rasp_data = json.loads(resp.read().decode())
+                
+                for event in rasp_data.get("events", []):
+                    if event.get("ip") == ip:
+                        result["rasp_events"] += 1
+                        result["rasp_details"].append({
+                            "timestamp": event.get("timestamp"),
+                            "reason": event.get("reason"),
+                            "status": event.get("status"),
+                            "mitre": event.get("mitre")
+                        })
+                        
+                        # Aggiungi MITRE techniques
+                        if event.get("mitre"):
+                            techniques = event["mitre"] if isinstance(event["mitre"], list) else [event["mitre"]]
+                            for t in techniques:
+                                if t and t not in result["kill_chain"]:
+                                    result["kill_chain"].append(t)
+                        
+                        # Aggiorna first/last seen
+                        ts = event.get("timestamp")
+                        if ts:
+                            if not result["first_seen"] or ts < result["first_seen"]:
+                                result["first_seen"] = ts
+                            if not result["last_seen"] or ts > result["last_seen"]:
+                                result["last_seen"] = ts
+                        
+                        # Se status ACTIVE, è bannato
+                        if event.get("status") == "ACTIVE":
+                            result["is_banned"] = True
+                            result["ban_source"] = "nanobot_rasp"
+                            result["ban_reason"] = event.get("reason")
+        except Exception as e:
+            print(f"RASP correlation error: {e}")
+        
+        # 4. CrowdSec check (via cscli)
+        try:
+            cs_out = subprocess.check_output(
+                ["sudo", "cscli", "decisions", "list", "-o", "json"],
+                stderr=subprocess.DEVNULL,
+                timeout=5
+            )
+            decisions = json.loads(cs_out)
+            
+            for decision_group in decisions:
+                for decision in decision_group.get("decisions", []):
+                    if decision.get("value") == ip and decision.get("origin") != "expired":
+                        result["is_banned"] = True
+                        if not result["ban_source"]:
+                            result["ban_source"] = "crowdsec"
+                        result["ban_reason"] = decision.get("reason", "CrowdSec decision")
+                        break
+        except Exception as e:
+            print(f"CrowdSec correlation error: {e}")
+        
+        # 5. Calcola risk score (0-100)
+        risk_score = 0
+        risk_score += min(40, result["canary_hits"] * 20)  # Canary: 20 punti per hit, max 40
+        risk_score += min(30, result["rasp_events"] * 15)  # RASP: 15 punti per evento, max 30
+        if result["is_banned"]:
+            risk_score += 30  # Bonus se già bannato
+        risk_score = min(100, risk_score)
+        result["risk_score"] = risk_score
+        
+        return result
+
     # ============================================================
     # DATABASE OPERATIONS
     # ============================================================
