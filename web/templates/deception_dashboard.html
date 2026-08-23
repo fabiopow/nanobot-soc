@@ -835,11 +835,12 @@
                         <th>Creato</th>
                         <th>Status</th>
                         <th>Triggered By</th>
+                        <th>Correlation</th>
                         <th>Azioni</th>
                     </tr>
                 </thead>
                 <tbody id="tokens-tbody">
-                    <tr><td colspan="6" class="empty-state">Caricamento...</td></tr>
+                    <tr><td colspan="7" class="empty-state">Caricamento...</td></tr>
                 </tbody>
             </table>
         </div>
@@ -1050,6 +1051,7 @@ async function loadCorrelationBadge(badgeElement) {
             badgeText = '🟡';
         }
         
+        console.log(`✅ [CORRELATION] Badge aggiornato: IP=${ip}, risk=${data.risk_score}, badge=${badgeText}`);
         badgeElement.className = `correlation-badge ${badgeClass}`;
         badgeElement.textContent = badgeText;
         const tokenHits = data.canary_tokens.length;
@@ -1082,9 +1084,11 @@ Click per dettagli completi`;
 const correlationCache = new Map();
 
 function loadAllCorrelationBadges() {
-    const allBadges = Array.from(document.querySelectorAll('.correlation-badge[data-ip]'));
-    const badges = allBadges.slice(0, 20);  // MAX 20 badge alla volta per evitare overload
-    console.log(`Loading correlation for ${badges.length}/${allBadges.length} badges`);
+    console.log('🚀 [CORRELATION] loadAllCorrelationBadges() chiamata');
+    const allBadges = Array.from(document.querySelectorAll('td[data-ip]'));
+    console.log(`📊 [CORRELATION] Trovati ${allBadges.length} badges con data-ip`);
+    const badges = allBadges.slice(0, 20);
+    console.log(`⏳ [CORRELATION] Processing ${badges.length}/${allBadges.length} badges`);
     
     // Deduplicazione: raggruppa badges per IP
     const ipGroups = new Map();
@@ -1097,7 +1101,9 @@ function loadAllCorrelationBadges() {
     });
     
     // Carica un IP alla volta con delay (batch processing)
-    const uniqueIPs = Array.from(ipGroups.keys());
+    // Filtra IP nulli o vuoti
+    const uniqueIPs = Array.from(ipGroups.keys()).filter(ip => ip && ip !== 'null' && ip !== '' && ip !== 'N/A');
+    console.log(`[CORRELATION] IP unici validi: ${uniqueIPs.length}`);
     let currentIndex = 0;
     
         function processNextBatch() {
@@ -1252,7 +1258,7 @@ function showCorrelationModal(data) {
         } catch (error) { console.error('Error loading overview:', error); }
     }
 
-    // Canary Tokens
+    // Deception Engine
     async function loadStats() {
         try {
             const response = await fetch('/api/deception/stats');
@@ -1272,7 +1278,7 @@ function showCorrelationModal(data) {
             const tbody = document.getElementById('tokens-tbody');
             
             if (data.tokens.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="6" class="empty-state"><div class="empty-state-icon">🎯</div>Nessun token generato.</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="7" class="empty-state"><div class="empty-state-icon">🎯</div>Nessun token generato.</td></tr>';
                 return;
             }
             
@@ -1283,7 +1289,6 @@ function showCorrelationModal(data) {
                     <td>${new Date(token.created_at).toLocaleString('it-IT')}</td>
                     <td><span class="status-badge status-${token.status}">${token.status}</span></td>
                     <td>${token.triggered_by ? `<code style="color: #f85149;">${token.triggered_by}</code>` : '-'}</td>
-                            <td data-ip="${token.triggered_by}"><span class="correlation-badge badge-loading">⏳</span></td>
                     <td data-ip="${token.triggered_by}"><span class="correlation-badge badge-loading">⏳</span></td>
                     <td>
                         <button class="btn btn-primary btn-sm" onclick="viewToken('${token.id}')" title="Mostra dettagli">👁️</button>
@@ -1293,6 +1298,7 @@ function showCorrelationModal(data) {
                     </td>
                 </tr>
             `).join('');
+                setTimeout(() => loadAllCorrelationBadges(), 100);
         } catch (error) { console.error('Error:', error); }
     }
 
@@ -1663,7 +1669,7 @@ function showCorrelationModal(data) {
                     labels: timeline.labels,
                     datasets: [
                         {
-                            label: '🎯 Canary Tokens',
+                            label: '🎯 Deception Engine',
                             data: timeline.canary,
                             backgroundColor: 'rgba(63, 185, 80, 0.7)',
                             borderColor: '#3fb950',
@@ -1735,7 +1741,7 @@ function showCorrelationModal(data) {
             donutChart = new Chart(ctx2, {
                 type: 'doughnut',
                 data: {
-                    labels: ['Canary Tokens', 'Honey Ports', 'Fake HTTP', 'Fake DNS'],
+                    labels: ['Deception Engine', 'Honey Ports', 'Fake HTTP', 'Fake DNS'],
                     datasets: [{
                         data: [
                             canaryTotal,
@@ -1998,7 +2004,7 @@ function showCorrelationModal(data) {
             
             // Auto-load correlation badges dopo 500ms
             setTimeout(() => {
-                document.querySelectorAll('.correlation-badge[data-ip]').forEach(badge => {
+                document.querySelectorAll('td[data-ip]').forEach(badge => {
                     loadCorrelationBadge(badge);
                 });
             }, 500);
@@ -2322,7 +2328,7 @@ if (typeof loadTriggeredTokens !== 'undefined') {
     
 // Load more correlation badges (se ce ne sono più di 20)
 window.loadMoreCorrelationBadges = function() {
-    const remaining = Array.from(document.querySelectorAll('.correlation-badge[data-ip]'))
+    const remaining = Array.from(document.querySelectorAll('td[data-ip]'))
         .filter(b => b.textContent === '⏳');
     
     if (remaining.length === 0) {
@@ -2333,6 +2339,18 @@ window.loadMoreCorrelationBadges = function() {
     const batch = remaining.slice(0, 20);
     batch.forEach(badge => loadCorrelationBadge(badge));
 };
+
+
+    
+// Chiamata esplicita dopo 2 secondi dal caricamento pagina
+setTimeout(() => {
+    console.log('🔥 [CORRELATION] Chiamata esplicita loadAllCorrelationBadges() dopo 2s');
+    if (typeof loadAllCorrelationBadges === 'function') {
+        loadAllCorrelationBadges();
+    } else {
+        console.error('❌ [CORRELATION] loadAllCorrelationBadges non esiste!');
+    }
+}, 2000);
 
 </script>
 {% endblock %}
