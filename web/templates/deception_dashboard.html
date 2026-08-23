@@ -393,6 +393,9 @@
             <div style="position: relative; height: 300px; margin-bottom: 20px;">
                 <canvas id="timelineChart"></canvas>
             </div>
+            <div style="position: relative; height: 300px;">
+                <canvas id="stackedBarChart"></canvas>
+            </div>
         </div>
         
         <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px;">
@@ -944,6 +947,7 @@
     // CHARTS: Timeline + Donut + Top Attackers
     // ============================================================
     let timelineChart = null;
+    let stackedBarChart = null;
     let donutChart = null;
     
     let currentRange = 30;
@@ -1033,6 +1037,76 @@
                             grid: { color: '#21262d' }
                         },
                         x: {
+                            ticks: { color: '#8b949e', maxRotation: 45 },
+                            grid: { color: '#21262d' }
+                        }
+                    }
+                }
+            });
+            
+            // Stacked Bar Chart (composizione per periodo)
+            const ctx3 = document.getElementById('stackedBarChart').getContext('2d');
+            if (stackedBarChart) stackedBarChart.destroy();
+            
+            stackedBarChart = new Chart(ctx3, {
+                type: 'bar',
+                data: {
+                    labels: timeline.labels,
+                    datasets: [
+                        {
+                            label: '🎯 Canary Tokens',
+                            data: timeline.canary,
+                            backgroundColor: 'rgba(63, 185, 80, 0.7)',
+                            borderColor: '#3fb950',
+                            borderWidth: 1
+                        },
+                        {
+                            label: '🚪 Honey Ports',
+                            data: timeline.honeyports,
+                            backgroundColor: 'rgba(248, 81, 73, 0.7)',
+                            borderColor: '#f85149',
+                            borderWidth: 1
+                        },
+                        {
+                            label: '🌐 Fake HTTP',
+                            data: timeline.fakehttp,
+                            backgroundColor: 'rgba(88, 166, 255, 0.7)',
+                            borderColor: '#58a6ff',
+                            borderWidth: 1
+                        },
+                        {
+                            label: '🔍 Fake DNS',
+                            data: timeline.fakedns,
+                            backgroundColor: 'rgba(163, 113, 247, 0.7)',
+                            borderColor: '#a371f7',
+                            borderWidth: 1
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            position: 'top',
+                            labels: { color: '#c9d1d9', padding: 15 }
+                        },
+                        title: {
+                            display: true,
+                            text: 'Composizione Hits per Modulo (Stacked)',
+                            color: '#8b949e',
+                            font: { size: 12 }
+                        }
+                    },
+                    scales: {
+                        y: {
+                            stacked: true,
+                            beginAtZero: true,
+                            ticks: { color: '#8b949e', stepSize: 1 },
+                            grid: { color: '#21262d' }
+                        },
+                        x: {
+                            stacked: true,
                             ticks: { color: '#8b949e', maxRotation: 45 },
                             grid: { color: '#21262d' }
                         }
