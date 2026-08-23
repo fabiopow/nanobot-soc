@@ -1,0 +1,748 @@
+"""
+Deception Routes - API endpoints per Canary Tokens e Dashboard
+"""
+
+from fastapi import APIRouter, Request, HTTPException
+from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.templating import Jinja2Templates
+from pydantic import BaseModel
+from typing import Optional, Dict
+import json
+import os
+
+router = APIRouter()
+templates = Jinja2Templates(directory="web/templates")
+
+
+# ============================================================
+# MODELS
+# ============================================================
+
+class GenerateTokenRequest(BaseModel):
+    type: str  # 'aws', 'ssh', 'jwt', 'env'
+    metadata: Optional[Dict] = None
+
+
+class ValidateTokenRequest(BaseModel):
+    type: str
+    value: str
+
+
+# ============================================================
+# DASHBOARD
+# ============================================================
+
+@router.get("/deception", response_class=HTMLResponse)
+async def deception_dashboard(request: Request):
+    """Dashboard principale Deception."""
+    return templates.TemplateResponse("deception_dashboard.html", {"request": request})
+
+
+# ============================================================
+# API: TOKENS MANAGEMENT
+# ============================================================
+
+@router.get("/api/deception/tokens")
+async def get_all_tokens():
+    """Ritorna tutti i canary tokens."""
+    from modules.canary_tokens import get_canary_engine
+    engine = get_canary_engine()
+    tokens = engine.get_all_tokens()
+    return {"tokens": tokens, "total": len(tokens)}
+
+
+@router.get("/api/deception/tokens/{token_id}")
+async def get_token(token_id: str):
+    """Ritorna un token specifico."""
+    from modules.canary_tokens import get_canary_engine
+    engine = get_canary_engine()
+    token = engine.get_token(token_id)
+    
+    if not token:
+        raise HTTPException(status_code=404, detail="Token not found")
+    
+    return token
+
+
+@router.post("/api/deception/tokens/generate")
+async def generate_token(request: GenerateTokenRequest):
+    """Genera un nuovo canary token."""
+    from modules.canary_tokens import get_canary_engine
+    engine = get_canary_engine()
+    
+    token_type = request.type.lower()
+    metadata = request.metadata or {}
+    
+    try:
+        if token_type == "aws":
+            result = engine.generate_aws_credentials(metadata)
+        elif token_type == "ssh":
+            result = engine.generate_ssh_keypair(metadata=metadata)
+        elif token_type == "jwt":
+            result = engine.generate_jwt_token(metadata=metadata)
+        elif token_type == "env":
+            result = engine.generate_env_file(metadata=metadata)
+        elif token_type == "docker":
+            result = engine.generate_docker_config(metadata)
+        elif token_type == "kubeconfig":
+            result = engine.generate_kubeconfig(metadata)
+        elif token_type == "vault":
+            result = engine.generate_vault_token(metadata)
+        elif token_type == "known_hosts":
+            result = engine.generate_ssh_known_hosts(metadata)
+        elif token_type == "pgpass":
+            result = engine.generate_pgpass(metadata)
+        else:
+            raise HTTPException(status_code=400, detail=f"Unknown token type: {token_type}")
+        
+        return {"success": True, "token": result}
+    
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.delete("/api/deception/tokens/{token_id}")
+async def delete_token(token_id: str):
+    """Elimina un token."""
+    from modules.canary_tokens import get_canary_engine
+    engine = get_canary_engine()
+    
+    success = engine.delete_token(token_id)
+    if not success:
+        raise HTTPException(status_code=404, detail="Token not found")
+    
+    return {"success": True, "message": "Token deleted"}
+
+
+@router.post("/api/deception/tokens/{token_id}/disable")
+async def disable_token(token_id: str):
+    """Disabilita un token."""
+    from modules.canary_tokens import get_canary_engine
+    engine = get_canary_engine()
+    
+    success = engine.disable_token(token_id)
+    if not success:
+        raise HTTPException(status_code=404, detail="Token not found")
+    
+    return {"success": True, "message": "Token disabled"}
+
+
+# ============================================================
+# API: VALIDATION (trigger canary)
+# ============================================================
+
+@router.post("/api/canary/validate")
+async def validate_token(request: Request, validation: ValidateTokenRequest):
+    """
+    Valida un token. Se corrisponde a un canary, triggera alert CRITICAL.
+    
+    Questo endpoint viene chiamato quando un attacker usa credenziali/token fake.
+    """
+    from modules.canary_tokens import get_canary_engine
+    from modules.telegram_alert import send_alert
+    
+    engine = get_canary_engine()
+    
+    # Estrai IP sorgente
+    src_ip = request.client.host if request.client else None
+    user_agent = request.headers.get("user-agent")
+    
+    # Valida il token
+    is_valid, token_id = engine.validate_token(
+        token_type=validation.type,
+        value=validation.value,
+        src_ip=src_ip,
+        user_agent=user_agent,
+        endpoint=str(request.url)
+    )
+    
+    if is_valid:
+        # Token valido! Triggera alert CRITICAL
+        token = engine.get_token(token_id)
+        
+        # GeoIP enrichment
+        geo_info = "Unknown"
+        if src_ip:
+            try:
+                from modules.net_utils import get_geo_info
+                info = get_geo_info(src_ip)
+                geo_info = info.get("geo", "Unknown")
+            except:
+                pass
+        
+        # Invia alert Telegram
+        alert_msg = f"""
+🚨 <b>CANARY TOKEN TRIGGERED!</b>
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+<b>Token ID:</b> <code>{token_id}</code>
+<b>Token Type:</b> {validation.type.upper()}
+<b>Source IP:</b> <code>{src_ip or 'Unknown'}</code>
+<b>Geo:</b> {geo_info}
+<b>User-Agent:</b> <code>{user_agent or 'N/A'}</code>
+<b>Endpoint:</b> <code>{request.url.path}</code>
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+⚠️ <b>SEVERITY: CRITICAL</b>
+
+Un attaccante ha utilizzato credenziali/token fake.
+Questo indica <b>lateral movement</b> o <b>credential theft</b>.
+
+🔍 <b>Azioni immediate:</b>
+• Isola l'host sorgente
+• Analizza timeline attività
+• Verifica altri sistemi compromessi
+        """.strip()
+        
+        try:
+            send_alert(alert_msg)
+        except Exception as e:
+            import logging
+            logging.getLogger("nanobot").error(f"Failed to send canary alert: {e}")
+        
+        # Trigger SOAR playbook (opzionale)
+        try:
+            from modules.playbook_engine import trigger_playbook
+            trigger_playbook("canary_triggered", {
+                "src_ip": src_ip,
+                "token_id": token_id,
+                "token_type": validation.type,
+                "severity": "critical"
+            })
+        except Exception as e:
+            import logging
+            logging.getLogger("nanobot").debug(f"SOAR playbook not triggered: {e}")
+        
+        return {
+            "valid": True,
+            "token_id": token_id,
+            "message": "Token validated successfully"
+        }
+    
+    return {
+        "valid": False,
+        "message": "Invalid token"
+    }
+
+
+# ============================================================
+# API: HITS & STATS
+# ============================================================
+
+@router.get("/api/deception/hits")
+async def get_hits(token_id: Optional[str] = None, limit: int = 100):
+    """Ritorna gli hits recenti."""
+    from modules.canary_tokens import get_canary_engine
+    engine = get_canary_engine()
+    hits = engine.get_hits(token_id=token_id, limit=limit)
+    return {"hits": hits, "total": len(hits)}
+
+
+@router.get("/api/deception/stats")
+async def get_stats():
+    """Ritorna le statistiche."""
+    from modules.canary_tokens import get_canary_engine
+    engine = get_canary_engine()
+    stats = engine.get_stats()
+    return stats
+
+
+# ============================================================
+# API: HONEY PORTS MANAGEMENT
+# ============================================================
+
+@router.get("/api/deception/honeyports")
+async def get_honeyports():
+    """Ritorna stato e stats delle honey ports."""
+    try:
+        import json
+        with open('/opt/nanobot/config.json', 'r') as f:
+            config = json.load(f)
+        
+        deception_config = config.get('deception', {})
+        honey_ports = deception_config.get('honey_ports', [])
+        enabled = deception_config.get('enabled', False)
+        
+        # Carica hits
+        hits_data = {}
+        try:
+            with open('/opt/nanobot/data/honey_hits.json', 'r') as f:
+                hits_data = json.load(f)
+        except:
+            pass
+        
+        # Calcola stats
+        total_hits = sum(len(hits) for hits in hits_data.values())
+        unique_ips = len(hits_data)
+        
+        return {
+            "enabled": enabled,
+            "ports": honey_ports,
+            "total_hits": total_hits,
+            "unique_attackers": unique_ips,
+            "hits_by_ip": hits_data
+        }
+    except Exception as e:
+        return {"error": str(e), "enabled": False, "ports": []}
+
+
+@router.post("/api/deception/honeyports/add")
+async def add_honeyport(request: Request):
+    """Aggiunge una honey port."""
+    try:
+        data = await request.json()
+        port = int(data.get('port'))
+        
+        import json
+        config_path = '/opt/nanobot/config.json'
+        with open(config_path, 'r') as f:
+            config = json.load(f)
+        
+        if 'deception' not in config:
+            config['deception'] = {}
+        
+        ports = config['deception'].get('honey_ports', [])
+        if port not in ports:
+            ports.append(port)
+            config['deception']['honey_ports'] = ports
+            
+            with open(config_path, 'w') as f:
+                json.dump(config, f, indent=2)
+            
+            return {"success": True, "message": f"Port {port} added"}
+        else:
+            return {"success": False, "message": f"Port {port} already exists"}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+@router.post("/api/deception/honeyports/remove")
+async def remove_honeyport(request: Request):
+    """Rimuove una honey port."""
+    try:
+        data = await request.json()
+        port = int(data.get('port'))
+        
+        import json
+        config_path = '/opt/nanobot/config.json'
+        with open(config_path, 'r') as f:
+            config = json.load(f)
+        
+        ports = config.get('deception', {}).get('honey_ports', [])
+        if port in ports:
+            ports.remove(port)
+            config['deception']['honey_ports'] = ports
+            
+            with open(config_path, 'w') as f:
+                json.dump(config, f, indent=2)
+            
+            return {"success": True, "message": f"Port {port} removed"}
+        else:
+            return {"success": False, "message": f"Port {port} not found"}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+# ============================================================
+# API: FAKE HTTP SERVER
+# ============================================================
+
+@router.get("/api/deception/fakehttp")
+async def get_fakehttp_hits():
+    """Ritorna gli hits del Fake HTTP Server."""
+    try:
+        import json
+        log_file = '/opt/nanobot/logs/fake_http_hits.jsonl'
+        
+        hits = []
+        if os.path.exists(log_file):
+            with open(log_file, 'r') as f:
+                lines = f.readlines()
+                for line in lines[-50:]:  # Ultimi 50 hits
+                    try:
+                        hits.append(json.loads(line))
+                    except:
+                        pass
+        
+        return {"hits": hits, "total": len(hits)}
+    except Exception as e:
+        return {"hits": [], "error": str(e)}
+
+
+# ============================================================
+# API: FAKE DNS
+# ============================================================
+
+@router.get("/api/deception/fakedns")
+async def get_fakedns_hits():
+    """Ritorna le query DNS verso domini esca (da Elasticsearch)."""
+    try:
+        import requests
+        import urllib3
+        urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
+        
+        query = {
+            "size": 50,
+            "query": {
+                "bool": {
+                    "should": [
+                        {"wildcard": {"dns.rrname": "*admin.internal.local*"}},
+                        {"wildcard": {"dns.rrname": "*update.malware-c2.fake*"}},
+                        {"wildcard": {"dns.rrname": "*panel.botnet.test*"}},
+                        {"wildcard": {"dns.rrname": "*login.microsoft-update.fake*"}}
+                    ],
+                    "minimum_should_match": 1
+                }
+            },
+            "sort": [{"@timestamp": {"order": "desc"}}]
+        }
+        
+        elastic_pass = os.environ.get("ELASTIC_PASS", "changeme")
+        url = "https://127.0.0.1:9200/.ds-logs-suricata.eve-*/_search"
+        
+        response = requests.post(url, json=query, auth=("elastic", elastic_pass), verify=False, timeout=10)
+        
+        if response.status_code == 200:
+            hits = response.json().get('hits', {}).get('hits', [])
+            results = []
+            for hit in hits:
+                src = hit.get('_source', {})
+                results.append({
+                    "timestamp": src.get('@timestamp', ''),
+                    "src_ip": src.get('src_ip', 'N/A'),
+                    "domain": src.get('dns', {}).get('rrname', 'N/A'),
+                    "type": src.get('dns', {}).get('type', 'N/A')
+                })
+            return {"hits": results, "total": len(results)}
+        else:
+            return {"hits": [], "error": f"Elasticsearch returned {response.status_code}"}
+    except Exception as e:
+        return {"hits": [], "error": str(e)}
+
+
+# ============================================================
+# API: DECEPTION OVERALL STATS
+# ============================================================
+
+@router.get("/api/deception/overview")
+async def get_overview():
+    """Ritorna statistiche generali di tutto il modulo Deception."""
+    from modules.canary_tokens import get_canary_engine
+    
+    # Canary Tokens stats
+    canary_engine = get_canary_engine()
+    canary_stats = canary_engine.get_stats()
+    
+    # Honey Ports stats
+    try:
+        import json
+        with open('/opt/nanobot/config.json', 'r') as f:
+            config = json.load(f)
+        honey_ports = config.get('deception', {}).get('honey_ports', [])
+        honey_enabled = config.get('deception', {}).get('enabled', False)
+    except:
+        honey_ports = []
+        honey_enabled = False
+    
+    try:
+        with open('/opt/nanobot/data/honey_hits.json', 'r') as f:
+            honey_hits = json.load(f)
+            honey_hits_count = sum(len(hits) for hits in honey_hits.values())
+            honey_unique_ips = len(honey_hits)
+    except:
+        honey_hits_count = 0
+        honey_unique_ips = 0
+    
+    # Fake HTTP stats
+    try:
+        fakehttp_file = '/opt/nanobot/logs/fake_http_hits.jsonl'
+        if os.path.exists(fakehttp_file):
+            with open(fakehttp_file, 'r') as f:
+                fakehttp_count = len(f.readlines())
+        else:
+            fakehttp_count = 0
+    except:
+        fakehttp_count = 0
+    
+    return {
+        "canary_tokens": canary_stats,
+        "honey_ports": {
+            "enabled": honey_enabled,
+            "ports_count": len(honey_ports),
+            "ports": honey_ports,
+            "total_hits": honey_hits_count,
+            "unique_attackers": honey_unique_ips
+        },
+        "fake_http": {
+            "total_hits": fakehttp_count
+        }
+    }
+
+
+# ============================================================
+# API: ACTIVITY TIMELINE (per il grafico)
+# ============================================================
+
+@router.get("/api/deception/timeline")
+async def get_timeline(period: str = "30", granularity: str = "day"):
+    """
+    Ritorna la timeline degli hits divisi per modulo.
+    
+    Parametri:
+    - range: "24", "7", "30", "365", "all"
+    - granularity: "hour" (per 24h), "day" (default), "month"
+    """
+    from datetime import datetime, timedelta
+    
+    now = datetime.utcnow()
+    
+    # Calcolo periodo e numero di bins
+    if period == "all":
+        # Cerco il timestamp più vecchio nei dati
+        oldest = None
+        try:
+            conn = sqlite3.connect('/opt/nanobot/data/canary_tokens.db')
+            cursor = conn.cursor()
+            cursor.execute("SELECT MIN(timestamp) FROM canary_hits")
+            row = cursor.fetchone()
+            if row and row[0]:
+                ts_str = row[0].replace(' ', 'T').replace('Z', '')
+                if '.' in ts_str:
+                    ts_str = ts_str.split('.')[0]
+                oldest = datetime.fromisoformat(ts_str)
+            conn.close()
+        except: pass
+        
+        try:
+            if os.path.exists('/opt/nanobot/logs/fake_http_hits.jsonl'):
+                with open('/opt/nanobot/logs/fake_http_hits.jsonl', 'r') as f:
+                    first_line = f.readline()
+                    if first_line:
+                        data = json.loads(first_line)
+                        ts_str = data.get("timestamp", "").replace(' ', 'T').replace('Z', '')
+                        if '.' in ts_str:
+                            ts_str = ts_str.split('.')[0]
+                        ts = datetime.fromisoformat(ts_str)
+                        if oldest is None or ts < oldest:
+                            oldest = ts
+        except: pass
+        
+        try:
+            if os.path.exists('/opt/nanobot/data/honey_hits.json'):
+                with open('/opt/nanobot/data/honey_hits.json', 'r') as f:
+                    hits_data = json.load(f)
+                    for ip_hits in hits_data.values():
+                        for hit in ip_hits:
+                            ts_str = hit.get("timestamp", "").replace(' ', 'T').replace('Z', '')
+                            try:
+                                if '.' in ts_str:
+                                    ts_str = ts_str.split('.')[0]
+                                ts = datetime.fromisoformat(ts_str)
+                                if oldest is None or ts < oldest:
+                                    oldest = ts
+                            except: pass
+        except: pass
+        
+        if oldest:
+            days_range = max(1, (now - oldest).days + 1)
+        else:
+            days_range = 30
+        range_value = days_range
+    else:
+        range_value = int(period)
+        if granularity == "hour":
+            days_range = range_value / 24
+        else:
+            days_range = range_value
+    
+    # Creazione bins in base alla granularità
+    bins = []
+    if granularity == "hour":
+        # Bin orari
+        num_bins = min(int(range_value), 48)
+        for i in range(num_bins, 0, -1):
+            bin_time = now - timedelta(hours=i-1)
+            bins.append({
+                "timestamp": bin_time.replace(minute=0, second=0, microsecond=0).isoformat(),
+                "label": bin_time.strftime("%H:%M"),
+                "start": bin_time.replace(minute=0, second=0, microsecond=0),
+                "end": bin_time.replace(minute=0, second=0, microsecond=0) + timedelta(hours=1),
+                "canary": 0, "honeyports": 0, "fakehttp": 0, "fakedns": 0
+            })
+    elif granularity == "month":
+        # Bin mensili
+        num_bins = min(12, int(days_range / 30) + 1)
+        for i in range(num_bins, 0, -1):
+            bin_time = now - timedelta(days=30*(i-1))
+            bins.append({
+                "timestamp": bin_time.isoformat(),
+                "label": bin_time.strftime("%Y-%m"),
+                "start": bin_time.replace(day=1, hour=0, minute=0, second=0, microsecond=0),
+                "end": (bin_time.replace(day=1) + timedelta(days=32)).replace(day=1),
+                "canary": 0, "honeyports": 0, "fakehttp": 0, "fakedns": 0
+            })
+    else:  # day
+        # Bin giornalieri
+        num_bins = min(int(days_range), 90)
+        for i in range(num_bins, 0, -1):
+            bin_time = now - timedelta(days=i-1)
+            bins.append({
+                "timestamp": bin_time.replace(hour=0, minute=0, second=0, microsecond=0).isoformat(),
+                "label": bin_time.strftime("%m-%d"),
+                "start": bin_time.replace(hour=0, minute=0, second=0, microsecond=0),
+                "end": bin_time.replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=1),
+                "canary": 0, "honeyports": 0, "fakehttp": 0, "fakedns": 0
+            })
+    
+    def get_bin_index(ts_str):
+        try:
+            ts_str = ts_str.replace(' ', 'T').replace('Z', '')
+            if 'T' not in ts_str:
+                return -1
+            if '.' in ts_str:
+                ts_str = ts_str.split('.')[0]
+            ts = datetime.fromisoformat(ts_str)
+            for i, bin_info in enumerate(bins):
+                if bin_info["start"] <= ts < bin_info["end"]:
+                    return i
+        except Exception as e:
+            pass
+        return -1
+    
+    # 1. Canary hits
+    try:
+        conn = sqlite3.connect('/opt/nanobot/data/canary_tokens.db')
+        cursor = conn.cursor()
+        cursor.execute("SELECT timestamp FROM canary_hits")
+        for row in cursor.fetchall():
+            idx = get_bin_index(row[0])
+            if idx >= 0:
+                bins[idx]["canary"] += 1
+        conn.close()
+    except Exception as e:
+        print(f"Timeline canary error: {e}")
+    
+    # 2. Honey ports hits
+    try:
+        with open('/opt/nanobot/data/honey_hits.json', 'r') as f:
+            hits_data = json.load(f)
+            for ip, hits in hits_data.items():
+                for hit in hits:
+                    idx = get_bin_index(hit.get("timestamp", ""))
+                    if idx >= 0:
+                        bins[idx]["honeyports"] += 1
+    except Exception as e:
+        print(f"Timeline honeyports error: {e}")
+    
+    # 3. Fake HTTP hits
+    try:
+        fakehttp_file = '/opt/nanobot/logs/fake_http_hits.jsonl'
+        if os.path.exists(fakehttp_file):
+            with open(fakehttp_file, 'r') as f:
+                for line in f:
+                    try:
+                        hit = json.loads(line)
+                        idx = get_bin_index(hit.get("timestamp", ""))
+                        if idx >= 0:
+                            bins[idx]["fakehttp"] += 1
+                    except:
+                        pass
+    except Exception as e:
+        print(f"Timeline fakehttp error: {e}")
+    
+    # 4. Fake DNS hits (da Elasticsearch)
+    try:
+        import requests
+        import urllib3
+        urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
+        
+        query = {
+            "size": 1000,
+            "query": {
+                "bool": {
+                    "must": [
+                        {"range": {"@timestamp": {"gte": f"now-{range_value}{'h' if granularity == 'hour' else 'd'}"}}},
+                        {"bool": {
+                            "should": [
+                                {"wildcard": {"dns.rrname": "*admin.internal.local*"}},
+                                {"wildcard": {"dns.rrname": "*update.malware-c2.fake*"}},
+                                {"wildcard": {"dns.rrname": "*panel.botnet.test*"}},
+                                {"wildcard": {"dns.rrname": "*login.microsoft-update.fake*"}}
+                            ],
+                            "minimum_should_match": 1
+                        }}
+                    ]
+                }
+            }
+        }
+        
+        elastic_pass = os.environ.get("ELASTIC_PASS", "changeme")
+        url = "https://127.0.0.1:9200/.ds-logs-suricata.eve-*/_search"
+        response = requests.post(url, json=query, auth=("elastic", elastic_pass), verify=False, timeout=10)
+        
+        if response.status_code == 200:
+            hits = response.json().get('hits', {}).get('hits', [])
+            for hit in hits:
+                ts = hit.get('_source', {}).get('@timestamp', '')
+                idx = get_bin_index(ts)
+                if idx >= 0:
+                    bins[idx]["fakedns"] += 1
+    except Exception as e:
+        print(f"Timeline fakedns error: {e}")
+    
+    return {
+        "period": period,
+        "granularity": granularity,
+        "timestamps": [b["timestamp"] for b in bins],
+        "labels": [b["label"] for b in bins],
+        "canary": [b["canary"] for b in bins],
+        "honeyports": [b["honeyports"] for b in bins],
+        "fakehttp": [b["fakehttp"] for b in bins],
+        "fakedns": [b["fakedns"] for b in bins]
+    }
+
+@router.get("/api/deception/top_attackers")
+async def get_top_attackers(limit: int = 10):
+    """Ritorna i top attackers aggregati da tutti i moduli."""
+    attackers = {}
+    
+    def add_attacker(ip, source):
+        if not ip or ip == "N/A":
+            return
+        if ip not in attackers:
+            attackers[ip] = {"ip": ip, "total": 0, "sources": []}
+        attackers[ip]["total"] += 1
+        if source not in attackers[ip]["sources"]:
+            attackers[ip]["sources"].append(source)
+    
+    # Canary
+    try:
+        conn = sqlite3.connect('/opt/nanobot/data/canary_tokens.db')
+        cursor = conn.cursor()
+        cursor.execute("SELECT src_ip FROM canary_hits WHERE src_ip IS NOT NULL")
+        for row in cursor.fetchall():
+            add_attacker(row[0], "canary")
+        conn.close()
+    except: pass
+    
+    # Honey ports
+    try:
+        with open('/opt/nanobot/data/honey_hits.json', 'r') as f:
+            for ip in json.load(f).keys():
+                add_attacker(ip, "honeyport")
+    except: pass
+    
+    # Fake HTTP
+    try:
+        fakehttp_file = '/opt/nanobot/logs/fake_http_hits.jsonl'
+        if os.path.exists(fakehttp_file):
+            with open(fakehttp_file, 'r') as f:
+                for line in f:
+                    try:
+                        add_attacker(json.loads(line).get("ip"), "fakehttp")
+                    except: pass
+    except: pass
+    
+    # Ordina e limita
+    sorted_attackers = sorted(attackers.values(), key=lambda x: x["total"], reverse=True)
+    return {"attackers": sorted_attackers[:limit], "total": len(sorted_attackers)}

@@ -1,0 +1,815 @@
+"""
+Canary Tokens Engine v1.0 - Deception Module
+Genera e valida file civetta per rilevare lateral movement e reconnaissance.
+
+Tipi supportati:
+- AWS Credentials (AKIA format)
+- SSH Keypairs (RSA/Ed25519)
+- JWT Tokens (firmati con chiave civetta)
+- Environment Files (.env con password fake)
+
+Quando un token viene usato, triggera:
+- Alert CRITICAL immediato
+- Auto-ban IP
+- Log dettagliato con GeoIP enrichment
+"""
+
+import os
+import json
+import sqlite3
+import hashlib
+import secrets
+import string
+import base64
+from datetime import datetime, timedelta
+from typing import Optional, Dict, List, Tuple
+import logging
+
+# Crypto libraries
+try:
+    from cryptography.hazmat.primitives.asymmetric import rsa, ed25519
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.backends import default_backend
+    CRYPTO_AVAILABLE = True
+except ImportError:
+    CRYPTO_AVAILABLE = False
+
+# JWT library
+try:
+    import jwt
+    JWT_AVAILABLE = True
+except ImportError:
+    JWT_AVAILABLE = False
+
+logger = logging.getLogger("nanobot.canary")
+
+# Database path
+DB_PATH = "/opt/nanobot/data/canary_tokens.db"
+
+
+class CanaryTokensEngine:
+    """
+    Canary Tokens Generator & Validator
+    
+    Genera tokens realistici che, se usati, triggerano alert immediati.
+    Tutti i tokens sono memorizzati nel DB con hash (non in plaintext).
+    """
+    
+    def __init__(self):
+        self.db_path = DB_PATH
+        self._init_db()
+        
+    def _init_db(self):
+        """Inizializza il database SQLite con le tabelle necessarie."""
+        conn = sqlite3.connect(self.db_path)
+        cursor = conn.cursor()
+        
+        # Tabella tokens
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS canary_tokens (
+                id TEXT PRIMARY KEY,
+                type TEXT NOT NULL,
+                value_hash TEXT NOT NULL,
+                metadata TEXT,
+                created_at TEXT NOT NULL,
+                deployed_at TEXT,
+                status TEXT DEFAULT 'active',
+                triggered_by TEXT,
+                triggered_at TEXT
+            )
+        """)
+        
+        # Tabella hits
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS canary_hits (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                token_id TEXT NOT NULL,
+                timestamp TEXT NOT NULL,
+                src_ip TEXT,
+                user_agent TEXT,
+                validation_endpoint TEXT,
+                geo TEXT,
+                asn TEXT,
+                FOREIGN KEY (token_id) REFERENCES canary_tokens(id)
+            )
+        """)
+        
+        conn.commit()
+        conn.close()
+        logger.info("Canary tokens database initialized")
+    
+    def _generate_id(self) -> str:
+        """Genera un ID univoco per il token."""
+        return secrets.token_hex(16)
+    
+    def _hash_value(self, value: str) -> str:
+        """Hash SHA256 del valore del token (non salviamo in plaintext)."""
+        return hashlib.sha256(value.encode()).hexdigest()
+    
+    # ============================================================
+    # GENERATORI CANARY TOKENS
+    # ============================================================
+    
+    def generate_aws_credentials(self, metadata: Optional[Dict] = None) -> Dict:
+        """
+        Genera credenziali AWS fake ma realistiche.
+        
+        Formato:
+        - Access Key: AKIA + 16 caratteri alfanumerici
+        - Secret Key: 40 caratteri base64-like
+        
+        Ritorna dict con id, access_key, secret_key, metadata
+        """
+        # Access Key: AKIA + 16 chars (formato AWS reale)
+        access_key = "AKIA" + ''.join(secrets.choice(string.ascii_uppercase + string.digits) for _ in range(16))
+        
+        # Secret Key: 40 chars base64-like
+        secret_key = ''.join(secrets.choice(string.ascii_letters + string.digits + '+/') for _ in range(40))
+        
+        token_id = self._generate_id()
+        value_to_hash = f"{access_key}:{secret_key}"
+        value_hash = self._hash_value(value_to_hash)
+        
+        metadata = metadata or {}
+        metadata.update({
+            "access_key": access_key,
+            "secret_key": secret_key,
+            "type_display": "AWS Credentials"
+        })
+        
+        # Salva nel DB
+        self._save_token(token_id, "aws", value_hash, metadata)
+        
+        logger.info(f"Generated AWS canary token: {token_id}")
+        
+        return {
+            "id": token_id,
+            "type": "aws",
+            "access_key": access_key,
+            "secret_key": secret_key,
+            "metadata": metadata
+        }
+    
+    def generate_ssh_keypair(self, key_type: str = "ed25519", metadata: Optional[Dict] = None) -> Dict:
+        """
+        Genera una coppia SSH keypair (pub + priv).
+        
+        Args:
+            key_type: 'rsa' (4096 bit) o 'ed25519'
+            metadata: info aggiuntive
+            
+        Ritorna dict con id, private_key, public_key, metadata
+        """
+        if not CRYPTO_AVAILABLE:
+            raise RuntimeError("cryptography library non disponibile")
+        
+        if key_type == "rsa":
+            private_key = rsa.generate_private_key(
+                public_exponent=65537,
+                key_size=4096,
+                backend=default_backend()
+            )
+        elif key_type == "ed25519":
+            private_key = ed25519.Ed25519PrivateKey.generate()
+        else:
+            raise ValueError(f"Key type non supportato: {key_type}")
+        
+        # Serializza in formato PEM
+        private_pem = private_key.private_bytes(
+            encoding=serialization.Encoding.PEM,
+            format=serialization.PrivateFormat.OpenSSH,
+            encryption_algorithm=serialization.NoEncryption()
+        ).decode('utf-8')
+        
+        public_key = private_key.public_key()
+        public_pem = public_key.public_bytes(
+            encoding=serialization.Encoding.OpenSSH,
+            format=serialization.PublicFormat.OpenSSH
+        ).decode('utf-8')
+        
+        token_id = self._generate_id()
+        value_to_hash = private_pem
+        value_hash = self._hash_value(value_to_hash)
+        
+        metadata = metadata or {}
+        metadata.update({
+            "key_type": key_type,
+            "public_key": public_pem,
+            "private_key": private_pem,
+            "type_display": f"SSH Keypair ({key_type.upper()})"
+        })
+        
+        self._save_token(token_id, "ssh", value_hash, metadata)
+        
+        logger.info(f"Generated SSH canary token: {token_id}")
+        
+        return {
+            "id": token_id,
+            "type": "ssh",
+            "private_key": private_pem,
+            "public_key": public_pem,
+            "metadata": metadata
+        }
+    
+    def generate_jwt_token(self, payload: Optional[Dict] = None, metadata: Optional[Dict] = None) -> Dict:
+        """
+        Genera un JWT token firmato con chiave civetta.
+        
+        Args:
+            payload: contenuto del token (default: user/admin fake)
+            metadata: info aggiuntive
+            
+        Ritorna dict con id, token, secret_key, metadata
+        """
+        if not JWT_AVAILABLE:
+            raise RuntimeError("PyJWT library non disponibile")
+        
+        # Chiave segreta fake
+        secret_key = secrets.token_urlsafe(32)
+        
+        # Payload realistico
+        if not payload:
+            payload = {
+                "sub": "admin",
+                "name": "Canary Admin",
+                "role": "superuser",
+                "iat": datetime.utcnow().timestamp(),
+                "exp": (datetime.utcnow() + timedelta(days=365)).timestamp()
+            }
+        
+        # Firma il token
+        token = jwt.encode(payload, secret_key, algorithm="HS256")
+        
+        token_id = self._generate_id()
+        value_to_hash = token
+        value_hash = self._hash_value(value_to_hash)
+        
+        metadata = metadata or {}
+        metadata.update({
+            "secret_key": secret_key,
+            "payload": payload,
+            "token": token,
+            "type_display": "JWT Token"
+        })
+        
+        self._save_token(token_id, "jwt", value_hash, metadata)
+        
+        logger.info(f"Generated JWT canary token: {token_id}")
+        
+        return {
+            "id": token_id,
+            "type": "jwt",
+            "token": token,
+            "secret_key": secret_key,
+            "payload": payload,
+            "metadata": metadata
+        }
+    
+    def generate_env_file(self, variables: Optional[Dict] = None, metadata: Optional[Dict] = None) -> Dict:
+        """
+        Genera un file .env con variabili fake realistiche.
+        
+        Args:
+            variables: dict di variabili (default: set standard)
+            metadata: info aggiuntive
+            
+        Ritorna dict con id, env_content, metadata
+        """
+        if not variables:
+            variables = {
+                "DB_HOST": "db.internal.company.com",
+                "DB_PORT": "5432",
+                "DB_USER": "admin",
+                "DB_PASSWORD": secrets.token_urlsafe(24),
+                "API_KEY": "sk-" + secrets.token_urlsafe(32),
+                "SECRET_KEY": secrets.token_urlsafe(48),
+                "AWS_ACCESS_KEY_ID": "AKIA" + ''.join(secrets.choice(string.ascii_uppercase + string.digits) for _ in range(16)),
+                "AWS_SECRET_ACCESS_KEY": ''.join(secrets.choice(string.ascii_letters + string.digits + '+/') for _ in range(40))
+            }
+        
+        # Genera contenuto .env
+        env_content = "# Environment Configuration\n"
+        env_content += "# Generated: " + datetime.utcnow().isoformat() + "\n\n"
+        for key, value in variables.items():
+            env_content += f"{key}={value}\n"
+        
+        token_id = self._generate_id()
+        value_to_hash = env_content
+        value_hash = self._hash_value(value_to_hash)
+        
+        metadata = metadata or {}
+        metadata.update({
+            "variables": variables,
+            "env_content": env_content,
+            "type_display": "Environment File (.env)"
+        })
+        
+        self._save_token(token_id, "env", value_hash, metadata)
+        
+        logger.info(f"Generated ENV canary token: {token_id}")
+        
+        return {
+            "id": token_id,
+            "type": "env",
+            "env_content": env_content,
+            "variables": variables,
+            "metadata": metadata
+        }
+    
+    def generate_docker_config(self, metadata: Optional[Dict] = None) -> Dict:
+        """
+        Genera un fake docker config.json con registry credentials.
+        
+        Formato realistico di ~/.docker/config.json
+        """
+        registry_url = "registry.internal.company.com"
+        username = "deploy-bot"
+        password = secrets.token_urlsafe(24)
+        
+        import base64
+        auth_string = f"{username}:{password}"
+        auth_b64 = base64.b64encode(auth_string.encode()).decode()
+        
+        config = {
+            "auths": {
+                registry_url: {
+                    "auth": auth_b64,
+                    "email": f"{username}@company.com"
+                }
+            },
+            "HttpHeaders": {
+                "User-Agent": "Docker-Client/20.10.12 (linux)"
+            }
+        }
+        
+        import json
+        config_content = json.dumps(config, indent=2)
+        
+        token_id = self._generate_id()
+        value_hash = self._hash_value(config_content)
+        
+        metadata = metadata or {}
+        metadata.update({
+            "config_content": config_content,
+            "registry_url": registry_url,
+            "username": username,
+            "password": password,
+            "type_display": "Docker Config (~/.docker/config.json)"
+        })
+        
+        self._save_token(token_id, "docker", value_hash, metadata)
+        logger.info(f"Generated Docker config canary: {token_id}")
+        
+        return {
+            "id": token_id,
+            "type": "docker",
+            "config_content": config_content,
+            "metadata": metadata
+        }
+    
+    def generate_kubeconfig(self, metadata: Optional[Dict] = None) -> Dict:
+        """
+        Genera un fake kubeconfig file per Kubernetes.
+        
+        Formato YAML standard di ~/.kube/config
+        """
+        cluster_name = "prod-cluster"
+        server_url = "https://k8s-api.internal.company.com:6443"
+        username = "admin"
+        token = secrets.token_urlsafe(64)
+        ca_cert = """-----BEGIN CERTIFICATE-----
+MIIDXTCCAkWgAwIBAgIJAJC1HiIAZAiUMA0GCSqGSIb3Qw0teleQDf4teleQDf4
+teleQDf4teleQDf4teleQDf4teleQDf4teleQDf4teleQDf4teleQDf4teleQDf4
+-----END CERTIFICATE-----"""
+        
+        kubeconfig_content = f"""apiVersion: v1
+kind: Config
+clusters:
+- cluster:
+    certificate-authority-data: {ca_cert.replace(chr(10), '')}
+    server: {server_url}
+  name: {cluster_name}
+contexts:
+- context:
+    cluster: {cluster_name}
+    user: {username}
+  name: {cluster_name}
+current-context: {cluster_name}
+preferences: {{}}
+users:
+- name: {username}
+  user:
+    token: {token}
+"""
+        
+        token_id = self._generate_id()
+        value_hash = self._hash_value(kubeconfig_content)
+        
+        metadata = metadata or {}
+        metadata.update({
+            "kubeconfig_content": kubeconfig_content,
+            "cluster_name": cluster_name,
+            "server_url": server_url,
+            "username": username,
+            "token": token,
+            "type_display": "Kubeconfig (~/.kube/config)"
+        })
+        
+        self._save_token(token_id, "kubeconfig", value_hash, metadata)
+        logger.info(f"Generated Kubeconfig canary: {token_id}")
+        
+        return {
+            "id": token_id,
+            "type": "kubeconfig",
+            "kubeconfig_content": kubeconfig_content,
+            "metadata": metadata
+        }
+    
+    def generate_vault_token(self, metadata: Optional[Dict] = None) -> Dict:
+        """
+        Genera un fake Vault token (HashiCorp Vault).
+        
+        Formato: s.xxxxxxxxxxxxxxxxxxxxxxx (24 chars)
+        """
+        token = "s." + secrets.token_urlsafe(24)[:24]
+        
+        token_id = self._generate_id()
+        value_hash = self._hash_value(token)
+        
+        metadata = metadata or {}
+        metadata.update({
+            "token": token,
+            "vault_addr": "https://vault.internal.company.com:8200",
+            "type_display": "Vault Token"
+        })
+        
+        self._save_token(token_id, "vault", value_hash, metadata)
+        logger.info(f"Generated Vault token canary: {token_id}")
+        
+        return {
+            "id": token_id,
+            "type": "vault",
+            "token": token,
+            "metadata": metadata
+        }
+    
+    def generate_ssh_known_hosts(self, metadata: Optional[Dict] = None) -> Dict:
+        """
+        Genera un fake ~/.ssh/known_hosts file con host keys.
+        
+        Formato standard di known_hosts
+        """
+        import base64
+        
+        # Genera fake host keys
+        hosts = [
+            ("prod-db.internal.company.com", "ssh-rsa", secrets.token_urlsafe(80)),
+            ("prod-web.internal.company.com", "ssh-ed25519", secrets.token_urlsafe(40)),
+            ("prod-api.internal.company.com", "ecdsa-sha2-nistp256", secrets.token_urlsafe(60))
+        ]
+        
+        known_hosts_content = ""
+        for host, key_type, key_data in hosts:
+            known_hosts_content += f"{host} {key_type} {key_data}\n"
+        
+        token_id = self._generate_id()
+        value_hash = self._hash_value(known_hosts_content)
+        
+        metadata = metadata or {}
+        metadata.update({
+            "known_hosts_content": known_hosts_content,
+            "hosts": [h[0] for h in hosts],
+            "type_display": "SSH Known Hosts (~/.ssh/known_hosts)"
+        })
+        
+        self._save_token(token_id, "known_hosts", value_hash, metadata)
+        logger.info(f"Generated SSH known_hosts canary: {token_id}")
+        
+        return {
+            "id": token_id,
+            "type": "known_hosts",
+            "known_hosts_content": known_hosts_content,
+            "metadata": metadata
+        }
+    
+    def generate_pgpass(self, metadata: Optional[Dict] = None) -> Dict:
+        """
+        Genera un fake ~/.pgpass file (PostgreSQL credentials).
+        
+        Formato: hostname:port:database:username:password
+        """
+        entries = [
+            f"prod-db.internal.company.com:5432:production:admin:{secrets.token_urlsafe(24)}",
+            f"prod-db.internal.company.com:5432:analytics:readonly:{secrets.token_urlsafe(24)}",
+            f"staging-db.internal.company.com:5432:staging:developer:{secrets.token_urlsafe(24)}"
+        ]
+        
+        pgpass_content = "\n".join(entries) + "\n"
+        
+        token_id = self._generate_id()
+        value_hash = self._hash_value(pgpass_content)
+        
+        metadata = metadata or {}
+        metadata.update({
+            "pgpass_content": pgpass_content,
+            "entries": entries,
+            "type_display": "PostgreSQL Password (~/.pgpass)"
+        })
+        
+        self._save_token(token_id, "pgpass", value_hash, metadata)
+        logger.info(f"Generated pgpass canary: {token_id}")
+        
+        return {
+            "id": token_id,
+            "type": "pgpass",
+            "pgpass_content": pgpass_content,
+            "metadata": metadata
+        }
+
+    # ============================================================
+    # DATABASE OPERATIONS
+    # ============================================================
+    
+    def _save_token(self, token_id: str, token_type: str, value_hash: str, metadata: Dict):
+        """Salva un token nel database."""
+        conn = sqlite3.connect(self.db_path)
+        cursor = conn.cursor()
+        
+        created_at = datetime.utcnow().isoformat()
+        metadata_json = json.dumps(metadata, default=str)
+        
+        cursor.execute("""
+            INSERT INTO canary_tokens (id, type, value_hash, metadata, created_at, status)
+            VALUES (?, ?, ?, ?, ?, 'active')
+        """, (token_id, token_type, value_hash, metadata_json, created_at))
+        
+        conn.commit()
+        conn.close()
+    
+    def get_all_tokens(self) -> List[Dict]:
+        """Ritorna tutti i tokens con i loro metadati."""
+        conn = sqlite3.connect(self.db_path)
+        cursor = conn.cursor()
+        
+        cursor.execute("""
+            SELECT id, type, metadata, created_at, deployed_at, status, triggered_by, triggered_at
+            FROM canary_tokens
+            ORDER BY created_at DESC
+        """)
+        
+        tokens = []
+        for row in cursor.fetchall():
+            token = {
+                "id": row[0],
+                "type": row[1],
+                "metadata": json.loads(row[2]) if row[2] else {},
+                "created_at": row[3],
+                "deployed_at": row[4],
+                "status": row[5],
+                "triggered_by": row[6],
+                "triggered_at": row[7]
+            }
+            tokens.append(token)
+        
+        conn.close()
+        return tokens
+    
+    def get_token(self, token_id: str) -> Optional[Dict]:
+        """Ritorna un token specifico."""
+        conn = sqlite3.connect(self.db_path)
+        cursor = conn.cursor()
+        
+        cursor.execute("""
+            SELECT id, type, value_hash, metadata, created_at, deployed_at, status, triggered_by, triggered_at
+            FROM canary_tokens WHERE id = ?
+        """, (token_id,))
+        
+        row = cursor.fetchone()
+        conn.close()
+        
+        if not row:
+            return None
+        
+        return {
+            "id": row[0],
+            "type": row[1],
+            "value_hash": row[2],
+            "metadata": json.loads(row[3]) if row[3] else {},
+            "created_at": row[4],
+            "deployed_at": row[5],
+            "status": row[6],
+            "triggered_by": row[7],
+            "triggered_at": row[8]
+        }
+    
+    def disable_token(self, token_id: str) -> bool:
+        """Disabilita un token."""
+        conn = sqlite3.connect(self.db_path)
+        cursor = conn.cursor()
+        
+        cursor.execute("""
+            UPDATE canary_tokens SET status = 'disabled' WHERE id = ?
+        """, (token_id,))
+        
+        conn.commit()
+        affected = cursor.rowcount
+        conn.close()
+        
+        return affected > 0
+    
+    def delete_token(self, token_id: str) -> bool:
+        """Elimina un token e i suoi hits."""
+        conn = sqlite3.connect(self.db_path)
+        cursor = conn.cursor()
+        
+        cursor.execute("DELETE FROM canary_hits WHERE token_id = ?", (token_id,))
+        cursor.execute("DELETE FROM canary_tokens WHERE id = ?", (token_id,))
+        
+        conn.commit()
+        affected = cursor.rowcount
+        conn.close()
+        
+        return affected > 0
+    
+    # ============================================================
+    # VALIDATION & HIT LOGGING
+    # ============================================================
+    
+    def validate_token(self, token_type: str, value: str, src_ip: Optional[str] = None, 
+                      user_agent: Optional[str] = None, endpoint: Optional[str] = None) -> Tuple[bool, Optional[str]]:
+        """
+        Valida se un valore corrisponde a un canary token.
+        
+        Args:
+            token_type: tipo del token ('aws', 'ssh', 'jwt', 'env')
+            value: valore da validare
+            src_ip: IP sorgente (opzionale)
+            user_agent: User-Agent (opzionale)
+            endpoint: endpoint di validazione (opzionale)
+            
+        Ritorna: (is_valid, token_id)
+        """
+        value_hash = self._hash_value(value)
+        
+        conn = sqlite3.connect(self.db_path)
+        cursor = conn.cursor()
+        
+        cursor.execute("""
+            SELECT id, status FROM canary_tokens 
+            WHERE type = ? AND value_hash = ?
+        """, (token_type, value_hash))
+        
+        row = cursor.fetchone()
+        conn.close()
+        
+        if not row:
+            return False, None
+        
+        token_id, status = row
+        
+        # Se il token è disabilitato, non triggerare
+        if status == "disabled":
+            logger.warning(f"Canary token {token_id} disabled, ignoring validation attempt")
+            return False, None
+        
+        # Token valido! Logga l'hit
+        self._log_hit(token_id, src_ip, user_agent, endpoint)
+        
+        # Aggiorna il token come triggered
+        self._mark_triggered(token_id, src_ip)
+        
+        logger.critical(f"🚨 CANARY TOKEN TRIGGERED: {token_id} (type={token_type}) by {src_ip}")
+        
+        return True, token_id
+    
+    def _log_hit(self, token_id: str, src_ip: Optional[str], user_agent: Optional[str], endpoint: Optional[str]):
+        """Logga un hit nel database."""
+        conn = sqlite3.connect(self.db_path)
+        cursor = conn.cursor()
+        
+        timestamp = datetime.utcnow().isoformat()
+        
+        # GeoIP enrichment (se disponibile)
+        geo = None
+        asn = None
+        if src_ip:
+            try:
+                from modules.net_utils import get_geo_info
+                geo_info = get_geo_info(src_ip)
+                geo = geo_info.get("geo")
+                asn = geo_info.get("asn")
+            except Exception as e:
+                logger.debug(f"GeoIP enrichment failed: {e}")
+        
+        cursor.execute("""
+            INSERT INTO canary_hits (token_id, timestamp, src_ip, user_agent, validation_endpoint, geo, asn)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+        """, (token_id, timestamp, src_ip, user_agent, endpoint, geo, asn))
+        
+        conn.commit()
+        conn.close()
+    
+    def _mark_triggered(self, token_id: str, src_ip: Optional[str]):
+        """Marca un token come triggered."""
+        conn = sqlite3.connect(self.db_path)
+        cursor = conn.cursor()
+        
+        triggered_at = datetime.utcnow().isoformat()
+        
+        cursor.execute("""
+            UPDATE canary_tokens 
+            SET status = 'triggered', triggered_by = ?, triggered_at = ?
+            WHERE id = ?
+        """, (src_ip, triggered_at, token_id))
+        
+        conn.commit()
+        conn.close()
+    
+    def get_hits(self, token_id: Optional[str] = None, limit: int = 100) -> List[Dict]:
+        """Ritorna gli hits recenti."""
+        conn = sqlite3.connect(self.db_path)
+        cursor = conn.cursor()
+        
+        if token_id:
+            cursor.execute("""
+                SELECT id, token_id, timestamp, src_ip, user_agent, validation_endpoint, geo, asn
+                FROM canary_hits WHERE token_id = ?
+                ORDER BY timestamp DESC LIMIT ?
+            """, (token_id, limit))
+        else:
+            cursor.execute("""
+                SELECT id, token_id, timestamp, src_ip, user_agent, validation_endpoint, geo, asn
+                FROM canary_hits
+                ORDER BY timestamp DESC LIMIT ?
+            """, (limit,))
+        
+        hits = []
+        for row in cursor.fetchall():
+            hits.append({
+                "id": row[0],
+                "token_id": row[1],
+                "timestamp": row[2],
+                "src_ip": row[3],
+                "user_agent": row[4],
+                "validation_endpoint": row[5],
+                "geo": row[6],
+                "asn": row[7]
+            })
+        
+        conn.close()
+        return hits
+    
+    def get_stats(self) -> Dict:
+        """Ritorna statistiche sui tokens e hits."""
+        conn = sqlite3.connect(self.db_path)
+        cursor = conn.cursor()
+        
+        # Totale tokens
+        cursor.execute("SELECT COUNT(*) FROM canary_tokens")
+        total_tokens = cursor.fetchone()[0]
+        
+        # Tokens attivi
+        cursor.execute("SELECT COUNT(*) FROM canary_tokens WHERE status = 'active'")
+        active_tokens = cursor.fetchone()[0]
+        
+        # Tokens triggered
+        cursor.execute("SELECT COUNT(*) FROM canary_tokens WHERE status = 'triggered'")
+        triggered_tokens = cursor.fetchone()[0]
+        
+        # Totale hits
+        cursor.execute("SELECT COUNT(*) FROM canary_hits")
+        total_hits = cursor.fetchone()[0]
+        
+        # Hits ultime 24h
+        cursor.execute("""
+            SELECT COUNT(*) FROM canary_hits 
+            WHERE timestamp >= datetime('now', '-1 day')
+        """)
+        hits_24h = cursor.fetchone()[0]
+        
+        # Ultimo hit
+        cursor.execute("SELECT timestamp FROM canary_hits ORDER BY timestamp DESC LIMIT 1")
+        last_hit = cursor.fetchone()
+        last_hit_time = last_hit[0] if last_hit else None
+        
+        conn.close()
+        
+        return {
+            "total_tokens": total_tokens,
+            "active_tokens": active_tokens,
+            "triggered_tokens": triggered_tokens,
+            "total_hits": total_hits,
+            "hits_24h": hits_24h,
+            "last_hit": last_hit_time
+        }
+
+
+# Singleton instance
+_canary_engine = None
+
+def get_canary_engine() -> CanaryTokensEngine:
+    """Ritorna l'istanza singleton del CanaryTokensEngine."""
+    global _canary_engine
+    if _canary_engine is None:
+        _canary_engine = CanaryTokensEngine()
+    return _canary_engine

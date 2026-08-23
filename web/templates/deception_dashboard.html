@@ -444,10 +444,23 @@
             <div class="section-title">⚡ Genera Nuovo Canary Token</div>
             <div>
                 <select id="token-type">
-                    <option value="aws">🔑 AWS Credentials</option>
-                    <option value="ssh">🔐 SSH Keypair (Ed25519)</option>
-                    <option value="jwt">🎫 JWT Token</option>
-                    <option value="env">📄 Environment File (.env)</option>
+                    <optgroup label="☁️ Cloud & Infrastructure">
+                        <option value="aws">🔑 AWS Credentials</option>
+                        <option value="kubeconfig">☸️ Kubernetes Config</option>
+                        <option value="vault">🔒 Vault Token</option>
+                        <option value="docker">🐳 Docker Config</option>
+                    </optgroup>
+                    <optgroup label="🔐 SSH & Security">
+                        <option value="ssh">🔐 SSH Keypair (Ed25519)</option>
+                        <option value="known_hosts">📋 SSH Known Hosts</option>
+                    </optgroup>
+                    <optgroup label="🗄️ Database">
+                        <option value="pgpass">🐘 PostgreSQL Password</option>
+                    </optgroup>
+                    <optgroup label="🌐 Web & API">
+                        <option value="jwt">🎫 JWT Token</option>
+                        <option value="env">📄 Environment File (.env)</option>
+                    </optgroup>
                 </select>
                 <button class="btn btn-primary" onclick="generateToken()">Genera Token</button>
             </div>
@@ -679,8 +692,10 @@
                     <td><span class="status-badge status-${token.status}">${token.status}</span></td>
                     <td>${token.triggered_by ? `<code style="color: #f85149;">${token.triggered_by}</code>` : '-'}</td>
                     <td>
-                        <button class="btn btn-primary btn-sm" onclick="viewToken('${token.id}')">👁️</button>
-                        <button class="btn btn-danger btn-sm" onclick="deleteToken('${token.id}')">🗑️</button>
+                        <button class="btn btn-primary btn-sm" onclick="viewToken('${token.id}')" title="Mostra dettagli">👁️</button>
+                        <button class="btn btn-sm" style="background: #58a6ff; color: white;" onclick="regenerateToken('${token.id}', '${token.type}')" title="Rigenera token">🔄</button>
+                        <button class="btn btn-sm" style="background: #d29922; color: white;" onclick="disableToken('${token.id}')" title="Disattiva">⏸️</button>
+                        <button class="btn btn-danger btn-sm" onclick="deleteToken('${token.id}')" title="Elimina">🗑️</button>
                     </td>
                 </tr>
             `).join('');
@@ -1208,6 +1223,108 @@
     
     // Refresh grafici ogni 60s
     setInterval(loadCharts, 60000);
+
+
+
+    // ============================================================
+    // NUOVE FUNZIONI CANARY TOKENS
+    // ============================================================
+    
+    async function regenerateToken(tokenId, tokenType) {
+        if (!confirm(`Rigenerare token ${tokenType}? Il vecchio token verrà disabilitato.`)) return;
+        
+        try {
+            // Disabilita il vecchio token
+            await fetch(`/api/deception/tokens/${tokenId}/disable`, { method: 'POST' });
+            
+            // Genera un nuovo token dello stesso tipo
+            const response = await fetch('/api/deception/tokens/generate', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ type: tokenType, metadata: { regenerated_from: tokenId } })
+            });
+            const data = await response.json();
+            
+            if (data.success) {
+                showTokenModal(data.token);
+                loadTokens();
+                loadStats();
+                alert('✅ Token rigenerato con successo!');
+            }
+        } catch (error) {
+            console.error('Error:', error);
+            alert('❌ Errore nella rigenerazione');
+        }
+    }
+    
+    async function disableToken(tokenId) {
+        if (!confirm('Disattivare questo token? Non triggererà più alert.')) return;
+        
+        try {
+            const response = await fetch(`/api/deception/tokens/${tokenId}/disable`, {
+                method: 'POST'
+            });
+            const data = await response.json();
+            
+            if (data.success) {
+                loadTokens();
+                alert('✅ Token disattivato');
+            }
+        } catch (error) {
+            alert('❌ Errore nella disattivazione');
+        }
+    }
+    
+    // Override showTokenModal per supportare i nuovi tipi
+    const originalShowTokenModal = showTokenModal;
+    showTokenModal = function(token) {
+        const modal = document.getElementById('token-modal');
+        const title = document.getElementById('modal-title');
+        const body = document.getElementById('modal-body');
+        
+        title.textContent = `${token.metadata?.type_display || token.type.toUpperCase()} Token`;
+        
+        let content = `<p><strong>ID:</strong> <code style="user-select: all; cursor: pointer;" onclick="navigator.clipboard.writeText('${token.id}'); alert('ID copiato!')">${token.id}</code> <button class="btn btn-sm" onclick="navigator.clipboard.writeText('${token.id}'); alert('ID copiato!')">📋 Copia</button></p>`;
+        content += `<p><strong>Creato:</strong> ${new Date(token.created_at).toLocaleString('it-IT')}</p>`;
+        content += `<p><strong>Status:</strong> <span class="status-badge status-${token.status}">${token.status}</span></p>`;
+        
+        if (token.type === 'aws') {
+            content += `
+                <div class="token-display"><strong>Access Key:</strong>${token.metadata?.access_key || token.access_key}</div>
+                <div class="token-display"><strong>Secret Key:</strong>${token.metadata?.secret_key || token.secret_key}</div>`;
+        } else if (token.type === 'ssh') {
+            content += `
+                <div class="token-display"><strong>Public Key:</strong><textarea readonly rows="4" style="width: 100%; background: transparent; border: none; color: #c9d1d9; font-family: monospace;">${token.metadata?.public_key || token.public_key}</textarea></div>
+                <div class="token-display"><strong>Private Key:</strong><textarea readonly rows="8" style="width: 100%; background: transparent; border: none; color: #c9d1d9; font-family: monospace;">${token.metadata?.private_key || token.private_key}</textarea></div>`;
+        } else if (token.type === 'jwt') {
+            content += `
+                <div class="token-display"><strong>JWT Token:</strong><textarea readonly rows="4" style="width: 100%; background: transparent; border: none; color: #c9d1d9; font-family: monospace;">${token.metadata?.token || token.token}</textarea></div>
+                <div class="token-display"><strong>Secret Key:</strong>${token.metadata?.secret_key || token.secret_key}</div>`;
+        } else if (token.type === 'env') {
+            content += `<div class="token-display"><strong>.env File:</strong><textarea readonly rows="12" style="width: 100%; background: transparent; border: none; color: #c9d1d9; font-family: monospace;">${token.metadata?.env_content || token.env_content}</textarea></div>`;
+        } else if (token.type === 'docker') {
+            content += `<div class="token-display"><strong>Docker Config (~/.docker/config.json):</strong><textarea readonly rows="12" style="width: 100%; background: transparent; border: none; color: #c9d1d9; font-family: monospace;">${token.metadata?.config_content || token.config_content}</textarea></div>`;
+        } else if (token.type === 'kubeconfig') {
+            content += `<div class="token-display"><strong>Kubeconfig (~/.kube/config):</strong><textarea readonly rows="15" style="width: 100%; background: transparent; border: none; color: #c9d1d9; font-family: monospace;">${token.metadata?.kubeconfig_content || token.kubeconfig_content}</textarea></div>`;
+        } else if (token.type === 'vault') {
+            content += `
+                <div class="token-display"><strong>Vault Token:</strong>${token.metadata?.token || token.token}</div>
+                <div class="token-display"><strong>Vault Address:</strong>${token.metadata?.vault_addr || 'N/A'}</div>`;
+        } else if (token.type === 'known_hosts') {
+            content += `<div class="token-display"><strong>SSH Known Hosts (~/.ssh/known_hosts):</strong><textarea readonly rows="10" style="width: 100%; background: transparent; border: none; color: #c9d1d9; font-family: monospace;">${token.metadata?.known_hosts_content || token.known_hosts_content}</textarea></div>`;
+        } else if (token.type === 'pgpass') {
+            content += `<div class="token-display"><strong>PostgreSQL Password (~/.pgpass):</strong><textarea readonly rows="8" style="width: 100%; background: transparent; border: none; color: #c9d1d9; font-family: monospace;">${token.metadata?.pgpass_content || token.pgpass_content}</textarea></div>`;
+        }
+        
+        content += `
+            <div style="margin-top: 20px; padding: 15px; background: rgba(210, 153, 34, 0.1); border-left: 3px solid #d29922; border-radius: 4px;">
+                <p style="color: #d29922; margin: 0;"><strong>⚠️ Importante:</strong> Copia questi valori e deployali in un file sicuro. Non saranno più recuperabili dopo la chiusura di questa finestra.</p>
+                <p style="color: #8b949e; margin-top: 10px; font-size: 0.9em;"><strong>📁 Deployment:</strong> Salva il contenuto in un file civetta nel sistema target. Quando un attaccante userà queste credenziali, verrà generato un alert CRITICAL.</p>
+            </div>`;
+        
+        body.innerHTML = content;
+        modal.classList.add('active');
+    };
 
 </script>
 {% endblock %}
