@@ -864,7 +864,19 @@ async def canary_trap(token_type: str, token_id: str, request: Request):
         logger.debug(f"SOAR playbook not triggered: {e}")
     
     # Risposta realistica basata sul tipo di token
-    return _get_fake_response(token_type, token)
+    try:
+        response = _get_fake_response(token_type, token)
+        logger.info(f"Canary response: {token_type} -> status={getattr(response, 'status_code', 'unknown')}")
+        return response
+    except Exception as e:
+        logger.error(f"Error in _get_fake_response for {token_type}: {e}")
+        import traceback
+        traceback.print_exc()
+        # Fallback: ritorna 403 generico
+        return JSONResponse(
+            status_code=403,
+            content={"error": "Access denied", "code": "FORBIDDEN"}
+        )
 
 
 
@@ -982,3 +994,84 @@ async def deception_sse(request: Request):
             "X-Accel-Buffering": "no"
         }
     )
+
+
+def _get_fake_response(token_type: str, token: dict):
+    """Ritorna una risposta realistica per il tipo di token."""
+    
+    if token_type == "aws":
+        # AWS S3 style 403
+        return Response(
+            content="""<?xml version="1.0" encoding="UTF-8"?>
+<Error>
+  <Code>AccessDenied</Code>
+  <Message>Access Denied</Message>
+  <RequestId>TX1234567890</RequestId>
+</Error>""",
+            status_code=403,
+            media_type="application/xml"
+        )
+    
+    elif token_type == "ssh":
+        # SSH connection refused (simulato)
+        return Response(
+            content="ssh_exchange_identification: Connection closed by remote host\n",
+            status_code=200,
+            media_type="text/plain"
+        )
+    
+    elif token_type == "docker":
+        # Docker registry 401
+        return JSONResponse(
+            status_code=401,
+            content={"errors": [{"code": "UNAUTHORIZED", "message": "authentication required"}]}
+        )
+    
+    elif token_type == "kubeconfig":
+        # Kubernetes 403
+        return JSONResponse(
+            status_code=403,
+            content={"kind": "Status", "apiVersion": "v1", "status": "Failure", "message": "forbidden", "reason": "Forbidden", "code": 403}
+        )
+    
+    elif token_type == "vault":
+        # Vault 403
+        return JSONResponse(
+            status_code=403,
+            content={"errors": ["permission denied"]}
+        )
+    
+    elif token_type == "jwt":
+        # JWT 401
+        return JSONResponse(
+            status_code=401,
+            content={"error": "invalid_token", "error_description": "Token validation failed"}
+        )
+    
+    elif token_type == "env":
+        # .env file content (fake)
+        return Response(
+            content=token.get("metadata", {}).get("env_content", "# Environment variables\n"),
+            status_code=200,
+            media_type="text/plain"
+        )
+    
+    elif token_type == "known_hosts":
+        # SSH known_hosts file
+        return Response(
+            content=token.get("metadata", {}).get("known_hosts_content", ""),
+            status_code=200,
+            media_type="text/plain"
+        )
+    
+    elif token_type == "pgpass":
+        # PostgreSQL password file
+        return Response(
+            content=token.get("metadata", {}).get("pgpass_content", ""),
+            status_code=200,
+            media_type="text/plain"
+        )
+    
+    # Default: 403 generico
+    return JSONResponse(status_code=403, content={"error": "Access denied"})
+

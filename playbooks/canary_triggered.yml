@@ -1,64 +1,21 @@
-name: canary_triggered
-description: Auto-response per canary token triggered (lateral movement detection)
-severity: critical
-
-triggers:
-  - type: canary_validated
-    severity: critical
-
+id: canary_triggered
+name: "Canary Token Triggered - Lateral Movement"
+description: "Auto-ban + alert quando un canary token viene attivato"
+version: "1.0"
+author: "Nanobot SOAR"
+enabled: true
+trigger:
+  source: "canary"
+  min_severity: "critical"
 actions:
-  - name: alert_telegram
-    type: telegram_alert
-    message: |
-      🚨 **CANARY TOKEN TRIGGERED**
-      
-      Token ID: {token_id}
-      Token Type: {token_type}
-      Source IP: {src_ip}
-      Severity: CRITICAL
-      
-      Un attaccante ha utilizzato credenziali fake.
-      Questo indica lateral movement o credential theft.
-      
-      Azioni immediate:
-      • Isola host sorgente
-      • Analizza timeline
-      • Verifica altri sistemi compromessi
-
-  - name: ban_ip
-    type: ban_ip
-    ip: "{src_ip}"
-    reason: "Canary token triggered - lateral movement detected"
-    source: "canary_auto_response"
-    duration: "8760h"  # 1 anno (hard ban)
-
-  - name: create_incident
-    type: incident
-    title: "Canary Token Triggered - Possible Lateral Movement"
-    severity: critical
-    description: |
-      Canary token {token_id} (type: {token_type}) è stato utilizzato da {src_ip}.
-      Questo indica che un attaccante ha ottenuto accesso a credenziali/token fake
-      e sta tentando di utilizzarli per lateral movement o privilege escalation.
-      
-      Token Details:
-      - ID: {token_id}
-      - Type: {token_type}
-      - Triggered by: {src_ip}
-      
-      Immediate actions required:
-      1. Isolate source host
-      2. Analyze timeline of activity
-      3. Check for other compromised systems
-      4. Review access logs for token deployment location
-
-  - name: log_forensic
-    type: log
-    message: "Canary token {token_id} triggered by {src_ip} - forensic investigation required"
-
-tags:
-  - deception
-  - canary
-  - lateral-movement
-  - credential-theft
-  - critical
+  - type: block_ip
+    params:
+      duration: "8760h"
+      reason: "Canary Token Triggered - Possible Lateral Movement"
+  - type: send_telegram_alert
+    params:
+      message: "🚨 CANARY TOKEN TRIGGERED! IP {ip} ha attivato canary {token_type}/{token_id}. Possibile lateral movement."
+  - type: tag_actor_high_priority
+    params:
+      actor_name: "Canary_Token_Attacker"
+cooldown_minutes: 60
