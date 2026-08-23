@@ -1,0 +1,1139 @@
+{% extends "base.html" %}
+
+{% block content %}
+<style>
+    .deception-container { max-width: 1400px; margin: 0 auto; padding: 20px; padding-top: 30px; }
+    .deception-title { 
+        color: #d29922; margin-bottom: 10px; font-size: 2em;
+        display: flex; align-items: center; gap: 12px;
+    }
+    .deception-subtitle { color: #8b949e; margin-bottom: 30px; font-size: 0.95em; }
+
+    /* Tab Navigation */
+    .tabs {
+        display: flex;
+        gap: 8px;
+        margin-bottom: 24px;
+        border-bottom: 2px solid #30363d;
+        padding-bottom: 0;
+    }
+    
+    .tab {
+        padding: 12px 20px;
+        background: transparent;
+        border: none;
+        color: #8b949e;
+        cursor: pointer;
+        font-size: 0.95em;
+        font-weight: 500;
+        border-bottom: 3px solid transparent;
+        transition: all 0.2s;
+        margin-bottom: -2px;
+    }
+    
+    .tab:hover {
+        color: #c9d1d9;
+        background: rgba(255, 255, 255, 0.03);
+    }
+    
+    .tab.active {
+        color: #d29922;
+        border-bottom-color: #d29922;
+        background: rgba(210, 153, 34, 0.1);
+    }
+    
+    .tab-content {
+        display: none;
+    }
+    
+    .tab-content.active {
+        display: block;
+        animation: fadeIn 0.3s;
+    }
+    
+    @keyframes fadeIn {
+        from { opacity: 0; transform: translateY(10px); }
+        to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Stats Cards */
+    .stats-grid {
+        display: grid;
+        grid-template-columns: repeat(6, 1fr);
+        gap: 12px;
+        margin-bottom: 30px;
+    }
+    
+    /* Tablet: 3 colonne */
+    @media (max-width: 1100px) {
+        .stats-grid { grid-template-columns: repeat(3, 1fr); }
+    }
+    
+    /* Mobile: 2 colonne */
+    @media (max-width: 650px) {
+        .stats-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+    
+    .stat-card {
+        min-width: 0;  /* Previene overflow del contenuto */
+    }
+    
+    .stat-card {
+        background: #161b22;
+        border-radius: 8px;
+        padding: 20px;
+        border-left: 4px solid #d29922;
+        transition: transform 0.2s;
+    }
+    
+    .stat-card:hover { transform: translateY(-2px); box-shadow: 0 4px 12px rgba(0,0,0,0.3); }
+    .stat-card.canary { border-left-color: #3fb950; }
+    .stat-card.honey { border-left-color: #f85149; }
+    .stat-card.fakehttp { border-left-color: #58a6ff; }
+    .stat-card.fakedns { border-left-color: #a371f7; }
+    
+    .stat-label {
+        font-size: 0.75em;
+        color: #8b949e;
+        margin-bottom: 8px;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+    }
+    
+    .stat-value {
+        font-size: 1.6em;
+        font-weight: bold;
+        color: #f0f6fc;
+    }
+    
+    .section {
+        background: #161b22;
+        border-radius: 8px;
+        padding: 24px;
+        margin-bottom: 20px;
+        border: 1px solid #30363d;
+    }
+    
+    .section-title {
+        font-size: 1.2em;
+        margin-bottom: 16px;
+        color: #58a6ff;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+    
+    .btn {
+        padding: 8px 16px;
+        border: none;
+        border-radius: 6px;
+        cursor: pointer;
+        font-weight: 500;
+        transition: all 0.2s;
+        margin-right: 8px;
+        font-size: 0.9em;
+    }
+    
+    .btn-primary { background: #238636; color: white; }
+    .btn-primary:hover { background: #2ea043; transform: translateY(-1px); }
+    .btn-danger { background: #da3633; color: white; }
+    .btn-danger:hover { background: #f85149; }
+    .btn-sm { padding: 5px 10px; font-size: 0.8em; }
+    
+    select, input {
+        padding: 8px 12px;
+        border-radius: 6px;
+        border: 1px solid #30363d;
+        background: #0d1117;
+        color: #c9d1d9;
+        margin-right: 8px;
+        font-size: 0.9em;
+    }
+    
+    table {
+        width: 100%;
+        border-collapse: collapse;
+        margin-top: 16px;
+    }
+    
+    th, td {
+        padding: 10px 12px;
+        text-align: left;
+        border-bottom: 1px solid #21262d;
+        font-size: 0.9em;
+        color: #c9d1d9;
+    }
+    
+    th {
+        background: #0d1117;
+        font-weight: 600;
+        color: #8b949e;
+        text-transform: uppercase;
+        font-size: 0.75em;
+        letter-spacing: 0.5px;
+    }
+    
+    tr:hover { background: #1c2128; }
+    
+    .status-badge {
+        padding: 3px 10px;
+        border-radius: 12px;
+        font-size: 0.75em;
+        font-weight: 600;
+        text-transform: uppercase;
+    }
+    
+    .status-active { background: rgba(63, 185, 80, 0.15); color: #3fb950; }
+    .status-triggered { background: rgba(248, 81, 73, 0.15); color: #f85149; }
+    .status-disabled { background: rgba(139, 148, 158, 0.15); color: #8b949e; }
+    
+    .modal {
+        display: none;
+        position: fixed;
+        top: 0; left: 0;
+        width: 100%; height: 100%;
+        background: rgba(0, 0, 0, 0.75);
+        z-index: 1002;
+        align-items: center;
+        justify-content: center;
+        backdrop-filter: blur(3px);
+    }
+    
+    .modal.active { display: flex; }
+    
+    .modal-content {
+        background: #161b22;
+        border-radius: 12px;
+        padding: 28px;
+        max-width: 700px;
+        width: 90%;
+        border: 1px solid #30363d;
+        max-height: 85vh;
+        overflow-y: auto;
+    }
+    
+    .modal-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 20px;
+        padding-bottom: 15px;
+        border-bottom: 1px solid #30363d;
+    }
+    
+    .modal-header h2 { color: #d29922; font-size: 1.3em; }
+    
+    .close-btn {
+        background: none;
+        border: none;
+        color: #8b949e;
+        font-size: 1.8rem;
+        cursor: pointer;
+        line-height: 1;
+    }
+    .close-btn:hover { color: #f85149; }
+    
+    .token-display {
+        background: #0d1117;
+        padding: 16px;
+        border-radius: 6px;
+        font-family: 'Courier New', monospace;
+        font-size: 0.85em;
+        word-break: break-all;
+        margin: 12px 0;
+        border: 1px solid #30363d;
+        color: #c9d1d9;
+    }
+    
+    .token-display strong { color: #58a6ff; display: block; margin-bottom: 6px; }
+    
+    .empty-state {
+        text-align: center;
+        padding: 40px;
+        color: #8b949e;
+    }
+    
+        .range-btn {
+        background: #21262d;
+        color: #8b949e;
+        border: 1px solid #30363d;
+        padding: 4px 10px;
+        font-size: 0.8em;
+    }
+    .range-btn:hover {
+        background: #30363d;
+        color: #c9d1d9;
+    }
+    .range-btn.active {
+        background: #d29922;
+        color: #0d1117;
+        border-color: #d29922;
+        font-weight: 600;
+    }
+    .empty-state-icon { font-size: 3em; margin-bottom: 12px; opacity: 0.5; }
+    
+    .attacker-row {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 8px 12px;
+        border-bottom: 1px solid #21262d;
+    }
+    .attacker-row:last-child { border-bottom: none; }
+    .attacker-rank {
+        font-weight: bold;
+        color: #d29922;
+        min-width: 30px;
+    }
+    .attacker-ip {
+        font-family: 'Courier New', monospace;
+        color: #f85149;
+        flex: 1;
+    }
+    .attacker-count {
+        background: #30363d;
+        color: #f0f6fc;
+        padding: 2px 8px;
+        border-radius: 10px;
+        font-size: 0.8em;
+        font-weight: bold;
+    }
+    .attacker-sources {
+        display: flex;
+        gap: 4px;
+    }
+    .source-badge {
+        padding: 2px 6px;
+        border-radius: 4px;
+        font-size: 0.7em;
+        text-transform: uppercase;
+        font-weight: 600;
+    }
+    .source-canary { background: rgba(63, 185, 80, 0.2); color: #3fb950; }
+    .source-honeyport { background: rgba(248, 81, 73, 0.2); color: #f85149; }
+    .source-fakehttp { background: rgba(88, 166, 255, 0.2); color: #58a6ff; }
+    .source-fakedns { background: rgba(163, 113, 247, 0.2); color: #a371f7; }
+    
+    .port-tag {
+        display: inline-block;
+        background: #30363d;
+        color: #f85149;
+        padding: 4px 10px;
+        border-radius: 12px;
+        font-size: 0.85em;
+        font-weight: 600;
+        margin: 4px;
+        font-family: 'Courier New', monospace;
+    }
+    
+    .port-tag button {
+        background: none;
+        border: none;
+        color: #8b949e;
+        margin-left: 6px;
+        cursor: pointer;
+        font-size: 0.9em;
+    }
+    .port-tag button:hover { color: #f85149; }
+</style>
+
+<div class="deception-container">
+    <h1 class="deception-title">🍯 Deception Engine</h1>
+    <div class="deception-subtitle">Honey Ports, Canary Tokens, Fake HTTP & DNS - Complete Lateral Movement Detection</div>
+
+    <!-- Tab Navigation -->
+    <div class="tabs">
+        <button class="tab active" onclick="switchTab('overview')">📊 Overview</button>
+        <button class="tab" onclick="switchTab('canary')">🎯 Canary Tokens</button>
+        <button class="tab" onclick="switchTab('honeyports')">🚪 Honey Ports</button>
+        <button class="tab" onclick="switchTab('fakehttp')">🌐 Fake HTTP</button>
+        <button class="tab" onclick="switchTab('fakedns')">🔍 Fake DNS</button>
+    </div>
+
+    <!-- OVERVIEW TAB -->
+    <div id="overview-tab" class="tab-content active">
+        <div class="stats-grid">
+            <div class="stat-card canary">
+                <div class="stat-label">Canary Tokens Active</div>
+                <div class="stat-value" id="overview-canary-active">0</div>
+            </div>
+            <div class="stat-card canary">
+                <div class="stat-label">Canary Hits (24h)</div>
+                <div class="stat-value" id="overview-canary-hits">0</div>
+            </div>
+            <div class="stat-card honey">
+                <div class="stat-label">Honey Ports</div>
+                <div class="stat-value" id="overview-honey-ports">0</div>
+            </div>
+            <div class="stat-card honey">
+                <div class="stat-label">Honey Port Hits</div>
+                <div class="stat-value" id="overview-honey-hits">0</div>
+            </div>
+            <div class="stat-card fakehttp">
+                <div class="stat-label">Fake HTTP Hits</div>
+                <div class="stat-value" id="overview-fakehttp">0</div>
+            </div>
+            <div class="stat-card fakedns">
+                <div class="stat-label">Fake DNS Queries</div>
+                <div class="stat-value" id="overview-fakedns">0</div>
+            </div>
+        </div>
+        
+        <div class="section">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
+                <div class="section-title" style="margin-bottom: 0;">📈 Deception Activity Timeline</div>
+                <div style="display: flex; gap: 6px;">
+                    <button class="btn btn-sm range-btn" data-range="24" data-granularity="hour" onclick="changeRange(24, 'hour', this)">24h</button>
+                    <button class="btn btn-sm range-btn" data-range="7" data-granularity="day" onclick="changeRange(7, 'day', this)">7d</button>
+                    <button class="btn btn-sm range-btn active" data-range="30" data-granularity="day" onclick="changeRange(30, 'day', this)">30d</button>
+                    <button class="btn btn-sm range-btn" data-range="365" data-granularity="month" onclick="changeRange(365, 'month', this)">1Y</button>
+                    <button class="btn btn-sm range-btn" data-range="all" data-granularity="day" onclick="changeRange('all', 'day', this)">All</button>
+                </div>
+            </div>
+            <div style="position: relative; height: 300px; margin-bottom: 20px;">
+                <canvas id="timelineChart"></canvas>
+            </div>
+        </div>
+        
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px;">
+            <div class="section">
+                <div class="section-title">🥧 Distribuzione Hits per Modulo <span id="donut-period" style="font-size: 0.8em; color: #8b949e; font-weight: normal;">(ultimi 30 giorni)</span></div>
+                <div style="position: relative; height: 250px;">
+                    <canvas id="donutChart"></canvas>
+                </div>
+            </div>
+            
+            <div class="section">
+                <div class="section-title">🏆 Top Attackers</div>
+                <div id="top-attackers-list">
+                    <div class="empty-state">Caricamento...</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- CANARY TOKENS TAB -->
+    <div id="canary-tab" class="tab-content">
+        <div class="stats-grid">
+            <div class="stat-card canary">
+                <div class="stat-label">Tokens Totali</div>
+                <div class="stat-value" id="total-tokens">0</div>
+            </div>
+            <div class="stat-card canary">
+                <div class="stat-label">Tokens Attivi</div>
+                <div class="stat-value" id="active-tokens">0</div>
+            </div>
+            <div class="stat-card canary">
+                <div class="stat-label">Triggered</div>
+                <div class="stat-value" id="triggered-tokens">0</div>
+            </div>
+            <div class="stat-card canary">
+                <div class="stat-label">Hits Totali</div>
+                <div class="stat-value" id="total-hits">0</div>
+            </div>
+            <div class="stat-card canary">
+                <div class="stat-label">Hits 24h</div>
+                <div class="stat-value" id="hits-24h">0</div>
+            </div>
+        </div>
+
+        <div class="section">
+            <div class="section-title">⚡ Genera Nuovo Canary Token</div>
+            <div>
+                <select id="token-type">
+                    <option value="aws">🔑 AWS Credentials</option>
+                    <option value="ssh">🔐 SSH Keypair (Ed25519)</option>
+                    <option value="jwt">🎫 JWT Token</option>
+                    <option value="env">📄 Environment File (.env)</option>
+                </select>
+                <button class="btn btn-primary" onclick="generateToken()">Genera Token</button>
+            </div>
+        </div>
+
+        <div class="section">
+            <div class="section-title">🎯 Canary Tokens Registrati</div>
+            <table>
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Tipo</th>
+                        <th>Creato</th>
+                        <th>Status</th>
+                        <th>Triggered By</th>
+                        <th>Azioni</th>
+                    </tr>
+                </thead>
+                <tbody id="tokens-tbody">
+                    <tr><td colspan="6" class="empty-state">Caricamento...</td></tr>
+                </tbody>
+            </table>
+        </div>
+
+        <div class="section">
+            <div class="section-title">🚨 Canary Hits Recenti</div>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Timestamp</th>
+                        <th>Token ID</th>
+                        <th>Source IP</th>
+                        <th>Geo</th>
+                        <th>ASN</th>
+                    </tr>
+                </thead>
+                <tbody id="hits-tbody">
+                    <tr><td colspan="5" class="empty-state">Caricamento...</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- HONEY PORTS TAB -->
+    <div id="honeyports-tab" class="tab-content">
+        <div class="stats-grid">
+            <div class="stat-card honey">
+                <div class="stat-label">Ports Configured</div>
+                <div class="stat-value" id="honey-ports-count">0</div>
+            </div>
+            <div class="stat-card honey">
+                <div class="stat-label">Total Hits</div>
+                <div class="stat-value" id="honey-total-hits">0</div>
+            </div>
+            <div class="stat-card honey">
+                <div class="stat-label">Unique Attackers</div>
+                <div class="stat-value" id="honey-unique-ips">0</div>
+            </div>
+        </div>
+
+        <div class="section">
+            <div class="section-title">➕ Aggiungi Honey Port</div>
+            <div>
+                <input type="number" id="new-port" placeholder="Port number (e.g. 8080)" min="1" max="65535">
+                <button class="btn btn-primary" onclick="addHoneyPort()">Aggiungi Port</button>
+            </div>
+        </div>
+
+        <div class="section">
+            <div class="section-title">🚪 Active Honey Ports</div>
+            <div id="ports-list" style="margin-top: 16px;">
+                <div class="empty-state">Caricamento...</div>
+            </div>
+        </div>
+
+        <div class="section">
+            <div class="section-title">🎯 Recent Honey Port Hits</div>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Timestamp</th>
+                        <th>Source IP</th>
+                        <th>Port</th>
+                        <th>Country</th>
+                    </tr>
+                </thead>
+                <tbody id="honey-hits-tbody">
+                    <tr><td colspan="4" class="empty-state">Caricamento...</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- FAKE HTTP TAB -->
+    <div id="fakehttp-tab" class="tab-content">
+        <div class="stats-grid">
+            <div class="stat-card fakehttp">
+                <div class="stat-label">Total Hits</div>
+                <div class="stat-value" id="fakehttp-total">0</div>
+            </div>
+        </div>
+
+        <div class="section">
+            <div class="section-title">🌐 Fake HTTP Server - Recent Credential Attempts</div>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Timestamp</th>
+                        <th>Source IP</th>
+                        <th>Credentials Attempted</th>
+                        <th>User-Agent</th>
+                    </tr>
+                </thead>
+                <tbody id="fakehttp-tbody">
+                    <tr><td colspan="4" class="empty-state">Caricamento...</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- FAKE DNS TAB -->
+    <div id="fakedns-tab" class="tab-content">
+        <div class="stats-grid">
+            <div class="stat-card fakedns">
+                <div class="stat-label">DNS Queries Tracked</div>
+                <div class="stat-value" id="fakedns-total">0</div>
+            </div>
+        </div>
+
+        <div class="section">
+            <div class="section-title">🔍 Fake DNS - Honeypot Domain Queries</div>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Timestamp</th>
+                        <th>Source IP</th>
+                        <th>Domain Queried</th>
+                        <th>Query Type</th>
+                    </tr>
+                </thead>
+                <tbody id="fakedns-tbody">
+                    <tr><td colspan="4" class="empty-state">Caricamento...</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- Token Details Modal -->
+<div id="token-modal" class="modal">
+    <div class="modal-content">
+        <div class="modal-header">
+            <h2 id="modal-title">Token Details</h2>
+            <button class="close-btn" onclick="closeModal()">&times;</button>
+        </div>
+        <div id="modal-body"></div>
+    </div>
+</div>
+
+<script>
+    // Tab switching
+    function switchTab(tabName) {
+        document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+        document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+        
+        event.target.classList.add('active');
+        document.getElementById(`${tabName}-tab`).classList.add('active');
+        
+        // Load data for the tab
+        if (tabName === 'canary') { loadStats(); loadTokens(); loadHits(); }
+        if (tabName === 'honeyports') { loadHoneyPorts(); }
+        if (tabName === 'fakehttp') { loadFakeHTTP(); }
+        if (tabName === 'fakedns') { loadFakeDNS(); }
+    }
+
+    // Overview
+    async function loadOverview() {
+        try {
+            const response = await fetch('/api/deception/overview');
+            const data = await response.json();
+            
+            document.getElementById('overview-canary-active').textContent = data.canary_tokens.active_tokens;
+            document.getElementById('overview-canary-hits').textContent = data.canary_tokens.hits_24h;
+            document.getElementById('overview-honey-ports').textContent = data.honey_ports.ports_count;
+            document.getElementById('overview-honey-hits').textContent = data.honey_ports.total_hits;
+            document.getElementById('overview-fakehttp').textContent = data.fake_http.total_hits;
+            
+            // Carico Fake DNS separatamente (richiesta Elasticsearch)
+            fetch('/api/deception/fakedns')
+                .then(r => r.json())
+                .then(dns => {
+                    document.getElementById('overview-fakedns').textContent = dns.total;
+                })
+                .catch(() => {
+                    document.getElementById('overview-fakedns').textContent = '0';
+                });
+        } catch (error) { console.error('Error loading overview:', error); }
+    }
+
+    // Canary Tokens
+    async function loadStats() {
+        try {
+            const response = await fetch('/api/deception/stats');
+            const stats = await response.json();
+            document.getElementById('total-tokens').textContent = stats.total_tokens;
+            document.getElementById('active-tokens').textContent = stats.active_tokens;
+            document.getElementById('triggered-tokens').textContent = stats.triggered_tokens;
+            document.getElementById('total-hits').textContent = stats.total_hits;
+            document.getElementById('hits-24h').textContent = stats.hits_24h;
+        } catch (error) { console.error('Error:', error); }
+    }
+
+    async function loadTokens() {
+        try {
+            const response = await fetch('/api/deception/tokens');
+            const data = await response.json();
+            const tbody = document.getElementById('tokens-tbody');
+            
+            if (data.tokens.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="6" class="empty-state"><div class="empty-state-icon">🎯</div>Nessun token generato.</td></tr>';
+                return;
+            }
+            
+            tbody.innerHTML = data.tokens.map(token => `
+                <tr>
+                    <td><code style="color: #58a6ff;">${token.id.substring(0, 8)}...</code></td>
+                    <td>${token.metadata?.type_display || token.type.toUpperCase()}</td>
+                    <td>${new Date(token.created_at).toLocaleString('it-IT')}</td>
+                    <td><span class="status-badge status-${token.status}">${token.status}</span></td>
+                    <td>${token.triggered_by ? `<code style="color: #f85149;">${token.triggered_by}</code>` : '-'}</td>
+                    <td>
+                        <button class="btn btn-primary btn-sm" onclick="viewToken('${token.id}')">👁️</button>
+                        <button class="btn btn-danger btn-sm" onclick="deleteToken('${token.id}')">🗑️</button>
+                    </td>
+                </tr>
+            `).join('');
+        } catch (error) { console.error('Error:', error); }
+    }
+
+    async function loadHits() {
+        try {
+            const response = await fetch('/api/deception/hits?limit=20');
+            const data = await response.json();
+            const tbody = document.getElementById('hits-tbody');
+            
+            if (data.hits.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="5" class="empty-state"><div class="empty-state-icon">✅</div>Nessun hit registrato.</td></tr>';
+                return;
+            }
+            
+            tbody.innerHTML = data.hits.map(hit => `
+                <tr>
+                    <td>${new Date(hit.timestamp).toLocaleString('it-IT')}</td>
+                    <td><code style="color: #58a6ff;">${hit.token_id.substring(0, 8)}...</code></td>
+                    <td><code style="color: #f85149;">${hit.src_ip || 'N/A'}</code></td>
+                    <td>${hit.geo || 'Unknown'}</td>
+                    <td style="font-size: 0.8em;">${hit.asn || 'Unknown'}</td>
+                </tr>
+            `).join('');
+        } catch (error) { console.error('Error:', error); }
+    }
+
+    async function generateToken() {
+        const type = document.getElementById('token-type').value;
+        try {
+            const response = await fetch('/api/deception/tokens/generate', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ type: type })
+            });
+            const data = await response.json();
+            if (data.success) {
+                showTokenModal(data.token);
+                loadTokens();
+                loadStats();
+            }
+        } catch (error) { alert('Errore generazione token'); }
+    }
+
+    async function viewToken(tokenId) {
+        try {
+            const response = await fetch(`/api/deception/tokens/${tokenId}`);
+            const token = await response.json();
+            showTokenModal(token);
+        } catch (error) { console.error('Error:', error); }
+    }
+
+    function showTokenModal(token) {
+        const modal = document.getElementById('token-modal');
+        const title = document.getElementById('modal-title');
+        const body = document.getElementById('modal-body');
+        
+        title.textContent = `${token.metadata?.type_display || token.type.toUpperCase()} Token`;
+        
+        let content = `<p><strong>ID:</strong> <code>${token.id}</code></p>`;
+        content += `<p><strong>Creato:</strong> ${new Date(token.created_at).toLocaleString('it-IT')}</p>`;
+        content += `<p><strong>Status:</strong> <span class="status-badge status-${token.status}">${token.status}</span></p>`;
+        
+        if (token.type === 'aws') {
+            content += `
+                <div class="token-display"><strong>Access Key:</strong>${token.metadata?.access_key || token.access_key}</div>
+                <div class="token-display"><strong>Secret Key:</strong>${token.metadata?.secret_key || token.secret_key}</div>`;
+        } else if (token.type === 'ssh') {
+            content += `
+                <div class="token-display"><strong>Public Key:</strong>${token.metadata?.public_key || token.public_key}</div>
+                <div class="token-display"><strong>Private Key:</strong><textarea readonly rows="8" style="width: 100%; background: transparent; border: none; color: #c9d1d9;">${token.metadata?.private_key || token.private_key}</textarea></div>`;
+        } else if (token.type === 'jwt') {
+            content += `
+                <div class="token-display"><strong>JWT Token:</strong>${token.metadata?.token || token.token}</div>
+                <div class="token-display"><strong>Secret Key:</strong>${token.metadata?.secret_key || token.secret_key}</div>`;
+        } else if (token.type === 'env') {
+            content += `<div class="token-display"><strong>Environment File:</strong><textarea readonly rows="12" style="width: 100%; background: transparent; border: none; color: #c9d1d9;">${token.metadata?.env_content || token.env_content}</textarea></div>`;
+        }
+        
+        body.innerHTML = content;
+        modal.classList.add('active');
+    }
+
+    function closeModal() { document.getElementById('token-modal').classList.remove('active'); }
+
+    async function deleteToken(tokenId) {
+        if (!confirm('Eliminare questo canary token?')) return;
+        try {
+            const response = await fetch(`/api/deception/tokens/${tokenId}`, { method: 'DELETE' });
+            const data = await response.json();
+            if (data.success) { loadTokens(); loadStats(); }
+        } catch (error) { alert('Errore eliminazione'); }
+    }
+
+    // Honey Ports
+    async function loadHoneyPorts() {
+        try {
+            const response = await fetch('/api/deception/honeyports');
+            const data = await response.json();
+            
+            document.getElementById('honey-ports-count').textContent = data.ports.length;
+            document.getElementById('honey-total-hits').textContent = data.total_hits;
+            document.getElementById('honey-unique-ips').textContent = data.unique_attackers;
+            
+            const portsList = document.getElementById('ports-list');
+            if (data.ports.length === 0) {
+                portsList.innerHTML = '<div class="empty-state">Nessuna honey port configurata.</div>';
+            } else {
+                portsList.innerHTML = data.ports.map(port => `
+                    <span class="port-tag">
+                        ${port}
+                        <button onclick="removeHoneyPort(${port})">×</button>
+                    </span>
+                `).join('');
+            }
+            
+            // Load recent hits
+            loadHoneyHits(data.hits_by_ip);
+        } catch (error) { console.error('Error:', error); }
+    }
+
+    function loadHoneyHits(hitsByIp) {
+        const tbody = document.getElementById('honey-hits-tbody');
+        const allHits = [];
+        
+        for (const [ip, hits] of Object.entries(hitsByIp)) {
+            hits.forEach(hit => {
+                allHits.push({ ip, ...hit });
+            });
+        }
+        
+        allHits.sort((a, b) => b.epoch - a.epoch);
+        
+        if (allHits.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="4" class="empty-state">Nessun hit registrato.</td></tr>';
+            return;
+        }
+        
+        tbody.innerHTML = allHits.slice(0, 20).map(hit => `
+            <tr>
+                <td>${hit.timestamp}</td>
+                <td><code style="color: #f85149;">${hit.ip}</code></td>
+                <td>${hit.port}</td>
+                <td>-</td>
+            </tr>
+        `).join('');
+    }
+
+    async function addHoneyPort() {
+        const port = document.getElementById('new-port').value;
+        if (!port) return alert('Inserisci un numero di porta');
+        
+        try {
+            const response = await fetch('/api/deception/honeyports/add', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ port: parseInt(port) })
+            });
+            const data = await response.json();
+            if (data.success) {
+                document.getElementById('new-port').value = '';
+                loadHoneyPorts();
+            } else {
+                alert(data.message || 'Errore');
+            }
+        } catch (error) { alert('Errore aggiunta porta'); }
+    }
+
+    async function removeHoneyPort(port) {
+        if (!confirm(`Rimuovere porta ${port}?`)) return;
+        try {
+            const response = await fetch('/api/deception/honeyports/remove', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ port: port })
+            });
+            const data = await response.json();
+            if (data.success) loadHoneyPorts();
+        } catch (error) { alert('Errore rimozione porta'); }
+    }
+
+    // Fake HTTP
+    async function loadFakeHTTP() {
+        try {
+            const response = await fetch('/api/deception/fakehttp');
+            const data = await response.json();
+            
+            document.getElementById('fakehttp-total').textContent = data.total;
+            
+            const tbody = document.getElementById('fakehttp-tbody');
+            if (data.hits.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="4" class="empty-state">Nessun hit registrato sul Fake HTTP Server.</td></tr>';
+                return;
+            }
+            
+            tbody.innerHTML = data.hits.map(hit => `
+                <tr>
+                    <td>${hit.timestamp || 'N/A'}</td>
+                    <td><code style="color: #f85149;">${hit.ip || 'N/A'}</code></td>
+                    <td>${hit.credentials || 'N/A'}</td>
+                    <td style="font-size: 0.8em;">${hit.user_agent || 'N/A'}</td>
+                </tr>
+            `).join('');
+        } catch (error) { console.error('Error:', error); }
+    }
+
+    // Fake DNS
+    async function loadFakeDNS() {
+        try {
+            const response = await fetch('/api/deception/fakedns');
+            const data = await response.json();
+            
+            document.getElementById('fakedns-total').textContent = data.total;
+            document.getElementById('overview-fakedns').textContent = data.total;
+            
+            const tbody = document.getElementById('fakedns-tbody');
+            if (data.hits.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="4" class="empty-state">Nessuna query DNS verso domini esca.</td></tr>';
+                return;
+            }
+            
+            tbody.innerHTML = data.hits.map(hit => `
+                <tr>
+                    <td>${new Date(hit.timestamp).toLocaleString('it-IT')}</td>
+                    <td><code style="color: #f85149;">${hit.src_ip}</code></td>
+                    <td>${hit.domain}</td>
+                    <td>${hit.type}</td>
+                </tr>
+            `).join('');
+        } catch (error) { console.error('Error:', error); }
+    }
+
+    // Init
+    loadOverview();
+    loadStats();
+    loadTokens();
+    loadHits();
+    loadHoneyPorts();
+    loadFakeHTTP();
+    loadFakeDNS();
+
+    // Auto-refresh
+    setInterval(() => {
+        loadOverview();
+        if (document.getElementById('canary-tab').classList.contains('active')) {
+            loadStats(); loadTokens(); loadHits();
+        }
+        if (document.getElementById('honeyports-tab').classList.contains('active')) {
+            loadHoneyPorts();
+        }
+    }, 30000);
+
+    document.getElementById('token-modal').addEventListener('click', function(e) {
+        if (e.target === this) closeModal();
+    });
+    document.addEventListener('keydown', function(e) {
+        if (e.key === "Escape") closeModal();
+    });
+
+
+    // ============================================================
+    // CHARTS: Timeline + Donut + Top Attackers
+    // ============================================================
+    let timelineChart = null;
+    let donutChart = null;
+    
+    let currentRange = 30;
+    let currentGranularity = 'day';
+    
+    async function changeRange(range, granularity, btn) {
+        currentRange = range;
+        currentGranularity = granularity;
+        document.querySelectorAll('.range-btn').forEach(b => b.classList.remove('active'));
+        if (btn) btn.classList.add('active');
+        await loadCharts();
+    }
+    
+    async function loadCharts() {
+        try {
+            // Aggiorno label periodo nel donut
+            const periodLabel = document.getElementById('donut-period');
+            if (periodLabel) {
+                periodLabel.textContent = formatPeriodLabel(currentRange, currentGranularity);
+            }
+
+            // Timeline con range/granularità dinamica
+            let timelineUrl;
+            if (currentRange === 'all') {
+                timelineUrl = `/api/deception/timeline?period=all&granularity=${currentGranularity}`;
+            } else {
+                timelineUrl = `/api/deception/timeline?period=${currentRange}&granularity=${currentGranularity}`;
+            }
+            const timelineResp = await fetch(timelineUrl);
+            const timeline = await timelineResp.json();
+            
+            const ctx1 = document.getElementById('timelineChart').getContext('2d');
+            if (timelineChart) timelineChart.destroy();
+            
+            timelineChart = new Chart(ctx1, {
+                type: 'line',
+                data: {
+                    labels: timeline.labels,
+                    datasets: [
+                        {
+                            label: '🎯 Canary',
+                            data: timeline.canary,
+                            borderColor: '#3fb950',
+                            backgroundColor: 'rgba(63, 185, 80, 0.1)',
+                            tension: 0.3,
+                            fill: true
+                        },
+                        {
+                            label: '🚪 Honey Ports',
+                            data: timeline.honeyports,
+                            borderColor: '#f85149',
+                            backgroundColor: 'rgba(248, 81, 73, 0.1)',
+                            tension: 0.3,
+                            fill: true
+                        },
+                        {
+                            label: '🌐 Fake HTTP',
+                            data: timeline.fakehttp,
+                            borderColor: '#58a6ff',
+                            backgroundColor: 'rgba(88, 166, 255, 0.1)',
+                            tension: 0.3,
+                            fill: true
+                        },
+                        {
+                            label: '🔍 Fake DNS',
+                            data: timeline.fakedns,
+                            borderColor: '#a371f7',
+                            backgroundColor: 'rgba(163, 113, 247, 0.1)',
+                            tension: 0.3,
+                            fill: true
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            position: 'top',
+                            labels: { color: '#c9d1d9', padding: 15 }
+                        }
+                    },
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            ticks: { color: '#8b949e', stepSize: 1 },
+                            grid: { color: '#21262d' }
+                        },
+                        x: {
+                            ticks: { color: '#8b949e', maxRotation: 45 },
+                            grid: { color: '#21262d' }
+                        }
+                    }
+                }
+            });
+            
+            // Donut chart - usa dati dalla timeline (filtrati per periodo)
+            const canaryTotal = timeline.canary.reduce((a, b) => a + b, 0);
+            const honeyportsTotal = timeline.honeyports.reduce((a, b) => a + b, 0);
+            const fakehttpTotal = timeline.fakehttp.reduce((a, b) => a + b, 0);
+            const fakednsTotal = timeline.fakedns.reduce((a, b) => a + b, 0);
+            
+            const ctx2 = document.getElementById('donutChart').getContext('2d');
+            if (donutChart) donutChart.destroy();
+            
+            donutChart = new Chart(ctx2, {
+                type: 'doughnut',
+                data: {
+                    labels: ['Canary Tokens', 'Honey Ports', 'Fake HTTP', 'Fake DNS'],
+                    datasets: [{
+                        data: [
+                            canaryTotal,
+                            honeyportsTotal,
+                            fakehttpTotal,
+                            fakednsTotal
+                        ],
+                        backgroundColor: [
+                            'rgba(63, 185, 80, 0.8)',
+                            'rgba(248, 81, 73, 0.8)',
+                            'rgba(88, 166, 255, 0.8)',
+                            'rgba(163, 113, 247, 0.8)'
+                        ],
+                        borderColor: '#161b22',
+                        borderWidth: 2
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            position: 'right',
+                            labels: { color: '#c9d1d9', padding: 12 }
+                        }
+                    }
+                }
+            });
+            
+            // Top Attackers
+            const attackersResp = await fetch('/api/deception/top_attackers?limit=8');
+            const attackersData = await attackersResp.json();
+            
+            const list = document.getElementById('top-attackers-list');
+            if (attackersData.attackers.length === 0) {
+                list.innerHTML = '<div class="empty-state"><div class="empty-state-icon">✅</div>Nessun attacker registrato</div>';
+            } else {
+                list.innerHTML = attackersData.attackers.map((att, idx) => {
+                    const sources = att.sources.map(s => 
+                        `<span class="source-badge source-${s}">${s}</span>`
+                    ).join('');
+                    return `
+                        <div class="attacker-row">
+                            <span class="attacker-rank">#${idx + 1}</span>
+                            <code class="attacker-ip">${att.ip}</code>
+                            <div class="attacker-sources">${sources}</div>
+                            <span class="attacker-count">${att.total} hits</span>
+                        </div>
+                    `;
+                }).join('');
+            }
+            
+        } catch (error) {
+            console.error('Error loading charts:', error);
+        }
+    }
+    
+    // Helper per formattare il periodo
+    function formatPeriodLabel(period, granularity) {
+        if (period === 'all') return '(tutto il periodo)';
+        if (period === '24' && granularity === 'hour') return '(ultime 24 ore)';
+        if (period === '7') return '(ultimi 7 giorni)';
+        if (period === '30') return '(ultimi 30 giorni)';
+        if (period === '365') return '(ultimo anno)';
+        return `(periodo: ${period})`;
+    }
+    
+    // Carico i grafici subito + al cambio tab
+    loadCharts();
+    
+    // Override switchTab per caricare grafici quando si torna su overview
+    const originalSwitchTab = switchTab;
+    switchTab = function(tabName) {
+        originalSwitchTab(tabName);
+        if (tabName === 'overview') {
+            setTimeout(loadCharts, 100);
+        }
+    };
+    
+    // Refresh grafici ogni 60s
+    setInterval(loadCharts, 60000);
+
+</script>
+{% endblock %}
