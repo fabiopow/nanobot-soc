@@ -2019,9 +2019,10 @@ function showCorrelationModal(data) {
             
             // Auto-load correlation badges dopo 500ms
             setTimeout(() => {
-                document.querySelectorAll('td[data-ip]').forEach(badge => {
-                    loadCorrelationBadge(badge);
-                });
+                console.log('🔄 [CORRELATION] Caricamento badges Triggered Tokens');
+                const badges = document.querySelectorAll('.correlation-badge[data-ip]');
+                console.log(`📊 [CORRELATION] Trovati ${badges.length} badges in Triggered Tokens`);
+                badges.forEach(badge => loadCorrelationBadge(badge));
             }, 500);
             
         } catch (error) {
