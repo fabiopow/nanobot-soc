@@ -1087,7 +1087,7 @@ function loadAllCorrelationBadges() {
     console.log('🚀 [CORRELATION] loadAllCorrelationBadges() chiamata');
     const allBadges = Array.from(document.querySelectorAll('td[data-ip]'));
     console.log(`📊 [CORRELATION] Trovati ${allBadges.length} badges con data-ip`);
-    const badges = allBadges.slice(0, 20);
+    const badges = allBadges.slice();
     console.log(`⏳ [CORRELATION] Processing ${badges.length}/${allBadges.length} badges`);
     
     // Deduplicazione: raggruppa badges per IP
@@ -1436,7 +1436,7 @@ function showCorrelationModal(data) {
             return;
         }
         
-        tbody.innerHTML = allHits.slice(0, 20).map(hit => `
+        tbody.innerHTML = allHits.slice().map(hit => `
             <tr>
                 <td>${hit.timestamp}</td>
                 <td><code style="color: #f85149;">${hit.ip}</code></td>
@@ -2336,7 +2336,7 @@ window.loadMoreCorrelationBadges = function() {
         return;
     }
     
-    const batch = remaining.slice(0, 20);
+    const batch = remaining.slice();
     batch.forEach(badge => loadCorrelationBadge(badge));
 };
 
