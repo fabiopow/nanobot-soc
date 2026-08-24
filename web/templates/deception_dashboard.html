@@ -21,7 +21,7 @@
     background: rgba(0, 0, 0, 0.7);
     display: flex;
     align-items: center;
-    justify-content: center;
+    justify-content: flex-start;
     z-index: 10000;
 }
 .modal-content {
@@ -53,7 +53,8 @@
 }
 .correlation-item {
     padding: 12px;
-    background: rgba(255, 255, 255, 0.05);
+    background: #0d1117;
+    border: 1px solid #30363d;
     border-radius: 6px;
 }
 .risk-score {
@@ -104,7 +105,7 @@
     background: rgba(0, 0, 0, 0.8);
     display: flex;
     align-items: center;
-    justify-content: center;
+    justify-content: flex-start;
     z-index: 10000;
 }
 .correlation-modal-content {
@@ -124,7 +125,8 @@
 }
 .correlation-item {
     padding: 12px;
-    background: rgba(255, 255, 255, 0.05);
+    background: #0d1117;
+    border: 1px solid #30363d;
     border-radius: 6px;
 }
 .risk-score {
@@ -175,7 +177,7 @@
     background: rgba(0, 0, 0, 0.8);
     display: flex;
     align-items: center;
-    justify-content: center;
+    justify-content: flex-start;
     z-index: 10000;
 }
 .correlation-modal-content {
@@ -195,7 +197,8 @@
 }
 .correlation-item {
     padding: 12px;
-    background: rgba(255, 255, 255, 0.05);
+    background: #0d1117;
+    border: 1px solid #30363d;
     border-radius: 6px;
 }
 .risk-score {
@@ -231,6 +234,58 @@
     padding: 4px 6px;
     font-size: 0.8em;
     margin: 0 2px;
+}
+
+
+/* ============================================
+   PAGINATION CONTROLS - Dark Theme
+   ============================================ */
+.pagination {
+    display: flex;
+    justify-content: flex-start;
+    align-items: center;
+    gap: 6px;
+    margin: 16px 0;
+    padding: 12px 16px;
+    background: #0d1117;
+    border: 1px solid #30363d;
+    border-radius: 6px;
+}
+
+.pagination button {
+    padding: 6px 12px;
+    background: #21262d;
+    color: #8b949e;
+    border: 1px solid #30363d;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: all 0.2s;
+    font-size: 0.85em;
+    min-width: 36px;
+}
+
+.pagination button:hover:not(:disabled) {
+    background: #30363d;
+    color: #c9d1d9;
+    border-color: #58a6ff;
+}
+
+.pagination button:disabled {
+    opacity: 0.3;
+    cursor: not-allowed;
+}
+
+.pagination button.active {
+    background: #1f6feb;
+    color: white;
+    border-color: #1f6feb;
+    font-weight: bold;
+}
+
+.pagination-info {
+    color: #484f58;
+    font-size: 0.85em;
+    margin: 0 6px;
 }
 
 </style>
@@ -432,7 +487,7 @@
         background: rgba(0, 0, 0, 0.75);
         z-index: 1002;
         align-items: center;
-        justify-content: center;
+        justify-content: flex-start;
         backdrop-filter: blur(3px);
     }
     
@@ -659,7 +714,7 @@
     background: rgba(0, 0, 0, 0.8);
     display: flex;
     align-items: center;
-    justify-content: center;
+    justify-content: flex-start;
     z-index: 10000;
 }
 .correlation-modal-content {
@@ -679,7 +734,8 @@
 }
 .correlation-item {
     padding: 12px;
-    background: rgba(255, 255, 255, 0.05);
+    background: #0d1117;
+    border: 1px solid #30363d;
     border-radius: 6px;
 }
 .risk-score {
@@ -857,6 +913,7 @@
                     <tr><td colspan="7" class="empty-state">Caricamento...</td></tr>
                 </tbody>
             </table>
+            <div id="tokens-pagination"></div>
         </div>
 
         <div class="section">
@@ -1233,6 +1290,12 @@ function showCorrelationModal(data) {
 
 
     // Tab switching
+    // Paginazione
+    let tokensCurrentPage = 1;
+    let hitsCurrentPage = 1;
+    let triggeredCurrentPage = 1;
+    const PAGE_SIZE = 20;
+
     function switchTab(tabName) {
         document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
         document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
@@ -1285,9 +1348,10 @@ function showCorrelationModal(data) {
         } catch (error) { console.error('Error:', error); }
     }
 
-    async function loadTokens() {
+    async function loadTokens(page = 1) {
+        tokensCurrentPage = page;
         try {
-            const response = await fetch('/api/deception/tokens');
+            const response = await fetch(`/api/deception/tokens?page=${page}&limit=${PAGE_SIZE}`);
             const data = await response.json();
             const tbody = document.getElementById('tokens-tbody');
             
@@ -1307,12 +1371,18 @@ function showCorrelationModal(data) {
                     <td class="actions-cell">
                         <button class="btn btn-primary btn-sm" onclick="viewToken('${token.id}')" title="Mostra dettagli">👁️</button>
                         <button class="btn btn-sm" style="background: #8b5cf6; color: white;" onclick="showPolicyModal('${token.id}', '${token.type}')" title="Configura Policy">⚙️</button>
-                        <button class="btn btn-sm" style="background: #58a6ff; color: white;" onclick="regenerateToken('${token.id}', '${token.type}')" title="Rigenera token">🔄</button>
+                        <button class="btn btn-sm" style="background: #1f6feb; color: white;" onclick="regenerateToken('${token.id}', '${token.type}')" title="Rigenera token">🔄</button>
                         <button class="btn btn-sm" style="background: #d29922; color: white;" onclick="disableToken('${token.id}')" title="Disattiva">⏸️</button>
                         <button class="btn btn-danger btn-sm" onclick="deleteToken('${token.id}')" title="Elimina">🗑️</button>
                     </td>
                 </tr>
             `).join('');
+            // Aggiungi paginazione
+            const paginationContainer = document.getElementById('tokens-pagination');
+            if (paginationContainer && data.page) {
+                paginationContainer.innerHTML = renderPagination(data.page, data.total_pages, 'loadTokens');
+            }
+
                 setTimeout(() => loadAllCorrelationBadges(), 100);
         } catch (error) { console.error('Error:', error); }
     }
@@ -1950,9 +2020,10 @@ function showCorrelationModal(data) {
     // TRIGGERED TOKENS
     // ============================================================
     
-    async function loadTriggeredTokens() {
+    async function loadTriggeredTokens(page = 1) {
+        triggeredCurrentPage = page;
         try {
-            const response = await fetch('/api/deception/triggered?limit=50');
+            const response = await fetch(`/api/deception/triggered?page=${page}&limit=${PAGE_SIZE}`);
             const data = await response.json();
             
             document.getElementById('triggered-count').textContent = data.total;
@@ -2367,6 +2438,49 @@ setTimeout(() => {
         console.error('❌ [CORRELATION] loadAllCorrelationBadges non esiste!');
     }
 }, 2000);
+
+
+
+    // Helper per rendering controlli paginazione
+    function renderPagination(currentPage, totalPages, onPageChange) {
+        if (totalPages <= 1) return '';
+        
+        let html = '<div class="pagination">';
+        
+        // Previous button
+        html += `<button onclick="${onPageChange}(${currentPage - 1})" ${currentPage === 1 ? 'disabled' : ''}>← Precedente</button>`;
+        
+        // Page numbers
+        const maxVisible = 5;
+        let startPage = Math.max(1, currentPage - Math.floor(maxVisible / 2));
+        let endPage = Math.min(totalPages, startPage + maxVisible - 1);
+        
+        if (endPage - startPage < maxVisible - 1) {
+            startPage = Math.max(1, endPage - maxVisible + 1);
+        }
+        
+        if (startPage > 1) {
+            html += `<button onclick="${onPageChange}(1)">1</button>`;
+            if (startPage > 2) html += '<span class="pagination-info">...</span>';
+        }
+        
+        for (let i = startPage; i <= endPage; i++) {
+            html += `<button onclick="${onPageChange}(${i})" ${i === currentPage ? 'class="active"' : ''}>${i}</button>`;
+        }
+        
+        if (endPage < totalPages) {
+            if (endPage < totalPages - 1) html += '<span class="pagination-info">...</span>';
+            html += `<button onclick="${onPageChange}(${totalPages})">${totalPages}</button>`;
+        }
+        
+        // Next button
+        html += `<button onclick="${onPageChange}(${currentPage + 1})" ${currentPage === totalPages ? 'disabled' : ''}>Successivo →</button>`;
+        
+        html += `<span class="pagination-info">Pagina ${currentPage} di ${totalPages}</span>`;
+        html += '</div>';
+        
+        return html;
+    }
 
 </script>
 

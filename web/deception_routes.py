@@ -49,12 +49,23 @@ async def deception_dashboard(request: Request):
 # ============================================================
 
 @router.get("/api/deception/tokens")
-async def get_all_tokens():
-    """Ritorna tutti i canary tokens."""
+async def get_all_tokens(page: int = 1, limit: int = 20):
+    """Ritorna canary tokens con paginazione."""
     from modules.canary_tokens import get_canary_engine
     engine = get_canary_engine()
-    tokens = engine.get_all_tokens()
-    return {"tokens": tokens, "total": len(tokens)}
+    all_tokens = engine.get_all_tokens()
+    
+    total = len(all_tokens)
+    offset = (page - 1) * limit
+    tokens = all_tokens[offset:offset + limit]
+    
+    return {
+        "tokens": tokens,
+        "total": total,
+        "page": page,
+        "limit": limit,
+        "total_pages": (total + limit - 1) // limit if limit > 0 else 0
+    }
 
 
 @router.get("/api/deception/tokens/{token_id}")
@@ -236,12 +247,23 @@ Questo indica <b>lateral movement</b> o <b>credential theft</b>.
 # ============================================================
 
 @router.get("/api/deception/hits")
-async def get_hits(token_id: Optional[str] = None, limit: int = 100):
-    """Ritorna gli hits recenti."""
+async def get_hits(token_id: Optional[str] = None, page: int = 1, limit: int = 20):
+    """Ritorna hits con paginazione."""
     from modules.canary_tokens import get_canary_engine
     engine = get_canary_engine()
-    hits = engine.get_hits(token_id=token_id, limit=limit)
-    return {"hits": hits, "total": len(hits)}
+    all_hits = engine.get_hits(token_id=token_id, limit=10000)  # Prendo tutti
+    
+    total = len(all_hits)
+    offset = (page - 1) * limit
+    hits = all_hits[offset:offset + limit]
+    
+    return {
+        "hits": hits,
+        "total": total,
+        "page": page,
+        "limit": limit,
+        "total_pages": (total + limit - 1) // limit if limit > 0 else 0
+    }
 
 
 @router.get("/api/deception/stats")
@@ -932,19 +954,20 @@ async def canary_trap(token_type: str, token_id: str, request: Request):
 
 
 @router.get("/api/deception/triggered")
-async def get_triggered_tokens(limit: int = 50):
+async def get_triggered_tokens(page: int = 1, limit: int = 20):
     """Ritorna tutti i token che sono stati triggered con i loro hits."""
     conn = sqlite3.connect('/opt/nanobot/data/canary_tokens.db')
     cursor = conn.cursor()
     
     # Token triggered
+    offset = (page - 1) * limit
     cursor.execute("""
         SELECT id, type, created_at, triggered_by, triggered_at, metadata
         FROM canary_tokens
         WHERE status = 'triggered'
         ORDER BY triggered_at DESC
-        LIMIT ?
-    """, (limit,))
+        LIMIT ? OFFSET ?
+    """, (limit, offset))
     
     tokens = []
     for row in cursor.fetchall():
@@ -981,7 +1004,13 @@ async def get_triggered_tokens(limit: int = 50):
         })
     
     conn.close()
-    return {"triggered_tokens": tokens, "total": len(tokens)}
+    return {
+        "triggered_tokens": tokens,
+        "total": len(tokens),
+        "page": page,
+        "limit": limit,
+        "total_pages": (len(tokens) + limit - 1) // limit if limit > 0 else 0
+    }
 
 
 # ============================================================
