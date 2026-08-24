@@ -1292,6 +1292,7 @@ function showCorrelationModal(data) {
                     <td data-ip="${token.triggered_by}"><span class="correlation-badge badge-loading">⏳</span></td>
                     <td>
                         <button class="btn btn-primary btn-sm" onclick="viewToken('${token.id}')" title="Mostra dettagli">👁️</button>
+                        <button class="btn btn-sm" style="background: #8b5cf6; color: white;" onclick="showPolicyModal('${token.id}', '${token.type}')" title="Configura Policy">⚙️</button>
                         <button class="btn btn-sm" style="background: #58a6ff; color: white;" onclick="regenerateToken('${token.id}', '${token.type}')" title="Rigenera token">🔄</button>
                         <button class="btn btn-sm" style="background: #d29922; color: white;" onclick="disableToken('${token.id}')" title="Disattiva">⏸️</button>
                         <button class="btn btn-danger btn-sm" onclick="deleteToken('${token.id}')" title="Elimina">🗑️</button>
@@ -2353,4 +2354,169 @@ setTimeout(() => {
 }, 2000);
 
 </script>
+
+<!-- Modal Configurazione Response Policy (FASE 3) -->
+<div id="policyModal" style="display:none; position:fixed; top:0; left:0; right:0; bottom:0; background:rgba(0,0,0,0.7); z-index:10000; align-items:center; justify-content:center;">
+    <div style="background:#1f2937; border-radius:8px; padding:24px; max-width:600px; width:90%; max-height:80vh; overflow-y:auto;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:20px;">
+            <h3 style="margin:0; color:white;">⚙️ Configura Response Policy</h3>
+            <button onclick="closePolicyModal()" style="background:none; border:none; font-size:24px; color:#9ca3af; cursor:pointer;">×</button>
+        </div>
+        
+        <div style="margin-bottom:16px; padding:12px; background:rgba(139,92,246,0.1); border-radius:6px; border-left:4px solid #8b5cf6;">
+            <strong style="color:#8b5cf6;">Token:</strong>
+            <span id="policyTokenInfo" style="color:white; margin-left:8px;"></span>
+        </div>
+        
+        <div style="margin-bottom:16px;">
+            <label style="display:block; margin-bottom:8px; color:#d1d5db; font-weight:600;">🎯 Severity</label>
+            <select id="policySeverity" style="width:100%; padding:8px; background:#374151; color:white; border:1px solid #4b5563; border-radius:4px;">
+                <option value="LOW">LOW - Solo logging</option>
+                <option value="MEDIUM">MEDIUM - Alert Telegram</option>
+                <option value="HIGH">HIGH - Alert + SOAR</option>
+                <option value="CRITICAL">CRITICAL - Ban immediato + Alert + SOAR</option>
+            </select>
+        </div>
+        
+        <div style="margin-bottom:16px;">
+            <label style="display:flex; align-items:center; margin-bottom:8px; color:#d1d5db; cursor:pointer;">
+                <input type="checkbox" id="policyAutoBan" style="margin-right:8px; width:18px; height:18px;">
+                <span style="font-weight:600;">🚫 Auto-ban IP</span>
+            </label>
+        </div>
+        
+        <div style="margin-bottom:16px;" id="banDurationContainer">
+            <label style="display:block; margin-bottom:8px; color:#d1d5db; font-weight:600;">⏱️ Durata Ban</label>
+            <select id="policyBanDuration" style="width:100%; padding:8px; background:#374151; color:white; border:1px solid #4b5563; border-radius:4px;">
+                <option value="1h">1 ora</option>
+                <option value="6h">6 ore</option>
+                <option value="12h">12 ore</option>
+                <option value="24h">24 ore</option>
+                <option value="7d">7 giorni</option>
+                <option value="30d">30 giorni</option>
+                <option value="permanent">Permanente</option>
+            </select>
+        </div>
+        
+        <div style="margin-bottom:16px;">
+            <label style="display:flex; align-items:center; margin-bottom:8px; color:#d1d5db; cursor:pointer;">
+                <input type="checkbox" id="policyTelegramAlert" style="margin-right:8px; width:18px; height:18px;">
+                <span style="font-weight:600;">📢 Alert Telegram</span>
+            </label>
+        </div>
+        
+        <div style="margin-bottom:16px;">
+            <label style="display:block; margin-bottom:8px; color:#d1d5db; font-weight:600;">🎬 Playbook SOAR</label>
+            <select id="policyPlaybook" style="width:100%; padding:8px; background:#374151; color:white; border:1px solid #4b5563; border-radius:4px;">
+                <option value="low.yml">low.yml</option>
+                <option value="medium.yml">medium.yml</option>
+                <option value="high.yml">high.yml</option>
+                <option value="critical.yml">critical.yml</option>
+            </select>
+        </div>
+        
+        <div style="display:flex; gap:12px; margin-top:24px;">
+            <button onclick="savePolicyForType()" style="flex:1; padding:12px; background:#8b5cf6; color:white; border:none; border-radius:6px; font-weight:600; cursor:pointer;">
+                💾 Applica a tutti
+            </button>
+            <button onclick="savePolicyOverride()" style="flex:1; padding:12px; background:#3b82f6; color:white; border:none; border-radius:6px; font-weight:600; cursor:pointer;">
+                🎯 Override singolo
+            </button>
+        </div>
+        
+        <div id="policyFeedback" style="margin-top:16px; padding:12px; border-radius:6px; display:none;"></div>
+    </div>
+</div>
+
+<script>
+let currentPolicyTokenId = null;
+let currentPolicyTokenType = null;
+
+async function showPolicyModal(tokenId, tokenType) {
+    currentPolicyTokenId = tokenId;
+    currentPolicyTokenType = tokenType;
+    
+    document.getElementById('policyTokenInfo').textContent = tokenType.toUpperCase() + ' - ' + tokenId.substring(0, 8) + '...';
+    document.getElementById('policyModal').style.display = 'flex';
+    
+    try {
+        const response = await fetch('/api/deception/policies/' + tokenType);
+        const policy = await response.json();
+        
+        document.getElementById('policySeverity').value = policy.severity || 'MEDIUM';
+        document.getElementById('policyAutoBan').checked = policy.auto_ban || false;
+        document.getElementById('policyBanDuration').value = policy.ban_duration || '24h';
+        document.getElementById('policyTelegramAlert').checked = policy.telegram_alert !== false;
+        document.getElementById('policyPlaybook').value = policy.playbook || 'medium.yml';
+        
+        toggleBanDuration();
+    } catch (error) {
+        console.error('Error loading policy:', error);
+    }
+}
+
+function closePolicyModal() {
+    document.getElementById('policyModal').style.display = 'none';
+}
+
+function toggleBanDuration() {
+    const autoBan = document.getElementById('policyAutoBan').checked;
+    document.getElementById('banDurationContainer').style.display = autoBan ? 'block' : 'none';
+}
+
+document.getElementById('policyAutoBan').addEventListener('change', toggleBanDuration);
+
+async function savePolicyForType() {
+    const policy = {
+        severity: document.getElementById('policySeverity').value,
+        auto_ban: document.getElementById('policyAutoBan').checked,
+        ban_duration: document.getElementById('policyAutoBan').checked ? document.getElementById('policyBanDuration').value : null,
+        telegram_alert: document.getElementById('policyTelegramAlert').checked,
+        playbook: document.getElementById('policyPlaybook').value
+    };
+    
+    try {
+        const response = await fetch('/api/deception/policies/' + currentPolicyTokenType, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(policy)
+        });
+        
+        if (response.ok) {
+            alert('✅ Policy salvata per tutti i token ' + currentPolicyTokenType);
+            closePolicyModal();
+            location.reload();
+        }
+    } catch (error) {
+        alert('❌ Errore: ' + error.message);
+    }
+}
+
+async function savePolicyOverride() {
+    const policy = {
+        severity: document.getElementById('policySeverity').value,
+        auto_ban: document.getElementById('policyAutoBan').checked,
+        ban_duration: document.getElementById('policyAutoBan').checked ? document.getElementById('policyBanDuration').value : null,
+        telegram_alert: document.getElementById('policyTelegramAlert').checked,
+        playbook: document.getElementById('policyPlaybook').value
+    };
+    
+    try {
+        const response = await fetch('/api/deception/policies/' + currentPolicyTokenId + '/override', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(policy)
+        });
+        
+        if (response.ok) {
+            alert('✅ Override salvato per questo token');
+            closePolicyModal();
+            location.reload();
+        }
+    } catch (error) {
+        alert('❌ Errore: ' + error.message);
+    }
+}
+</script>
+
 {% endblock %}
