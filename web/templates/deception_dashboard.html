@@ -288,85 +288,6 @@
     margin: 0 6px;
 }
 
-
-/* ============================================
-   MITRE MINI-MATRIX (FASE 4)
-   ============================================ */
-.mitre-mini-matrix {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-    gap: 10px;
-    margin-top: 12px;
-    padding: 12px;
-    background: rgba(13, 17, 23, 0.5);
-    border: 1px solid #30363d;
-    border-radius: 8px;
-}
-
-.mitre-mini-matrix-title {
-    grid-column: 1 / -1;
-    color: #c9d1d9;
-    font-size: 0.95em;
-    font-weight: bold;
-    margin-bottom: 8px;
-    padding-bottom: 8px;
-    border-bottom: 1px solid #30363d;
-}
-
-.mitre-cell {
-    background: #161b22;
-    border: 1px solid #30363d;
-    padding: 10px 12px;
-    border-radius: 6px;
-    color: #c9d1d9;
-    font-size: 0.85em;
-    transition: all 0.2s;
-    border-left: 3px solid #58a6ff;
-}
-
-.mitre-cell:hover {
-    background: #21262d;
-    border-color: #58a6ff;
-    transform: translateY(-2px);
-}
-
-.mitre-cell .tactic {
-    color: #8b949e;
-    font-size: 0.75em;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
-    margin-bottom: 4px;
-}
-
-.mitre-cell .technique {
-    color: #58a6ff;
-    font-weight: bold;
-    font-family: 'JetBrains Mono', monospace;
-    font-size: 0.95em;
-}
-
-.mitre-cell .hits {
-    color: #f0883e;
-    font-size: 0.8em;
-    margin-top: 4px;
-    font-weight: bold;
-}
-
-.mitre-empty {
-    grid-column: 1 / -1;
-    text-align: center;
-    padding: 20px;
-    color: #484f58;
-    font-style: italic;
-}
-
-.mitre-loading {
-    grid-column: 1 / -1;
-    text-align: center;
-    padding: 12px;
-    color: #8b949e;
-}
-
 </style>
 
 {% extends "base.html" %}
@@ -1362,15 +1283,8 @@ function showCorrelationModal(data) {
                 </div>
             </div>
         </div>
-<div id="mitreMatrix-${token.id}" style="margin-top: 16px;">
-    <div class="mitre-loading">🔄 Caricamento MITRE Matrix...</div>
-</div>
-
     `;
     document.body.appendChild(modal);
-    
-    // Carica MITRE Matrix dopo che il modal è nel DOM
-    setTimeout(() => loadMitreMatrix(token.id), 100);
 }
 
 
@@ -2286,6 +2200,69 @@ function showCorrelationModal(data) {
 // CORRELAZIONE CROSS-MODULO (FASE 2)
 // ============================================================
 
+function showCorrelationModal(data) {
+    const modal = document.createElement('div');
+    modal.className = 'modal-overlay';
+    modal.innerHTML = `
+        <div class="modal-content" style="max-width: 600px;">
+            <div class="modal-header">
+                <h3>📊 Correlation Report: ${data.ip}</h3>
+                <button onclick="this.closest('.modal-overlay').remove()" class="modal-close">×</button>
+            </div>
+            <div class="modal-body">
+                <div class="correlation-grid">
+                    <div class="correlation-item">
+                        <strong>🎯 Risk Score:</strong>
+                        <span class="risk-score risk-${data.risk_score >= 70 ? 'high' : data.risk_score >= 40 ? 'medium' : 'low'}">
+                            ${data.risk_score}/100
+                        </span>
+                    </div>
+                    <div class="correlation-item">
+                        <strong>🚫 Status:</strong>
+                        ${data.is_banned ? `<span class="badge badge-danger">BANNATO (${data.ban_source})</span>` : '<span class="badge badge-success">Attivo</span>'}
+                    </div>
+                    <div class="correlation-item">
+                        <strong>🍯 Canary Hits:</strong>
+                        ${data.canary_hits}
+                    </div>
+                    <div class="correlation-item">
+                        <strong>🛡️ RASP Events:</strong>
+                        ${data.rasp_events}
+                    </div>
+                    <div class="correlation-item" style="grid-column: 1 / -1;">
+                        <strong>⛓️ Kill Chain (MITRE):</strong>
+                        <div class="kill-chain-tags">
+                            ${data.kill_chain.map(t => `<span class="mitre-tag">${t}</span>`).join('')}
+                        </div>
+                    </div>
+                    <div class="correlation-item">
+                        <strong>📅 First Seen:</strong>
+                        ${data.first_seen || 'N/A'}
+                    </div>
+                    <div class="correlation-item">
+                        <strong>📅 Last Seen:</strong>
+                        ${data.last_seen || 'N/A'}
+                    </div>
+                </div>
+                
+                ${data.rasp_details && data.rasp_details.length > 0 ? `
+                    <div style="margin-top: 20px;">
+                        <h4>🛡️ RASP Details</h4>
+                        <div style="max-height: 200px; overflow-y: auto;">
+                            ${data.rasp_details.slice(0, 5).map(d => `
+                                <div style="padding: 8px; border-left: 3px solid #3b82f6; margin-bottom: 8px; background: rgba(59, 130, 246, 0.1);">
+                                    <div style="font-size: 0.85em; color: #8b949e;">${d.timestamp}</div>
+                                    <div>${d.reason}</div>
+                                </div>
+                            `).join('')}
+                        </div>
+                    </div>
+                ` : ''}
+            </div>
+        </div>
+    `;
+    document.body.appendChild(modal);
+}
 
 // Carica badges dopo il render della tabella
 const originalLoadTriggeredTokens = loadTriggeredTokens;
@@ -2362,8 +2339,6 @@ function showCorrelationModal(data) {
         </div>
     `;
     document.body.appendChild(modal);
-    
-    // Carica MITRE Matrix dopo che il modal è nel DOM
 }
 
 // Hook per caricare badges dopo render tabella triggered
@@ -2423,8 +2398,6 @@ function showCorrelationModal(data) {
         </div>
     `;
     document.body.appendChild(modal);
-    
-    // Carica MITRE Matrix dopo che il modal è nel DOM
 }
 
 // Hook: carica badges dopo che la tabella è stata popolata
@@ -2507,51 +2480,6 @@ setTimeout(() => {
         html += '</div>';
         
         return html;
-    }
-
-
-
-    // ============================================================
-    // MITRE MINI-MATRIX (FASE 4)
-    // ============================================================
-    async function loadMitreMatrix(tokenId) {
-        const matrixDiv = document.getElementById(`mitreMatrix-${tokenId}`);
-        if (!matrixDiv) return;
-        
-        matrixDiv.innerHTML = '<div class="mitre-loading">🔄 Caricamento MITRE Matrix...</div>';
-        
-        try {
-            const res = await fetch(`/api/deception/mitre-matrix/${tokenId}`);
-            const data = await res.json();
-            
-            if (!data.techniques || data.techniques.length === 0) {
-                matrixDiv.innerHTML = '<div class="mitre-mini-matrix"><div class="mitre-empty">🧩 Nessuna tecnica MITRE registrata per questo token</div></div>';
-                return;
-            }
-            
-            const cells = data.techniques.map(t => `
-                <div class="mitre-cell">
-                    <div class="tactic">${t.tactic}</div>
-                    <div class="technique">${t.technique}</div>
-                    <div class="hits">🎯 ${t.hits} hit${t.hits !== 1 ? 's' : ''}</div>
-                </div>
-            `).join('');
-            
-            matrixDiv.innerHTML = `
-                <div class="mitre-mini-matrix">
-                    <div class="mitre-mini-matrix-title">
-                        🧩 MITRE Mini-Matrix 
-                        <span style="color: #8b949e; font-weight: normal; font-size: 0.85em;">
-                            (${data.total_techniques} tecniche, ${data.total_hits} hit totali)
-                        </span>
-                    </div>
-                    ${cells}
-                </div>
-            `;
-        } catch (error) {
-            console.error('Error loading MITRE matrix:', error);
-            matrixDiv.innerHTML = '<div class="mitre-mini-matrix"><div class="mitre-empty">❌ Errore caricamento MITRE Matrix</div></div>';
-        }
     }
 
 </script>
