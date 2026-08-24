@@ -170,8 +170,10 @@ app = FastAPI(
 @app.middleware("http")
 async def auth_middleware(request: Request, call_next):
     """Protegge tutti gli endpoint con HTTP Basic Auth + Rate Limiting"""
-    # Permetti accesso senza auth solo a health check e static files
-    if request.url.path in ["/health", "/api/health"] or request.url.path.startswith("/static/"):
+    # Permetti accesso senza auth solo a health check, static files e canary traps
+    if (request.url.path in ["/health", "/api/health"] or 
+        request.url.path.startswith("/static/") or 
+        request.url.path.startswith("/canary/")):
         return await call_next(request)
     
     # Ottieni IP client

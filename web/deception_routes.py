@@ -893,6 +893,8 @@ async def canary_trap(token_type: str, token_id: str, request: Request):
     # Trigger SOAR playbook dalla policy
     try:
         from modules.playbook_engine import process_event_with_playbooks
+        # Recupera MITRE technique (potrebbe non essere definita se DB insert è fallito)
+        mitre_tech = locals().get('mitre_technique', None)
         event = {
             "type": "canary_triggered",
             "severity": severity.lower(),
@@ -900,7 +902,7 @@ async def canary_trap(token_type: str, token_id: str, request: Request):
             "src_ip": src_ip,
             "token_id": token_id,
             "token_type": token_type,
-            "mitre_technique": mitre_technique,
+            "mitre_technique": mitre_tech,
             "geo": geo_info,
             "asn": asn_info,
             "timestamp": datetime.utcnow().isoformat()
