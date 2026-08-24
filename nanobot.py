@@ -7575,6 +7575,13 @@ def alerting_loop():
 
         global deception_mgr, asn_group_mgr
         deception_mgr = DeceptionEngine(config)
+        # 🍯 HONEYPOTS FASE 1 - Avvia listener TCP (Protocol Deception)
+        if deception_mgr.enabled:
+            try:
+                count = deception_mgr.start_honeyport_listeners()
+                logger.info(f"🍯 {count} honeyport listeners avviati su porte {sorted(deception_mgr.honey_ports)}")
+            except Exception as e:
+                logger.error(f"Errore avvio honeyport listeners: {e}")
         asn_group_mgr = ASNGroupingEngine(config)
         print("[DEBUG] 🟢 Moduli Tattici & Fusion Engine v3.5 caricati.", flush=True)
     except Exception as e:

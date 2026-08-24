@@ -1178,3 +1178,70 @@ async def api_mitre_matrix(token_id: str):
     engine = get_canary_engine()
     return engine.get_mitre_matrix(token_id)
 
+
+# ============================================================
+# AUTO-PIVOT API (FASE 1 - Honeypots)
+# ============================================================
+
+@router.get("/api/deception/honeyports/pivot/{ip}")
+async def check_honeyport_pivot(ip: str):
+    """Verifica auto-pivot per un IP (honeyport + canary = CRITICAL)"""
+    from modules.deception import DeceptionEngine
+    import json
+    with open('/opt/nanobot/config.json') as f:
+        config = json.load(f)
+    engine = DeceptionEngine(config)
+    return engine.check_auto_pivot(ip)
+
+
+@router.get("/api/deception/honeyports/listeners")
+async def get_honeyport_listeners():
+    """Ritorna stato listener honeyport"""
+    from modules.deception import DeceptionEngine
+    import json
+    with open('/opt/nanobot/config.json') as f:
+        config = json.load(f)
+    engine = DeceptionEngine(config)
+    
+    listeners = []
+    for port in engine.honey_ports:
+        listeners.append({
+            "port": port,
+            "protocol": engine._get_protocol_name(port),
+            "mitre": engine._get_mitre_for_port(port)
+        })
+    
+    return {
+        "configured_ports": len(engine.honey_ports),
+        "listeners": listeners,
+        "enabled": engine.enabled
+    }
+
+
+@router.get("/api/deception/honeyports/mitre-matrix/{ip}")
+async def get_honeyport_mitre(ip: str):
+    """Ritorna matrice MITRE per honeyport hits di un IP"""
+    import sqlite3
+    conn = sqlite3.connect('/opt/nanobot/data/canary_tokens.db')
+    cursor = conn.cursor()
+    
+    cursor.execute("""
+        SELECT mitre_technique, COUNT(*) as hits, 
+               GROUP_CONCAT(DISTINCT dest_port) as ports
+        FROM honeyport_hits
+        WHERE source_ip = ? AND mitre_technique IS NOT NULL
+        GROUP BY mitre_technique
+        ORDER BY hits DESC
+    """, (ip,))
+    
+    techniques = []
+    for row in cursor.fetchall():
+        techniques.append({
+            "technique": row[0],
+            "hits": row[1],
+            "ports": [int(p) for p in row[2].split(",")] if row[2] else []
+        })
+    
+    conn.close()
+    return {"ip": ip, "techniques": techniques}
+

@@ -1,9 +1,12 @@
 import logging
+import sqlite3
+import socket
+import threading
 import ipaddress
 import time
 import json
 import os
-from datetime import datetime
+from datetime import datetime, timedelta
 
 # Percorsi persistenti
 DATA_DIR = "/opt/nanobot/data"
@@ -31,6 +34,7 @@ class DeceptionEngine:
         
         # Carica hit persistenti
         self.hits = self._load_hits()
+        self.db_path = "/opt/nanobot/data/canary_tokens.db"
 
     def _prepare_whitelist(self, entries):
         wl = []
@@ -146,6 +150,235 @@ class DeceptionEngine:
             f"💾 Auto-Ban Suggerito: **{'Sì' if self.ban_enabled else 'No'}**\n"
             f"🎯 Attaccanti unici rilevati (totale): **{total_unique_attackers}**"
         )
+
+
+    # ============================================================
+    # HONEYPOT LISTENERS (FASE 1 - Protocol Deception)
+    # ============================================================
+    
+    def start_honeyport_listeners(self):
+        """Avvia listener TCP su tutte le honey_ports configurate"""
+        if not hasattr(self, '_listener_threads'):
+            self._listener_threads = {}
+            self._listeners_running = False
+        
+        self._listeners_running = True
+        
+        # Avvia listener per ogni porta configurata
+        for port in self.honey_ports:
+            if port in self._listener_threads:
+                continue  # Già in ascolto
+            
+            thread = threading.Thread(
+                target=self._run_listener,
+                args=(port,),
+                daemon=True,
+                name=f"HoneyportListener-{port}"
+            )
+            thread.start()
+            self._listener_threads[port] = thread
+            self.logger.info(f"🍯 Honeyport listener avviato su porta {port}")
+        
+        return len(self._listener_threads)
+    
+    def _run_listener(self, port: int):
+        """Listener thread per porta specifica"""
+        try:
+            sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            sock.bind(('0.0.0.0', port))
+            sock.listen(5)
+            sock.settimeout(2.0)  # Permette check periodico di _listeners_running
+            
+            while self._listeners_running:
+                try:
+                    client_sock, addr = sock.accept()
+                    # Gestisci connessione in thread separato
+                    handler = threading.Thread(
+                        target=self._handle_honeyport_connection,
+                        args=(client_sock, addr, port),
+                        daemon=True
+                    )
+                    handler.start()
+                except socket.timeout:
+                    continue
+                except Exception as e:
+                    self.logger.error(f"Errore listener porta {port}: {e}")
+            
+            sock.close()
+        except OSError as e:
+            if e.errno == 98:  # Address already in use
+                self.logger.warning(f"⚠️ Porta {port} già in uso - skip listener")
+            else:
+                self.logger.error(f"Errore bind porta {port}: {e}")
+    
+    def _handle_honeyport_connection(self, client_sock, addr, port: int):
+        """Gestisce singola connessione honeyport"""
+        try:
+            client_sock.settimeout(5.0)
+            
+            # Invia banner fake
+            banner = self._get_fake_banner(port)
+            client_sock.send(banner.encode() if isinstance(banner, str) else banner)
+            
+            # Ricevi dati (max 1KB)
+            data = b''
+            try:
+                data = client_sock.recv(1024)
+            except socket.timeout:
+                pass
+            
+            client_sock.close()
+            
+            # Log hit
+            self._log_honeyport_hit(
+                source_ip=addr[0],
+                source_port=addr[1],
+                dest_port=port,
+                protocol=self._get_protocol_name(port),
+                banner=str(banner)[:100] if isinstance(banner, str) else str(banner)[:100],
+                bytes_received=len(data)
+            )
+            
+        except Exception as e:
+            self.logger.error(f"Errore gestione connessione honeyport: {e}")
+    
+    def _get_fake_banner(self, port: int) -> str:
+        """Ritorna banner fake realistico per porta"""
+        banners = {
+            22: "SSH-2.0-OpenSSH_8.9p1 Ubuntu-3ubuntu0.1\r\n",
+            23: "Welcome to Microsoft Telnet Service\r\n",
+            3306: "J\x00\x00\x00\n8.0.32\x00\x01\x00\x00\x00AAAAAAAA\x00\xff\xf7\x21\x02\x00\xff\x81\x15\x00\x00\x00\x00\x00\x00\x00\x00\x00BBBBBBBBBBBB\x00mysql_native_password\x00",
+            5432: "E\x00\x00\x00\x87SFATAL\x00C53300\x00Mthe database system is starting up\x00Fpostmaster.c\x00L1234\x00RPostmasterMain\x00\x00",
+            6379: "+PONG\r\n",
+            8080: "HTTP/1.1 403 Forbidden\r\nServer: Apache/2.4.52\r\nContent-Type: text/html\r\n\r\n<!DOCTYPE HTML><html><head><title>403 Forbidden</title></head><body><h1>Forbidden</h1></body></html>\r\n",
+            8443: "HTTP/1.1 403 Forbidden\r\nServer: Apache/2.4.52\r\n\r\nForbidden\r\n",
+            1433: "\x12\x01\x00\x34\x00\x00\x00\x00",  # MSSQL TDS
+            3389: "\x03\x00\x00\x13\x0e\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00",  # RDP
+        }
+        return banners.get(port, "Service Unavailable\r\n")
+    
+    def _get_protocol_name(self, port: int) -> str:
+        """Ritorna nome protocollo per porta"""
+        protocols = {
+            22: "SSH", 23: "Telnet", 3306: "MySQL", 5432: "PostgreSQL",
+            6379: "Redis", 8080: "HTTP", 8443: "HTTPS", 1433: "MSSQL",
+            3389: "RDP", 445: "SMB", 5900: "VNC"
+        }
+        return protocols.get(port, "Unknown")
+    
+    def _get_mitre_for_port(self, port: int) -> str:
+        """Mappa porta a MITRE technique"""
+        mitre_map = {
+            22: "T1021.004",    # SSH
+            23: "T1021",        # Telnet
+            3306: "T1505.003",  # MySQL
+            5432: "T1505.003",  # PostgreSQL
+            6379: "T1505.003",  # Redis
+            8080: "T1190",      # HTTP
+            8443: "T1190",      # HTTPS
+            1433: "T1505.003",  # MSSQL
+            3389: "T1021.001",  # RDP
+            445: "T1021.002",   # SMB
+            5900: "T1021.005",  # VNC
+        }
+        return mitre_map.get(port, "T1046")  # Network Service Scanning
+    
+    def _log_honeyport_hit(self, source_ip: str, source_port: int, dest_port: int,
+                            protocol: str, banner: str, bytes_received: int):
+        """Log hit honeyport nel database"""
+        try:
+            conn = sqlite3.connect(self.db_path)
+            cursor = conn.cursor()
+            
+            mitre = self._get_mitre_for_port(dest_port)
+            
+            cursor.execute("""
+                INSERT INTO honeyport_hits 
+                (timestamp, source_ip, source_port, dest_port, protocol, 
+                 banner_sent, bytes_received, mitre_technique)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """, (
+                datetime.now().isoformat(),
+                source_ip, source_port, dest_port, protocol,
+                banner, bytes_received, mitre
+            ))
+            
+            conn.commit()
+            conn.close()
+            
+            self.logger.info(f"🍯 Honeyport hit: {source_ip} → :{dest_port} ({protocol})")
+        except Exception as e:
+            self.logger.error(f"Errore logging honeyport hit: {e}")
+    
+    def stop_honeyport_listeners(self):
+        """Ferma tutti i listener honeyport"""
+        self._listeners_running = False
+        if hasattr(self, '_listener_threads'):
+            for port, thread in self._listener_threads.items():
+                self.logger.info(f"Fermato listener porta {port}")
+            self._listener_threads.clear()
+
+
+
+    # ============================================================
+    # AUTO-PIVOT DETECTION (FASE 1 - Killer Feature)
+    # ============================================================
+    
+    def check_auto_pivot(self, source_ip: str) -> dict:
+        """
+        Verifica se IP ha toccato SIA honeyports SIA canary tokens
+        entro ultime 24h → AUTO-PIVOT CRITICAL
+        """
+        try:
+            conn = sqlite3.connect(self.db_path)
+            cursor = conn.cursor()
+            
+            cutoff = (datetime.now() - timedelta(hours=24)).isoformat()
+            
+            # Honeyport hits
+            cursor.execute("""
+                SELECT COUNT(*), GROUP_CONCAT(DISTINCT dest_port)
+                FROM honeyport_hits
+                WHERE source_ip = ? AND timestamp > ?
+            """, (source_ip, cutoff))
+            hp_row = cursor.fetchone()
+            hp_count = hp_row[0] if hp_row else 0
+            hp_ports = hp_row[1] if hp_row and hp_row[1] else ""
+            
+            # Canary hits
+            cursor.execute("""
+                SELECT COUNT(*), GROUP_CONCAT(DISTINCT mitre_technique)
+                FROM canary_hits
+                WHERE src_ip = ? AND timestamp > ?
+            """, (source_ip, cutoff))
+            cn_row = cursor.fetchone()
+            cn_count = cn_row[0] if cn_row else 0
+            cn_mitre = cn_row[1] if cn_row and cn_row[1] else ""
+            
+            conn.close()
+            
+            pivot_detected = hp_count > 0 and cn_count > 0
+            
+            result = {
+                "ip": source_ip,
+                "pivot_detected": pivot_detected,
+                "honeyport_hits": hp_count,
+                "honeyport_ports": hp_ports.split(",") if hp_ports else [],
+                "canary_hits": cn_count,
+                "canary_mitre": cn_mitre.split(",") if cn_mitre else [],
+                "severity": "CRITICAL" if pivot_detected else ("HIGH" if hp_count > 0 else "LOW"),
+                "timestamp": datetime.now().isoformat()
+            }
+            
+            if pivot_detected:
+                self.logger.critical(f"🚨 AUTO-PIVOT: {source_ip} → honeyport({hp_count}) + canary({cn_count})")
+            
+            return result
+        except Exception as e:
+            self.logger.error(f"Errore check pivot: {e}")
+            return {"ip": source_ip, "pivot_detected": False, "error": str(e)}
+
 
     def get_stats(self):
         """Restituisce le statistiche degli hit recenti con enrichment"""
