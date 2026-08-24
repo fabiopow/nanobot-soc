@@ -219,6 +219,20 @@
     margin: 2px;
 }
 
+
+/* ============================================
+   AZIONI COLUMN - Allineamento pulsanti
+   ============================================ */
+.actions-cell {
+    white-space: nowrap;
+    vertical-align: middle;
+}
+.actions-cell .btn {
+    padding: 4px 6px;
+    font-size: 0.8em;
+    margin: 0 2px;
+}
+
 </style>
 
 {% extends "base.html" %}
@@ -836,7 +850,7 @@
                         <th>Status</th>
                         <th>Triggered By</th>
                         <th>Correlation</th>
-                        <th>Azioni</th>
+                        <th style="min-width: 200px;">Azioni</th>
                     </tr>
                 </thead>
                 <tbody id="tokens-tbody">
@@ -1290,7 +1304,7 @@ function showCorrelationModal(data) {
                     <td><span class="status-badge status-${token.status}">${token.status}</span></td>
                     <td>${token.triggered_by ? `<code style="color: #f85149;">${token.triggered_by}</code>` : '-'}</td>
                     <td data-ip="${token.triggered_by}"><span class="correlation-badge badge-loading">⏳</span></td>
-                    <td>
+                    <td class="actions-cell">
                         <button class="btn btn-primary btn-sm" onclick="viewToken('${token.id}')" title="Mostra dettagli">👁️</button>
                         <button class="btn btn-sm" style="background: #8b5cf6; color: white;" onclick="showPolicyModal('${token.id}', '${token.type}')" title="Configura Policy">⚙️</button>
                         <button class="btn btn-sm" style="background: #58a6ff; color: white;" onclick="regenerateToken('${token.id}', '${token.type}')" title="Rigenera token">🔄</button>
