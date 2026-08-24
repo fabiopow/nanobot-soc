@@ -120,6 +120,53 @@ RESPONSE_POLICY = {
     }
 }
 
+# ============================================================
+# MITRE ATT&CK TACTICS MAPPING (FASE 4 - Mini Matrix)
+# ============================================================
+MITRE_TACTICS = {
+    # Credential Access
+    "T1552": "Credential Access",
+    "T1552.001": "Credential Access",  # Credentials In Files
+    "T1552.004": "Credential Access",  # Private Keys
+    "T1552.005": "Credential Access",  # Cloud Instance Metadata API
+    "T1555": "Credential Access",      # Credentials from Password Stores
+    "T1003": "Credential Access",      # OS Credential Dumping
+    "T1110": "Credential Access",      # Brute Force
+    
+    # Defense Evasion
+    "T1550": "Defense Evasion",
+    "T1550.001": "Defense Evasion",    # Application Access Token
+    "T1027": "Defense Evasion",        # Obfuscated Files
+    "T1070": "Defense Evasion",        # Indicator Removal
+    "T1036": "Defense Evasion",        # Masquerading
+    
+    # Discovery
+    "T1046": "Discovery",              # Network Service Scanning
+    "T1082": "Discovery",              # System Information Discovery
+    "T1083": "Discovery",              # File and Directory Discovery
+    "T1057": "Discovery",              # Process Discovery
+    "T1518": "Discovery",              # Software Discovery
+    
+    # Lateral Movement
+    "T1021": "Lateral Movement",       # Remote Services
+    "T1021.004": "Lateral Movement",   # SSH
+    "T1570": "Lateral Movement",       # Lateral Tool Transfer
+    
+    # Collection
+    "T1005": "Collection",             # Data from Local System
+    "T1530": "Collection",             # Data from Cloud Storage
+    
+    # Initial Access
+    "T1190": "Initial Access",         # Exploit Public-Facing Application
+    "T1078": "Initial Access",         # Valid Accounts
+    
+    # Execution
+    "T1059": "Execution",              # Command and Scripting Interpreter
+    "T1053": "Execution",              # Scheduled Task/Job
+}
+
+
+
 
 
 import logging
@@ -308,6 +355,74 @@ class CanaryTokensEngine:
             print(f"Error fetching all policies: {e}")
         
         return policies
+
+
+    def get_mitre_matrix(self, token_id: str) -> dict:
+        """
+        Ritorna la mini-matrix MITRE per un token specifico.
+        Aggrega tecniche, tattiche e numero hit.
+        """
+        try:
+            conn = sqlite3.connect(self.db_path)
+            cursor = conn.cursor()
+            
+            # Query: tutti i hit per questo token con MITRE technique
+            cursor.execute("""
+                SELECT mitre_technique
+                FROM canary_hits
+                WHERE token_id = ? AND mitre_technique IS NOT NULL AND mitre_technique != ''
+            """, (token_id,))
+            
+            # Aggrega tecniche (gestendo JSON array, liste, valori singoli)
+            technique_counts = {}
+            import json
+            
+            for (mitre_value,) in cursor.fetchall():
+                if not mitre_value:
+                    continue
+                
+                # Prova a parsare come JSON array
+                techniques_in_hit = []
+                try:
+                    parsed = json.loads(mitre_value)
+                    if isinstance(parsed, list):
+                        techniques_in_hit = parsed
+                    else:
+                        techniques_in_hit = [mitre_value]
+                except (json.JSONDecodeError, TypeError):
+                    # Se non è JSON, potrebbe essere CSV o valore singolo
+                    # Gestisci casi come "T1552.001,T1046" o "T1552.001"
+                    techniques_in_hit = [t.strip() for t in mitre_value.split(',') if t.strip()]
+                
+                for tech in techniques_in_hit:
+                    tech = tech.strip()
+                    if tech:
+                        technique_counts[tech] = technique_counts.get(tech, 0) + 1
+            
+            conn.close()
+            
+            # Costruisci risposta con mapping tattiche
+            techniques = []
+            for technique_id, hit_count in sorted(technique_counts.items(), key=lambda x: -x[1]):
+                tactic = MITRE_TACTICS.get(technique_id, "Unknown")
+                techniques.append({
+                    "technique": technique_id,
+                    "tactic": tactic,
+                    "hits": hit_count
+                })
+            
+            return {
+                "token_id": token_id,
+                "techniques": techniques,
+                "total_techniques": len(techniques),
+                "total_hits": sum(t["hits"] for t in techniques)
+            }
+        except Exception as e:
+            print(f"Error getting MITRE matrix: {e}")
+            import traceback
+            traceback.print_exc()
+            return {"token_id": token_id, "techniques": [], "total_techniques": 0, "total_hits": 0}
+
 
     def _init_db(self):
         """Inizializza il database SQLite con le tabelle necessarie."""

@@ -1167,3 +1167,14 @@ async def api_correlate_ip(ip: str):
     engine = get_canary_engine()
     return engine.get_ip_correlation(ip)
 
+
+# ============================================================
+# API MITRE MINI-MATRIX (FASE 4)
+# ============================================================
+
+@router.get("/api/deception/mitre-matrix/{token_id}")
+async def api_mitre_matrix(token_id: str):
+    """Ritorna la mini-matrix MITRE per un token specifico."""
+    engine = get_canary_engine()
+    return engine.get_mitre_matrix(token_id)
+
