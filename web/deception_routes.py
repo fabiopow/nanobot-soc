@@ -1126,3 +1126,15 @@ def _get_fake_response(token_type: str, token: dict):
     # Default: 403 generico
     return JSONResponse(status_code=403, content={"error": "Access denied"})
 
+
+
+# ============================================================
+# API CORRELATION (FASE 2)
+# ============================================================
+
+@router.get("/api/deception/correlate/{ip}")
+async def api_correlate_ip(ip: str):
+    """Correla un IP con tutti i moduli (canary hits, RASP, etc)."""
+    engine = get_canary_engine()
+    return engine.get_ip_correlation(ip)
+
