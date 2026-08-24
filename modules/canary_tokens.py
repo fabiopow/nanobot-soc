@@ -23,6 +23,104 @@ import string
 import base64
 from datetime import datetime, timedelta
 from typing import Optional, Dict, List, Tuple
+# ============================================================
+# RESPONSE POLICY CONFIGURATION (FASE 3)
+# ============================================================
+
+RESPONSE_POLICY = {
+    "aws": {
+        "severity": "CRITICAL",
+        "auto_ban": True,
+        "ban_duration": "24h",
+        "telegram_alert": True,
+        "alert_template": "critical",
+        "playbook": "critical.yml",
+        "correlation_check": True,
+        "mitre_techniques": ["T1552.001"]
+    },
+    "kubeconfig": {
+        "severity": "CRITICAL",
+        "auto_ban": True,
+        "ban_duration": "24h",
+        "telegram_alert": True,
+        "alert_template": "critical",
+        "playbook": "critical.yml",
+        "correlation_check": True,
+        "mitre_techniques": ["T1552.001"]
+    },
+    "vault": {
+        "severity": "CRITICAL",
+        "auto_ban": True,
+        "ban_duration": "24h",
+        "telegram_alert": True,
+        "alert_template": "critical",
+        "playbook": "critical.yml",
+        "correlation_check": True,
+        "mitre_techniques": ["T1552.001"]
+    },
+    "docker": {
+        "severity": "HIGH",
+        "auto_ban": False,
+        "ban_duration": None,
+        "telegram_alert": True,
+        "alert_template": "high",
+        "playbook": "high.yml",
+        "correlation_check": True,
+        "mitre_techniques": ["T1552.001"]
+    },
+    "ssh": {
+        "severity": "HIGH",
+        "auto_ban": False,
+        "ban_duration": None,
+        "telegram_alert": True,
+        "alert_template": "high",
+        "playbook": "high.yml",
+        "correlation_check": True,
+        "mitre_techniques": ["T1552.004"]
+    },
+    "known_hosts": {
+        "severity": "MEDIUM",
+        "auto_ban": False,
+        "ban_duration": None,
+        "telegram_alert": True,
+        "alert_template": "medium",
+        "playbook": "medium.yml",
+        "correlation_check": True,
+        "mitre_techniques": ["T1552.004"]
+    },
+    "pgpass": {
+        "severity": "HIGH",
+        "auto_ban": False,
+        "ban_duration": None,
+        "telegram_alert": True,
+        "alert_template": "high",
+        "playbook": "high.yml",
+        "correlation_check": True,
+        "mitre_techniques": ["T1552"]
+    },
+    "jwt": {
+        "severity": "MEDIUM",
+        "auto_ban": False,
+        "ban_duration": None,
+        "telegram_alert": True,
+        "alert_template": "medium",
+        "playbook": "medium.yml",
+        "correlation_check": True,
+        "mitre_techniques": ["T1550.001"]
+    },
+    "env": {
+        "severity": "LOW",
+        "auto_ban": False,
+        "ban_duration": None,
+        "telegram_alert": True,
+        "alert_template": "low",
+        "playbook": "low.yml",
+        "correlation_check": False,
+        "mitre_techniques": ["T1552"]
+    }
+}
+
+
 
 import logging
 logger = logging.getLogger("nanobot.canary")
@@ -127,6 +225,90 @@ class CanaryTokensEngine:
         self._cache_ttl = 300  # 5 minuti TTL
         self._init_db()
         
+
+    def get_policy_for_token(self, token_type: str, token_id: str = None) -> dict:
+        """
+        Recupera la policy per un token.
+        Se esiste un override per il token specifico, usa quello.
+        Altrimenti usa la policy standard per il tipo.
+        """
+        # Cerca override per token specifico
+        if token_id:
+            try:
+                conn = sqlite3.connect(self.db_path)
+                cursor = conn.cursor()
+                cursor.execute("""
+                    SELECT override_policy FROM token_policies 
+                    WHERE token_id = ?
+                """, (token_id,))
+                result = cursor.fetchone()
+                conn.close()
+                
+                if result and result[0]:
+                    import json
+                    override = json.loads(result[0])
+                    return override
+            except Exception as e:
+                print(f"Error fetching token policy override: {e}")
+        
+        # Usa policy standard per il tipo
+        return RESPONSE_POLICY.get(token_type, RESPONSE_POLICY["env"])
+    
+    def save_policy_for_type(self, token_type: str, policy: dict):
+        """Salva policy custom per un tipo di token."""
+        try:
+            conn = sqlite3.connect(self.db_path)
+            cursor = conn.cursor()
+            cursor.execute("""
+                INSERT OR REPLACE INTO token_policies (token_id, token_type, override_policy)
+                VALUES (?, ?, ?)
+            """, (f"__type__{token_type}", token_type, json.dumps(policy)))
+            conn.commit()
+            conn.close()
+            return True
+        except Exception as e:
+            print(f"Error saving policy for type: {e}")
+            return False
+    
+    def save_policy_override(self, token_id: str, token_type: str, policy: dict):
+        """Salva override policy per un token specifico."""
+        try:
+            conn = sqlite3.connect(self.db_path)
+            cursor = conn.cursor()
+            cursor.execute("""
+                INSERT OR REPLACE INTO token_policies (token_id, token_type, override_policy)
+                VALUES (?, ?, ?)
+            """, (token_id, token_type, json.dumps(policy)))
+            conn.commit()
+            conn.close()
+            return True
+        except Exception as e:
+            print(f"Error saving policy override: {e}")
+            return False
+    
+    def get_all_policies(self) -> dict:
+        """Recupera tutte le policy (standard + custom)."""
+        policies = RESPONSE_POLICY.copy()
+        
+        try:
+            conn = sqlite3.connect(self.db_path)
+            cursor = conn.cursor()
+            cursor.execute("""
+                SELECT token_type, override_policy FROM token_policies 
+                WHERE token_id LIKE '__type__%'
+            """)
+            results = cursor.fetchall()
+            conn.close()
+            
+            for token_type, override_json in results:
+                if override_json:
+                    import json
+                    policies[token_type] = json.loads(override_json)
+        except Exception as e:
+            print(f"Error fetching all policies: {e}")
+        
+        return policies
+
     def _init_db(self):
         """Inizializza il database SQLite con le tabelle necessarie."""
         conn = sqlite3.connect(self.db_path)

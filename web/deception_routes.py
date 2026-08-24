@@ -38,7 +38,6 @@ class ValidateTokenRequest(BaseModel):
 # DASHBOARD
 # ============================================================
 
-@router.get("/deception_dashboard", response_class=HTMLResponse)
 @router.get("/deception", response_class=HTMLResponse)
 async def deception_dashboard(request: Request):
     """Dashboard principale Deception."""
@@ -798,13 +797,10 @@ async def canary_trap(token_type: str, token_id: str, request: Request):
     try:
         conn = sqlite3.connect(engine.db_path)
         cursor = conn.cursor()
-        # MITRE mapping
-        mitre_technique = engine.get_mitre_technique(token_type)
-
         cursor.execute("""
-            INSERT INTO canary_hits (token_id, timestamp, src_ip, user_agent, validation_endpoint, geo, asn, mitre_technique)
-            VALUES (?, datetime('now'), ?, ?, ?, ?, ?, ?)
-        """, (token_id, src_ip, user_agent, str(request.url), geo_info, asn_info, mitre_technique))
+            INSERT INTO canary_hits (token_id, timestamp, src_ip, user_agent, validation_endpoint, geo, asn)
+            VALUES (?, datetime('now'), ?, ?, ?, ?, ?)
+        """, (token_id, src_ip, user_agent, str(request.url), geo_info, asn_info))
         conn.commit()
         conn.close()
     except Exception as e:
@@ -825,57 +821,97 @@ async def canary_trap(token_type: str, token_id: str, request: Request):
         logger.info(f"Canary hit rate-limited: {src_ip} -> {token_id}")
         return _get_fake_response(token_type, token)
     
-    # Invia alert Telegram CRITICAL
-    try:
-        from modules.telegram_alert import send_alert
-        
-        alert_lines = [
-            "🚨 CANARY TOKEN TRIGGERED!",
-            "",
-            "━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
-            f"🎯 Token: {token_id}",
-            f"📋 Tipo: {token_type.upper()}",
-            f"🌐 Source IP: {src_ip}",
-            f"🗺️ Geo: {geo_info or 'Unknown'}",
-            f"🏢 ASN: {asn_info or 'Unknown'}",
-            f"🔗 Endpoint: {request.url.path}",
-            f"🕐 Timestamp: {datetime.utcnow().isoformat()}",
-            "━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
-            "",
-            "⚠️ SEVERITY: CRITICAL",
-            "",
-            "Un attaccante ha tentato di accedere a un canary token!",
-            "Questo indica lateral movement o credential theft.",
-            "",
-            "🔍 Azioni immediate:",
-            "• Isola l'host sorgente",
-            "• Analizza timeline attività",
-            "• Verifica altri sistemi compromessi",
-            "• Controlla se credenziali sono state esfiltrate"
-        ]
-        alert_msg = "\n".join(alert_lines)
-        
-        send_alert(alert_msg)
-    except Exception as e:
-        logger.error(f"Failed to send canary alert: {e}")
+    # ============================================================
+    # RESPONSE POLICY (FASE 3) - Recupera policy configurata
+    # ============================================================
+    policy = engine.get_policy_for_token(token_type, token_id)
+    severity = policy.get("severity", "MEDIUM")
+    auto_ban = policy.get("auto_ban", False)
+    ban_duration = policy.get("ban_duration", "24h")
+    telegram_alert = policy.get("telegram_alert", True)
+    playbook = policy.get("playbook", "medium.yml")
     
-    # Trigger SOAR playbook (opzionale)
+    logger.info(f"Response policy: severity={severity}, auto_ban={auto_ban}, playbook={playbook}")
+
+    # AUTO-BAN se previsto dalla policy
+    if auto_ban and src_ip != "unknown":
+        try:
+            from modules.ban_manager import ban_ip
+            ban_result = ban_ip(
+                ip=src_ip,
+                reason=f"Canary token {token_type} triggered (severity: {severity})",
+                source="canary_trap",
+                duration=ban_duration,
+                actor_name="Deception Engine",
+                mitre_techniques=[mitre_technique] if mitre_technique else None,
+                geo=geo_info,
+                asn=asn_info
+            )
+            logger.info(f"Auto-ban applied: {src_ip} -> {ban_result}")
+        except Exception as e:
+            logger.error(f"Failed to apply auto-ban: {e}")
+
+    # Invia alert Telegram se previsto dalla policy
+    if telegram_alert:
+        try:
+            from modules.telegram_alert import send_alert
+
+            severity_emoji = {"CRITICAL": "🚨", "HIGH": "🔴", "MEDIUM": "🟡", "LOW": "🟢"}.get(severity, "⚠️")
+            
+            alert_lines = [
+                f"{severity_emoji} CANARY TOKEN TRIGGERED! [{severity}]",
+                "",
+                "━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
+                f"🎯 Token: {token_id}",
+                f"📋 Tipo: {token_type.upper()}",
+                f"🌐 Source IP: {src_ip}",
+                f"🗺️ Geo: {geo_info or 'Unknown'}",
+                f"🏢 ASN: {asn_info or 'Unknown'}",
+                f"🔗 Endpoint: {request.url.path}",
+                f"🕐 Timestamp: {datetime.utcnow().isoformat()}",
+                f"⚙️ Policy: {severity} | Ban: {'✅' if auto_ban else '❌'} | Playbook: {playbook}",
+                "━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
+                "",
+                f"⚠️ SEVERITY: {severity}",
+                "",
+                "Un attaccante ha tentato di accedere a un canary token!",
+                "Questo indica lateral movement o credential theft.",
+                "",
+                "🔍 Azioni immediate:",
+                "• Isola l'host sorgente",
+                "• Analizza timeline attività",
+                "• Verifica altri sistemi compromessi",
+                "• Controlla se credenziali sono state esfiltrate"
+            ]
+            alert_msg = "\n".join(alert_lines)
+
+            send_alert(alert_msg)
+            logger.info(f"Telegram alert sent [{severity}]")
+        except Exception as e:
+            logger.error(f"Failed to send canary alert: {e}")
+
+    # Trigger SOAR playbook dalla policy
     try:
         from modules.playbook_engine import process_event_with_playbooks
         event = {
             "type": "canary_triggered",
-            "severity": "critical",
+            "severity": severity.lower(),
+            "playbook_hint": playbook,
             "src_ip": src_ip,
             "token_id": token_id,
             "token_type": token_type,
+            "mitre_technique": mitre_technique,
+            "geo": geo_info,
+            "asn": asn_info,
             "timestamp": datetime.utcnow().isoformat()
         }
         process_event_with_playbooks(event)
+        logger.info(f"SOAR playbook triggered: {playbook}")
     except ImportError:
         logger.debug("Playbook engine not available")
     except Exception as e:
         logger.debug(f"SOAR playbook not triggered: {e}")
-    
+
     # Risposta realistica basata sul tipo di token
     try:
         response = _get_fake_response(token_type, token)
@@ -944,35 +980,6 @@ async def get_triggered_tokens(limit: int = 50):
     
     conn.close()
     return {"triggered_tokens": tokens, "total": len(tokens)}
-
-
-
-
-# ============================================================
-# API CORRELAZIONE CROSS-MODULO (FASE 2)
-# ============================================================
-
-@router.get("/api/deception/correlate/{ip}")
-async def api_correlate_ip(ip: str):
-    """
-    Correla un IP con tutti i moduli (canary, RASP, CrowdSec).
-    """
-    engine = get_canary_engine()
-    return engine.get_ip_correlation(ip)
-
-
-@router.get("/api/deception/deployment-hints/{token_type}")
-async def api_deployment_hints(token_type: str):
-    """
-    Ritorna deployment hints per un tipo di token.
-    """
-    from modules.canary_tokens import DEPLOYMENT_HINTS
-    
-    hints = DEPLOYMENT_HINTS.get(token_type)
-    if not hints:
-        raise HTTPException(status_code=404, detail=f"Unknown token type: {token_type}")
-    
-    return {"token_type": token_type, **hints}
 
 
 # ============================================================
