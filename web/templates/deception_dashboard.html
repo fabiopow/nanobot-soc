@@ -950,6 +950,36 @@
                 <div class="stat-label">Unique Attackers</div>
                 <div class="stat-value" id="honey-unique-ips">0</div>
             </div>
+            <div class="stat-card honey">
+                <div class="stat-label">📡 Listeners Attivi</div>
+                <div class="stat-value" id="honey-listeners-active">0</div>
+            </div>
+            <div class="stat-card" style="border-color: #f85149;">
+                <div class="stat-label">🚨 Auto-Pivot Detected</div>
+                <div class="stat-value" id="honey-pivot-count" style="color: #f85149;">0</div>
+            </div>
+        </div>
+
+        <!-- FASE 2: Listener Status + MITRE Grid -->
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-bottom: 24px;">
+            <div class="section">
+                <div class="section-title">📡 Listener Status</div>
+                <div id="listeners-status" style="margin-top: 12px;">
+                    <div class="empty-state">Caricamento...</div>
+                </div>
+            </div>
+            <div class="section">
+                <div class="section-title">🎯 MITRE ATT&CK Techniques</div>
+                <div id="mitre-distribution" style="margin-top: 12px;">
+                    <div class="empty-state">Nessun hit registrato</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- FASE 2: Auto-Pivot Alert Panel -->
+        <div class="section" id="pivot-alert-section" style="display: none; border: 1px solid #f85149; border-radius: 8px; padding: 16px; background: rgba(248, 81, 73, 0.1); margin-bottom: 24px;">
+            <div class="section-title" style="color: #f85149;">🚨 AUTO-PIVOT ALERT - IP che hanno toccato Honeyport + Canary</div>
+            <div id="pivot-alerts-list" style="margin-top: 12px;"></div>
         </div>
 
         <div class="section">
@@ -969,17 +999,20 @@
 
         <div class="section">
             <div class="section-title">🎯 Recent Honey Port Hits</div>
-            <table>
-                <thead>
+            <div style="overflow-x: auto;">
+            <table style="width: 100%; min-width: 800px;">
+                <thead style="position: sticky; top: 0; background: #161b22; z-index: 10;">
                     <tr>
-                        <th>Timestamp</th>
-                        <th>Source IP</th>
-                        <th>Port</th>
-                        <th>Country</th>
+                        <th style="padding: 8px; text-align: left; white-space: nowrap;">Time</th>
+                        <th style="padding: 8px; text-align: left; white-space: nowrap;">IP</th>
+                        <th style="padding: 8px; text-align: center; white-space: nowrap;">Port</th>
+                        <th style="padding: 8px; text-align: center; white-space: nowrap;">Proto</th>
+                        <th style="padding: 8px; text-align: center; white-space: nowrap;">MITRE</th>
+                        <th style="padding: 8px; text-align: center; white-space: nowrap;">Pivot</th>
                     </tr>
                 </thead>
                 <tbody id="honey-hits-tbody">
-                    <tr><td colspan="4" class="empty-state">Caricamento...</td></tr>
+                    <tr><td colspan="6" class="empty-state">Caricamento...</td></tr>
                 </tbody>
             </table>
         </div>
@@ -1006,7 +1039,7 @@
                     </tr>
                 </thead>
                 <tbody id="fakehttp-tbody">
-                    <tr><td colspan="4" class="empty-state">Caricamento...</td></tr>
+                    <tr><td colspan="6" class="empty-state">Caricamento...</td></tr>
                 </tbody>
             </table>
         </div>
@@ -1033,7 +1066,7 @@
                     </tr>
                 </thead>
                 <tbody id="fakedns-tbody">
-                    <tr><td colspan="4" class="empty-state">Caricamento...</td></tr>
+                    <tr><td colspan="6" class="empty-state">Caricamento...</td></tr>
                 </tbody>
             </table>
         </div>
@@ -1508,6 +1541,36 @@ function showCorrelationModal(data) {
         const tbody = document.getElementById('honey-hits-tbody');
         const allHits = [];
         
+        if (!hitsByIp || Object.keys(hitsByIp).length === 0) {
+            // Carica da SQLite (FASE 2)
+            fetch("/api/deception/honeyports/hits?limit=50")
+                .then(r => r.json())
+                .then(data => {
+                    if (!data.events || data.events.length === 0) {
+                        tbody.innerHTML = '<tr><td colspan="7" class="empty-state">Nessun hit</td></tr>';
+                        return;
+                    }
+                    let html = '';
+                    data.events.forEach(e => {
+                        const ts = e.timestamp ? e.timestamp.substring(11, 19) : '';
+                        const pivot = e.auto_pivot ? '<span style="color:#f85149;font-weight:bold;">PIVOT</span>' : '-';
+                        html += '<tr style="border-bottom: 1px solid #30363d;">' +
+                            '<td style="padding: 6px 8px; white-space: nowrap;">' + ts + '</td>' +
+                            '<td style="padding: 6px 8px;"><code style="color:#00d4ff;">' + e.source_ip + '</code></td>' +
+                            '<td style="padding: 6px 8px; text-align: center; white-space: nowrap;">:' + e.dest_port + '</td>' +
+                            '<td style="padding: 6px 8px; text-align: center; white-space: nowrap;">' + (e.protocol || '-') + '</td>' +
+                            '<td style="padding: 6px 8px; text-align: center;"><span style="background:rgba(59,130,246,0.2);padding:2px 6px;border-radius:4px;font-size:0.75em;">' + (e.mitre_technique || '-') + '</span></td>' +
+                            '<td style="padding: 6px 8px; text-align: center;">' + pivot + '</td></tr>';
+                    });
+                    tbody.innerHTML = html;
+                    const totalEl = document.getElementById('honey-total-hits');
+                    const uniqueEl = document.getElementById('honey-unique-ips');
+                    if (totalEl) totalEl.textContent = data.total || 0;
+                    if (uniqueEl) uniqueEl.textContent = data.unique_ips || 0;
+                })
+                .catch(err => console.error('Error SQLite:', err));
+            return;
+        }
         for (const [ip, hits] of Object.entries(hitsByIp)) {
             hits.forEach(hit => {
                 allHits.push({ ip, ...hit });
@@ -2646,6 +2709,92 @@ async function savePolicyOverride() {
         alert('❌ Errore: ' + error.message);
     }
 }
+
+
+// ============================================================
+// FASE 2: Listener Status, MITRE, Auto-Pivot
+// ============================================================
+function loadFase2Data() {
+    // 1. Listeners Status
+    fetch('/api/deception/honeyports/listeners')
+        .then(function(r) { return r.json(); })
+        .then(function(data) {
+            var container = document.getElementById('listeners-status');
+            var countEl = document.getElementById('honey-listeners-active');
+            if (!container) return;
+            
+            var listeners = (data && data.listeners) ? data.listeners : [];
+            if (listeners.length === 0) {
+                container.innerHTML = '<div class="empty-state">Nessun listener</div>';
+                if (countEl) countEl.textContent = '0';
+                return;
+            }
+            
+            var html = '<div style="display: flex; flex-wrap: wrap; gap: 8px;">';
+            listeners.forEach(function(l) {
+                var isActive = l.active === true;
+                var icon = isActive ? '🟢' : '🟡';
+                var color = isActive ? '#10b981' : '#f59e0b';
+                html += '<div style="padding: 8px 12px; background: rgba(255,255,255,0.05); border-radius: 6px; border-left: 3px solid ' + color + ';">' +
+                    '<div style="font-size: 0.85em; color: #e5e7eb;">' + icon + ' :' + l.port + '</div>' +
+                    '<div style="font-size: 0.75em; color: #6b7280;">' + l.protocol + '</div>' +
+                    '</div>';
+            });
+            html += '</div>';
+            container.innerHTML = html;
+            if (countEl) countEl.textContent = listeners.filter(function(l) { return l.active; }).length || listeners.length;
+        }).catch(function(e) { console.error('Listeners error:', e); });
+    
+    // 2. MITRE Distribution
+    fetch('/api/deception/honeyports/mitre-stats')
+        .then(function(r) { return r.json(); })
+        .then(function(data) {
+            var container = document.getElementById('mitre-distribution');
+            if (!container) return;
+            
+            var techniques = (data && data.techniques) ? data.techniques : [];
+            if (techniques.length === 0) {
+                container.innerHTML = '<div class="empty-state">Nessun hit registrato</div>';
+                return;
+            }
+            
+            var html = '';
+            var max = Math.max.apply(null, techniques.map(function(t) { return t.hits; }));
+            var colors = ['#3b82f6', '#f59e0b', '#10b981', '#f85149', '#a855f7'];
+            
+            techniques.forEach(function(t, i) {
+                var pct = (t.hits / max) * 100;
+                html += '<div style="margin-bottom: 12px;">' +
+                    '<div style="display:flex;justify-content:space-between;margin-bottom:4px;">' +
+                    '<span style="font-size:0.85em;color:#e5e7eb;">' + t.technique + ' <span style="color:#6b7280;">(' + t.protocol + ')</span></span>' +
+                    '<span style="font-size:0.85em;color:#9ca3af;">' + t.hits + ' hits</span></div>' +
+                    '<div style="background:rgba(255,255,255,0.1);border-radius:4px;height:8px;overflow:hidden;">' +
+                    '<div style="width:' + pct + '%;height:100%;background:' + colors[i % 5] + ';"></div></div>' +
+                    '<div style="font-size:0.7em;color:#6b7280;margin-top:2px;">' + t.name + '</div></div>';
+            });
+            container.innerHTML = html;
+        }).catch(function(e) { console.error('MITRE error:', e); });
+}
+
+// Esegui FASE 2 data quando si apre il tab honeyports
+var origSwitchTab = window.switchTab;
+if (typeof origSwitchTab === 'function') {
+    window.switchTab = function(tabName) {
+        origSwitchTab(tabName);
+        if (tabName === 'honeyports') {
+            setTimeout(loadFase2Data, 500);
+        }
+    };
+}
+
+// Esegui anche al caricamento se il tab è già attivo
+setTimeout(function() {
+    var tab = document.getElementById('honeyports-tab');
+    if (tab && tab.style.display !== 'none') {
+        loadFase2Data();
+    }
+}, 2000);
+
 </script>
 
 {% endblock %}

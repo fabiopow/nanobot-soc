@@ -1205,10 +1205,16 @@ async def get_honeyport_listeners():
     
     listeners = []
     for port in engine.honey_ports:
+        # Verifica se il listener è attivo (ha un thread in esecuzione)
+        is_active = False
+        if hasattr(engine, '_listener_threads') and port in engine._listener_threads:
+            is_active = True
+        
         listeners.append({
             "port": port,
             "protocol": engine._get_protocol_name(port),
-            "mitre": engine._get_mitre_for_port(port)
+            "mitre": engine._get_mitre_for_port(port),
+            "active": is_active
         })
     
     return {
@@ -1244,4 +1250,98 @@ async def get_honeyport_mitre(ip: str):
     
     conn.close()
     return {"ip": ip, "techniques": techniques}
+
+
+# ============================================================
+# HONEYPORTS FASE 2 - API Enhanced (SQLite)
+# ============================================================
+
+@router.get("/api/deception/honeyports/hits")
+async def get_honeyport_hits(limit: int = 50, page: int = 1):
+    """Hit honeyport da SQLite con paginazione"""
+    import sqlite3
+    db_path = '/opt/nanobot/data/canary_tokens.db'
+    conn = sqlite3.connect(db_path)
+    cursor = conn.cursor()
+
+    cursor.execute("SELECT COUNT(*) FROM honeyport_hits")
+    total = cursor.fetchone()[0]
+
+    cursor.execute("SELECT COUNT(DISTINCT source_ip) FROM honeyport_hits")
+    unique_ips = cursor.fetchone()[0]
+
+    offset = (page - 1) * limit
+    cursor.execute("""
+        SELECT id, timestamp, source_ip, source_port, dest_port,
+               protocol, banner_sent, bytes_received, mitre_technique,
+               auto_pivot_detected
+        FROM honeyport_hits
+        ORDER BY timestamp DESC
+        LIMIT ? OFFSET ?
+    """, (limit, offset))
+
+    events = []
+    for row in cursor.fetchall():
+        events.append({
+            "id": row[0],
+            "timestamp": row[1],
+            "source_ip": row[2],
+            "source_port": row[3],
+            "dest_port": row[4],
+            "protocol": row[5],
+            "banner_sent": row[6],
+            "bytes_received": row[7],
+            "mitre_technique": row[8],
+            "auto_pivot": bool(row[9])
+        })
+
+    conn.close()
+
+    return {
+        "events": events,
+        "total": total,
+        "unique_ips": unique_ips,
+        "page": page,
+        "limit": limit
+    }
+
+
+@router.get("/api/deception/honeyports/mitre-stats")
+async def get_honeyport_mitre_stats():
+    """Distribuzione MITRE dagli hit honeyport"""
+    import sqlite3
+    db_path = '/opt/nanobot/data/canary_tokens.db'
+    conn = sqlite3.connect(db_path)
+    cursor = conn.cursor()
+
+    cursor.execute("""
+        SELECT mitre_technique, protocol, COUNT(*) as hits
+        FROM honeyport_hits
+        WHERE mitre_technique IS NOT NULL
+        GROUP BY mitre_technique, protocol
+        ORDER BY hits DESC
+    """)
+
+    techniques = []
+    mitre_names = {
+        "T1021": "Remote Services",
+        "T1021.001": "RDP",
+        "T1021.002": "SMB/Windows Admin",
+        "T1021.004": "SSH",
+        "T1021.005": "VNC",
+        "T1190": "Exploit Public-Facing App",
+        "T1505.003": "SQL Stored Procedures",
+        "T1046": "Network Service Scanning"
+    }
+
+    for row in cursor.fetchall():
+        techniques.append({
+            "technique": row[0],
+            "name": mitre_names.get(row[0], row[0]),
+            "protocol": row[1],
+            "hits": row[2]
+        })
+
+    conn.close()
+    return {"techniques": techniques}
 
