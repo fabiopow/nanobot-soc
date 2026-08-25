@@ -289,7 +289,24 @@ async function runCommand(cmd, buttonElement) {
 
     const paramField = document.getElementById("param_" + cmd);
     const param = paramField ? paramField.value.trim() : "";
-    const fullCmd = param ? `${cmd} ${param}` : cmd;
+    
+    // Se il comando contiene placeholder (PORTA, IP, etc.), sostituiscili
+    let fullCmd = cmd;
+    if (param) {
+        const placeholders = ['PORTA', 'porta', 'IP', 'ip', 'NUM', 'num', 'PORT', 'port'];
+        let hasPlaceholder = false;
+        for (const ph of placeholders) {
+            if (cmd.includes(ph)) {
+                fullCmd = cmd.split(ph).join(param);
+                hasPlaceholder = true;
+                break;
+            }
+        }
+        // Se non ha placeholder, appendi il parametro
+        if (!hasPlaceholder) {
+            fullCmd = cmd + " " + param;
+        }
+    }
 
     buttonElement.classList.add("loading");
     const originalText = buttonElement.innerHTML;
@@ -325,3 +342,4 @@ async function runCommand(cmd, buttonElement) {
         buttonElement.innerHTML = originalText;
     }
 }
+// Cache buster: 1787618795

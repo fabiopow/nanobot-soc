@@ -4061,43 +4061,35 @@ def handle_command(text_input, m_obj=None):
     # ---------------------------------------------------------
     elif cmd == "/honey_status":
         if deception_mgr:
-            send_message(MY_CHAT_ID, deception_mgr.get_status())
-            return
+            return deception_mgr.get_status()
         else:
-            send_message(MY_CHAT_ID, "❌ Motore Deception non inizializzato.")
+            return "❌ Motore Deception non inizializzato."
 
     elif cmd == "/honey_stats":
         if deception_mgr:
-            send_message(MY_CHAT_ID, deception_mgr.get_stats())
-            return
+            return deception_mgr.get_stats()
         else:
-            send_message(MY_CHAT_ID, "❌ Motore Deception non inizializzato.")
+            return "❌ Motore Deception non inizializzato."
 
     elif cmd == "/honey_add":
         if deception_mgr:
             if len(parts) > 1:
                 port = parts[1].strip()
-                result = deception_mgr.add_port(port)
-                send_message(MY_CHAT_ID, result)
-                return
+                return deception_mgr.add_port(port)
             else:
-                send_message(MY_CHAT_ID, "⚠️ Uso: `/honey_add <porta>` (es. `/honey_add 21`)")
-                return
+                return "⚠️ Uso: `/honey_add <porta>` (es. `/honey_add 21`)"
         else:
-            send_message(MY_CHAT_ID, "❌ Motore Deception non inizializzato.")
+            return "❌ Motore Deception non inizializzato."
 
     elif cmd == "/honey_remove":
         if deception_mgr:
             if len(parts) > 1:
                 port = parts[1].strip()
-                result = deception_mgr.remove_port(port)
-                send_message(MY_CHAT_ID, result)
-                return
+                return deception_mgr.remove_port(port)
             else:
-                send_message(MY_CHAT_ID, "⚠️ Uso: `/honey_remove <porta>` (es. `/honey_remove 21`)")
-                return
+                return "⚠️ Uso: `/honey_remove <porta>` (es. `/honey_remove 21`)"
         else:
-            send_message(MY_CHAT_ID, "❌ Motore Deception non inizializzato.")
+            return "❌ Motore Deception non inizializzato."
 
     # --- COMANDI HONEYPOT AVANZATI (Fake HTTP & DNS) ---
 

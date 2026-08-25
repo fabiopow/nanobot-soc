@@ -2829,6 +2829,24 @@ async def api_run_command(request: Request):
             return cached
 
         from nanobot import handle_command
+        import nanobot
+        
+        # FIX: Inizializza deception_mgr se None (problema API stateless)
+        if not hasattr(nanobot, 'deception_mgr') or nanobot.deception_mgr is None:
+            try:
+                import json
+                from modules.deception import DeceptionEngine
+                config_path = '/opt/nanobot/config.json'
+                if os.path.exists(config_path):
+                    with open(config_path, 'r') as f:
+                        config = json.load(f)
+                    nanobot.deception_mgr = DeceptionEngine(config)
+                    # Avvia anche listener honeyport se enabled
+                    if nanobot.deception_mgr.enabled:
+                        nanobot.deception_mgr.start_honeyport_listeners()
+            except Exception as e:
+                print(f"[API] Warning: deception_mgr init failed: {e}")
+        
         result = handle_command(full_cmd)
 
         return api_store(cache_key, {"result": result})
