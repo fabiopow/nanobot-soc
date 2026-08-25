@@ -162,6 +162,10 @@ class DeceptionEngine:
             self._listener_threads = {}
             self._listeners_running = False
         
+
+        if not hasattr(self, '_listener_stop_flags'):
+            self._listener_stop_flags = {}
+
         self._listeners_running = True
         
         # Avvia listener per ogni porta configurata
@@ -190,7 +194,8 @@ class DeceptionEngine:
             sock.listen(5)
             sock.settimeout(2.0)  # Permette check periodico di _listeners_running
             
-            while self._listeners_running:
+            self.logger.debug(f"🍯 Listener porta {port} avviato")
+            while self._listeners_running and not self._listener_stop_flags.get(port, False):
                 try:
                     client_sock, addr = sock.accept()
                     # Gestisci connessione in thread separato
@@ -205,7 +210,14 @@ class DeceptionEngine:
                 except Exception as e:
                     self.logger.error(f"Errore listener porta {port}: {e}")
             
+            self.logger.info(f"🍯 Listener porta {port} sta terminando (flag ricevuto)")
+            # Shutdown e close socket
+            try:
+                sock.shutdown(socket.SHUT_RDWR)
+            except:
+                pass
             sock.close()
+            self.logger.info(f"🍯 Socket porta {port} chiuso e liberato")
         except OSError as e:
             if e.errno == 98:  # Address already in use
                 self.logger.warning(f"⚠️ Porta {port} già in uso - skip listener")
@@ -325,6 +337,120 @@ class DeceptionEngine:
     # AUTO-PIVOT DETECTION (FASE 1 - Killer Feature)
     # ============================================================
     
+    def start_single_listener(self, port: int) -> bool:
+        """Avvia listener su singola porta"""
+        if not hasattr(self, '_listener_threads'):
+            self._listener_threads = {}
+            self._listeners_running = False
+        
+        if port in self._listener_threads:
+            return False  # Già in ascolto
+        
+
+        # Inizializza stop flags se necessario
+        if not hasattr(self, '_listener_stop_flags'):
+            self._listener_stop_flags = {}
+
+        # Resetta flag per permettere avvio
+        self._listener_stop_flags[port] = False
+
+        self._listeners_running = True
+        thread = threading.Thread(
+            target=self._run_listener,
+            args=(port,),
+            daemon=True,
+            name=f"HoneyportListener-{port}"
+        )
+        thread.start()
+        self._listener_threads[port] = thread
+        self.logger.info(f"🍯 Honeyport listener avviato su porta {port}")
+        return True
+    
+    def stop_single_listener(self, port: int) -> bool:
+        """Ferma listener su singola porta (release reale della porta)"""
+        if not hasattr(self, '_listener_threads'):
+            return False
+
+        if port not in self._listener_threads:
+            return False  # Non in ascolto
+
+        # Inizializza stop flags se necessario
+        if not hasattr(self, '_listener_stop_flags'):
+            self._listener_stop_flags = {}
+
+        # Imposta flag per far uscire il thread dal ciclo
+        self._listener_stop_flags[port] = True
+
+        # Attendi terminazione del thread (max 5 secondi)
+        thread = self._listener_threads[port]
+        if thread.is_alive():
+            thread.join(timeout=5)
+            if thread.is_alive():
+                self.logger.warning(f"⚠️ Thread porta {port} non terminato entro 5s (forzato)")
+
+        # Rimuovi dal dizionario
+        del self._listener_threads[port]
+
+        # Reset flag
+        self._listener_stop_flags[port] = False
+
+        self.logger.info(f"🍯 Honeyport listener fermato su porta {port} (porta liberata)")
+        return True
+    def save_listener_state(self):
+        """Salva stato listener su file JSON per condivisione tra processi"""
+        import json
+        state_file = '/opt/nanobot/data/listener_state.json'
+        
+        state = {
+            "timestamp": datetime.now().isoformat(),
+            "configured_ports": list(self.honey_ports),
+            "active_ports": list(self._listener_threads.keys()) if hasattr(self, '_listener_threads') else []
+        }
+        
+        try:
+            with open(state_file, 'w') as f:
+                json.dump(state, f, indent=2)
+            self.logger.debug(f"Stato listener salvato: {len(state['active_ports'])} attivi")
+        except Exception as e:
+            self.logger.error(f"Errore salvataggio stato: {e}")
+    
+    def process_listener_commands(self):
+        """Processa comandi pending da file JSON"""
+        import json
+        cmd_file = '/opt/nanobot/data/listener_commands.json'
+        
+        try:
+            if not os.path.exists(cmd_file):
+                return
+            
+            with open(cmd_file, 'r') as f:
+                commands = json.load(f)
+            
+            if not commands:
+                return
+            
+            # Processa ogni comando
+            for cmd in commands:
+                port = cmd.get('port')
+                action = cmd.get('action')
+                
+                if action == 'start':
+                    self.start_single_listener(port)
+                elif action == 'stop':
+                    self.stop_single_listener(port)
+                
+                self.logger.info(f"Comando eseguito: {action} porta {port}")
+            
+            # Svuota il file dopo aver processato
+            with open(cmd_file, 'w') as f:
+                json.dump([], f)
+            
+            # Aggiorna lo stato
+            self.save_listener_state()
+            
+        except Exception as e:
+            self.logger.error(f"Errore processamento comandi: {e}")
+
     def check_auto_pivot(self, source_ip: str) -> dict:
         """
         Verifica se IP ha toccato SIA honeyports SIA canary tokens

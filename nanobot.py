@@ -7567,6 +7567,11 @@ def alerting_loop():
 
         global deception_mgr, asn_group_mgr
         deception_mgr = DeceptionEngine(config)
+        
+        # Avvia thread per gestire stato listener (comunicazione con web)
+        listener_thread = threading.Thread(target=listener_state_manager, daemon=True)
+        listener_thread.start()
+        logger.info("🎧 Listener state manager thread avviato")
         # 🍯 HONEYPOTS FASE 1 - Avvia listener TCP (Protocol Deception)
         if deception_mgr.enabled:
             try:
@@ -8328,6 +8333,29 @@ def watchdog_monitor(alert_thread_ref):
 # ---------------------------------------------------------
 # ENTRY POINT PRINCIPALE (MAIN)
 # ---------------------------------------------------------
+
+def listener_state_manager():
+    """Loop che salva stato listener e processa comandi dal web"""
+    global deception_mgr
+    
+    logger.info("🎧 Listener State Manager avviato")
+    
+    while True:
+        try:
+            if deception_mgr:
+                # Salva lo stato attuale
+                deception_mgr.save_listener_state()
+                
+                # Processa eventuali comandi dal web
+                deception_mgr.process_listener_commands()
+            
+            # Controlla ogni 2 secondi
+            time.sleep(2)
+            
+        except Exception as e:
+            logger.error(f"Errore listener_state_manager: {e}")
+            time.sleep(5)
+
 def main():
     global _BOT_LOCKED
 

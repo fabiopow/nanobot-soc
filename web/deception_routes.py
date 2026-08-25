@@ -1197,18 +1197,40 @@ async def check_honeyport_pivot(ip: str):
 @router.get("/api/deception/honeyports/listeners")
 async def get_honeyport_listeners():
     """Ritorna stato listener honeyport"""
+    import nanobot
     from modules.deception import DeceptionEngine
     import json
     with open('/opt/nanobot/config.json') as f:
         config = json.load(f)
-    engine = DeceptionEngine(config)
     
+    # Usa istanza globale se disponibile (ha i thread reali)
+    engine = getattr(nanobot, 'deception_mgr', None)
+    if not engine:
+        engine = DeceptionEngine(config)
+    
+
+    # Leggi stato reale da file (scritto dal bot ogni 2 secondi)
+    state_file = '/opt/nanobot/data/listener_state.json'
+    try:
+        with open(state_file, 'r') as sf:
+            state = json.load(sf)
+        configured_ports = state.get('configured_ports', [])
+        active_ports = state.get('active_ports', [])
+    except Exception:
+        configured_ports = []
+        active_ports = []
+
+    # Fallback: se file vuoto, usa porte da config
+    if not configured_ports:
+        configured_ports = list(engine.honey_ports)
+
     listeners = []
-    for port in engine.honey_ports:
-        # Verifica se il listener è attivo (ha un thread in esecuzione)
-        is_active = False
-        if hasattr(engine, '_listener_threads') and port in engine._listener_threads:
-            is_active = True
+    active_count = 0
+    for port in configured_ports:
+        # Verifica stato dal file
+        is_active = port in active_ports
+        if is_active:
+            active_count += 1
         
         listeners.append({
             "port": port,
@@ -1218,7 +1240,8 @@ async def get_honeyport_listeners():
         })
     
     return {
-        "configured_ports": len(engine.honey_ports),
+        "configured_ports": len(configured_ports),
+        "active_count": active_count,
         "listeners": listeners,
         "enabled": engine.enabled
     }
@@ -1420,3 +1443,76 @@ async def honeyports_sse(request: Request):
             "X-Accel-Buffering": "no"
         }
     )
+
+
+# ============================================================
+# FASE 5: Listener Control API (toggle singolo listener)
+# ============================================================
+@router.post("/api/deception/honeyports/toggle/{port}")
+async def toggle_listener(port: int, request: Request):
+    """Toggle ON/OFF listener per porta specifica (scrive comando su file)"""
+    from datetime import datetime
+    try:
+        import json
+        data = await request.json()
+        action = data.get("action", "toggle")  # start, stop, toggle
+        
+        # Leggi stato corrente da file
+        state_file = '/opt/nanobot/data/listener_state.json'
+        cmd_file = '/opt/nanobot/data/listener_commands.json'
+        
+        try:
+            with open(state_file, 'r') as f:
+                state = json.load(f)
+            configured_ports = state.get('configured_ports', [])
+            active_ports = state.get('active_ports', [])
+        except:
+            return {"success": False, "message": "File stato non disponibile"}
+        
+        # Verifica se porta è configurata
+        if port not in configured_ports:
+            return {"success": False, "message": f"Porta {port} non configurata"}
+        
+        # Stato corrente
+        is_active = port in active_ports
+        
+        # Logica toggle
+        if action == "toggle":
+            action = "stop" if is_active else "start"
+        
+        if action == "start" and is_active:
+            return {"success": True, "port": port, "state": "active", "message": "Già attivo"}
+        elif action == "stop" and not is_active:
+            return {"success": True, "port": port, "state": "inactive", "message": "Già inattivo"}
+        
+        # Scrivi comando su file (il bot lo processerà entro 2 secondi)
+        command = {
+            "port": port,
+            "action": action,
+            "timestamp": datetime.now().isoformat()
+        }
+        
+        try:
+            # Leggi comandi esistenti
+            with open(cmd_file, 'r') as f:
+                commands = json.load(f)
+        except:
+            commands = []
+        
+        # Aggiungi nuovo comando
+        commands.append(command)
+        
+        # Salva
+        with open(cmd_file, 'w') as f:
+            json.dump(commands, f, indent=2)
+        
+        return {
+            "success": True,
+            "port": port,
+            "action": action,
+            "state": "pending",
+            "message": f"Comando {action} porta {port} inviato (verrà eseguito entro 2s)"
+        }
+
+    except Exception as e:
+        return {"success": False, "message": str(e)}
