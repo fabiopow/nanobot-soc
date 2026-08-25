@@ -1345,3 +1345,78 @@ async def get_honeyport_mitre_stats():
     conn.close()
     return {"techniques": techniques}
 
+
+
+# ============================================================
+# FASE 4: Real-Time SSE Feed per Honeyport Hits
+# ============================================================
+@router.get("/api/deception/honeyports/sse")
+async def honeyports_sse(request: Request):
+    """Server-Sent Events per real-time honeyport hits"""
+    import asyncio
+    import json
+    import sqlite3
+    from starlette.responses import StreamingResponse
+
+    async def event_generator():
+        last_id = 0
+        db_path = '/opt/nanobot/data/canary_tokens.db'
+
+        # Ottieni ultimo ID attuale
+        try:
+            conn = sqlite3.connect(db_path)
+            cursor = conn.cursor()
+            cursor.execute("SELECT MAX(id) FROM honeyport_hits")
+            result = cursor.fetchone()
+            last_id = result[0] if result[0] else 0
+            conn.close()
+        except Exception as e:
+            print(f"[SSE] Error getting last ID: {e}")
+
+        while True:
+            if await request.is_disconnected():
+                break
+
+            try:
+                conn = sqlite3.connect(db_path)
+                cursor = conn.cursor()
+                cursor.execute("""
+                    SELECT id, timestamp, source_ip, source_port, dest_port,
+                           protocol, mitre_technique
+                    FROM honeyport_hits
+                    WHERE id > ?
+                    ORDER BY id ASC
+                    LIMIT 10
+                """, (last_id,))
+
+                new_hits = cursor.fetchall()
+                conn.close()
+
+                if new_hits:
+                    for hit in new_hits:
+                        event_data = {
+                            "id": hit[0],
+                            "timestamp": hit[1],
+                            "source_ip": hit[2],
+                            "source_port": hit[3],
+                            "dest_port": hit[4],
+                            "protocol": hit[5],
+                            "mitre_technique": hit[6]
+                        }
+                        yield f"data: {json.dumps(event_data)}\n\n"
+                        last_id = hit[0]
+
+            except Exception as e:
+                print(f"[SSE] Error polling: {e}")
+
+            await asyncio.sleep(2)
+
+    return StreamingResponse(
+        event_generator(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no"
+        }
+    )

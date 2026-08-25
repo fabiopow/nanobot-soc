@@ -218,31 +218,6 @@
 <script src="/static/js/commands.js"></script>
 
 <!-- Contatore comandi -->
-<script>
-document.addEventListener('DOMContentLoaded', function() {
-    fetch('/api/commands/list')
-        .then(response => response.json())
-        .then(data => {
-            if (data.status === "ok" && data.commands) {
-                let totalCommands = 0;
-                data.commands.forEach(category => {
-                    totalCommands += category.commands.length;
-                });
 
-                const counterEl = document.getElementById('commands-counter');
-                if (counterEl) {
-                    counterEl.textContent = `${totalCommands} comandi disponibili`;
-                }
-            }
-        })
-        .catch(err => {
-            console.error("Errore nel recupero comandi:", err);
-            const counterEl = document.getElementById('commands-counter');
-            if (counterEl) {
-                counterEl.textContent = "Errore caricamento";
-            }
-        });
-});
-</script>
 
 {% endblock %}
