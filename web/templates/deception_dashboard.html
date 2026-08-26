@@ -293,6 +293,32 @@
 {% extends "base.html" %}
 
 {% block content %}
+<!-- FASE 7 - Force map dimensions -->
+<style>
+#geo-heatmap-container {
+    display: block !important;
+    visibility: visible !important;
+    width: 100% !important;
+    margin: 20px 0 !important;
+    background: #1a1a1a !important;
+    border: 1px solid #333 !important;
+    border-radius: 8px !important;
+}
+#geo-map {
+    height: 500px !important;
+    width: 100% !important;
+    min-height: 500px !important;
+    min-width: 100% !important;
+    display: block !important;
+    visibility: visible !important;
+    background: #0a0a0a !important;
+    position: relative !important;
+}
+.leaflet-container {
+    height: 500px !important;
+    width: 100% !important;
+}
+</style>
 <style>
     .deception-container { max-width: 1400px; margin: 0 auto; padding: 20px; padding-top: 30px; }
     .deception-title { 
@@ -2620,6 +2646,24 @@ setTimeout(() => {
     </div>
 </div>
 
+<!-- FASE 7: Geographic Heatmap -->
+    <div id="geo-heatmap-container" style="background: #1a1a1a; border: 1px solid #333; border-radius: 8px; margin: 20px 0; overflow: hidden;">
+        <div id="geo-heatmap-header" style="background: linear-gradient(135deg, #1f2937, #374151); padding: 15px 20px; border-bottom: 1px solid #333; display: flex; justify-content: space-between; align-items: center;">
+            <h3>🗺️ Geographic Attack Heatmap</h3>
+            <span class="stats">
+                <span id="geo-total-ips">0</span> IP unici | 
+                <span id="geo-total-countries">0</span> paesi
+            </span>
+        </div>
+        <div id="geo-map" style="height: 500px; width: 100%; background: #0a0a0a;"></div>
+        <div id="geo-sidebar" style="padding: 15px 20px; background: #1f2937; border-top: 1px solid #333;">
+            <h4>🏆 Top Countries</h4>
+            <div id="geo-country-list">Caricamento...</div>
+        </div>
+    </div>
+
+    </div>
+
 <script>
 let currentPolicyTokenId = null;
 let currentPolicyTokenType = null;
@@ -2711,10 +2755,16 @@ async function savePolicyOverride() {
 }
 </script>
 
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
 <script src="/static/js/honeyports_fase2.js"></script>
 <script src="/static/js/honeyports_fase4.js"></script>
 <script src="/static/js/honeyports_fase3.js"></script>
 <script src="/static/js/honeyports_fase5.js"></script>
 <script src="/static/js/honeyports_fase6.js"></script>
+        <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="/static/js/honeyports_fase7.js"></script>
+
+
+
 
 {% endblock %}

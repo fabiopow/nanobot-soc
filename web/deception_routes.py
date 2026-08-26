@@ -1623,3 +1623,126 @@ async def get_attacker_path(ip: str):
         "mitre_techniques": mitre_techniques,
         "events": events
     }
+
+
+# ============================================================
+# FASE 7: Geographic Heatmap API (geolocalizzazione IP)
+# ============================================================
+@router.get("/api/deception/geo-stats")
+async def get_geo_stats():
+    """
+    Ritorna statistiche geografiche degli attaccanti:
+    - Coordinate lat/lon per ogni IP unico
+    - Paese, città, ISP
+    - Count attacchi per paese
+    Usa cache locale per evitare hammering API esterna.
+    """
+    import sqlite3
+    import json
+    import urllib.request
+    from pathlib import Path
+    
+    # File cache per geolocalizzazione
+    cache_file = Path('/opt/nanobot/data/geo_cache.json')
+    
+    # Carica cache esistente
+    cache = {}
+    if cache_file.exists():
+        try:
+            with open(cache_file, 'r') as f:
+                cache = json.load(f)
+        except:
+            cache = {}
+    
+    # Raccogli tutti gli IP unici (escludi localhost)
+    conn = sqlite3.connect('/opt/nanobot/data/canary_tokens.db')
+    cursor = conn.cursor()
+    
+    # IP da honeyport_hits
+    cursor.execute('SELECT DISTINCT source_ip FROM honeyport_hits WHERE source_ip != "127.0.0.1"')
+    honeyport_ips = [row[0] for row in cursor.fetchall()]
+    
+    # IP da canary_hits
+    cursor.execute('SELECT DISTINCT src_ip FROM canary_hits WHERE src_ip != "127.0.0.1"')
+    canary_ips = [row[0] for row in cursor.fetchall()]
+    
+    # Unisci e rimuovi duplicati
+    all_ips = list(set(honeyport_ips + canary_ips))
+    conn.close()
+    
+    # Geolocalizza ogni IP (con cache)
+    locations = []
+    cache_updated = False
+    
+    for ip in all_ips:
+        if ip in cache:
+            # Usa cache
+            locations.append(cache[ip])
+        else:
+            # Chiama API esterna (ip-api.com, free, no key)
+            try:
+                url = f'http://ip-api.com/json/{ip}?fields=status,message,country,countryCode,region,regionName,city,lat,lon,isp,org,query'
+                with urllib.request.urlopen(url, timeout=5) as response:
+                    data = json.loads(response.read().decode())
+                
+                if data.get('status') == 'success':
+                    location = {
+                        'ip': ip,
+                        'country': data.get('country', 'Unknown'),
+                        'countryCode': data.get('countryCode', 'XX'),
+                        'region': data.get('regionName', 'Unknown'),
+                        'city': data.get('city', 'Unknown'),
+                        'lat': data.get('lat', 0),
+                        'lon': data.get('lon', 0),
+                        'isp': data.get('isp', 'Unknown'),
+                        'org': data.get('org', 'Unknown')
+                    }
+                    cache[ip] = location
+                    locations.append(location)
+                    cache_updated = True
+                else:
+                    # IP non geolocalizzabile
+                    location = {
+                        'ip': ip,
+                        'country': 'Unknown',
+                        'countryCode': 'XX',
+                        'region': 'Unknown',
+                        'city': 'Unknown',
+                        'lat': 0,
+                        'lon': 0,
+                        'isp': 'Unknown',
+                        'org': 'Unknown'
+                    }
+                    cache[ip] = location
+                    locations.append(location)
+                    cache_updated = True
+            except Exception as e:
+                print(f"Errore geolocalizzazione {ip}: {e}")
+    
+    # Salva cache aggiornata
+    if cache_updated:
+        with open(cache_file, 'w') as f:
+            json.dump(cache, f, indent=2)
+    
+    # Calcola statistiche per paese
+    country_stats = {}
+    for loc in locations:
+        country = loc['country']
+        if country not in country_stats:
+            country_stats[country] = {
+                'country': country,
+                'countryCode': loc['countryCode'],
+                'count': 0,
+                'ips': []
+            }
+        country_stats[country]['count'] += 1
+        country_stats[country]['ips'].append(loc['ip'])
+    
+    # Ordina per count decrescente
+    country_stats = sorted(country_stats.values(), key=lambda x: x['count'], reverse=True)
+    
+    return {
+        'total_ips': len(all_ips),
+        'locations': locations,
+        'country_stats': country_stats
+    }
