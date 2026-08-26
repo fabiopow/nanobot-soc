@@ -170,7 +170,7 @@ function renderTimeline(data) {
         }
         
         if (event.mitre_technique && event.mitre_technique !== 'N/A') {
-            html += '<span style="background:rgba(248,81,73,0.15); color:#f85149; padding:1px 6px; border-radius:3px; font-family:monospace;">' + event.mitre_technique + '</span>';
+            html += '<span data-mitre-technique="' + event.mitre_technique + '" onclick="event.stopPropagation();openMitreDrilldown(\'' + event.mitre_technique + '\')" style="background:rgba(248,81,73,0.15); color:#f85149; padding:1px 6px; border-radius:3px; font-family:monospace;cursor:pointer;transition:all 0.2s;" onmouseover="this.style.transform=\'scale(1.1)\'" onmouseout="this.style.transform=\'scale(1)\'">' + event.mitre_technique + '</span>';
         }
         
         html += '</div>';

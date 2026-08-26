@@ -293,6 +293,9 @@
 {% extends "base.html" %}
 
 {% block content %}
+
+
+
 <!-- FASE 7 - Force map dimensions -->
 <style>
 #geo-heatmap-container {
@@ -2662,6 +2665,77 @@ setTimeout(() => {
         </div>
     </div>
 
+
+<!-- FASE 9: MITRE Techniques Drill-Down -->
+<div id="mitre-techniques-section" style="background: #1a1a1a; border: 1px solid #333; border-radius: 8px; margin: 20px 0; overflow: hidden;">
+    <div style="background: linear-gradient(135deg, #1f2937, #374151); padding: 15px 20px; border-bottom: 1px solid #333; display: flex; justify-content: space-between; align-items: center;">
+        <h3 style="color: #e5e7eb; margin: 0; font-size: 1.2em;">🎯 MITRE ATT&CK Techniques</h3>
+        <span style="color: #9ca3af; font-size: 0.9em;">
+            <span id="mitre-total-techniques">0</span> tecniche | 
+            <span id="mitre-total-events">0</span> eventi
+        </span>
+    </div>
+    <div id="mitre-techniques-grid" style="padding: 20px; display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px;">
+        <div style="text-align: center; color: #9ca3af; padding: 20px;">⏳ Caricamento...</div>
+    </div>
+</div>
+
+<script>
+// FASE 9: Load MITRE Techniques
+function loadMitreTechniques() {
+    fetch('/api/deception/mitre-techniques')
+        .then(function(r) { return r.json(); })
+        .then(function(data) {
+            var container = document.getElementById('mitre-techniques-grid');
+            var totalEvents = 0;
+            
+            data.techniques.forEach(function(t) {
+                totalEvents += t.count;
+            });
+            
+            document.getElementById('mitre-total-techniques').textContent = data.total_techniques;
+            document.getElementById('mitre-total-events').textContent = totalEvents;
+            
+            if (data.techniques.length === 0) {
+                container.innerHTML = '<div style="text-align: center; color: #9ca3af; padding: 20px;">Nessuna tecnica MITRE rilevata</div>';
+                return;
+            }
+            
+            var html = '';
+            data.techniques.forEach(function(t) {
+                var borderColor = t.count > 5 ? '#f85149' : (t.count > 2 ? '#f59e0b' : '#3b82f6');
+                var bgColor = t.count > 5 ? 'rgba(248,81,73,0.1)' : (t.count > 2 ? 'rgba(245,158,11,0.1)' : 'rgba(59,130,246,0.1)');
+                
+                html += '<div onclick="openMitreDrilldown(\'' + t.technique + '\')" style="background: ' + bgColor + '; border-left: 4px solid ' + borderColor + '; border-radius: 6px; padding: 12px; cursor: pointer; transition: all 0.2s; display: flex; justify-content: space-between; align-items: center;" onmouseover="this.style.transform=\'translateY(-2px)\';this.style.boxShadow=\'0 4px 12px rgba(0,0,0,0.3)\'" onmouseout="this.style.transform=\'translateY(0)\';this.style.boxShadow=\'none\'">';
+                html += '<div>';
+                html += '<div style="color: #e5e7eb; font-weight: 600; font-size: 0.95em;">' + t.technique + '</div>';
+                html += '<div style="color: #6b7280; font-size: 0.75em;">' + t.sources.join(' + ') + '</div>';
+                html += '</div>';
+                html += '<div style="text-align: right;">';
+                html += '<div style="color: ' + borderColor + '; font-size: 1.3em; font-weight: 700;">' + t.count + '</div>';
+                html += '<div style="color: #6b7280; font-size: 0.7em;">' + t.unique_ips + ' IP</div>';
+                html += '</div>';
+                html += '</div>';
+            });
+            
+            container.innerHTML = html;
+        })
+        .catch(function(err) {
+            console.error('[FASE 9] Errore load MITRE techniques:', err);
+            document.getElementById('mitre-techniques-grid').innerHTML = 
+                '<div style="text-align: center; color: #f85149; padding: 20px;">❌ Errore caricamento</div>';
+        });
+}
+
+// Carica al DOM ready
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', loadMitreTechniques);
+} else {
+    loadMitreTechniques();
+}
+</script>
+
+
     </div>
 
 <script>
@@ -2762,9 +2836,61 @@ async function savePolicyOverride() {
 <script src="/static/js/honeyports_fase5.js"></script>
 <script src="/static/js/honeyports_fase6.js"></script>
         <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 <script src="/static/js/honeyports_fase7.js"></script>
+<script src="/static/js/honeyports_fase9.js"></script>
 
 
 
+
+
+
+<script>
+// FASE 9: Collega badge MITRE al drill-down
+document.addEventListener('click', function(e) {
+    var target = e.target.closest('[data-mitre-technique]');
+    if (target) {
+        var technique = target.getAttribute('data-mitre-technique');
+        if (technique && technique !== 'N/A') {
+            openMitreDrilldown(technique);
+        }
+    }
+});
+</script>
+
+
+<script>
+// FASE 9: Listener generico per badge MITRE
+document.addEventListener('click', function(e) {
+    // Cerca elementi con data-mitre-technique
+    var target = e.target.closest('[data-mitre-technique]');
+    if (target) {
+        var technique = target.getAttribute('data-mitre-technique');
+        if (technique && technique !== 'N/A' && technique !== '-') {
+            e.preventDefault();
+            e.stopPropagation();
+            openMitreDrilldown(technique);
+            return;
+        }
+    }
+    
+    // Fallback: cerca elementi con testo tipo T1234 o T1234.001
+    var text = e.target.textContent.trim();
+    if (/^T\d{4}(\.\d{3})?$/.test(text)) {
+        e.preventDefault();
+        e.stopPropagation();
+        openMitreDrilldown(text);
+    }
+});
+
+// Aggiungi cursor pointer a tutti gli elementi con data-mitre-technique
+document.addEventListener('DOMContentLoaded', function() {
+    var badges = document.querySelectorAll('[data-mitre-technique]');
+    badges.forEach(function(badge) {
+        badge.style.cursor = 'pointer';
+        badge.style.transition = 'all 0.2s';
+    });
+});
+</script>
 
 {% endblock %}

@@ -57,7 +57,7 @@ function loadFase2Data() {
                 var pct = (t.hits / max) * 100;
                 html += '<div style="margin-bottom: 12px;">';
                 html += '<div style="display:flex;justify-content:space-between;margin-bottom:4px;">';
-                html += '<span style="font-size:0.85em;color:#e5e7eb;">' + t.technique + ' <span style="color:#6b7280;">(' + t.protocol + ')</span></span>';
+                html += '<span data-mitre-technique="' + t.technique + '" onclick="event.stopPropagation();openMitreDrilldown(\'' + t.technique + '\')" style="font-size:0.85em;color:#e5e7eb;cursor:pointer;transition:all 0.2s;padding:2px 6px;border-radius:4px;" onmouseover="this.style.background=\'rgba(59,130,246,0.2)\'" onmouseout="this.style.background=\'transparent\'">' + t.technique + ' <span style="color:#6b7280;">(' + t.protocol + ')</span></span>';
                 html += '<span style="font-size:0.85em;color:#9ca3af;">' + t.hits + ' hits</span>';
                 html += '</div>';
                 html += '<div style="background:rgba(255,255,255,0.1);border-radius:4px;height:8px;overflow:hidden;">';

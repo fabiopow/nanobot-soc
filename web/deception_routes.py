@@ -1929,3 +1929,155 @@ async def geo_sse(request: Request):
             "X-Accel-Buffering": "no"
         }
     )
+
+
+# ============================================================
+# FASE 9: MITRE Timeline Drill-Down API
+# ============================================================
+@router.get("/api/deception/mitre-techniques")
+async def get_mitre_techniques():
+    """
+    Ritorna lista di tutte le tecniche MITRE rilevate con conteggi.
+    """
+    import sqlite3
+    
+    conn = sqlite3.connect('/opt/nanobot/data/canary_tokens.db')
+    cursor = conn.cursor()
+    
+    techniques = {}
+    
+    # Honeyport hits
+    cursor.execute('''
+        SELECT mitre_technique, COUNT(*) as count, COUNT(DISTINCT source_ip) as unique_ips
+        FROM honeyport_hits
+        WHERE mitre_technique IS NOT NULL AND mitre_technique != 'N/A'
+        GROUP BY mitre_technique
+    ''')
+    
+    for row in cursor.fetchall():
+        tech, count, ips = row
+        if tech not in techniques:
+            techniques[tech] = {'technique': tech, 'count': 0, 'unique_ips': 0, 'sources': []}
+        techniques[tech]['count'] += count
+        techniques[tech]['unique_ips'] += ips
+        techniques[tech]['sources'].append('honeyport')
+    
+    # Canary hits
+    cursor.execute('''
+        SELECT mitre_technique, COUNT(*) as count, COUNT(DISTINCT src_ip) as unique_ips
+        FROM canary_hits
+        WHERE mitre_technique IS NOT NULL AND mitre_technique != 'N/A'
+        GROUP BY mitre_technique
+    ''')
+    
+    for row in cursor.fetchall():
+        tech, count, ips = row
+        if tech not in techniques:
+            techniques[tech] = {'technique': tech, 'count': 0, 'unique_ips': 0, 'sources': []}
+        techniques[tech]['count'] += count
+        techniques[tech]['unique_ips'] += ips
+        if 'canary' not in techniques[tech]['sources']:
+            techniques[tech]['sources'].append('canary')
+    
+    conn.close()
+    
+    # Ordina per count decrescente
+    result = sorted(techniques.values(), key=lambda x: x['count'], reverse=True)
+    
+    return {
+        'total_techniques': len(result),
+        'techniques': result
+    }
+
+
+@router.get("/api/deception/mitre-timeline/{technique}")
+async def get_mitre_timeline(technique: str):
+    """
+    Ritorna timeline dettagliata per una tecnica MITRE specifica.
+    Include: eventi, stats giornaliere, IP unici, porte toccate.
+    """
+    import sqlite3
+    from datetime import datetime, timedelta
+    
+    conn = sqlite3.connect('/opt/nanobot/data/canary_tokens.db')
+    cursor = conn.cursor()
+    
+    events = []
+    
+    # Honeyport hits per questa tecnica
+    cursor.execute('''
+        SELECT timestamp, source_ip, dest_port, protocol, mitre_technique
+        FROM honeyport_hits
+        WHERE mitre_technique = ?
+        ORDER BY timestamp ASC
+    ''', (technique,))
+    
+    for row in cursor.fetchall():
+        ts, src_ip, dest_port, protocol, mitre = row
+        events.append({
+            'timestamp': ts,
+            'type': 'honeyport',
+            'icon': '🚪',
+            'source_ip': src_ip,
+            'dest_port': dest_port,
+            'protocol': protocol,
+            'mitre_technique': mitre,
+            'description': f'Honeyport :{dest_port} ({protocol})'
+        })
+    
+    # Canary hits per questa tecnica
+    cursor.execute('''
+        SELECT ch.timestamp, ch.src_ip, ct.type, ch.mitre_technique
+        FROM canary_hits ch
+        LEFT JOIN canary_tokens ct ON ch.token_id = ct.id
+        WHERE ch.mitre_technique = ?
+        ORDER BY ch.timestamp ASC
+    ''', (technique,))
+    
+    for row in cursor.fetchall():
+        ts, src_ip, token_type, mitre = row
+        events.append({
+            'timestamp': ts,
+            'type': 'canary',
+            'icon': '🐤',
+            'source_ip': src_ip,
+            'token_type': token_type or 'unknown',
+            'mitre_technique': mitre,
+            'description': f'Canary token ({token_type or "unknown"})'
+        })
+    
+    conn.close()
+    
+    # Calcola stats giornaliere (ultimi 30 giorni)
+    daily_stats = {}
+    unique_ips = set()
+    ports_touched = set()
+    
+    for event in events:
+        try:
+            # Parse timestamp
+            ts_str = event['timestamp']
+            if 'T' in ts_str:
+                ts_str = ts_str.split('T')[0]
+            else:
+                ts_str = ts_str.split(' ')[0]
+            
+            if ts_str not in daily_stats:
+                daily_stats[ts_str] = 0
+            daily_stats[ts_str] += 1
+            
+            unique_ips.add(event['source_ip'])
+            if event.get('dest_port'):
+                ports_touched.add(event['dest_port'])
+        except:
+            pass
+    
+    return {
+        'technique': technique,
+        'total_events': len(events),
+        'unique_ips': len(unique_ips),
+        'unique_ips_list': sorted(list(unique_ips)),
+        'ports_touched': sorted(list(ports_touched)),
+        'daily_stats': daily_stats,
+        'events': events
+    }

@@ -61,7 +61,7 @@ function showHitNotification(hit) {
         <div style="color: #e5e7eb; font-size: 0.9em;">
             <div><strong>IP:</strong> <code style="color:#00d4ff;">${hit.source_ip}</code></div>
             <div><strong>Porta:</strong> :${hit.dest_port} (${hit.protocol || 'Unknown'})</div>
-            <div><strong>MITRE:</strong> ${hit.mitre_technique || 'N/A'}</div>
+            <div><strong>MITRE:</strong> <span data-mitre-technique="${hit.mitre_technique}" onclick="event.stopPropagation();openMitreDrilldown('${hit.mitre_technique}')" style="background:rgba(59,130,246,0.2);padding:2px 6px;border-radius:4px;cursor:pointer;transition:all 0.2s;">${hit.mitre_technique || 'N/A'}</span></div>
             <div style="font-size: 0.8em; color: #6b7280; margin-top: 4px;">${hit.timestamp}</div>
         </div>
     `;
@@ -90,7 +90,7 @@ function prependHitToTable(hit) {
         <td style="padding:6px 8px;"><code style="color:#00d4ff;">${hit.source_ip}</code></td>
         <td style="padding:6px 8px;text-align:center;">:${hit.dest_port}</td>
         <td style="padding:6px 8px;text-align:center;">${hit.protocol || '-'}</td>
-        <td style="padding:6px 8px;text-align:center;"><span style="background:rgba(59,130,246,0.2);padding:2px 6px;border-radius:4px;font-size:0.75em;">${hit.mitre_technique || '-'}</span></td>
+        <td style="padding:6px 8px;text-align:center;"><span data-mitre-technique="${hit.mitre_technique}" style="background:rgba(59,130,246,0.2);padding:2px 6px;border-radius:4px;font-size:0.75em;cursor:pointer;transition:all 0.2s;" onclick="event.stopPropagation();openMitreDrilldown(this.getAttribute('data-mitre-technique'))">${hit.mitre_technique || '-'}</span></td>
         <td style="padding:6px 8px;text-align:center;">${pivot}</td>
     `;
 
