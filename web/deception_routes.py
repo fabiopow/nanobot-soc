@@ -1516,3 +1516,110 @@ async def toggle_listener(port: int, request: Request):
 
     except Exception as e:
         return {"success": False, "message": str(e)}
+
+
+# ============================================================
+# FASE 6: Attacker Path API (timeline unificata honeyport + canary)
+# ============================================================
+@router.get("/api/deception/attacker-path/{ip}")
+async def get_attacker_path(ip: str):
+    """
+    Ritorna la timeline completa di un IP specifico:
+    - Tutti gli hit honeyport (porte, protocolli, MITRE)
+    - Tutti gli hit canary (token, endpoint, MITRE)
+    Ordinati cronologicamente per visualizzare il percorso dell'attaccante.
+    """
+    import sqlite3
+    
+    conn = sqlite3.connect('/opt/nanobot/data/canary_tokens.db')
+    cursor = conn.cursor()
+    
+    events = []
+    
+    # 1. Prendi tutti gli honeyport hits per questo IP
+    cursor.execute(
+        "SELECT timestamp, source_ip, source_port, dest_port, protocol, mitre_technique "
+        "FROM honeyport_hits WHERE source_ip = ? ORDER BY timestamp ASC",
+        (ip,)
+    )
+    
+    for row in cursor.fetchall():
+        ts, src_ip, src_port, dest_port, protocol, mitre = row
+        events.append({
+            "timestamp": ts,
+            "type": "honeyport",
+            "icon": "🚪",
+            "source_ip": src_ip,
+            "source_port": src_port,
+            "dest_port": dest_port,
+            "protocol": protocol,
+            "mitre_technique": mitre or "N/A",
+            "description": f"Honeyport hit - porta :{dest_port} ({protocol})"
+        })
+    
+    # 2. Prendi tutti i canary hits per questo IP
+    cursor.execute(
+        "SELECT timestamp, src_ip, token_id, user_agent, validation_endpoint, mitre_technique "
+        "FROM canary_hits WHERE src_ip = ? ORDER BY timestamp ASC",
+        (ip,)
+    )
+    
+    for row in cursor.fetchall():
+        ts, src_ip, token_id, ua, endpoint, mitre = row
+        # Cerca il tipo di token
+        cursor.execute('SELECT type FROM canary_tokens WHERE id = ?', (token_id,))
+        token_row = cursor.fetchone()
+        token_type = token_row[0] if token_row else "unknown"
+        
+        events.append({
+            "timestamp": ts,
+            "type": "canary",
+            "icon": "🐤",
+            "source_ip": src_ip,
+            "token_id": token_id[:8] if token_id else "?",
+            "token_type": token_type,
+            "user_agent": ua,
+            "validation_endpoint": endpoint,
+            "mitre_technique": mitre or "N/A",
+            "description": f"Canary hit - {token_type} (MITRE: {mitre or 'N/A'})"
+        })
+    
+    conn.close()
+    
+    # 3. Ordina cronologicamente
+    events.sort(key=lambda e: e["timestamp"])
+    
+    # 4. Calcola statistiche riassuntive
+    honeyport_count = sum(1 for e in events if e["type"] == "honeyport")
+    canary_count = sum(1 for e in events if e["type"] == "canary")
+    
+    # Durata totale
+    duration_seconds = 0
+    if len(events) >= 2:
+        try:
+            from datetime import datetime
+            def parse_ts(s):
+                s = s.replace(' ', 'T').replace('Z', '')
+                if '.' in s:
+                    s = s.split('.')[0]
+                return datetime.fromisoformat(s)
+            first_ts = parse_ts(events[0]["timestamp"])
+            last_ts = parse_ts(events[-1]["timestamp"])
+            duration_seconds = int((last_ts - first_ts).total_seconds())
+        except Exception:
+            duration_seconds = 0
+    
+    # Tecniche MITRE uniche
+    mitre_techniques = sorted(set(
+        e["mitre_technique"] for e in events if e["mitre_technique"] != "N/A"
+    ))
+    
+    return {
+        "ip": ip,
+        "total_events": len(events),
+        "honeyport_hits": honeyport_count,
+        "canary_hits": canary_count,
+        "duration_seconds": duration_seconds,
+        "mitre_techniques": mitre_techniques,
+        "events": events
+    }
