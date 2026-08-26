@@ -41,10 +41,12 @@ function renderRulesEditor(data) {
         
         html += '<div style="background:#1f2937; border:1px solid #374151; border-radius:8px; padding:16px; display:flex; flex-direction:column; gap:10px;">';
         
-        // Header
+        // Header con toggle button
         html += '<div style="display:flex; justify-content:space-between; align-items:center;">';
         html += '<div style="display:flex; align-items:center; gap:10px;">';
-        html += '<span style="font-size:1.5em;">' + statusIcon + '</span>';
+        html += '<button onclick="toggleRule(' + rule.port + ', ' + rule.active + ')" title="Click per attivare/disattivare" style="background:' + (rule.active ? '#10b981' : '#4b5563') + '; border:none; width:40px; height:40px; border-radius:50%; cursor:pointer; font-size:1.2em; display:flex; align-items:center; justify-content:center; transition:all 0.3s; box-shadow:0 0 10px ' + (rule.active ? 'rgba(16,185,129,0.5)' : 'rgba(75,85,99,0.3)') + ';" onmouseover="this.style.transform=\'scale(1.1)\'" onmouseout="this.style.transform=\'scale(1)\'">';
+        html += rule.active ? '▶' : '⏸';
+        html += '</button>';
         html += '<div>';
         html += '<div style="color:#e5e7eb; font-size:1.2em; font-weight:700;">:' + rule.port + '</div>';
         html += '<div style="color:#9ca3af; font-size:0.8em;">' + rule.protocol + '</div>';
@@ -334,3 +336,48 @@ if (document.readyState === 'loading') {
 }
 
 console.log('[FASE 10] Rules Editor caricato');
+
+// FASE 10.1: Toggle listener ON/OFF dal Rules Editor
+function toggleRule(port, currentStatus) {
+    var newAction = currentStatus ? 'stop' : 'start';
+    var statusText = currentStatus ? '🔴 Stop' : '🟢 Start';
+    
+    if (!confirm(statusText + ' listener porta :' + port + '?')) {
+        return;
+    }
+    
+    // Feedback immediato sulla card
+    var card = event.target.closest('[style*="background:#1f2937"]');
+    if (card) {
+        card.style.opacity = '0.5';
+        card.style.pointerEvents = 'none';
+    }
+    
+    fetch('/api/deception/honeyports/toggle/' + port, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({action: newAction})
+    })
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
+        if (data.success) {
+            // Attendi processamento comando (2s) + margine
+            setTimeout(function() {
+                loadRulesEditor();
+            }, 2500);
+        } else {
+            alert('❌ ' + data.message);
+            if (card) {
+                card.style.opacity = '1';
+                card.style.pointerEvents = 'auto';
+            }
+        }
+    })
+    .catch(function(err) {
+        alert('❌ Errore: ' + err.message);
+        if (card) {
+            card.style.opacity = '1';
+            card.style.pointerEvents = 'auto';
+        }
+    });
+}

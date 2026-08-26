@@ -1454,8 +1454,11 @@ async def toggle_listener(port: int, request: Request):
     from datetime import datetime
     try:
         import json
-        data = await request.json()
-        action = data.get("action", "toggle")  # start, stop, toggle
+        try:
+            data = await request.json()
+            action = data.get("action", "toggle")  # start, stop, toggle
+        except:
+            action = "toggle"  # Default se nessun body
         
         # Leggi stato corrente da file
         state_file = '/opt/nanobot/data/listener_state.json'
@@ -2112,9 +2115,9 @@ async def get_honeyport_rules():
     try:
         with open(state_file, 'r') as f:
             state = json.load(f)
-        listeners_state = state.get('listeners', {})
+        active_ports = state.get('active_ports', [])
     except:
-        listeners_state = {}
+        active_ports = []
     
     # Definizioni default protocolli
     default_protocols = {
@@ -2136,14 +2139,14 @@ async def get_honeyport_rules():
     for port in honey_ports:
         default = default_protocols.get(port, {'protocol': 'Custom', 'banner': '', 'mitre': 'N/A'})
         
-        listener_info = listeners_state.get(str(port), {})
+        is_active = port in active_ports
         
         rules.append({
             'port': port,
             'protocol': default['protocol'],
             'banner': default['banner'],
             'mitre': default['mitre'],
-            'active': listener_info.get('active', False),
+            'active': is_active,
             'hits_count': 0,  # TODO: contare da DB
             'last_hit': None  # TODO: ultimo hit
         })
