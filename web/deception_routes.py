@@ -1746,3 +1746,184 @@ async def get_geo_stats():
         'locations': locations,
         'country_stats': country_stats
     }
+
+
+# ============================================================
+# FASE 8: Real-Time Geo SSE (unified honeyport + canary hits)
+# ============================================================
+@router.get("/api/deception/geo/sse")
+async def geo_sse(request: Request):
+    """
+    Stream SSE di nuovi hit con dati geografici già risolti.
+    Unisce honeyport_hits + canary_hits e filtra 127.0.0.1.
+    """
+    import sqlite3
+    import json
+    import asyncio
+    import urllib.request
+    from pathlib import Path
+    from starlette.responses import StreamingResponse
+    
+    cache_file = Path('/opt/nanobot/data/geo_cache.json')
+    
+    def load_cache():
+        if cache_file.exists():
+            try:
+                with open(cache_file, 'r') as f:
+                    return json.load(f)
+            except:
+                pass
+        return {}
+    
+    def save_cache(cache):
+        with open(cache_file, 'w') as f:
+            json.dump(cache, f, indent=2)
+    
+    def geolocate_ip(ip, cache):
+        """Geolocalizza IP usando cache + API esterna"""
+        if ip in cache:
+            return cache[ip]
+        
+        try:
+            url = f'http://ip-api.com/json/{ip}?fields=status,country,countryCode,regionName,city,lat,lon,isp,org'
+            with urllib.request.urlopen(url, timeout=3) as response:
+                data = json.loads(response.read().decode())
+            
+            if data.get('status') == 'success':
+                loc = {
+                    'country': data.get('country', 'Unknown'),
+                    'countryCode': data.get('countryCode', 'XX'),
+                    'region': data.get('regionName', 'Unknown'),
+                    'city': data.get('city', 'Unknown'),
+                    'lat': data.get('lat', 0),
+                    'lon': data.get('lon', 0),
+                    'isp': data.get('isp', 'Unknown'),
+                    'org': data.get('org', 'Unknown')
+                }
+                cache[ip] = loc
+                save_cache(cache)
+                return loc
+        except:
+            pass
+        
+        return None
+    
+    async def event_generator():
+        last_honeyport_id = 0
+        last_canary_id = 0
+        
+        # Trova ultimi ID già noti per evitare duplicati
+        try:
+            conn = sqlite3.connect('/opt/nanobot/data/canary_tokens.db')
+            cur = conn.cursor()
+            cur.execute('SELECT MAX(id) FROM honeyport_hits WHERE source_ip != "127.0.0.1"')
+            row = cur.fetchone()
+            if row and row[0]:
+                last_honeyport_id = row[0]
+            cur.execute('SELECT MAX(id) FROM canary_hits WHERE src_ip != "127.0.0.1" AND src_ip IS NOT NULL')
+            row = cur.fetchone()
+            if row and row[0]:
+                last_canary_id = row[0]
+            conn.close()
+        except Exception as e:
+            print(f"[Geo-SSE] Errore init: {e}")
+        
+        yield f"data: {json.dumps({'type': 'connected', 'message': 'Geo SSE stream attivo'})}\n\n"
+        
+        while True:
+            if await request.is_disconnected():
+                break
+            
+            try:
+                cache = load_cache()
+                conn = sqlite3.connect('/opt/nanobot/data/canary_tokens.db')
+                cur = conn.cursor()
+                
+                # Nuovi honeyport hits
+                cur.execute('''
+                    SELECT id, timestamp, source_ip, source_port, dest_port, protocol, mitre_technique
+                    FROM honeyport_hits
+                    WHERE id > ? AND source_ip != "127.0.0.1"
+                    ORDER BY id ASC
+                ''', (last_honeyport_id,))
+                
+                for row in cur.fetchall():
+                    hp_id, ts, src_ip, src_port, dest_port, protocol, mitre = row
+                    geo = geolocate_ip(src_ip, cache)
+                    
+                    if geo and geo.get('lat', 0) != 0:
+                        event = {
+                            'type': 'new_hit',
+                            'source': 'honeyport',
+                            'icon': '🚪',
+                            'id': hp_id,
+                            'timestamp': ts,
+                            'ip': src_ip,
+                            'country': geo['country'],
+                            'countryCode': geo['countryCode'],
+                            'city': geo['city'],
+                            'region': geo['region'],
+                            'lat': geo['lat'],
+                            'lon': geo['lon'],
+                            'isp': geo['isp'],
+                            'details': {
+                                'port': dest_port,
+                                'protocol': protocol,
+                                'mitre': mitre or 'N/A'
+                            }
+                        }
+                        yield f"data: {json.dumps(event)}\n\n"
+                        last_honeyport_id = hp_id
+                
+                # Nuovi canary hits
+                cur.execute('''
+                    SELECT ch.id, ch.timestamp, ch.src_ip, ch.token_id, ct.type, ch.mitre_technique
+                    FROM canary_hits ch
+                    LEFT JOIN canary_tokens ct ON ch.token_id = ct.id
+                    WHERE ch.id > ? AND ch.src_ip != "127.0.0.1" AND ch.src_ip IS NOT NULL
+                    ORDER BY ch.id ASC
+                ''', (last_canary_id,))
+                
+                for row in cur.fetchall():
+                    cn_id, ts, src_ip, token_id, token_type, mitre = row
+                    geo = geolocate_ip(src_ip, cache)
+                    
+                    if geo and geo.get('lat', 0) != 0:
+                        event = {
+                            'type': 'new_hit',
+                            'source': 'canary',
+                            'icon': '🐤',
+                            'id': cn_id,
+                            'timestamp': ts,
+                            'ip': src_ip,
+                            'country': geo['country'],
+                            'countryCode': geo['countryCode'],
+                            'city': geo['city'],
+                            'region': geo['region'],
+                            'lat': geo['lat'],
+                            'lon': geo['lon'],
+                            'isp': geo['isp'],
+                            'details': {
+                                'token_type': token_type or 'unknown',
+                                'mitre': mitre or 'N/A'
+                            }
+                        }
+                        yield f"data: {json.dumps(event)}\n\n"
+                        last_canary_id = cn_id
+                
+                conn.close()
+                
+            except Exception as e:
+                print(f"[Geo-SSE] Errore polling: {e}")
+            
+            await asyncio.sleep(2)
+    
+    return StreamingResponse(
+        event_generator(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no"
+        }
+    )
