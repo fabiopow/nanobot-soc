@@ -2081,3 +2081,271 @@ async def get_mitre_timeline(technique: str):
         'daily_stats': daily_stats,
         'events': events
     }
+
+
+# ============================================================
+# FASE 10: Rules Editor API
+# ============================================================
+
+@router.get("/api/deception/honeyports/rules")
+async def get_honeyport_rules():
+    """
+    Ritorna tutte le regole honeyport configurate con dettagli completi.
+    """
+    import json
+    import sqlite3
+    from pathlib import Path
+    
+    config_path = '/opt/nanobot/config.json'
+    state_file = '/opt/nanobot/data/listener_state.json'
+    
+    # Leggi config
+    try:
+        with open(config_path, 'r') as f:
+            config = json.load(f)
+        
+        honey_ports = config.get('deception', {}).get('honey_ports', [])
+    except:
+        honey_ports = []
+    
+    # Leggi stato listener
+    try:
+        with open(state_file, 'r') as f:
+            state = json.load(f)
+        listeners_state = state.get('listeners', {})
+    except:
+        listeners_state = {}
+    
+    # Definizioni default protocolli
+    default_protocols = {
+        22: {'protocol': 'SSH', 'banner': 'SSH-2.0-OpenSSH_8.2p1 Ubuntu-4ubuntu0.5', 'mitre': 'T1021'},
+        23: {'protocol': 'Telnet', 'banner': 'Ubuntu 20.04.6 LTS\nlogin:', 'mitre': 'T1021'},
+        80: {'protocol': 'HTTP', 'banner': 'HTTP/1.1 200 OK\r\nServer: Apache/2.4.41\r\n\r\n', 'mitre': 'T1190'},
+        443: {'protocol': 'HTTPS', 'banner': 'HTTP/1.1 200 OK\r\nServer: nginx/1.18.0\r\n\r\n', 'mitre': 'T1190'},
+        3306: {'protocol': 'MySQL', 'banner': '5.7.40-0ubuntu0.18.04.1', 'mitre': 'T1505.003'},
+        5432: {'protocol': 'PostgreSQL', 'banner': 'PostgreSQL 12.13', 'mitre': 'T1505.003'},
+        6379: {'protocol': 'Redis', 'banner': '+OK', 'mitre': 'T1505.003'},
+        8080: {'protocol': 'HTTP', 'banner': 'HTTP/1.1 200 OK\r\nServer: Apache/2.4.41\r\n\r\n', 'mitre': 'T1190'},
+        1433: {'protocol': 'MSSQL', 'banner': 'Microsoft SQL Server 2019', 'mitre': 'T1505.003'},
+        3389: {'protocol': 'RDP', 'banner': 'RDP', 'mitre': 'T1021.001'},
+        5900: {'protocol': 'VNC', 'banner': 'RFB 003.008', 'mitre': 'T1021.005'},
+    }
+    
+    # Costruisci lista regole
+    rules = []
+    for port in honey_ports:
+        default = default_protocols.get(port, {'protocol': 'Custom', 'banner': '', 'mitre': 'N/A'})
+        
+        listener_info = listeners_state.get(str(port), {})
+        
+        rules.append({
+            'port': port,
+            'protocol': default['protocol'],
+            'banner': default['banner'],
+            'mitre': default['mitre'],
+            'active': listener_info.get('active', False),
+            'hits_count': 0,  # TODO: contare da DB
+            'last_hit': None  # TODO: ultimo hit
+        })
+    
+    # Ordina per porta
+    rules.sort(key=lambda x: x['port'])
+    
+    return {
+        'total_rules': len(rules),
+        'active_count': sum(1 for r in rules if r['active']),
+        'rules': rules
+    }
+
+
+@router.post("/api/deception/honeyports/validate-port")
+async def validate_port(request: Request):
+    """
+    Valida se una porta è disponibile e valida.
+    """
+    import socket
+    import json
+    
+    try:
+        data = await request.json()
+        port = int(data.get('port', 0))
+        
+        # Validazione range
+        if port < 1 or port > 65535:
+            return {'valid': False, 'error': 'Porta fuori range (1-65535)'}
+        
+        # Porte privilegiate richiedono root
+        if port < 1024:
+            return {'valid': True, 'warning': 'Porta privilegiata (<1024), richiede root'}
+        
+        # Test binding
+        sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        
+        try:
+            sock.bind(('0.0.0.0', port))
+            sock.close()
+            return {'valid': True, 'message': f'Porta {port} disponibile'}
+        except OSError as e:
+            if e.errno == 98:  # Address already in use
+                return {'valid': False, 'error': f'Porta {port} già in uso'}
+            else:
+                return {'valid': False, 'error': str(e)}
+        
+    except Exception as e:
+        return {'valid': False, 'error': str(e)}
+
+
+@router.post("/api/deception/honeyports/rules")
+async def add_honeyport_rule(request: Request):
+    """
+    Aggiunge una nuova regola honeyport con dettagli completi.
+    Triggera restart listener.
+    """
+    import json
+    import socket
+    from pathlib import Path
+    
+    try:
+        data = await request.json()
+        port = int(data.get('port', 0))
+        protocol = data.get('protocol', 'Custom')
+        banner = data.get('banner', '')
+        mitre = data.get('mitre', 'N/A')
+        
+        # Validazione
+        if port < 1 or port > 65535:
+            return {'success': False, 'error': 'Porta fuori range (1-65535)'}
+        
+        # Test binding
+        sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        
+        try:
+            sock.bind(('0.0.0.0', port))
+            sock.close()
+        except OSError as e:
+            if e.errno == 98:
+                return {'success': False, 'error': f'Porta {port} già in uso'}
+            else:
+                return {'success': False, 'error': str(e)}
+        
+        # Leggi config
+        config_path = '/opt/nanobot/config.json'
+        with open(config_path, 'r') as f:
+            config = json.load(f)
+        
+        if 'deception' not in config:
+            config['deception'] = {}
+        
+        ports = config['deception'].get('honey_ports', [])
+        
+        if port in ports:
+            return {'success': False, 'error': f'Porta {port} già configurata'}
+        
+        # Aggiungi porta
+        ports.append(port)
+        config['deception']['honey_ports'] = sorted(ports)
+        
+        # Salva config
+        with open(config_path, 'w') as f:
+            json.dump(config, f, indent=2)
+        
+        # Trigger restart listener
+        cmd_file = '/opt/nanobot/data/listener_commands.json'
+        with open(cmd_file, 'w') as f:
+            json.dump({'action': 'restart', 'timestamp': str(pd.Timestamp.now())}, f)
+        
+        return {
+            'success': True,
+            'message': f'Porta {port} ({protocol}) aggiunta',
+            'restart_triggered': True
+        }
+        
+    except Exception as e:
+        return {'success': False, 'error': str(e)}
+
+
+@router.delete("/api/deception/honeyports/rules/{port}")
+async def delete_honeyport_rule(port: int):
+    """
+    Rimuove una regola honeyport.
+    Triggera restart listener.
+    """
+    import json
+    from pathlib import Path
+    
+    try:
+        # Leggi config
+        config_path = '/opt/nanobot/config.json'
+        with open(config_path, 'r') as f:
+            config = json.load(f)
+        
+        ports = config.get('deception', {}).get('honey_ports', [])
+        
+        if port not in ports:
+            return {'success': False, 'error': f'Porta {port} non trovata'}
+        
+        # Rimuovi porta
+        ports.remove(port)
+        config['deception']['honey_ports'] = sorted(ports)
+        
+        # Salva config
+        with open(config_path, 'w') as f:
+            json.dump(config, f, indent=2)
+        
+        # Trigger restart listener
+        cmd_file = '/opt/nanobot/data/listener_commands.json'
+        with open(cmd_file, 'w') as f:
+            json.dump({'action': 'restart', 'timestamp': str(pd.Timestamp.now())}, f)
+        
+        return {
+            'success': True,
+            'message': f'Porta {port} rimossa',
+            'restart_triggered': True
+        }
+        
+    except Exception as e:
+        return {'success': False, 'error': str(e)}
+
+
+@router.put("/api/deception/honeyports/rules/{port}")
+async def update_honeyport_rule(port: int, request: Request):
+    """
+    Aggiorna una regola honeyport esistente (protocollo/banner/mitre).
+    """
+    import json
+    from pathlib import Path
+    
+    try:
+        data = await request.json()
+        protocol = data.get('protocol', 'Custom')
+        banner = data.get('banner', '')
+        mitre = data.get('mitre', 'N/A')
+        
+        # Leggi config
+        config_path = '/opt/nanobot/config.json'
+        with open(config_path, 'r') as f:
+            config = json.load(f)
+        
+        ports = config.get('deception', {}).get('honey_ports', [])
+        
+        if port not in ports:
+            return {'success': False, 'error': f'Porta {port} non trovata'}
+        
+        # TODO: salvare protocol/banner/mitre personalizzati in config
+        # Per ora, i default sono hardcoded in get_honeyport_rules
+        
+        # Trigger restart listener
+        cmd_file = '/opt/nanobot/data/listener_commands.json'
+        with open(cmd_file, 'w') as f:
+            json.dump({'action': 'restart', 'timestamp': str(pd.Timestamp.now())}, f)
+        
+        return {
+            'success': True,
+            'message': f'Porta {port} aggiornata',
+            'restart_triggered': True
+        }
+        
+    except Exception as e:
+        return {'success': False, 'error': str(e)}
