@@ -1676,8 +1676,10 @@ async def get_geo_stats():
     
     for ip in all_ips:
         if ip in cache:
-            # Usa cache
-            locations.append(cache[ip])
+            # Usa cache (normalizza aggiungendo 'ip' se mancante)
+            cached_loc = cache[ip].copy()
+            cached_loc['ip'] = ip
+            locations.append(cached_loc)
         else:
             # Chiama API esterna (ip-api.com, free, no key)
             try:
