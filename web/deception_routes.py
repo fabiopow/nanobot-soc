@@ -2457,3 +2457,215 @@ async def get_ip_reputation_batch(request: Request):
         return {'error': str(e)}
 
 
+
+
+# ============================================================
+# FASE 12: Attack Correlation Graph API
+# ============================================================
+@router.get("/api/deception/correlation-graph")
+async def get_correlation_graph():
+    """
+    Ritorna dati per force-directed graph:
+    - Nodi: IP (attaccanti), MITRE (tecniche), Country (paesi)
+    - Edges: relazioni tra entità
+    """
+    import sqlite3
+    import json
+    from pathlib import Path
+    
+    nodes = []
+    edges = []
+    ip_nodes = {}
+    mitre_nodes = {}
+    country_nodes = {}
+    
+    # Carica reputation cache per colori
+    rep_cache = {}
+    try:
+        with open('/opt/nanobot/data/ip_reputation_cache.json', 'r') as f:
+            rep_cache = json.load(f)
+    except:
+        pass
+    
+    # Carica geo cache per paesi
+    geo_cache = {}
+    try:
+        with open('/opt/nanobot/data/geo_cache.json', 'r') as f:
+            geo_cache = json.load(f)
+    except:
+        pass
+    
+    conn = sqlite3.connect('/opt/nanobot/data/canary_tokens.db')
+    cursor = conn.cursor()
+    
+    # ===== 1. NODI IP (attaccanti) =====
+    cursor.execute('''
+        SELECT source_ip, COUNT(*) as count, 
+               GROUP_CONCAT(DISTINCT mitre_technique) as techniques,
+               GROUP_CONCAT(DISTINCT dest_port) as ports
+        FROM honeyport_hits 
+        WHERE source_ip != '127.0.0.1'
+        GROUP BY source_ip
+    ''')
+    
+    for row in cursor.fetchall():
+        ip, count, techniques, ports = row
+        techniques_list = techniques.split(',') if techniques else []
+        ports_list = ports.split(',') if ports else []
+        
+        # Threat level da reputation cache
+        rep = rep_cache.get(ip, {})
+        threat_level = rep.get('level', 'unknown')
+        threat_score = rep.get('score', 0)
+        color = rep.get('color', '#6b7280')
+        icon = rep.get('icon', '⚪')
+        
+        # Paese da geo cache
+        geo = geo_cache.get(ip, {})
+        country = geo.get('country', 'Unknown')
+        country_code = geo.get('countryCode', 'XX')
+        
+        node_id = f'ip_{ip}'
+        nodes.append({
+            'id': node_id,
+            'type': 'ip',
+            'label': ip,
+            'count': count,
+            'techniques': techniques_list,
+            'ports': ports_list,
+            'threat_level': threat_level,
+            'threat_score': threat_score,
+            'color': color,
+            'icon': icon,
+            'country': country,
+            'country_code': country_code,
+            'radius': max(8, min(20, 8 + count * 2))
+        })
+        ip_nodes[ip] = node_id
+        
+        # Edge IP → Country
+        if country != 'Unknown':
+            if country not in country_nodes:
+                country_nodes[country] = f'country_{country_code}'
+                nodes.append({
+                    'id': country_nodes[country],
+                    'type': 'country',
+                    'label': country,
+                    'country_code': country_code,
+                    'count': 0,
+                    'radius': 12
+                })
+            
+            edges.append({
+                'source': node_id,
+                'target': country_nodes[country],
+                'type': 'located_in',
+                'weight': count
+            })
+            
+            country_nodes_count = country_nodes.get(country + '_count', 0)
+            country_nodes[country + '_count'] = country_nodes_count + count
+    
+    # Aggiorna count paesi
+    for country, node_id in country_nodes.items():
+        if country.endswith('_count'):
+            continue
+        count_key = country + '_count'
+        if count_key in country_nodes:
+            for node in nodes:
+                if node['id'] == node_id:
+                    node['count'] = country_nodes[count_key]
+                    break
+    
+    # ===== 2. NODI MITRE (tecniche) =====
+    cursor.execute('''
+        SELECT mitre_technique, COUNT(*) as count,
+               COUNT(DISTINCT source_ip) as unique_ips
+        FROM honeyport_hits 
+        WHERE mitre_technique IS NOT NULL AND source_ip != '127.0.0.1'
+        GROUP BY mitre_technique
+    ''')
+    
+    for row in cursor.fetchall():
+        technique, count, unique_ips = row
+        
+        node_id = f'mitre_{technique}'
+        nodes.append({
+            'id': node_id,
+            'type': 'mitre',
+            'label': technique,
+            'count': count,
+            'unique_ips': unique_ips,
+            'radius': max(10, min(25, 10 + unique_ips * 3))
+        })
+        mitre_nodes[technique] = node_id
+    
+    # ===== 3. EDGES IP → MITRE =====
+    cursor.execute('''
+        SELECT source_ip, mitre_technique, COUNT(*) as count
+        FROM honeyport_hits 
+        WHERE source_ip != '127.0.0.1' AND mitre_technique IS NOT NULL
+        GROUP BY source_ip, mitre_technique
+    ''')
+    
+    for row in cursor.fetchall():
+        ip, technique, count = row
+        if ip in ip_nodes and technique in mitre_nodes:
+            edges.append({
+                'source': ip_nodes[ip],
+                'target': mitre_nodes[technique],
+                'type': 'uses_technique',
+                'weight': count
+            })
+    
+    # ===== 4. Canary hits (aggiungi IP anche se senza MITRE) =====
+    cursor.execute('''
+        SELECT ch.src_ip, COUNT(*) as count, ct.type as token_type
+        FROM canary_hits ch
+        LEFT JOIN canary_tokens ct ON ch.token_id = ct.id
+        WHERE ch.src_ip != '127.0.0.1'
+        GROUP BY ch.src_ip
+    ''')
+    
+    for row in cursor.fetchall():
+        ip, count, token_type = row
+        if ip not in ip_nodes:
+            rep = rep_cache.get(ip, {})
+            geo = geo_cache.get(ip, {})
+            
+            node_id = f'ip_{ip}'
+            nodes.append({
+                'id': node_id,
+                'type': 'ip',
+                'label': ip,
+                'count': count,
+                'techniques': [],
+                'ports': [],
+                'threat_level': rep.get('level', 'unknown'),
+                'threat_score': rep.get('score', 0),
+                'color': rep.get('color', '#6b7280'),
+                'icon': rep.get('icon', '⚪'),
+                'country': geo.get('country', 'Unknown'),
+                'country_code': geo.get('countryCode', 'XX'),
+                'radius': max(8, min(20, 8 + count * 2))
+            })
+            ip_nodes[ip] = node_id
+    
+    conn.close()
+    
+    # Stats
+    ip_count = sum(1 for n in nodes if n['type'] == 'ip')
+    mitre_count = sum(1 for n in nodes if n['type'] == 'mitre')
+    country_count = sum(1 for n in nodes if n['type'] == 'country')
+    
+    return {
+        'nodes': nodes,
+        'edges': edges,
+        'stats': {
+            'total_nodes': len(nodes),
+            'ip_nodes': ip_count,
+            'mitre_nodes': mitre_count,
+            'country_nodes': country_count,
+            'total_edges': len(edges)
+        }
+    }

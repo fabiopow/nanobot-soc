@@ -2711,6 +2711,31 @@ setTimeout(() => {
     </div>
 </div>
 
+
+<!-- FASE 12: Attack Correlation Graph -->
+<div id="correlation-graph-section" style="background: #1a1a1a; border: 1px solid #333; border-radius: 8px; margin: 20px 0; overflow: hidden;">
+    <div style="background: linear-gradient(135deg, #1f2937, #374151); padding: 15px 20px; border-bottom: 1px solid #333; display: flex; justify-content: space-between; align-items: center;">
+        <h3 style="color: #e5e7eb; margin: 0; font-size: 1.2em;">🕸️ Attack Correlation Graph</h3>
+        <div style="display:flex; gap:16px; align-items:center;">
+            <span style="color: #9ca3af; font-size: 0.9em;">
+                <span id="correlation-total-nodes">0</span> nodi | 
+                <span id="correlation-total-edges">0</span> connessioni |
+                🌐 <span id="correlation-ip-count">0</span> IP
+            </span>
+            <button onclick="loadCorrelationGraph()" style="background:#3b82f6; color:white; border:none; padding:6px 12px; border-radius:4px; cursor:pointer; font-size:0.85em;">🔄 Refresh</button>
+        </div>
+    </div>
+    <div id="correlation-graph-container" style="padding: 20px; min-height: 500px; position: relative;">
+        <div style="text-align: center; color: #9ca3af; padding: 40px;">⏳ Caricamento grafo...</div>
+    </div>
+    <div style="padding: 12px 20px; background: #0a0a0a; border-top: 1px solid #333; display: flex; gap: 20px; flex-wrap: wrap; font-size: 0.85em;">
+        <div style="display:flex; align-items:center; gap:6px;"><span style="width:12px; height:12px; border-radius:50%; background:#ef4444; display:inline-block;"></span> <span style="color:#9ca3af;">IP (threat level)</span></div>
+        <div style="display:flex; align-items:center; gap:6px;"><span style="width:12px; height:12px; background:#3b82f6; display:inline-block;"></span> <span style="color:#9ca3af;">MITRE Technique</span></div>
+        <div style="display:flex; align-items:center; gap:6px;"><span style="width:12px; height:12px; background:#10b981; display:inline-block; transform:rotate(45deg);"></span> <span style="color:#9ca3af;">Country</span></div>
+        <div style="margin-left:auto; color:#6b7280;">💡 Click su IP per dettagli • Click su MITRE per drill-down • Drag per muovere • Scroll per zoom</div>
+    </div>
+</div>
+
 <!-- FASE 9: MITRE Techniques Drill-Down -->
 <div id="mitre-techniques-section" style="background: #1a1a1a; border: 1px solid #333; border-radius: 8px; margin: 20px 0; overflow: hidden;">
     <div style="background: linear-gradient(135deg, #1f2937, #374151); padding: 15px 20px; border-bottom: 1px solid #333; display: flex; justify-content: space-between; align-items: center;">
@@ -2882,10 +2907,13 @@ async function savePolicyOverride() {
 <script src="/static/js/honeyports_fase5.js"></script>
 <script src="/static/js/honeyports_fase6.js"></script>
         <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://d3js.org/d3.v7.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 <script src="/static/js/honeyports_fase7.js"></script>
 <script src="/static/js/honeyports_fase9.js"></script>
 <script src="/static/js/honeyports_fase10.js"></script>
+<script src="/static/js/honeyports_fase12.js"></script>
+
 
 
 
