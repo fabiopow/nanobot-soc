@@ -31,7 +31,7 @@ function initHoneyportsSSE() {
     };
 
     honeyportsSSE.onerror = function(error) {
-        console.warn('[FASE 4] SSE error:', error);
+        console.log('[FASE 4] SSE disconnesso, riconnessione in 5s');
         // Reconnect dopo 5 secondi
         setTimeout(initHoneyportsSSE, 5000);
     };

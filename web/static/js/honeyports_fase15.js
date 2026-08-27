@@ -203,3 +203,5 @@ function showExportToast(message) {
 }
 
 console.log('[FASE 15] Export Graph caricato');
+
+window.showExportToast = showExportToast;

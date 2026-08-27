@@ -43,7 +43,7 @@ function initCorrelationSSE() {
     };
     
     correlationSSE.onerror = function(error) {
-        console.warn('[FASE 13] SSE error, riconnessione in 5s:', error);
+        console.log('[FASE 13] SSE disconnesso, riconnessione in 5s');
         setTimeout(initCorrelationSSE, 5000);
     };
 }

@@ -2772,3 +2772,174 @@ async def simulate_random_hit():
     except Exception as e:
         traceback.print_exc()
         return {'success': False, 'error': str(e)}
+
+
+# ============================================================
+# FASE 16: Cluster Detection API
+# ============================================================
+@router.get("/api/deception/correlation-clusters")
+async def get_correlation_clusters():
+    """
+    Calcola cluster di IP con pattern simili usando DBSCAN.
+    """
+    import sqlite3
+    import json
+    import math
+    import numpy as np
+    from pathlib import Path
+    from sklearn.cluster import DBSCAN
+    from sklearn.preprocessing import StandardScaler
+    
+    try:
+        conn = sqlite3.connect('/opt/nanobot/data/canary_tokens.db')
+        cur = conn.cursor()
+        
+        sql = "SELECT source_ip, COUNT(*) as hit_count, GROUP_CONCAT(DISTINCT mitre_technique) as techniques, GROUP_CONCAT(DISTINCT dest_port) as ports, GROUP_CONCAT(DISTINCT protocol) as protocols FROM honeyport_hits WHERE source_ip != '127.0.0.1' GROUP BY source_ip"
+        cur.execute(sql)
+        
+        ip_data = {}
+        for row in cur.fetchall():
+            ip, count, techniques, ports, protocols = row
+            tech_set = set(techniques.split(',')) if techniques else set()
+            port_set = set(ports.split(',')) if ports else set()
+            proto_set = set(protocols.split(',')) if protocols else set()
+            ip_data[ip] = {
+                'ip': ip,
+                'hit_count': count,
+                'techniques': tech_set,
+                'ports': port_set,
+                'protocols': proto_set
+            }
+        
+        conn.close()
+        
+        if len(ip_data) < 2:
+            return {
+                'success': True,
+                'clusters': [],
+                'noise': list(ip_data.keys()),
+                'total_ips': len(ip_data),
+                'total_clusters': 0,
+                'noise_count': len(ip_data),
+                'message': 'Troppi pochi IP per clustering (min 2)'
+            }
+        
+        rep_cache = {}
+        try:
+            with open('/opt/nanobot/data/ip_reputation_cache.json', 'r') as f:
+                rep_cache = json.load(f)
+        except:
+            pass
+        
+        geo_cache = {}
+        try:
+            with open('/opt/nanobot/data/geo_cache.json', 'r') as f:
+                geo_cache = json.load(f)
+        except:
+            pass
+        
+        ips = list(ip_data.keys())
+        
+        all_techniques = set()
+        for data in ip_data.values():
+            all_techniques.update(data['techniques'])
+        all_techniques = sorted(list(all_techniques))
+        
+        all_countries = set()
+        for ip in ips:
+            geo = geo_cache.get(ip, {})
+            all_countries.add(geo.get('country', 'Unknown'))
+        all_countries = sorted(list(all_countries))
+        
+        features = []
+        for ip in ips:
+            data = ip_data[ip]
+            rep = rep_cache.get(ip, {})
+            geo = geo_cache.get(ip, {})
+            
+            fv = []
+            fv.append(rep.get('score', 0) / 100.0)
+            fv.append(math.log1p(data['hit_count']) / 5.0)
+            fv.append(len(data['techniques']) / max(1, len(all_techniques)))
+            fv.append(min(len(data['ports']) / 10.0, 1.0))
+            
+            for tech in all_techniques[:5]:
+                fv.append(1.0 if tech in data['techniques'] else 0.0)
+            
+            country = geo.get('country', 'Unknown')
+            for c in all_countries[:5]:
+                fv.append(1.0 if c == country else 0.0)
+            
+            features.append(fv)
+        
+        X = np.array(features)
+        scaler = StandardScaler()
+        X_scaled = scaler.fit_transform(X)
+        
+        dbscan = DBSCAN(eps=1.8, min_samples=2, metric='euclidean')
+        cluster_labels = dbscan.fit_predict(X_scaled)
+        
+        clusters = {}
+        noise = []
+        
+        for i, ip in enumerate(ips):
+            label = int(cluster_labels[i])
+            
+            if label == -1:
+                noise.append(ip)
+            else:
+                if label not in clusters:
+                    clusters[label] = {
+                        'id': label,
+                        'name': 'Cluster ' + str(label + 1),
+                        'ips': [],
+                        'threat_scores': [],
+                        'techniques': set(),
+                        'countries': set(),
+                        'country_codes': {},
+                        'total_hits': 0
+                    }
+                
+                rep = rep_cache.get(ip, {})
+                geo = geo_cache.get(ip, {})
+                
+                clusters[label]['ips'].append(ip)
+                clusters[label]['threat_scores'].append(rep.get('score', 0))
+                clusters[label]['techniques'].update(ip_data[ip]['techniques'])
+                clusters[label]['countries'].add(geo.get('country', 'Unknown'))
+                clusters[label]['country_codes'][geo.get('country', 'Unknown')] = geo.get('countryCode', 'XX')
+                clusters[label]['total_hits'] += ip_data[ip]['hit_count']
+        
+        for cluster in clusters.values():
+            cluster['techniques'] = sorted(list(cluster['techniques']))
+            cluster['countries'] = sorted(list(cluster['countries']))
+            cluster['country_codes'] = dict(cluster['country_codes'])
+            scores = cluster['threat_scores']
+            cluster['avg_threat'] = round(sum(scores) / len(scores), 1) if scores else 0
+            cluster['size'] = len(cluster['ips'])
+            del cluster['threat_scores']
+        
+        sorted_clusters = sorted(clusters.values(), key=lambda x: x['size'], reverse=True)
+        
+        cluster_colors = ['#ef4444', '#f97316', '#f59e0b', '#10b981', '#3b82f6', '#8b5cf6', '#ec4899']
+        for i, cluster in enumerate(sorted_clusters):
+            cluster['color'] = cluster_colors[i % len(cluster_colors)]
+        
+        return {
+            'success': True,
+            'clusters': sorted_clusters,
+            'noise': noise,
+            'total_ips': len(ips),
+            'total_clusters': len(sorted_clusters),
+            'noise_count': len(noise),
+            'algorithm': 'DBSCAN',
+            'parameters': {'eps': 1.5, 'min_samples': 2}
+        }
+        
+    except Exception as e:
+        import traceback
+        return {
+            'success': False,
+            'error': str(e),
+            'traceback': traceback.format_exc()
+        }
