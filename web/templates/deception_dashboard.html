@@ -2724,6 +2724,10 @@ setTimeout(() => {
             </span>
             <button onclick="loadCorrelationGraph()" style="background:#3b82f6; color:white; border:none; padding:6px 12px; border-radius:4px; cursor:pointer; font-size:0.85em;">🔄 Refresh</button>
             <button onclick="simulateRandomHit()" style="background:#10b981; color:white; border:none; padding:6px 12px; border-radius:4px; cursor:pointer; font-size:0.85em;">🎲 Simulate Hit</button>
+            <span style="color:#6b7280; margin:0 8px;">|</span>
+            <button onclick="exportGraphPNG()" style="background:#6366f1; color:white; border:none; padding:6px 12px; border-radius:4px; cursor:pointer; font-size:0.85em;" title="Esporta come immagine PNG">📸 PNG</button>
+            <button onclick="exportGraphSVG()" style="background:#8b5cf6; color:white; border:none; padding:6px 12px; border-radius:4px; cursor:pointer; font-size:0.85em;" title="Esporta come SVG vettoriale">📄 SVG</button>
+            <button onclick="exportGraphJSON()" style="background:#ec4899; color:white; border:none; padding:6px 12px; border-radius:4px; cursor:pointer; font-size:0.85em;" title="Esporta dati grezzi JSON">📊 JSON</button>
         </div>
     </div>
     <div id="correlation-graph-container" style="padding: 20px; min-height: 500px; position: relative;">
@@ -2935,6 +2939,8 @@ async function savePolicyOverride() {
 <script src="/static/js/honeyports_fase6.js"></script>
         <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://d3js.org/d3.v7.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 <script src="/static/js/honeyports_fase7.js"></script>
 <script src="/static/js/honeyports_fase9.js"></script>
@@ -2942,6 +2948,8 @@ async function savePolicyOverride() {
 <script src="/static/js/honeyports_fase12.js"></script>
 <script src="/static/js/honeyports_fase13.js"></script>
 <script src="/static/js/honeyports_fase14.js"></script>
+<script src="/static/js/honeyports_fase15.js"></script>
+
 
 
 
