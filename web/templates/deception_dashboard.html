@@ -1586,13 +1586,27 @@ function showCorrelationModal(data) {
                         var ts = e.timestamp ? e.timestamp.substring(11, 19) : "";
                         var pivot = e.auto_pivot ? '<span style="color:#f85149;font-weight:bold;">PIVOT</span>' : "-";
                         html += '<tr><td style="padding:6px 8px;font-size:0.85em;">' + ts + '</td>' +
-                            '<td style="padding:6px 8px;"><code style="color:#00d4ff;">' + e.source_ip + '</code></td>' +
+                            '<td style="padding:6px 8px;"><code style="color:#00d4ff;">' + e.source_ip + '</code> <span class="rep-badge" data-ip="' + e.source_ip + '"></span></td>' +
                             '<td style="padding:6px 8px;text-align:center;">:' + e.dest_port + '</td>' +
                             '<td style="padding:6px 8px;text-align:center;">' + (e.protocol || "-") + '</td>' +
                             '<td style="padding:6px 8px;text-align:center;"><span style="background:rgba(59,130,246,0.2);padding:2px 6px;border-radius:4px;font-size:0.75em;">' + (e.mitre_technique || "-") + '</span></td>' +
                             '<td style="padding:6px 8px;text-align:center;">' + pivot + '</td></tr>';
                     });
                     tbody.innerHTML = html;
+                    
+                    // FASE 11: Riempi badge reputation per ogni IP
+                    const badges = tbody.querySelectorAll('.rep-badge');
+                    badges.forEach(function(badge) {
+                        const ip = badge.getAttribute('data-ip');
+                        if (ip && typeof getReputationBadge === 'function') {
+                            getReputationBadge(ip, function(rep) {
+                                if (rep) {
+                                    badge.innerHTML = renderReputationBadge(rep);
+                                }
+                            });
+                        }
+                    });
+                    
                     var totalEl = document.getElementById("honey-total-hits");
                     var uniqueEl = document.getElementById("honey-unique-ips");
                     if (totalEl) totalEl.textContent = data.total || 0;
@@ -1616,11 +1630,24 @@ function showCorrelationModal(data) {
         tbody.innerHTML = allHits.slice().map(hit => `
             <tr>
                 <td>${hit.timestamp}</td>
-                <td><code style="color: #f85149;">${hit.ip}</code></td>
+                <td><code style="color: #f85149;">${hit.ip}</code> <span class="rep-badge" data-ip="${hit.ip}"></span></td>
                 <td>${hit.port}</td>
                 <td>-</td>
             </tr>
         `).join('');
+        
+        // FASE 11: Riempi badge reputation per ogni IP
+        const badges = tbody.querySelectorAll('.rep-badge');
+        badges.forEach(function(badge) {
+            const ip = badge.getAttribute('data-ip');
+            if (ip && typeof getReputationBadge === 'function') {
+                getReputationBadge(ip, function(rep) {
+                    if (rep) {
+                        badge.innerHTML = renderReputationBadge(rep);
+                    }
+                });
+            }
+        });
     }
 
     async function addHoneyPort() {
@@ -2848,6 +2875,7 @@ async function savePolicyOverride() {
 </script>
 
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<script src="/static/js/ip_reputation.js"></script>
 <script src="/static/js/honeyports_fase2.js"></script>
 <script src="/static/js/honeyports_fase4.js"></script>
 <script src="/static/js/honeyports_fase3.js"></script>

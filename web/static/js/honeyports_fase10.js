@@ -381,3 +381,4 @@ function toggleRule(port, currentStatus) {
         }
     });
 }
+

@@ -69,7 +69,7 @@ function renderMitreTimeline(data) {
         html += '<div style="color:#6b7280; font-size:0.75em; margin-bottom:4px;">🌐 IP Coinvolti</div>';
         html += '<div style="display:flex; flex-wrap:wrap; gap:6px;">';
         data.unique_ips_list.forEach(function(ip) {
-            html += '<span style="background:rgba(139,92,246,0.2); color:#a78bfa; padding:2px 8px; border-radius:4px; font-size:0.75em; font-family:monospace;">' + ip + '</span>';
+            html += '<span style="background:rgba(139,92,246,0.2); color:#a78bfa; padding:2px 8px; border-radius:4px; font-size:0.75em; font-family:monospace;">' + ip + '</span> <span id="mitre-rep-' + ip.replace(/\./g, '-') + '"></span>';
         });
         html += '</div></div>';
     }
@@ -144,6 +144,18 @@ function renderMitreTimeline(data) {
     
     // Renderizza grafico Chart.js
     renderMitreChart(data.daily_stats);
+    
+    // FASE 11: Enrich IP reputation
+    if (data.unique_ips_list) {
+        data.unique_ips_list.forEach(function(ip) {
+            getReputationBadge(ip, function(rep) {
+                if (rep) {
+                    var el = document.getElementById('mitre-rep-' + ip.replace(/\./g, '-'));
+                    if (el) el.innerHTML = renderReputationBadge(rep);
+                }
+            });
+        });
+    }
 }
 
 function renderMitreChart(dailyStats) {

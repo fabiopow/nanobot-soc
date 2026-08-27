@@ -2352,3 +2352,108 @@ async def update_honeyport_rule(port: int, request: Request):
         
     except Exception as e:
         return {'success': False, 'error': str(e)}
+
+
+# ============================================================
+# FASE 11: IP Reputation API
+# ============================================================
+
+@router.get("/api/deception/ip-reputation/stats")
+async def get_ip_reputation_stats():
+    """Stats globali su reputazioni calcolate"""
+    try:
+        import sys
+        sys.path.insert(0, '/opt/nanobot')
+        from modules.ip_reputation import load_cache
+        
+        cache = load_cache()
+        
+        if not cache:
+            return {
+                'total_cached': 0,
+                'by_level': {},
+                'top_threats': [],
+                'avg_score': 0
+            }
+        
+        # Raggruppa per level
+        by_level = {}
+        for ip, data in cache.items():
+            level = data.get('level', 'unknown')
+            by_level[level] = by_level.get(level, 0) + 1
+        
+        # Top threats (score più alto)
+        sorted_ips = sorted(cache.items(), key=lambda x: x[1].get('score', 0), reverse=True)
+        top_threats = [{'ip': ip, **data} for ip, data in sorted_ips[:10]]
+        
+        # Score medio
+        scores = [d.get('score', 0) for d in cache.values()]
+        avg_score = round(sum(scores) / len(scores), 1) if scores else 0
+        
+        # Tor + Cloud count
+        tor_count = sum(1 for d in cache.values() if d.get('is_tor'))
+        cloud_count = sum(1 for d in cache.values() if d.get('is_cloud'))
+        
+        return {
+            'total_cached': len(cache),
+            'by_level': by_level,
+            'top_threats': top_threats,
+            'avg_score': avg_score,
+            'tor_exit_nodes': tor_count,
+            'cloud_providers': cloud_count
+        }
+    except Exception as e:
+        return {'error': str(e)}
+
+
+@router.get("/api/deception/ip-reputation/{ip}")
+async def get_ip_reputation(ip: str):
+    """Ritorna reputation per IP specifico"""
+    try:
+        import sys
+        sys.path.insert(0, '/opt/nanobot')
+        from modules.ip_reputation import get_reputation
+        
+        result = get_reputation(ip)
+        return result
+    except Exception as e:
+        return {'error': str(e), 'ip': ip}
+
+
+@router.post("/api/deception/ip-reputation/batch")
+async def get_ip_reputation_batch(request: Request):
+    """Ritorna reputation per lista IP (batch)"""
+    try:
+        import sys
+        sys.path.insert(0, '/opt/nanobot')
+        from modules.ip_reputation import batch_reputation
+        
+        data = await request.json()
+        ip_list = data.get('ips', [])
+        
+        if not ip_list:
+            return {'error': 'Lista IP vuota'}
+        
+        # Limita a 50 IP per richiesta
+        if len(ip_list) > 50:
+            ip_list = ip_list[:50]
+        
+        results = batch_reputation(ip_list)
+        
+        # Aggiungi stats aggregate
+        scores = [r['score'] for r in results.values()]
+        critical_count = sum(1 for r in results.values() if r['level'] == 'critical')
+        high_count = sum(1 for r in results.values() if r['level'] == 'high')
+        
+        return {
+            'results': results,
+            'total': len(results),
+            'avg_score': round(sum(scores) / len(scores), 1) if scores else 0,
+            'max_score': max(scores) if scores else 0,
+            'critical_count': critical_count,
+            'high_count': high_count
+        }
+    except Exception as e:
+        return {'error': str(e)}
+
+

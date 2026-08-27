@@ -87,7 +87,7 @@ function prependHitToTable(hit) {
     row.style.cssText = 'border-bottom: 1px solid #30363d; background: rgba(248, 81, 73, 0.1);';
     row.innerHTML = `
         <td style="padding:6px 8px;font-size:0.85em;">${ts}</td>
-        <td style="padding:6px 8px;"><code style="color:#00d4ff;">${hit.source_ip}</code></td>
+        <td style="padding:6px 8px;"><code style="color:#00d4ff;">${hit.source_ip}</code> <span id="rep-badge-${hit.id}" style="display:inline-block;"></span></td>
         <td style="padding:6px 8px;text-align:center;">:${hit.dest_port}</td>
         <td style="padding:6px 8px;text-align:center;">${hit.protocol || '-'}</td>
         <td style="padding:6px 8px;text-align:center;"><span data-mitre-technique="${hit.mitre_technique}" style="background:rgba(59,130,246,0.2);padding:2px 6px;border-radius:4px;font-size:0.75em;cursor:pointer;transition:all 0.2s;" onclick="event.stopPropagation();openMitreDrilldown(this.getAttribute('data-mitre-technique'))">${hit.mitre_technique || '-'}</span></td>
@@ -96,6 +96,18 @@ function prependHitToTable(hit) {
 
     // Inserisci in cima alla tabella
     tbody.insertBefore(row, tbody.firstChild);
+
+    // FASE 11: Riempi il badge reputation per il nuovo hit
+    setTimeout(() => {
+        const badgeEl = row.querySelector('[id^="rep-badge-"]');
+        if (badgeEl && hit.source_ip) {
+            getReputationBadge(hit.source_ip, function(rep) {
+                if (rep) {
+                    badgeEl.innerHTML = renderReputationBadge(rep);
+                }
+            });
+        }
+    }, 100);
 
     // Rimuovi lo stile highlight dopo 3 secondi
     setTimeout(() => {

@@ -95,9 +95,26 @@ function createPopupContent(loc) {
     var html = '<div style="min-width: 200px;">';
     html += '<div style="font-weight: 600; color: #3b82f6; margin-bottom: 8px;">';
     html += getFlagEmoji(loc.countryCode) + ' ' + loc.country + '</div>';
-    html += '<div style="margin-bottom: 6px;"><strong>IP:</strong> <code>' + loc.ip + '</code></div>';
+    html += '<div style="margin-bottom: 6px;"><strong>IP:</strong> <code>' + loc.ip + '</code> <span id="geo-rep-' + loc.ip + '"></span></div>';
     html += '<div style="margin-bottom: 6px;"><strong>Città:</strong> ' + loc.city + ', ' + loc.region + '</div>';
     html += '<div style="margin-bottom: 6px;"><strong>ISP:</strong> ' + loc.isp + '</div>';
+    
+    // FASE 11: Aggiungi threat score
+    getReputationBadge(loc.ip, function(rep) {
+        if (rep) {
+            var repEl = document.getElementById('geo-rep-' + loc.ip);
+            if (repEl) repEl.innerHTML = renderReputationBadge(rep);
+            
+            if (rep.reasons && rep.reasons.length > 0 && rep.score > 0) {
+                var reasonsEl = document.getElementById('geo-reasons-' + loc.ip);
+                if (reasonsEl) {
+                    reasonsEl.innerHTML = '<div style="margin-top:8px; padding-top:8px; border-top:1px solid #374151;"><strong>⚠️ Threat Intel:</strong><br><small style="color:#9ca3af;">' + rep.reasons.join('<br>') + '</small></div>';
+                }
+            }
+        }
+    });
+    
+    html += '<div id="geo-reasons-' + loc.ip + '"></div>';
     html += '</div>';
     return html;
 }
