@@ -2669,3 +2669,106 @@ async def get_correlation_graph():
             'total_edges': len(edges)
         }
     }
+
+
+# ============================================================
+# ============================================================
+
+# ============================================================
+# FASE 13: Simulate Hit (per test real-time graph)
+# ============================================================
+@router.post("/api/deception/honeyports/simulate-hit")
+async def simulate_hit(request: Request):
+    """Simula un hit honeypot da IP specifico per test real-time."""
+    import sqlite3
+    from datetime import datetime
+    import traceback
+
+    try:
+        data = await request.json()
+        ip = data.get('ip', '1.2.3.4')
+        port = int(data.get('port', 22))
+        protocol = data.get('protocol', 'SSH')
+        mitre = data.get('mitre', 'T1021')
+
+        if not ip or ip == '127.0.0.1':
+            return {'success': False, 'error': 'IP deve essere diverso da 127.0.0.1'}
+
+        conn = sqlite3.connect('/opt/nanobot/data/canary_tokens.db')
+        cur = conn.cursor()
+
+        timestamp = datetime.now().isoformat()
+
+        cur.execute(
+            "INSERT INTO honeyport_hits "
+            "(timestamp, source_ip, source_port, dest_port, protocol, mitre_technique, auto_pivot_detected) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (timestamp, ip, 12345, port, protocol, mitre, 0)
+        )
+
+        hit_id = cur.lastrowid
+        conn.commit()
+        conn.close()
+
+        return {
+            'success': True,
+            'message': 'Hit simulato: ' + ip + ':' + str(port) + ' (' + protocol + ')',
+            'hit_id': hit_id,
+            'timestamp': timestamp
+        }
+
+    except Exception as e:
+        traceback.print_exc()
+        return {'success': False, 'error': str(e)}
+
+
+@router.post("/api/deception/honeyports/simulate-random")
+async def simulate_random_hit():
+    """Simula hit casuale da IP realistici per demo real-time graph."""
+    import sqlite3
+    import random
+    from datetime import datetime
+    import traceback
+
+    try:
+        test_ips = [
+            ('185.220.101.99', 'T1021', 22, 'SSH'),
+            ('192.168.1.100', 'T1505.003', 3306, 'MySQL'),
+            ('10.0.0.50', 'T1190', 8080, 'HTTP'),
+            ('172.16.0.25', 'T1021.001', 3389, 'RDP'),
+            ('203.0.113.42', 'T1021', 23, 'Telnet'),
+        ]
+
+        ip, mitre, port, protocol = random.choice(test_ips)
+
+        conn = sqlite3.connect('/opt/nanobot/data/canary_tokens.db')
+        cur = conn.cursor()
+
+        timestamp = datetime.now().isoformat()
+        source_port = random.randint(10000, 60000)
+
+        cur.execute(
+            "INSERT INTO honeyport_hits "
+            "(timestamp, source_ip, source_port, dest_port, protocol, mitre_technique, auto_pivot_detected) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (timestamp, ip, source_port, port, protocol, mitre, 0)
+        )
+
+        hit_id = cur.lastrowid
+        conn.commit()
+        conn.close()
+
+        return {
+            'success': True,
+            'message': 'Hit casuale: ' + ip + ':' + str(port) + ' (' + protocol + ')',
+            'hit_id': hit_id,
+            'ip': ip,
+            'port': port,
+            'protocol': protocol,
+            'mitre': mitre,
+            'timestamp': timestamp
+        }
+
+    except Exception as e:
+        traceback.print_exc()
+        return {'success': False, 'error': str(e)}
