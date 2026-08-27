@@ -2735,6 +2735,32 @@ setTimeout(() => {
         <div style="display:flex; align-items:center; gap:6px;"><span style="width:12px; height:12px; background:#10b981; display:inline-block; transform:rotate(45deg);"></span> <span style="color:#9ca3af;">Country</span></div>
         <div style="margin-left:auto; color:#6b7280;">💡 Click su IP per dettagli • Click su MITRE per drill-down • Drag per muovere • Scroll per zoom</div>
     </div>
+
+    <div id="graph-filters-bar" style="padding: 15px 20px; background: #0a0a0a; border-top: 1px solid #333; display: flex; gap: 12px; align-items: center; flex-wrap: wrap;">
+        <span style="color: #9ca3af; font-size: 0.9em; font-weight: 600;">🔍 Filtri:</span>
+        
+        <select id="filter-threat" onchange="updateFilter('threatLevel', this.value)" style="background: #1f2937; color: #e5e7eb; border: 1px solid #374151; padding: 6px 10px; border-radius: 4px; font-size: 0.85em; cursor: pointer;">
+            <option value="all">🎯 Tutti i threat level</option>
+            <option value="critical">🔴 Critical (75-100)</option>
+            <option value="high">🟠 High (50-74)</option>
+            <option value="medium">🟡 Medium (25-49)</option>
+            <option value="low">🟢 Low (1-24)</option>
+            <option value="clean">✅ Clean (0)</option>
+        </select>
+        
+        <select id="filter-country" onchange="updateFilter('country', this.value)" style="background: #1f2937; color: #e5e7eb; border: 1px solid #374151; padding: 6px 10px; border-radius: 4px; font-size: 0.85em; cursor: pointer;">
+            <option value="all">🌍 Tutti i paesi</option>
+        </select>
+        
+        <input type="text" id="filter-search" oninput="updateFilter('searchIP', this.value)" placeholder="Cerca IP..." style="background: #1f2937; color: #e5e7eb; border: 1px solid #374151; padding: 6px 10px; border-radius: 4px; font-size: 0.85em; width: 150px;">
+        
+        <button onclick="resetFilters()" style="background: #6b7280; color: white; border: none; padding: 6px 12px; border-radius: 4px; cursor: pointer; font-size: 0.85em;">🔄 Reset</button>
+        
+        <span id="filter-stats" style="margin-left: auto; color: #9ca3af; font-size: 0.85em;">
+            <span style="color:#10b981;">✅ Mostrando tutti i nodi</span>
+        </span>
+    </div>
+
 </div>
 
 <!-- FASE 9: MITRE Techniques Drill-Down -->
@@ -2915,6 +2941,8 @@ async function savePolicyOverride() {
 <script src="/static/js/honeyports_fase10.js"></script>
 <script src="/static/js/honeyports_fase12.js"></script>
 <script src="/static/js/honeyports_fase13.js"></script>
+<script src="/static/js/honeyports_fase14.js"></script>
+
 
 
 
