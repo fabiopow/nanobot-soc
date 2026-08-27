@@ -2943,3 +2943,112 @@ async def get_correlation_clusters():
             'error': str(e),
             'traceback': traceback.format_exc()
         }
+
+
+# ============================================================
+# FASE 17: SOAR API (Security Orchestration, Automation, Response)
+# ============================================================
+
+@router.get("/api/soar/status")
+async def get_soar_status():
+    """Ritorna stato SOAR"""
+    from modules.soar_engine import get_status
+    return get_status()
+
+
+@router.post("/api/soar/ban-ip")
+async def ban_ip_api(request: Request):
+    """Banna un IP manualmente"""
+    from modules.soar_engine import ban_ip
+    
+    data = await request.json()
+    ip = data.get('ip')
+    reason = data.get('reason', 'Ban manuale')
+    duration = data.get('duration_hours')
+    
+    if not ip:
+        return {'success': False, 'error': 'IP richiesto'}
+    
+    result = ban_ip(ip, reason, duration)
+    return result
+
+
+@router.post("/api/soar/unban-ip")
+async def unban_ip_api(request: Request):
+    """Rimuove ban da un IP"""
+    from modules.soar_engine import unban_ip
+    
+    data = await request.json()
+    ip = data.get('ip')
+    
+    if not ip:
+        return {'success': False, 'error': 'IP richiesto'}
+    
+    return unban_ip(ip)
+
+
+@router.post("/api/soar/whitelist-add")
+async def whitelist_add_api(request: Request):
+    """Aggiunge IP a whitelist"""
+    from modules.soar_engine import add_to_whitelist
+    
+    data = await request.json()
+    ip = data.get('ip')
+    reason = data.get('reason', '')
+    
+    if not ip:
+        return {'success': False, 'error': 'IP richiesto'}
+    
+    return add_to_whitelist(ip, reason)
+
+
+@router.post("/api/soar/whitelist-remove")
+async def whitelist_remove_api(request: Request):
+    """Rimuove IP da whitelist"""
+    from modules.soar_engine import remove_from_whitelist
+    
+    data = await request.json()
+    ip = data.get('ip')
+    
+    if not ip:
+        return {'success': False, 'error': 'IP richiesto'}
+    
+    return remove_from_whitelist(ip)
+
+
+@router.post("/api/soar/config")
+async def update_soar_config(request: Request):
+    """Aggiorna configurazione SOAR"""
+    from modules.soar_engine import load_config, save_config
+    
+    data = await request.json()
+    config = load_config()
+    
+    # Aggiorna solo campi presenti
+    for key in ['enabled', 'auto_ban_threshold', 'ban_duration_hours']:
+        if key in data:
+            config[key] = data[key]
+    
+    if 'notifications' in data:
+        config['notifications'].update(data['notifications'])
+    
+    save_config(config)
+    
+    return {'success': True, 'message': 'Configurazione aggiornata', 'config': config}
+
+
+@router.post("/api/soar/test-notification")
+async def test_notification(request: Request):
+    """Test notifica"""
+    from modules.soar_engine import send_notification
+    
+    data = await request.json()
+    channel = data.get('channel', 'telegram')
+    
+    send_notification(
+        '🧪 Test SOAR',
+        'Notifica di test da Nanobot SOAR',
+        {'test': True, 'channel': channel}
+    )
+    
+    return {'success': True, 'message': f'Notifica {channel} inviata'}
