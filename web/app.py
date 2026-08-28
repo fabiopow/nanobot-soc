@@ -4481,6 +4481,70 @@ async def download_reports_zip():
                 zip_file.write(filepath, filename)
     
     zip_buffer.seek(0)
+
+
+@app.get("/api/reports/{filename}/pdf")
+async def download_report_pdf(filename: str):
+    """Scarica il PDF di un report specifico (genera al volo se non esiste)"""
+    import os
+    from fastapi.responses import FileResponse
+    from modules.daily_report import generate_pdf_report
+    
+    reports_dir = "/opt/nanobot/data/reports"
+    
+    # Estrai timestamp dal filename HTML
+    # report_20260828_062841.html -> 20260828_062841
+    timestamp = filename.replace("report_", "").replace(".html", "")
+    pdf_filename = f"report_{timestamp}.pdf"
+    pdf_path = os.path.join(reports_dir, pdf_filename)
+    
+    # Se PDF non esiste, genera al volo
+    if not os.path.exists(pdf_path):
+        # Leggi HTML
+        html_path = os.path.join(reports_dir, filename)
+        if not os.path.exists(html_path):
+            return {"detail": "Report not found"}, 404
+        
+        # Genera PDF temporaneo
+        import tempfile
+        with tempfile.NamedTemporaryFile(suffix='.pdf', delete=False) as tmp:
+            tmp_path = tmp.name
+        
+        # Genera PDF dall'HTML
+        import pdfkit
+        with open(html_path, 'r', encoding='utf-8') as f:
+            html_content = f.read()
+        
+        options = {
+            'page-size': 'A4',
+            'margin-top': '15mm',
+            'margin-right': '15mm',
+            'margin-bottom': '15mm',
+            'margin-left': '15mm',
+            'encoding': 'UTF-8',
+            'enable-local-file-access': None,
+            'print-media-type': None,
+            'javascript-delay': '1000',
+        }
+        
+        try:
+            pdfkit.from_string(html_content, tmp_path, options=options)
+            # Sposta in posizione finale
+            import shutil
+            shutil.move(tmp_path, pdf_path)
+        except Exception as e:
+            print(f"Errore generazione PDF: {e}")
+            if os.path.exists(tmp_path):
+                os.remove(tmp_path)
+            return {"detail": "PDF generation failed"}, 500
+    
+    return FileResponse(
+        pdf_path,
+        media_type="application/pdf",
+        filename=pdf_filename
+    )
+
+
     return StreamingResponse(
         zip_buffer,
         media_type="application/zip",

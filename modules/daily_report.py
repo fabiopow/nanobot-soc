@@ -428,6 +428,58 @@ def extract_report_metadata(filepath):
     except Exception as e:
         return {}
 
+
+def generate_pdf_report(output_path=None):
+    """Genera report PDF professionale dall'HTML moderno
+    
+    Args:
+        output_path: percorso file PDF (default: /opt/nanobot/data/reports/report_YYYYMMDD_HHMMSS.pdf)
+    
+    Returns:
+        filepath: percorso del PDF generato, o None se errore
+    """
+    import pdfkit
+    from datetime import datetime
+    import os
+    
+    try:
+        # Genera HTML moderno
+        html_content = generate_html_report()
+        
+        # Default output path
+        if output_path is None:
+            timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+            output_path = f"/opt/nanobot/data/reports/report_{timestamp}.pdf"
+        
+        # Opzioni wkhtmltopdf per PDF professionale
+        options = {
+            'page-size': 'A4',
+            'margin-top': '15mm',
+            'margin-right': '15mm',
+            'margin-bottom': '15mm',
+            'margin-left': '15mm',
+            'encoding': 'UTF-8',
+            'outline': None,
+            'outline-depth': 2,
+            'enable-local-file-access': None,
+            'print-media-type': None,
+            'javascript-delay': '1000',  # Aspetta CSS rendering
+            'no-outline': None,
+        }
+        
+        # Genera PDF
+        pdfkit.from_string(html_content, output_path, options=options)
+        
+        print(f"[DAILY_REPORT] 📄 Report PDF generato: {output_path}")
+        return output_path
+        
+    except Exception as e:
+        print(f"[DAILY_REPORT] ❌ Errore generazione PDF: {e}")
+        import traceback
+        traceback.print_exc()
+        return None
+
+
 def save_html_report(report_text, raw_html=False):
     """Salva il report come file HTML nell'archivio storico
     

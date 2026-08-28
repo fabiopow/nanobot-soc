@@ -204,7 +204,13 @@
             
             <div class="footer">
                 <span class="size">📦 {{ r.size }}</span>
-                <button class="btn" onclick="event.stopPropagation(); window.location='/reports/{{ r.filename }}'">Apri →</button>
+                <div style="display: flex; gap: 8px;">
+                    <button class="btn" style="background: linear-gradient(135deg, #ff6b6b, #f59e0b);" 
+                            onclick="event.stopPropagation(); window.location='/api/reports/{{ r.filename }}/pdf'">
+                        📄 PDF
+                    </button>
+                    <button class="btn" onclick="event.stopPropagation(); window.location='/reports/{{ r.filename }}'">Apri →</button>
+                </div>
             </div>
         </div>
         {% endfor %}
