@@ -1,61 +1,299 @@
 {% extends "base.html" %}
 
-{% block title %}Archivio Report Giornalieri{% endblock %}
+{% block title %}Archivio Report - Nanobot{% endblock %}
 
 {% block content %}
-<div style="padding: 20px;">
-    <h1 style="color: #58a6ff; margin-bottom: 10px;">📊 Archivio Report Giornalieri</h1>
-    <p style="color: #8b949e; margin-bottom: 30px;">
-        📁 {{ total_reports }} report totali — Pagina {{ page }} di {{ total_pages }}
-    </p>
+<style>
+    .rp-page { max-width: 1600px; margin: 0 auto; padding: 30px 40px; text-align: center; }
+    .rp-hero { padding: 30px 20px 20px; margin-bottom: 24px; }
+    .rp-hero h1 { font-size: 2.8rem; font-weight: 900; letter-spacing: 3px; margin: 0 0 10px 0;
+        background: linear-gradient(135deg, #fff 0%, #00d4ff 50%, #7b61ff 100%);
+        -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+    .rp-hero p { color: #8b949e; font-size: 1em; margin: 0; }
+    .rp-hero .divider { width: 120px; height: 3px; margin: 18px auto 0;
+        background: linear-gradient(90deg, transparent, #00d4ff, transparent); border-radius: 2px; }
+    .rp-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 24px; }
+    .rp-stat { background: linear-gradient(145deg, rgba(22,27,34,0.8), rgba(13,17,23,0.9));
+        border: 1px solid rgba(255,255,255,0.08); border-radius: 14px; padding: 20px;
+        position: relative; overflow: hidden; text-align: center; }
+    .rp-stat::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px; background: var(--acc); }
+    .rp-stat.s1 { --acc: #00d4ff; }
+    .rp-stat.s2 { --acc: #51cf66; }
+    .rp-stat.s3 { --acc: #f59e0b; }
+    .rp-stat.s4 { --acc: #7b61ff; }
+    .rp-stat .lbl { color: #8b949e; font-size: 0.72em; font-weight: 700; text-transform: uppercase;
+        letter-spacing: 2px; margin-bottom: 8px; }
+    .rp-stat .val { font-size: 2.2em; font-weight: 900; color: var(--acc); line-height: 1; }
+    .rp-controls { background: rgba(22,27,34,0.6); backdrop-filter: blur(10px);
+        border: 1px solid rgba(0,212,255,0.2); border-radius: 16px; padding: 20px; margin-bottom: 24px;
+        display: flex; justify-content: center; align-items: center; gap: 16px; flex-wrap: wrap; }
+    .rp-controls label { color: #00d4ff; font-size: 0.75em; font-weight: 700; letter-spacing: 1.5px;
+        text-transform: uppercase; }
+    .rp-controls select, .rp-controls input { appearance: none; -webkit-appearance: none; background: #0d1117; color: #fff;
+        border: 2px solid #30363d; padding: 10px 16px; border-radius: 10px; font-family: inherit;
+        font-weight: 500; transition: all 0.25s; min-width: 150px; }
+    .rp-controls select { padding-right: 40px;
+        background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2300d4ff' stroke-width='3'><polyline points='6 9 12 15 18 9'></polyline></svg>");
+        background-repeat: no-repeat; background-position: right 12px center; }
+    .rp-controls select:hover, .rp-controls input:focus { border-color: #00d4ff; box-shadow: 0 0 0 3px rgba(0,212,255,0.15); outline: none; }
+    .rp-controls select option { background: #0d1117; color: #fff; }
+    .rp-controls .btn-zip { background: linear-gradient(135deg, #7b61ff, #00d4ff); color: #0d1117;
+        border: none; padding: 10px 20px; border-radius: 10px; font-weight: 700; cursor: pointer;
+        letter-spacing: 0.5px; text-transform: uppercase; transition: all 0.25s; }
+    .rp-controls .btn-zip:hover { transform: translateY(-2px); box-shadow: 0 4px 12px rgba(123,97,255,0.4); }
+    .rp-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap: 16px;
+        margin-bottom: 30px; }
+    .rp-card { background: linear-gradient(145deg, rgba(22,27,34,0.8), rgba(13,17,23,0.9));
+        border: 1px solid rgba(255,255,255,0.08); border-radius: 14px; padding: 20px;
+        text-align: left; position: relative; overflow: hidden; transition: all 0.3s; cursor: pointer; }
+    .rp-card::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px;
+        background: linear-gradient(90deg, #00d4ff, #7b61ff); }
+    .rp-card:hover { transform: translateY(-4px); border-color: rgba(0,212,255,0.4);
+        box-shadow: 0 15px 30px rgba(0,0,0,0.4); }
+    .rp-card.modern::before { background: linear-gradient(90deg, #51cf66, #00d4ff); }
+    .rp-card.legacy::before { background: linear-gradient(90deg, #f59e0b, #ff6b6b); }
+    .rp-card .head { display: flex; justify-content: space-between; align-items: start; margin-bottom: 14px; }
+    .rp-card .date { color: #e6edf3; font-size: 1.3em; font-weight: 800; }
+    .rp-card .time { color: #8b949e; font-size: 0.85em; margin-top: 2px; }
+    .rp-card .badge { display: inline-block; padding: 3px 10px; border-radius: 100px;
+        font-size: 0.7em; font-weight: 700; letter-spacing: 0.5px; }
+    .rp-card .badge.modern { background: rgba(81,207,102,0.15); color: #51cf66; }
+    .rp-card .badge.legacy { background: rgba(245,158,11,0.15); color: #f59e0b; }
+    .rp-card .metrics { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin: 12px 0; }
+    .rp-card .metric { background: rgba(0,0,0,0.3); padding: 8px; border-radius: 8px; text-align: center; }
+    .rp-card .metric .mlbl { color: #8b949e; font-size: 0.65em; text-transform: uppercase;
+        letter-spacing: 1px; margin-bottom: 3px; }
+    .rp-card .metric .mval { color: #e6edf3; font-size: 1.1em; font-weight: 700; }
+    .rp-card .sparkline { margin: 10px 0; height: 30px; }
+    .rp-card .severity-badges { display: flex; gap: 6px; flex-wrap: wrap; margin: 10px 0; }
+    .rp-card .severity-badges .sb { padding: 4px 10px; border-radius: 6px; font-size: 0.75em; font-weight: 700; }
+    .rp-card .sb.critical { background: rgba(255,107,107,0.2); color: #ff6b6b; }
+    .rp-card .sb.high { background: rgba(245,158,11,0.2); color: #f59e0b; }
+    .rp-card .sb.medium { background: rgba(251,191,36,0.2); color: #fbbf24; }
+    .rp-card .sb.low { background: rgba(81,207,102,0.2); color: #51cf66; }
+    .rp-card .extra-badges { display: flex; gap: 8px; margin: 10px 0; flex-wrap: wrap; }
+    .rp-card .eb { padding: 4px 10px; border-radius: 6px; font-size: 0.75em; font-weight: 600; }
+    .rp-card .eb.geo { background: rgba(0,212,255,0.15); color: #00d4ff; }
+    .rp-card .eb.cluster { background: rgba(123,97,255,0.15); color: #7b61ff; }
+    .rp-card .footer { display: flex; justify-content: space-between; align-items: center;
+        padding-top: 12px; border-top: 1px solid rgba(255,255,255,0.05); margin-top: 12px; }
+    .rp-card .size { color: #8b949e; font-size: 0.85em; }
+    .rp-card .btn { background: linear-gradient(135deg, #00d4ff, #7b61ff); color: #0d1117;
+        border: none; padding: 8px 16px; border-radius: 8px; font-weight: 700; font-size: 0.85em;
+        cursor: pointer; letter-spacing: 0.5px; text-transform: uppercase; transition: all 0.25s; }
+    .rp-card .btn:hover { transform: translateY(-2px); box-shadow: 0 4px 12px rgba(0,212,255,0.4); }
+    .rp-pagination { display: flex; justify-content: center; align-items: center; gap: 12px;
+        margin-top: 30px; flex-wrap: wrap; }
+    .rp-pagination a { background: rgba(0,212,255,0.1); color: #00d4ff; border: 1px solid rgba(0,212,255,0.3);
+        padding: 10px 18px; border-radius: 8px; text-decoration: none; font-weight: 600;
+        transition: all 0.25s; }
+    .rp-pagination a:hover { background: rgba(0,212,255,0.2); border-color: #00d4ff; }
+    .rp-pagination .current { background: #00d4ff; color: #0d1117; font-weight: 800; }
+    .rp-pagination .info { color: #8b949e; }
+    .rp-empty { text-align: center; padding: 60px; color: #8b949e; }
+    @media (max-width: 900px) {
+        .rp-stats { grid-template-columns: repeat(2, 1fr); }
+        .rp-list { grid-template-columns: 1fr; }
+    }
+</style>
 
+<div class="rp-page">
+    <div class="rp-hero">
+        <h1>📊 ARCHIVIO REPORT</h1>
+        <p>Storico dei report giornalieri generati automaticamente dal sistema SOAR</p>
+        <div class="divider"></div>
+    </div>
+
+    <!-- Statistiche -->
+    <div class="rp-stats">
+        <div class="rp-stat s1"><div class="lbl">Report Totali</div><div class="val">{{ total_reports }}</div></div>
+        <div class="rp-stat s2"><div class="lbl">Design Moderno</div><div class="val">{{ modern_count }}</div></div>
+        <div class="rp-stat s3"><div class="lbl">Legacy</div><div class="val">{{ legacy_count }}</div></div>
+        <div class="rp-stat s4"><div class="lbl">Dimensione</div><div class="val">{{ total_size }}</div></div>
+    </div>
+
+    <!-- Filtri + Ordinamento + ZIP -->
+    <div class="rp-controls">
+        <div>
+            <label>🔍 Cerca</label><br>
+            <input type="text" id="searchInput" placeholder="Cerca data..." oninput="filterReports()">
+        </div>
+        <div>
+            <label>📅 Periodo</label><br>
+            <select id="monthFilter" onchange="filterReports()">
+                <option value="">Tutti i mesi</option>
+                {% for m in months_available %}
+                <option value="{{ m }}">{{ m }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div>
+            <label>🎨 Tipo</label><br>
+            <select id="typeFilter" onchange="filterReports()">
+                <option value="">Tutti</option>
+                <option value="modern">Solo moderni</option>
+                <option value="legacy">Solo legacy</option>
+            </select>
+        </div>
+        <div>
+            <label>📊 Ordina per</label><br>
+            <select id="sortBy" onchange="sortReports()">
+                <option value="date">Data (recenti)</option>
+                <option value="size">Dimensione</option>
+                <option value="alerts">Alerts Suricata</option>
+                <option value="timeline">Timeline 7gg</option>
+                <option value="severity">Severity (critical)</option>
+            </select>
+        </div>
+        <div>
+            <label>&nbsp;</label><br>
+            <button class="btn-zip" onclick="window.location='/api/reports/download-zip'">📦 Scarica ZIP</button>
+        </div>
+    </div>
+
+    <!-- Lista report -->
     {% if reports %}
-    <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 20px;">
-        {% for report in reports %}
-        <div style="background: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 20px; transition: transform 0.2s;"
-             onmouseover="this.style.transform='translateY(-5px)'"
-             onmouseout="this.style.transform='translateY(0)'">
-            <h3 style="color: #58a6ff; margin-top: 0;">📄 Report {{ report.date }}</h3>
-            <p style="color: #8b949e; font-size: 0.9em; margin: 10px 0;">
-                🕐 {{ report.time }}<br>
-                📦 {{ report.size }}
-            </p>
-            <a href="/reports/{{ report.filename }}"
-               style="display: inline-block; margin-top: 10px; padding: 8px 16px; background: #238636; color: white; text-decoration: none; border-radius: 6px; font-size: 0.9em;">
-                Visualizza Report →
-            </a>
+    <div class="rp-list" id="reportsList">
+        {% for r in reports %}
+        <div class="rp-card {{ 'modern' if r.is_modern else 'legacy' }}" 
+             data-date="{{ r.date }}" 
+             data-month="{{ r.year }}-{{ r.month }}"
+             data-type="{{ 'modern' if r.is_modern else 'legacy' }}"
+             data-alerts="{{ r.alerts }}"
+             data-timeline="{{ r.timeline }}"
+             data-severity="{{ r.severity_critical }}"
+             data-size="{{ r.size_bytes }}"
+             onclick="window.location='/reports/{{ r.filename }}'">
+            <div class="head">
+                <div>
+                    <div class="date">{{ r.date }}</div>
+                    <div class="time">🕐 {{ r.time }}</div>
+                </div>
+                <span class="badge {{ 'modern' if r.is_modern else 'legacy' }}">
+                    {{ '✨ MODERNO' if r.is_modern else '📜 LEGACY' }}
+                </span>
+            </div>
+            
+            {% if r.is_modern %}
+            <div class="metrics">
+                <div class="metric"><div class="mlbl">🎯 Alerts</div><div class="mval">{{ r.alerts }}</div></div>
+                <div class="metric"><div class="mlbl">📈 7gg</div><div class="mval">{{ r.timeline }}</div></div>
+                <div class="metric"><div class="mlbl">🚫 Ban</div><div class="mval">{{ r.bans }}</div></div>
+                <div class="metric"><div class="mlbl">⚠️ Rischio</div><div class="mval">{{ r.high_risk }}</div></div>
+            </div>
+            
+            <!-- Severity badges -->
+            <div class="severity-badges">
+                {% if r.severity_critical > 0 %}<span class="sb critical">🟥 Critical: {{ r.severity_critical }}</span>{% endif %}
+                {% if r.severity_high > 0 %}<span class="sb high">🟧 High: {{ r.severity_high }}</span>{% endif %}
+                {% if r.severity_medium > 0 %}<span class="sb medium">🟨 Medium: {{ r.severity_medium }}</span>{% endif %}
+                {% if r.severity_low > 0 %}<span class="sb low">🟩 Low: {{ r.severity_low }}</span>{% endif %}
+            </div>
+            
+            <!-- Extra badges (geo + cluster) -->
+            <div class="extra-badges">
+                {% if r.countries %}<span class="eb geo">🌍 Paesi: {{ r.countries }}</span>{% endif %}
+                {% if r.clusters %}<span class="eb cluster">🧬 Cluster: {{ r.clusters }}</span>{% endif %}
+            </div>
+            {% else %}
+            <div class="metrics">
+                <div class="metric"><div class="mlbl">🚫 Ban</div><div class="mval">{{ r.bans }}</div></div>
+                <div class="metric"><div class="mlbl">👥 Host</div><div class="mval">{{ r.hosts }}</div></div>
+            </div>
+            {% endif %}
+            
+            <div class="footer">
+                <span class="size">📦 {{ r.size }}</span>
+                <button class="btn" onclick="event.stopPropagation(); window.location='/reports/{{ r.filename }}'">Apri →</button>
+            </div>
         </div>
         {% endfor %}
     </div>
 
     <!-- Paginazione -->
     {% if total_pages > 1 %}
-    <div style="display: flex; justify-content: center; align-items: center; gap: 20px; margin-top: 40px; padding: 20px;">
+    <div class="rp-pagination">
         {% if page > 1 %}
-        <a href="/reports?page={{ page - 1 }}"
-           style="padding: 10px 20px; background: #238636; color: white; text-decoration: none; border-radius: 6px;">
-            ← Pagina precedente
-        </a>
+        <a href="/reports?page={{ page - 1 }}">← Precedente</a>
         {% endif %}
-
-        <span style="color: #8b949e; font-size: 1.1em;">
-            Pagina {{ page }} di {{ total_pages }}
-        </span>
-
+        
+        {% for p in range(1, total_pages + 1) %}
+            {% if p == page %}
+                <span class="current">{{ p }}</span>
+            {% elif p <= 3 or p > total_pages - 3 or (p >= page - 1 and p <= page + 1) %}
+                <a href="/reports?page={{ p }}">{{ p }}</a>
+            {% elif p == 4 or p == total_pages - 3 %}
+                <span class="info">...</span>
+            {% endif %}
+        {% endfor %}
+        
         {% if page < total_pages %}
-        <a href="/reports?page={{ page + 1 }}"
-           style="padding: 10px 20px; background: #238636; color: white; text-decoration: none; border-radius: 6px;">
-            Pagina successiva →
-        </a>
+        <a href="/reports?page={{ page + 1 }}">Successivo →</a>
         {% endif %}
     </div>
     {% endif %}
-
+    
     {% else %}
-    <div style="text-align: center; padding: 60px; color: #8b949e;">
-        <h2>Nessun report disponibile</h2>
-        <p>I report giornalieri appariranno qui dopo la prima esecuzione automatica.</p>
+    <div class="rp-empty">
+        <h2>📭 Nessun report disponibile</h2>
+        <p>I report giornalieri appariranno qui dopo la prima esecuzione automatica (08:00 e 00:00).</p>
     </div>
     {% endif %}
 </div>
+
+<script>
+function filterReports() {
+    const search = document.getElementById('searchInput').value.toLowerCase();
+    const month = document.getElementById('monthFilter').value;
+    const type = document.getElementById('typeFilter').value;
+    
+    document.querySelectorAll('.rp-card').forEach(card => {
+        const date = card.dataset.date.toLowerCase();
+        const cardMonth = card.dataset.month;
+        const cardType = card.dataset.type;
+        
+        const matchSearch = !search || date.includes(search);
+        const matchMonth = !month || cardMonth === month;
+        const matchType = !type || cardType === type;
+        
+        card.style.display = (matchSearch && matchMonth && matchType) ? '' : 'none';
+    });
+}
+
+function sortReports() {
+    const sortBy = document.getElementById('sortBy').value;
+    const list = document.getElementById('reportsList');
+    const cards = Array.from(list.querySelectorAll('.rp-card'));
+    
+    cards.sort((a, b) => {
+        let valA, valB;
+        
+        switch(sortBy) {
+            case 'size':
+                valA = parseInt(a.dataset.size) || 0;
+                valB = parseInt(b.dataset.size) || 0;
+                return valB - valA;
+            case 'alerts':
+                valA = parseInt(a.dataset.alerts) || 0;
+                valB = parseInt(b.dataset.alerts) || 0;
+                return valB - valA;
+            case 'timeline':
+                valA = parseInt(a.dataset.timeline) || 0;
+                valB = parseInt(b.dataset.timeline) || 0;
+                return valB - valA;
+            case 'severity':
+                valA = parseInt(a.dataset.severity) || 0;
+                valB = parseInt(b.dataset.severity) || 0;
+                return valB - valA;
+            case 'date':
+            default:
+                valA = a.dataset.date;
+                valB = b.dataset.date;
+                return valB.localeCompare(valA);
+        }
+    });
+    
+    cards.forEach(card => list.appendChild(card));
+}
+</script>
 {% endblock %}

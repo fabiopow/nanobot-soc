@@ -284,6 +284,17 @@ def generate_html_report():
     for name, status in api_status.items():
         api_rows += f'<div class="row"><span class="k">{name}</span><span class="v">{status}</span></div>'
 
+    # Sezione Geo
+    geo_rows = ""
+    if geo_summary:
+        for country, count in geo_summary[:5]:
+            geo_rows += f'<div class="row"><span class="k">{country}</span><span class="v">{count:,} attacchi</span></div>'
+    else:
+        geo_rows = '<div class="row"><span class="k">Nessun dato geo disponibile</span></div>'
+    
+    # Cluster section (se disponibili - placeholder per FASE 21)
+    cluster_rows = '<div class="row"><span class="k">Nessun cluster rilevato</span></div>'
+    
     html = f"""<!DOCTYPE html>
 <html lang="it">
 <head>
@@ -302,6 +313,8 @@ def generate_html_report():
     <div class="section"><h2>⚠️ Host ad Alto Rischio</h2>{risk_rows}</div>
     <div class="section"><h2>🔥 Top Attackers (24h)</h2>{atk_rows}</div>
     <div class="section"><h2>🎯 Top Signature Suricata</h2>{sig_rows}</div>
+    <div class="section"><h2>🌍 Top Paesi</h2>{geo_rows}</div>
+    <div class="section"><h2>🧬 Cluster Detection</h2>{cluster_rows}</div>
     <div class="section"><h2>🔑 Threat Intelligence API</h2>{api_rows}</div>
     <div class="footer">Generato automaticamente da Nanobot SOAR — {date_str}</div>
 </div>
@@ -309,6 +322,111 @@ def generate_html_report():
 </html>"""
     return html
 
+
+
+def extract_report_metadata(filepath):
+    """Estrae metriche chiave da un report HTML salvato (senza parsing pesante)"""
+    import re
+    import os
+    
+    try:
+        if not os.path.exists(filepath):
+            return {}
+        
+        with open(filepath, 'r', encoding='utf-8') as f:
+            content = f.read()
+        
+        meta = {}
+        
+        # Determina se è report moderno (ha metric cards) o legacy (ha <pre>)
+        meta['is_modern'] = 'class="card c1"' in content or 'metric cards' in content.lower()
+        
+        # Estrai metriche principali usando regex semplici
+        # Alerts Suricata
+        m = re.search(r'Alerts Suricata.*?<div class="val">(\d[\d,]*)</div>', content, re.DOTALL)
+        if m:
+            meta['alerts'] = m.group(1).replace(',', '')
+        else:
+            # Legacy: cerca nel <pre>
+            m = re.search(r'Suricata Alerts.*?Totale: \*(\d[\d,]*)\*', content, re.DOTALL)
+            if m:
+                meta['alerts'] = m.group(1).replace(',', '')
+        
+        # Timeline 7gg
+        m = re.search(r'Eventi 7gg.*?<div class="val">(\d[\d,]*)</div>', content, re.DOTALL)
+        if m:
+            meta['timeline'] = m.group(1).replace(',', '')
+        else:
+            m = re.search(r'Timeline \(7gg\).*?Totale: \*(\d[\d,]*)\*', content, re.DOTALL)
+            if m:
+                meta['timeline'] = m.group(1).replace(',', '')
+        
+        # Ban totali
+        m = re.search(r'Ban Totali.*?<div class="val">(\d+)</div>', content, re.DOTALL)
+        if m:
+            meta['bans'] = m.group(1)
+        else:
+            m = re.search(r'Ban Summary.*?Storico: \*(\d+)\*', content, re.DOTALL)
+            if m:
+                meta['bans'] = m.group(1)
+        
+        # Host tracciati
+        m = re.search(r'Host Tracciati.*?<div class="val">(\d+)</div>', content, re.DOTALL)
+        if m:
+            meta['hosts'] = m.group(1)
+        else:
+            m = re.search(r'Host tracciati: \*(\d+)\*', content, re.DOTALL)
+            if m:
+                meta['hosts'] = m.group(1)
+        
+        # Host alto rischio
+        m = re.search(r'Host Alto Rischio.*?<div class="val">(\d+)</div>', content, re.DOTALL)
+        if m:
+            meta['high_risk'] = m.group(1)
+        else:
+            m = re.search(r'<span class="badge b-red">CRITICAL</span>', content)
+            criticals = len(re.findall(r'<span class="badge b-red">CRITICAL</span>', content))
+            highs = len(re.findall(r'<span class="badge b-orange">HIGH</span>', content))
+            if criticals + highs > 0:
+                meta['high_risk'] = str(criticals + highs)
+            else:
+                # Legacy: conta righe con 🔴 o 🟠
+                criticals = content.count('🔴')
+                highs = content.count('🟠')
+                if criticals + highs > 0:
+                    meta['high_risk'] = str(criticals + highs)
+        
+        meta['size'] = os.path.getsize(filepath)
+        
+        # Severity breakdown (conta badge colorati)
+        meta['severity_critical'] = len(re.findall(r'class="badge b-red"', content))
+        meta['severity_high'] = len(re.findall(r'class="badge b-orange"', content))
+        meta['severity_medium'] = len(re.findall(r'class="badge b-yellow"', content))
+        meta['severity_low'] = len(re.findall(r'class="badge b-green"', content))
+        
+        # Cluster (se presente)
+        m = re.search(r'Cluster.*?<div class="val">(\d+)</div>', content, re.DOTALL)
+        if m:
+            meta['clusters'] = m.group(1)
+        else:
+            m = re.search(r'Cluster \(.*?\): \*(\d+)\*', content, re.DOTALL)
+            if m:
+                meta['clusters'] = m.group(1)
+        
+        # Geo (paesi rilevati)
+        m = re.search(r'Top Paesi.*?(\d+)(?:\s*paesi)?', content, re.DOTALL)
+        if m:
+            meta['countries'] = m.group(1)
+        else:
+            # Conta righe nella sezione geo
+            geo_section = re.search(r'Top Paesi.*?(?=<div class="section"|<div class="footer")', content, re.DOTALL)
+            if geo_section:
+                meta['countries'] = str(len(re.findall(r'class="k"', geo_section.group(0))))
+        
+        return meta
+        
+    except Exception as e:
+        return {}
 
 def save_html_report(report_text, raw_html=False):
     """Salva il report come file HTML nell'archivio storico

@@ -4384,9 +4384,10 @@ async def get_persona_risk_table():
 # === ARCHIVIO REPORT GIORNALIERI ===
 @app.get("/reports")
 async def reports_archive(request: Request, page: int = 1):
-    """Pagina archivio report giornalieri con paginazione."""
+    """Pagina archivio report giornalieri con paginazione e metadata."""
     import os
     from datetime import datetime
+    from modules.daily_report import extract_report_metadata
 
     REPORTS_PER_PAGE = 20
     reports_dir = "/opt/nanobot/data/reports"
@@ -4399,24 +4400,56 @@ async def reports_archive(request: Request, page: int = 1):
                 stat = os.stat(filepath)
                 try:
                     ts = filename.replace("report_", "").replace(".html", "")
-                    date_str = f"{ts[6:8]}/{ts[4:6]}/{ts[0:4]}"
+                    # Formato: YYYYMMDD_HHMMSS
+                    year = ts[0:4]
+                    month = ts[4:6]
+                    day = ts[6:8]
+                    date_str = f"{day}/{month}/{year}"
                     time_str = f"{ts[9:11]}:{ts[11:13]}:{ts[13:15]}"
+                    
+                    # Estrai metadata dal contenuto HTML
+                    meta = extract_report_metadata(filepath)
+                    
                     all_reports.append({
                         "filename": filename,
                         "date": date_str,
                         "time": time_str,
-                        "size": f"{stat.st_size / 1024:.1f} KB"
+                        "year": year,
+                        "month": month,
+                        "month_name": datetime(int(year), int(month), int(day)).strftime("%B"),
+                        "size": f"{stat.st_size / 1024:.1f} KB",
+                        "size_bytes": stat.st_size,
+                        "is_modern": meta.get('is_modern', False),
+                        "alerts": meta.get('alerts', '0'),
+                        "timeline": meta.get('timeline', '0'),
+                        "bans": meta.get('bans', '0'),
+                        "hosts": meta.get('hosts', '0'),
+                        "high_risk": meta.get('high_risk', '0'),
+                        "severity_critical": meta.get('severity_critical', 0),
+                        "severity_high": meta.get('severity_high', 0),
+                        "severity_medium": meta.get('severity_medium', 0),
+                        "severity_low": meta.get('severity_low', 0),
+                        "countries": meta.get('countries', '0'),
+                        "clusters": meta.get('clusters', '0'),
                     })
-                except:
+                except Exception as e:
                     continue
 
     # Paginazione
     total_reports = len(all_reports)
     total_pages = max(1, (total_reports + REPORTS_PER_PAGE - 1) // REPORTS_PER_PAGE)
-    page = max(1, min(page, total_pages))  # Clamp tra 1 e total_pages
+    page = max(1, min(page, total_pages))
     start = (page - 1) * REPORTS_PER_PAGE
     end = start + REPORTS_PER_PAGE
     reports = all_reports[start:end]
+    
+    # Statistiche generali
+    total_size = sum(r['size_bytes'] for r in all_reports)
+    modern_count = sum(1 for r in all_reports if r['is_modern'])
+    legacy_count = total_reports - modern_count
+    
+    # Lista mesi disponibili (unici)
+    months_available = sorted(set(f"{r['year']}-{r['month']}" for r in all_reports), reverse=True)
 
     return templates.TemplateResponse("reports_archive.html", {
         "request": request,
@@ -4424,7 +4457,35 @@ async def reports_archive(request: Request, page: int = 1):
         "page": page,
         "total_pages": total_pages,
         "total_reports": total_reports,
+        "total_size": f"{total_size / 1024 / 1024:.2f} MB",
+        "modern_count": modern_count,
+        "legacy_count": legacy_count,
+        "months_available": months_available,
     })
+
+
+@app.get("/api/reports/download-zip")
+async def download_reports_zip():
+    """Scarica tutti i report come archivio ZIP"""
+    import zipfile
+    import io
+    from fastapi.responses import StreamingResponse
+    
+    reports_dir = "/opt/nanobot/data/reports"
+    zip_buffer = io.BytesIO()
+    
+    with zipfile.ZipFile(zip_buffer, 'w', zipfile.ZIP_DEFLATED) as zip_file:
+        for filename in os.listdir(reports_dir):
+            if filename.startswith("report_") and filename.endswith(".html"):
+                filepath = os.path.join(reports_dir, filename)
+                zip_file.write(filepath, filename)
+    
+    zip_buffer.seek(0)
+    return StreamingResponse(
+        zip_buffer,
+        media_type="application/zip",
+        headers={"Content-Disposition": "attachment; filename=nanobot_reports.zip"}
+    )
 
 @app.api_route("/reports/{filename}", methods=["GET", "HEAD", "OPTIONS"])
 async def report_detail(request: Request, filename: str):
