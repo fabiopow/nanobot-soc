@@ -195,66 +195,163 @@ def get_top_attackers_24h(limit=5):
         return []
 
 
-def save_html_report(report_text):
-    """Salva il report come file HTML nell'archivio storico"""
-    import html
-    from datetime import datetime
+
+def generate_html_report():
+    """Genera report HTML moderno con design a card"""
+    now = datetime.now()
+    date_str = now.strftime("%d/%m/%Y %H:%M")
+
+    recent_bans, total_bans = get_banned_ips_24h()
+    playbook_stats = get_playbook_stats_24h()
+    high_risk_hosts = get_high_risk_hosts(5)
+    api_status = get_api_status()
+    persona_summary = get_persona_summary()
+    top_attackers = get_top_attackers_24h(5)
+    es_summary = get_es_alerts_summary_24h(5)
+    timeline_summary = get_timeline_summary_7d()
+    geo_summary = get_geo_summary_24h(5)
+    soar_summary = get_soar_summary_24h()
+
+    css = """
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { background: radial-gradient(ellipse at top, #0a1929 0%, #0d1117 60%); color: #e6edf3;
+           font-family: 'Segoe UI', 'JetBrains Mono', monospace; padding: 30px; }
+    .wrap { max-width: 1000px; margin: 0 auto; }
+    .hero { text-align: center; padding: 30px 0; }
+    .hero h1 { font-size: 2.4rem; letter-spacing: 3px;
+        background: linear-gradient(135deg, #fff 0%, #00d4ff 50%, #7b61ff 100%);
+        -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+    .hero .date { color: #8b949e; margin-top: 8px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin: 24px 0; }
+    .card { background: rgba(22,27,34,0.85); border: 1px solid rgba(255,255,255,0.08); border-radius: 14px;
+        padding: 20px; text-align: center; position: relative; overflow: hidden; }
+    .card::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px; background: var(--acc); }
+    .c1{--acc:#00d4ff}.c2{--acc:#58a6ff}.c3{--acc:#ff6b6b}.c4{--acc:#51cf66}.c5{--acc:#7b61ff}.c6{--acc:#f59e0b}
+    .card .lbl { color: #8b949e; font-size: 0.7em; text-transform: uppercase; letter-spacing: 2px; margin-bottom: 10px; }
+    .card .val { font-size: 2rem; font-weight: 800; color: var(--acc); }
+    .card .sub { color: #8b949e; font-size: 0.8em; margin-top: 6px; }
+    .section { background: rgba(22,27,34,0.85); border: 1px solid rgba(255,255,255,0.08); border-radius: 14px;
+        padding: 24px; margin-bottom: 20px; }
+    .section h2 { color: #00d4ff; font-size: 1.1rem; margin-bottom: 16px; letter-spacing: 1px;
+        border-bottom: 1px solid rgba(0,212,255,0.2); padding-bottom: 10px; }
+    .row { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid rgba(255,255,255,0.05); font-size: 0.9em; }
+    .row:last-child { border-bottom: none; }
+    .row .k { color: #8b949e; }
+    .row .v { color: #e6edf3; font-weight: 600; }
+    .badge { display: inline-block; padding: 2px 10px; border-radius: 100px; font-size: 0.75em; font-weight: 700; }
+    .b-red { background: rgba(255,107,107,0.15); color: #ff6b6b; }
+    .b-orange { background: rgba(245,158,11,0.15); color: #f59e0b; }
+    .b-green { background: rgba(81,207,102,0.15); color: #51cf66; }
+    .footer { text-align: center; color: #8b949e; font-size: 0.8em; margin-top: 30px; }
+    """
+
+    # Card metriche
+    cards = f"""
+    <div class="grid">
+        <div class="card c1"><div class="lbl">Alerts Suricata 24h</div><div class="val">{es_summary['total']:,}</div><div class="sub">eventi rilevati</div></div>
+        <div class="card c2"><div class="lbl">Eventi 7gg</div><div class="val">{timeline_summary['total']:,}</div><div class="sub">picco {timeline_summary['max_count']}</div></div>
+        <div class="card c3"><div class="lbl">Ban Totali</div><div class="val">{total_bans}</div><div class="sub">{recent_bans} ultime 24h</div></div>
+        <div class="card c4"><div class="lbl">Host Tracciati</div><div class="val">{persona_summary['total_hosts']}</div><div class="sub">drift {persona_summary['avg_drift']}</div></div>
+        <div class="card c5"><div class="lbl">Playbook 24h</div><div class="val">{playbook_stats['total']}</div><div class="sub">{playbook_stats['real']} reali</div></div>
+        <div class="card c6"><div class="lbl">Host Alto Rischio</div><div class="val">{len(high_risk_hosts)}</div><div class="sub">HIGH/CRITICAL</div></div>
+    </div>
+    """
+
+    # Sezione host alto rischio
+    risk_rows = ""
+    for host in high_risk_hosts:
+        cls = "b-red" if host['level'] == "CRITICAL" else "b-orange"
+        risk_rows += f'<div class="row"><span class="k">{host["ip"]}</span><span class="v"><span class="badge {cls}">{host["level"]}</span> {host["score"]}</span></div>'
+    if not risk_rows:
+        risk_rows = '<div class="row"><span class="k">Nessun host ad alto rischio</span></div>'
+
+    # Sezione top attackers
+    atk_rows = ""
+    for ip, count in top_attackers[:5]:
+        atk_rows += f'<div class="row"><span class="k">{ip}</span><span class="v">{count:,} alert</span></div>'
+    if not atk_rows:
+        atk_rows = '<div class="row"><span class="k">Nessun attacco rilevato</span></div>'
+
+    # Sezione signature
+    sig_rows = ""
+    for sig, count in es_summary['signatures'][:5]:
+        sig_rows += f'<div class="row"><span class="k">{sig[:60]}</span><span class="v">{count:,}</span></div>'
+    if not sig_rows:
+        sig_rows = '<div class="row"><span class="k">Nessuna signature</span></div>'
+
+    # Sezione API
+    api_rows = ""
+    for name, status in api_status.items():
+        api_rows += f'<div class="row"><span class="k">{name}</span><span class="v">{status}</span></div>'
+
+    html = f"""<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Nanobot Daily Report - {date_str}</title>
+<style>{css}</style>
+</head>
+<body>
+<div class="wrap">
+    <div class="hero">
+        <h1>🛡️ NANOBOT SOAR</h1>
+        <div class="date">Daily Report — {date_str}</div>
+    </div>
+    {cards}
+    <div class="section"><h2>⚠️ Host ad Alto Rischio</h2>{risk_rows}</div>
+    <div class="section"><h2>🔥 Top Attackers (24h)</h2>{atk_rows}</div>
+    <div class="section"><h2>🎯 Top Signature Suricata</h2>{sig_rows}</div>
+    <div class="section"><h2>🔑 Threat Intelligence API</h2>{api_rows}</div>
+    <div class="footer">Generato automaticamente da Nanobot SOAR — {date_str}</div>
+</div>
+</body>
+</html>"""
+    return html
+
+
+def save_html_report(report_text, raw_html=False):
+    """Salva il report come file HTML nell'archivio storico
     
+    Args:
+        report_text: contenuto del report (markdown o HTML)
+        raw_html: se True, salva direttamente senza wrappare (HTML moderno)
+    """
+    import html as html_mod
+    from datetime import datetime
+
     report_dir = "/opt/nanobot/data/reports"
     os.makedirs(report_dir, exist_ok=True)
-    
+
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     filename = f"report_{timestamp}.html"
     filepath = os.path.join(report_dir, filename)
-    
-    # Converti markdown semplice in HTML
-    html_content = f"""<!DOCTYPE html>
+
+    if raw_html:
+        # HTML moderno già pronto: salva direttamente
+        html_content = report_text
+    else:
+        # Converti markdown semplice in HTML (legacy)
+        html_content = f"""<!DOCTYPE html>
 <html lang="it">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Nanobot Daily Report - {timestamp}</title>
     <style>
-        body {{
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-            background: #0d1117;
-            color: #c9d1d9;
-            padding: 40px;
-            max-width: 900px;
-            margin: 0 auto;
-        }}
-        .container {{
-            background: #161b22;
-            border: 1px solid #30363d;
-            border-radius: 8px;
-            padding: 30px;
-        }}
-        h1 {{
-            color: #58a6ff;
-            border-bottom: 2px solid #30363d;
-            padding-bottom: 10px;
-        }}
-        pre {{
-            background: #0d1117;
-            padding: 20px;
-            border-radius: 6px;
-            overflow-x: auto;
-            white-space: pre-wrap;
-            font-family: 'Consolas', 'Monaco', monospace;
-            line-height: 1.6;
-        }}
-        .footer {{
-            margin-top: 30px;
-            text-align: center;
-            color: #8b949e;
-            font-size: 0.9em;
-        }}
+        body {{ font-family: 'Segoe UI', sans-serif; background: #0d1117; color: #c9d1d9;
+            padding: 40px; max-width: 900px; margin: 0 auto; }}
+        .container {{ background: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 30px; }}
+        h1 {{ color: #58a6ff; border-bottom: 2px solid #30363d; padding-bottom: 10px; }}
+        pre {{ background: #0d1117; padding: 20px; border-radius: 6px; overflow-x: auto;
+            white-space: pre-wrap; font-family: 'Consolas', monospace; line-height: 1.6; }}
+        .footer {{ margin-top: 30px; text-align: center; color: #8b949e; font-size: 0.9em; }}
     </style>
 </head>
 <body>
     <div class="container">
         <h1>🛡️ Nanobot SOAR - Daily Report</h1>
-        <pre>{html.escape(report_text)}</pre>
+        <pre>{html_mod.escape(report_text)}</pre>
         <div class="footer">
             Generato automaticamente da Nanobot SOAR<br>
             {datetime.now().strftime("%d/%m/%Y %H:%M:%S")}
@@ -262,7 +359,7 @@ def save_html_report(report_text):
     </div>
 </body>
 </html>"""
-    
+
     try:
         with open(filepath, 'w', encoding='utf-8') as f:
             f.write(html_content)
@@ -271,6 +368,100 @@ def save_html_report(report_text):
     except Exception as e:
         print(f"[DAILY_REPORT] ❌ Errore salvataggio HTML: {e}")
         return None
+
+
+def get_es_alerts_summary_24h(limit=5):
+    """Top signature Suricata e breakdown severity ultime 24h"""
+    try:
+        from modules.secret_loader import get_elastic_pass
+        import httpx
+        from datetime import timedelta
+        
+        es_pass = get_elastic_pass()
+        if not es_pass:
+            return {"total": 0, "signatures": [], "severity": {}}
+        
+        start = datetime.now() - timedelta(hours=24)
+        query = {
+            "size": 0,
+            "query": {"range": {"@timestamp": {"gte": start.isoformat()}}},
+            "aggs": {
+                "signatures": {
+                    "terms": {"field": "alert.signature.keyword", "size": limit}
+                },
+                "severity": {
+                    "terms": {"field": "alert.severity", "size": 10}
+                }
+            }
+        }
+        
+        with httpx.Client(verify=False, timeout=10.0) as client:
+            r = client.post(
+                "https://localhost:9200/.ds-logs-suricata.eve-*/_search",
+                json=query, auth=("elastic", es_pass)
+            )
+            if r.status_code == 200:
+                result = r.json()
+                total = result.get('hits', {}).get('total', {}).get('value', 0)
+                sigs = [(b['key'], b['doc_count']) for b in result.get('aggregations', {}).get('signatures', {}).get('buckets', [])]
+                sev = {str(b['key']): b['doc_count'] for b in result.get('aggregations', {}).get('severity', {}).get('buckets', [])}
+                return {"total": total, "signatures": sigs, "severity": sev}
+    except Exception as e:
+        print(f"[DAILY_REPORT] Errore ES summary: {e}")
+    return {"total": 0, "signatures": [], "severity": {}}
+
+
+def get_timeline_summary_7d():
+    """Mini heatmap ultimi 7 giorni"""
+    try:
+        from modules.timeline_engine import get_timeline_engine
+        engine = get_timeline_engine()
+        data = engine.get_heatmap_data(days=7)
+        return {
+            "total": data['total_hits'],
+            "max_count": data['max_count'],
+            "days": data['data']
+        }
+    except Exception as e:
+        print(f"[DAILY_REPORT] Errore timeline: {e}")
+        return {"total": 0, "max_count": 0, "days": []}
+
+
+def get_geo_summary_24h(limit=5):
+    """Top paesi attaccanti ultime 24h"""
+    try:
+        geo_file = os.path.join(DATA_DIR, "geo_stats.json")
+        geo = safe_load_json(geo_file, {})
+        countries = []
+        for country, data in geo.items():
+            if isinstance(data, dict):
+                count = data.get("count", 0)
+                countries.append((country, count))
+        countries.sort(key=lambda x: x[1], reverse=True)
+        return countries[:limit]
+    except Exception as e:
+        print(f"[DAILY_REPORT] Errore geo: {e}")
+        return []
+
+
+def get_soar_summary_24h():
+    """Azioni SOAR ultime 24h"""
+    try:
+        bans_file = os.path.join(DATA_DIR, "soar_bans.json")
+        bans = safe_load_json(bans_file, {})
+        cutoff = datetime.now() - timedelta(hours=24)
+        recent = 0
+        for ip, ban in bans.items():
+            try:
+                ts = datetime.fromisoformat(ban.get('banned_at', '').replace('Z', '+00:00'))
+                if ts.replace(tzinfo=None) >= cutoff:
+                    recent += 1
+            except:
+                continue
+        return {"total_bans": len(bans), "recent_bans": recent}
+    except Exception as e:
+        print(f"[DAILY_REPORT] Errore SOAR: {e}")
+        return {"total_bans": 0, "recent_bans": 0}
 
 
 def generate_daily_report():
@@ -285,6 +476,10 @@ def generate_daily_report():
     api_status = get_api_status()
     persona_summary = get_persona_summary()
     top_attackers = get_top_attackers_24h(5)
+    es_summary = get_es_alerts_summary_24h(5)
+    timeline_summary = get_timeline_summary_7d()
+    geo_summary = get_geo_summary_24h(5)
+    soar_summary = get_soar_summary_24h()
     
     msg = f"🛡️ *NANOBOT SOAR — Daily Report*\n"
     msg += f"📅 `{date_str}`\n"
@@ -329,6 +524,37 @@ def generate_daily_report():
     msg += "🧠 *Persona UBA*\n"
     msg += f"└ Host tracciati: *{persona_summary['total_hosts']}*\n"
     msg += f"└ Drift medio: *{persona_summary['avg_drift']}*\n\n"
+
+    if es_summary['total'] > 0:
+        msg += "🎯 *Suricata Alerts (24h)*\n"
+        msg += f"└ Totale: *{es_summary['total']:,}*\n"
+        if es_summary['signatures']:
+            for sig, count in es_summary['signatures'][:2]:
+                sig_short = sig[:40] + "..." if len(sig) > 40 else sig
+                msg += f"└ {sig_short} → {count:,}\n"
+        if es_summary['severity']:
+            sev_items = []
+            for sev, count in sorted(es_summary['severity'].items()):
+                sev_items.append(f"{sev}:{count}")
+            msg += f"└ Severity: {', '.join(sev_items)}\n"
+        msg += "\n"
+
+    if timeline_summary['total'] > 0:
+        msg += "📈 *Timeline (7gg)*\n"
+        msg += f"└ Totale: *{timeline_summary['total']:,}* | Picco: {timeline_summary['max_count']}\n"
+        msg += "\n"
+
+    if geo_summary:
+        msg += "🌍 *Top Paesi (24h)*\n"
+        for country, count in geo_summary[:3]:
+            msg += f"└ {country} → {count:,}\n"
+        msg += "\n"
+
+    if soar_summary['recent_bans'] > 0:
+        msg += "🛡️ *SOAR Actions (24h)*\n"
+        msg += f"└ Ban automatici: *{soar_summary['recent_bans']}*\n"
+        msg += "\n"
+
     
     msg += "━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
     msg += "✅ _Sistema operativo e stabile_"
@@ -342,7 +568,7 @@ def send_daily_report():
         
         report = generate_daily_report()
         send_alert(report, silent=False)
-        save_html_report(report)
+        save_html_report(generate_html_report(), raw_html=True)
         print(f"[DAILY_REPORT] ✅ Report giornaliero inviato con successo")
         return True
     except Exception as e:
