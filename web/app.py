@@ -733,6 +733,12 @@ async def persona_dashboard(request: Request):
     return templates.TemplateResponse("persona_dashboard.html", {"request": request})
 
 
+
+@app.get("/timeline")
+async def timeline_dashboard(request: Request):
+    """Dashboard Attack Timeline Heatmap (FASE 19)"""
+    return templates.TemplateResponse("timeline_dashboard.html", {"request": request})
+
 @app.get("/behavioral-intel")
 async def behavioral_intel_alias(request: Request):
     return templates.TemplateResponse("behavioral_intel.html", {"request": request})
@@ -4622,3 +4628,30 @@ async def get_actor_evolution(actor_id: str, hours: int = 72):
 async def query_soc_page(request: Request):
     """Query Builder SOC-grade"""
     return templates.TemplateResponse("query_soc.html", {"request": request})
+
+
+# ============================================================
+# API: TIMELINE HEATMAP (FASE 19)
+# ============================================================
+
+@app.get("/api/timeline/heatmap")
+async def api_timeline_heatmap(days: int = 90, source: str = 'all'):
+    """
+    Ritorna dati per heatmap temporale stile GitHub
+    """
+    from modules.timeline_engine import get_timeline_engine
+    engine = get_timeline_engine()
+    data = engine.get_heatmap_data(days=days, source=source)
+    return data
+
+
+@app.get("/api/timeline/stats")
+async def api_timeline_stats(days: int = 30):
+    """
+    Statistiche generali timeline
+    """
+    from modules.timeline_engine import get_timeline_engine
+    engine = get_timeline_engine()
+    stats = engine.get_stats(days=days)
+    return stats
+
