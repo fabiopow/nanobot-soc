@@ -4464,6 +4464,78 @@ async def reports_archive(request: Request, page: int = 1):
     })
 
 
+
+
+@app.get("/threat-intel")
+async def threat_intel_dashboard(request: Request):
+    """Dashboard Threat Intelligence con feed e correlazioni"""
+    from modules.ti_feed_aggregator import get_stats as ti_get_stats
+    import sqlite3
+    from datetime import datetime, timedelta
+    
+    # Stats TI
+    stats = ti_get_stats()
+    
+    # Feed status
+    feeds = stats.get('feeds', [])
+    
+    # Ultime 24h enrichments
+    enrichments_24h = 0
+    enrichments = []
+    try:
+        conn = sqlite3.connect('/opt/nanobot/data/nanobot_soc.db')
+        conn.row_factory = sqlite3.Row
+        cursor = conn.cursor()
+        
+        # Conteggio
+        cursor.execute("""
+            SELECT COUNT(*) FROM ti_enrichments 
+            WHERE timestamp >= datetime('now', '-1 day')
+        """)
+        enrichments_24h = cursor.fetchone()[0]
+        
+        # Ultime 20 correlazioni
+        cursor.execute("""
+            SELECT * FROM ti_enrichments 
+            ORDER BY created_at DESC 
+            LIMIT 20
+        """)
+        enrichments = [dict(r) for r in cursor.fetchall()]
+        conn.close()
+    except Exception as e:
+        print(f"Errore enrichments: {e}")
+    
+    # Top source
+    by_source = stats.get('by_source', {})
+    top_source = max(by_source, key=by_source.get) if by_source else '-'
+    top_source_count = by_source.get(top_source, 0) if by_source else 0
+    
+    # Ultimo update
+    last_update = '-'
+    if feeds:
+        latest = max(feeds, key=lambda x: x.get('last_update', ''))
+        if latest.get('last_update'):
+            try:
+                from datetime import timezone
+                dt = datetime.fromisoformat(latest['last_update'].replace('Z', '+00:00'))
+                minutes_ago = int((datetime.now(timezone.utc) - dt).total_seconds() / 60)
+                last_update = str(minutes_ago)
+            except:
+                pass
+    
+    return templates.TemplateResponse("threat_intel_dashboard.html", {
+        "request": request,
+        "stats": stats,
+        "feeds": feeds,
+        "enrichments_24h": enrichments_24h,
+        "enrichments": enrichments,
+        "top_source": top_source,
+        "top_source_count": top_source_count,
+        "last_update": last_update,
+    })
+
+
+
 @app.get("/api/reports/download-zip")
 async def download_reports_zip():
     """Scarica tutti i report come archivio ZIP"""
