@@ -1,3 +1,89 @@
+
+// Theme Control per mappa Persona
+var PersonaThemeControl = L.Control.extend({
+    options: {
+        position: 'topright'
+    },
+    
+    onAdd: function(map) {
+        var container = L.DomUtil.create('div', 'leaflet-bar leaflet-control leaflet-control-theme');
+        
+        // Bottone giorno
+        var dayBtn = L.DomUtil.create('a', '', container);
+        dayBtn.href = '#';
+        dayBtn.title = 'Tema Giorno';
+        dayBtn.innerHTML = '☀️';
+        dayBtn.style.width = '30px';
+        dayBtn.style.height = '30px';
+        dayBtn.style.lineHeight = '30px';
+        dayBtn.style.fontSize = '16px';
+        dayBtn.style.display = 'block';
+        dayBtn.style.textDecoration = 'none';
+        dayBtn.style.textAlign = 'center';
+        dayBtn.style.backgroundColor = '#fff';
+        dayBtn.style.borderBottom = '1px solid #ccc';
+        
+        // Bottone notte
+        var nightBtn = L.DomUtil.create('a', '', container);
+        nightBtn.href = '#';
+        nightBtn.title = 'Tema Notte';
+        nightBtn.innerHTML = '🌙';
+        nightBtn.style.width = '30px';
+        nightBtn.style.height = '30px';
+        nightBtn.style.lineHeight = '30px';
+        nightBtn.style.fontSize = '16px';
+        nightBtn.style.display = 'block';
+        nightBtn.style.textDecoration = 'none';
+        nightBtn.style.textAlign = 'center';
+        nightBtn.style.backgroundColor = '#fff';
+        
+        // Event listeners
+        L.DomEvent.on(dayBtn, 'click', function(e) {
+            L.DomEvent.preventDefault(e);
+            switchPersonaTheme('day');
+        });
+        
+        L.DomEvent.on(nightBtn, 'click', function(e) {
+            L.DomEvent.preventDefault(e);
+            switchPersonaTheme('night');
+        });
+        
+        return container;
+    }
+});
+
+var personaCurrentTileLayer = null;
+
+function switchPersonaTheme(theme) {
+    console.log('[PERSONA] Switch tema:', theme);
+    
+    if (!personaMapInstance) {
+        console.error('[PERSONA] Mappa non inizializzata');
+        return;
+    }
+    
+    // Rimuovi tile layer corrente
+    if (personaCurrentTileLayer) {
+        personaMapInstance.removeLayer(personaCurrentTileLayer);
+    }
+    
+    // URL tiles
+    var url;
+    if (theme === 'day') {
+        url = 'https://services.arcgisonline.com/arcgis/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}';
+    } else {
+        url = 'https://services.arcgisonline.com/arcgis/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}';
+    }
+    
+    // Crea nuovo tile layer
+    personaCurrentTileLayer = L.tileLayer(url, {
+        maxZoom: 18,
+        attribution: 'Tiles © Esri'
+    }).addTo(personaMapInstance);
+    
+    console.log('[PERSONA] Tema cambiato a:', theme);
+}
+
 console.log("🚀 NANOBOT PERSONA.JS - VERSIONE FIX 3.0 CARICATA");
 /* ============================
    OVERVIEW
@@ -573,10 +659,11 @@ function renderHeatmap(data) {
             zoom: 6,
             zoomControl: false
         });
-        L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png", {
+        L.tileLayer("https://services.arcgisonline.com/arcgis/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}", {
             maxZoom: 18,
             attribution: '&copy; OpenStreetMap &copy; CARTO'
         }).addTo(personaMapInstance);
+        personaMapInstance.addControl(new PersonaThemeControl());
         L.control.zoom({ position: 'topright' }).addTo(personaMapInstance);
     }
 

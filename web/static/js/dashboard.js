@@ -35,12 +35,12 @@ function initMap() {
     geoMap = L.map("geoMap", { zoomControl: false }).setView([20, 0], 2);
     L.control.zoom({ position: 'topright' }).addTo(geoMap);
 
-    window.darkTileLayer = L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png", {
+    window.darkTileLayer = L.tileLayer("https://services.arcgisonline.com/arcgis/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}", {
         maxZoom: 18,
         opacity: 0.85,
     }).addTo(geoMap);
 
-    window.lightTileLayer = L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png", {
+    window.lightTileLayer = L.tileLayer("https://services.arcgisonline.com/arcgis/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}", {
         maxZoom: 18,
     });
 
@@ -72,14 +72,16 @@ function switchTheme(theme) {
         geoMap.removeLayer(window.darkTileLayer);
         window.lightTileLayer.addTo(geoMap);
         window.currentTheme = 'light';
-        document.getElementById('geoMap').classList.add('light-theme');
-        document.getElementById('geoMap').classList.remove('dark-theme');
+        document.getElementById('geo-map').classList.add('light-theme');
+        document.getElementById('geo-map').style.filter = 'none';
+        document.getElementById('geo-map').classList.remove('dark-theme');
     } else if (theme === 'dark' && window.currentTheme !== 'dark') {
         geoMap.removeLayer(window.lightTileLayer);
         window.darkTileLayer.addTo(geoMap);
         window.currentTheme = 'dark';
-        document.getElementById('geoMap').classList.remove('light-theme');
-        document.getElementById('geoMap').classList.add('dark-theme');
+        document.getElementById('geo-map').classList.remove('light-theme');
+        document.getElementById('geo-map').classList.add('dark-theme');
+        document.getElementById('geo-map').style.filter = 'invert(1) hue-rotate(180deg) saturate(0.6) brightness(0.95)';
     }
 }
 

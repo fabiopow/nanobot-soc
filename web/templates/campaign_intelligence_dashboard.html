@@ -448,6 +448,70 @@ function closeModal() {
 
 // ═══ GEOMAP ═══
 let geomap = null;
+
+    // Theme Control per mappa Campaign Intelligence
+    var campaignCurrentTileLayer = null;
+    
+    var CampaignThemeControl = L.Control.extend({
+        options: { position: 'topright' },
+        onAdd: function(map) {
+            var container = L.DomUtil.create('div', 'leaflet-bar leaflet-control');
+            
+            var dayBtn = L.DomUtil.create('a', '', container);
+            dayBtn.href = '#';
+            dayBtn.title = 'Tema Giorno';
+            dayBtn.innerHTML = '☀️';
+            dayBtn.style.width = '30px';
+            dayBtn.style.height = '30px';
+            dayBtn.style.lineHeight = '30px';
+            dayBtn.style.fontSize = '16px';
+            dayBtn.style.display = 'block';
+            dayBtn.style.textDecoration = 'none';
+            dayBtn.style.textAlign = 'center';
+            dayBtn.style.backgroundColor = '#fff';
+            dayBtn.style.borderBottom = '1px solid #ccc';
+            
+            var nightBtn = L.DomUtil.create('a', '', container);
+            nightBtn.href = '#';
+            nightBtn.title = 'Tema Notte';
+            nightBtn.innerHTML = '🌙';
+            nightBtn.style.width = '30px';
+            nightBtn.style.height = '30px';
+            nightBtn.style.lineHeight = '30px';
+            nightBtn.style.fontSize = '16px';
+            nightBtn.style.display = 'block';
+            nightBtn.style.textDecoration = 'none';
+            nightBtn.style.textAlign = 'center';
+            nightBtn.style.backgroundColor = '#fff';
+            
+            L.DomEvent.on(dayBtn, 'click', function(e) {
+                L.DomEvent.preventDefault(e);
+                switchCampaignTheme('day');
+            });
+            
+            L.DomEvent.on(nightBtn, 'click', function(e) {
+                L.DomEvent.preventDefault(e);
+                switchCampaignTheme('night');
+            });
+            
+            return container;
+        }
+    });
+    
+    function switchCampaignTheme(theme) {
+        if (!geomap) return;
+        if (campaignCurrentTileLayer) {
+            geomap.removeLayer(campaignCurrentTileLayer);
+        }
+        var url = theme === 'day'
+            ? 'https://services.arcgisonline.com/arcgis/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}'
+            : 'https://services.arcgisonline.com/arcgis/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}';
+        campaignCurrentTileLayer = L.tileLayer(url, {
+            maxZoom: 19,
+            attribution: 'Tiles © Esri'
+        }).addTo(geomap);
+    }
+
 let markers = [];
 let routeLines = [];
 let heatLayer = null;
@@ -473,9 +537,9 @@ async function loadGeoMap() {
         if (!geomap) {
             geomap = L.map('geomap', { zoomControl: false }).setView([25, 0], 3);
             L.control.zoom({ position: 'topright' }).addTo(geomap);
-            L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-                attribution: '&copy; OpenStreetMap &copy; CARTO',
-                subdomains: 'abcd',
+            geomap.addControl(new CampaignThemeControl());
+            campaignCurrentTileLayer = L.tileLayer('https://services.arcgisonline.com/arcgis/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', {
+                attribution: 'Tiles © Esri',
                 maxZoom: 19
             }).addTo(geomap);
         }

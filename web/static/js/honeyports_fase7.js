@@ -1,3 +1,89 @@
+
+// Theme Control per mappa Deception
+var DeceptionThemeControl = L.Control.extend({
+    options: {
+        position: 'topright'
+    },
+    
+    onAdd: function(map) {
+        var container = L.DomUtil.create('div', 'leaflet-bar leaflet-control leaflet-control-theme');
+        
+        // Bottone giorno
+        var dayBtn = L.DomUtil.create('a', '', container);
+        dayBtn.href = '#';
+        dayBtn.title = 'Tema Giorno';
+        dayBtn.innerHTML = '☀️';
+        dayBtn.style.width = '30px';
+        dayBtn.style.height = '30px';
+        dayBtn.style.lineHeight = '30px';
+        dayBtn.style.fontSize = '16px';
+        dayBtn.style.display = 'block';
+        dayBtn.style.textDecoration = 'none';
+        dayBtn.style.textAlign = 'center';
+        dayBtn.style.backgroundColor = '#fff';
+        dayBtn.style.borderBottom = '1px solid #ccc';
+        
+        // Bottone notte
+        var nightBtn = L.DomUtil.create('a', '', container);
+        nightBtn.href = '#';
+        nightBtn.title = 'Tema Notte';
+        nightBtn.innerHTML = '🌙';
+        nightBtn.style.width = '30px';
+        nightBtn.style.height = '30px';
+        nightBtn.style.lineHeight = '30px';
+        nightBtn.style.fontSize = '16px';
+        nightBtn.style.display = 'block';
+        nightBtn.style.textDecoration = 'none';
+        nightBtn.style.textAlign = 'center';
+        nightBtn.style.backgroundColor = '#fff';
+        
+        // Event listeners
+        L.DomEvent.on(dayBtn, 'click', function(e) {
+            L.DomEvent.preventDefault(e);
+            switchDeceptionTheme('day');
+        });
+        
+        L.DomEvent.on(nightBtn, 'click', function(e) {
+            L.DomEvent.preventDefault(e);
+            switchDeceptionTheme('night');
+        });
+        
+        return container;
+    }
+});
+
+function switchDeceptionTheme(theme) {
+    console.log('[DECEPTION] Switch tema:', theme);
+    
+    if (!geoMap) {
+        console.error('[DECEPTION] Mappa non inizializzata');
+        return;
+    }
+    
+    // Rimuovi tile layer corrente
+    if (currentTileLayer) {
+        geoMap.removeLayer(currentTileLayer);
+    }
+    
+    // URL tiles
+    var url;
+    if (theme === 'day') {
+        url = 'https://services.arcgisonline.com/arcgis/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}';
+    } else {
+        url = 'https://services.arcgisonline.com/arcgis/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}';
+    }
+    
+    // Crea nuovo tile layer
+    currentTileLayer = L.tileLayer(url, {
+        maxZoom: 18,
+        attribution: 'Tiles © Esri'
+    }).addTo(geoMap);
+    
+    console.log('[DECEPTION] Tema cambiato a:', theme);
+}
+
+var currentTileLayer = null;
+
 // ============================================================
 // HONEYPORTS FASE 7 + FASE 8 - Geographic Heatmap + Real-Time Updates
 // ============================================================
@@ -24,10 +110,13 @@ function initGeoHeatmap() {
             center: [20, 0],
             zoom: 2,
             minZoom: 2,
-            maxZoom: 10
+            maxZoom: 10,
+            zoomControl: false
         });
+    geoMap.addControl(new DeceptionThemeControl());
+    L.control.zoom({ position: 'topright' }).addTo(geoMap);
         
-        L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+        L.tileLayer('https://services.arcgisonline.com/arcgis/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', {
             attribution: '© OpenStreetMap contributors © CARTO',
             subdomains: 'abcd',
             maxZoom: 20

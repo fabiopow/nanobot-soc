@@ -50,6 +50,22 @@ function initCorrelationSSE() {
 
 function handleNewHit(hit) {
     console.log('[FASE 13] Nuovo hit ricevuto:', hit);
+
+    // === SOAR INTEGRATION ===
+    // Invia hit al SOAR Event Engine per decisione automatica
+    fetch('/api/soar/process-hit', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({hit: hit})
+    })
+    .then(res => res.json())
+    .then(data => {
+        if (data.success) {
+            console.log('[SOAR] Decisione:', data.decision, 'Azione:', data.action_taken);
+        }
+    })
+    .catch(err => console.error('[SOAR] Errore process-hit:', err));
+
     
     // Verifica che il grafo sia inizializzato
     if (!graphState.svg || !graphState.simulation) {

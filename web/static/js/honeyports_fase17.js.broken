@@ -1,0 +1,408 @@
+// ============================================================
+// HONEYPORTS FASE 17 - SOAR UI (Security Orchestration)
+// ============================================================
+
+var soarStatus = null;
+
+function initSOAR() {
+    console.log('[FASE 17] SOAR inizializzato');
+    loadSOARStatus();
+}
+
+function loadSOARStatus() {
+    fetch('/api/soar/status')
+        .then(r => r.json())
+        .then(data => {
+            soarStatus = data;
+            renderSOARPanel(data);
+        })
+        .catch(err => {
+            console.error('[FASE 17] Errore load status:', err);
+        });
+}
+
+function renderSOARPanel(data) {
+    var panel = document.getElementById('soar-panel-content');
+    if (!panel) return;
+    
+    var html = '';
+    
+    // Stats
+    html += '<div style="display:grid; grid-template-columns:repeat(4, 1fr); gap:10px; margin-bottom:16px;">';
+    
+    // Card Stato (non cliccabile)
+    html += '<div style="background:#1f2937; padding:12px; border-radius:6px; text-align:center;">';
+    html += '<div style="color:#6b7280; font-size:0.75em;">Stato</div>';
+    html += '<div style="color:' + (data.enabled ? '#10b981' : '#ef4444') + '; font-size:1.2em; font-weight:700;">' + (data.enabled ? '✅ ATTIVO' : '❌ DISATTIVO') + '</div>';
+    html += '</div>';
+    
+    // Card Ban Attivi (cliccabile)
+    html += '<div onclick="showBanDetails()" style="background:#1f2937; padding:12px; border-radius:6px; text-align:center; cursor:pointer; transition:all 0.2s;" onmouseover="this.style.background='#374151'" onmouseout="this.style.background='#1f2937'">';
+    html += '<div style="color:#6b7280; font-size:0.75em;">Ban Attivi</div>';
+    html += '<div style="color:#ef4444; font-size:1.5em; font-weight:700;">' + data.active_bans + '</div>';
+    html += '</div>';
+    
+    // Card Whitelist (cliccabile)
+    html += '<div onclick="showWhitelistDetails()" style="background:#1f2937; padding:12px; border-radius:6px; text-align:center; cursor:pointer; transition:all 0.2s;" onmouseover="this.style.background='#374151'" onmouseout="this.style.background='#1f2937'">';
+    html += '<div style="color:#6b7280; font-size:0.75em;">Whitelist</div>';
+    html += '<div style="color:#10b981; font-size:1.5em; font-weight:700;">' + data.whitelist_count + '</div>';
+    html += '</div>';
+    
+    // Card Azioni Totali (cliccabile)
+    html += '<div onclick="showActionLog()" style="background:#1f2937; padding:12px; border-radius:6px; text-align:center; cursor:pointer; transition:all 0.2s;" onmouseover="this.style.background='#374151'" onmouseout="this.style.background='#1f2937'">';
+    html += '<div style="color:#6b7280; font-size:0.75em;">Azioni Totali</div>';
+    html += '<div style="color:#3b82f6; font-size:1.5em; font-weight:700;">' + data.total_actions + '</div>';
+    html += '</div>';
+    
+    html += '</div>';
+    
+    // Configurazione rapida
+    html += '<div style="background:#1f2937; padding:16px; border-radius:6px; margin-bottom:16px;">';
+    html += '<h4 style="color:#e5e7eb; margin:0 0 12px 0;">⚙️ Configurazione</h4>';
+    
+    // Toggle enabled
+    html += '<div style="display:flex; align-items:center; gap:12px; margin-bottom:12px;">';
+    html += '<label style="color:#9ca3af; font-size:0.9em; flex:1;">Auto-ban abilitato:</label>';
+    html += '<input type="checkbox" id="soar-enabled" ' + (data.enabled ? 'checked' : '') + ' onchange="updateSOARConfig({enabled: this.checked})" style="width:20px; height:20px; cursor:pointer;">';
+    html += '</div>';
+    
+    // Threshold
+    html += '<div style="display:flex; align-items:center; gap:12px; margin-bottom:12px;">';
+    html += '<label style="color:#9ca3af; font-size:0.9em; flex:1;">Soglia threat score per auto-ban:</label>';
+    html += '<input type="number" id="soar-threshold" value="' + data.auto_ban_threshold + '" min="0" max="100" style="background:#374151; color:#e5e7eb; border:1px solid #4b5563; padding:6px; border-radius:4px; width:80px;">';
+    html += '<button onclick="updateSOARConfig({auto_ban_threshold: parseInt(document.getElementById(\'soar-threshold\').value)})" style="background:#3b82f6; color:white; border:none; padding:6px 12px; border-radius:4px; cursor:pointer; font-size:0.85em;">Salva</button>';
+    html += '</div>';
+    
+    // Durata ban
+    html += '<div style="display:flex; align-items:center; gap:12px;">';
+    html += '<label style="color:#9ca3af; font-size:0.9em; flex:1;">Durata ban (ore):</label>';
+    html += '<input type="number" id="soar-duration" value="' + data.ban_duration_hours + '" min="1" max="8760" style="background:#374151; color:#e5e7eb; border:1px solid #4b5563; padding:6px; border-radius:4px; width:80px;">';
+    html += '<button onclick="updateSOARConfig({ban_duration_hours: parseInt(document.getElementById(\'soar-duration\').value)})" style="background:#3b82f6; color:white; border:none; padding:6px 12px; border-radius:4px; cursor:pointer; font-size:0.85em;">Salva</button>';
+    html += '</div>';
+    
+    html += '</div>';
+    
+    // Lista ban attivi
+    if (data.bans && data.bans.length > 0) {
+        html += '<div style="background:#1f2937; padding:16px; border-radius:6px; margin-bottom:16px;">';
+        html += '<h4 style="color:#e5e7eb; margin:0 0 12px 0;">🚫 IP Bannati (' + data.bans.length + ')</h4>';
+        html += '<div style="max-height:300px; overflow-y:auto;">';
+        
+        data.bans.forEach(function(ban) {
+            html += '<div style="background:#374151; padding:10px; border-radius:4px; margin-bottom:8px; display:flex; justify-content:space-between; align-items:center;">';
+            html += '<div>';
+            html += '<div style="color:#e5e7eb; font-family:monospace; font-weight:600;">' + ban.ip + '</div>';
+            html += '<div style="color:#9ca3af; font-size:0.8em; margin-top:4px;">' + ban.reason + '</div>';
+            html += '<div style="color:#6b7280; font-size:0.75em; margin-top:2px;">Bannato: ' + new Date(ban.banned_at).toLocaleString() + '</div>';
+            html += '</div>';
+            html += '<button onclick="unbanIP(\'' + ban.ip + '\')" style="background:#ef4444; color:white; border:none; padding:6px 12px; border-radius:4px; cursor:pointer; font-size:0.85em;">Unban</button>';
+            html += '</div>';
+        });
+        
+        html += '</div></div>';
+    }
+    
+    // Whitelist
+    if (data.whitelist && data.whitelist.length > 0) {
+        html += '<div style="background:#1f2937; padding:16px; border-radius:6px; margin-bottom:16px;">';
+        html += '<h4 style="color:#e5e7eb; margin:0 0 12px 0;">✅ Whitelist (' + data.whitelist.length + ')</h4>';
+        html += '<div style="max-height:200px; overflow-y:auto;">';
+        
+        data.whitelist.forEach(function(w) {
+            html += '<div style="background:#374151; padding:10px; border-radius:4px; margin-bottom:8px; display:flex; justify-content:space-between; align-items:center;">';
+            html += '<div>';
+            html += '<div style="color:#e5e7eb; font-family:monospace; font-weight:600;">' + w.ip + '</div>';
+            if (w.reason) {
+                html += '<div style="color:#9ca3af; font-size:0.8em; margin-top:4px;">' + w.reason + '</div>';
+            }
+            html += '</div>';
+            html += '<button onclick="removeFromWhitelist(\'' + w.ip + '\')" style="background:#f59e0b; color:white; border:none; padding:6px 12px; border-radius:4px; cursor:pointer; font-size:0.85em;">Rimuovi</button>';
+            html += '</div>';
+        });
+        
+        html += '</div></div>';
+    }
+    
+    // Aggiungi IP manuale
+    html += '<div style="background:#1f2937; padding:16px; border-radius:6px;">';
+    html += '<h4 style="color:#e5e7eb; margin:0 0 12px 0;">➕ Azioni Manuali</h4>';
+    
+    // Ban manuale
+    html += '<div style="display:flex; gap:8px; margin-bottom:12px;">';
+    html += '<input type="text" id="manual-ban-ip" placeholder="IP da bannare (es. 1.2.3.4)" style="flex:1; background:#374151; color:#e5e7eb; border:1px solid #4b5563; padding:8px; border-radius:4px;">';
+    html += '<input type="text" id="manual-ban-reason" placeholder="Motivo (opzionale)" style="flex:1; background:#374151; color:#e5e7eb; border:1px solid #4b5563; padding:8px; border-radius:4px;">';
+    html += '<button onclick="banIPManual()" style="background:#ef4444; color:white; border:none; padding:8px 16px; border-radius:4px; cursor:pointer; font-weight:600;">🚫 Ban</button>';
+    html += '</div>';
+    
+    // Whitelist manuale
+    html += '<div style="display:flex; gap:8px;">';
+    html += '<input type="text" id="manual-whitelist-ip" placeholder="IP da whitelistare (es. 192.168.1.1)" style="flex:1; background:#374151; color:#e5e7eb; border:1px solid #4b5563; padding:8px; border-radius:4px;">';
+    html += '<input type="text" id="manual-whitelist-reason" placeholder="Motivo (opzionale)" style="flex:1; background:#374151; color:#e5e7eb; border:1px solid #4b5563; padding:8px; border-radius:4px;">';
+    html += '<button onclick="addToWhitelistManual()" style="background:#10b981; color:white; border:none; padding:8px 16px; border-radius:4px; cursor:pointer; font-weight:600;">✅ Whitelist</button>';
+    html += '</div>';
+    
+    html += '</div>';
+    
+    panel.innerHTML = html;
+}
+
+function updateSOARConfig(updates) {
+    fetch('/api/soar/config', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(updates)
+    })
+    .then(r => r.json())
+    .then(data => {
+        if (data.success) {
+            showExportToast('✅ Configurazione aggiornata');
+            loadSOARStatus();
+        } else {
+            showExportToast('❌ Errore: ' + (data.error || 'Sconosciuto'));
+        }
+    });
+}
+
+function banIPManual() {
+    var ip = document.getElementById('manual-ban-ip').value.trim();
+    var reason = document.getElementById('manual-ban-reason').value.trim() || 'Ban manuale';
+    
+    if (!ip) {
+        showExportToast('❌ IP richiesto');
+        return;
+    }
+    
+    fetch('/api/soar/ban-ip', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ip: ip, reason: reason})
+    })
+    .then(r => r.json())
+    .then(data => {
+        if (data.success) {
+            showExportToast('✅ IP ' + ip + ' bannato');
+            document.getElementById('manual-ban-ip').value = '';
+            document.getElementById('manual-ban-reason').value = '';
+            loadSOARStatus();
+        } else {
+            showExportToast('❌ Errore: ' + data.message);
+        }
+    });
+}
+
+function unbanIP(ip) {
+    if (!confirm('Sbannare IP ' + ip + '?')) return;
+    
+    fetch('/api/soar/unban-ip', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ip: ip})
+    })
+    .then(r => r.json())
+    .then(data => {
+        if (data.success) {
+            showExportToast('✅ IP ' + ip + ' sbannato');
+            loadSOARStatus();
+        } else {
+            showExportToast('❌ Errore: ' + data.message);
+        }
+    });
+}
+
+function addToWhitelistManual() {
+    var ip = document.getElementById('manual-whitelist-ip').value.trim();
+    var reason = document.getElementById('manual-whitelist-reason').value.trim();
+    
+    if (!ip) {
+        showExportToast('❌ IP richiesto');
+        return;
+    }
+    
+    fetch('/api/soar/whitelist-add', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ip: ip, reason: reason})
+    })
+    .then(r => r.json())
+    .then(data => {
+        if (data.success) {
+            showExportToast('✅ IP ' + ip + ' aggiunto a whitelist');
+            document.getElementById('manual-whitelist-ip').value = '';
+            document.getElementById('manual-whitelist-reason').value = '';
+            loadSOARStatus();
+        } else {
+            showExportToast('❌ Errore: ' + data.message);
+        }
+    });
+}
+
+function removeFromWhitelist(ip) {
+    if (!confirm('Rimuovere IP ' + ip + ' da whitelist?')) return;
+    
+    fetch('/api/soar/whitelist-remove', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ip: ip})
+    })
+    .then(r => r.json())
+    .then(data => {
+        if (data.success) {
+            showExportToast('✅ IP ' + ip + ' rimosso da whitelist');
+            loadSOARStatus();
+        } else {
+            showExportToast('❌ Errore: ' + data.message);
+        }
+    });
+}
+
+// Espongo funzioni globalmente
+window.loadSOARStatus = loadSOARStatus;
+window.updateSOARConfig = updateSOARConfig;
+window.banIPManual = banIPManual;
+window.unbanIP = unbanIP;
+window.addToWhitelistManual = addToWhitelistManual;
+window.removeFromWhitelist = removeFromWhitelist;
+
+
+function setupSOARButtons() {
+    console.log('[FASE 17] Setup event listener SOAR');
+    
+    setTimeout(function() {
+        var btnReload = document.getElementById('btn-reload-soar');
+        if (btnReload && !btnReload.dataset.listenerAttached) {
+            btnReload.addEventListener('click', function() {
+                console.log('[FASE 17] Click su Reload SOAR');
+                loadSOARStatus();
+                if (typeof showExportToast === 'function') {
+                    showExportToast('🔄 SOAR ricaricato');
+                }
+            });
+            btnReload.dataset.listenerAttached = 'true';
+            console.log('[FASE 17] ✅ Event listener Reload SOAR attaccato');
+        } else if (!btnReload) {
+            console.warn('[FASE 17] ⚠️ Pulsante btn-reload-soar non trovato');
+        }
+    }, 500);
+}
+
+// Avvio
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', function() { initSOAR(); setupSOARButtons(); });
+} else {
+    initSOAR();
+    setupSOARButtons();
+}
+
+
+
+function showBanDetails() {
+    console.log('[FASE 17] Mostra dettagli ban attivi');
+    if (!soarStatus || !soarStatus.bans || soarStatus.bans.length === 0) {
+        showExportToast('ℹ️ Nessun ban attivo');
+        return;
+    }
+    
+    var modal = document.createElement('div');
+    modal.style.cssText = 'position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.7); z-index:10000; display:flex; align-items:center; justify-content:center;';
+    
+    var content = '<div style="background:#1f2937; border-radius:8px; padding:20px; max-width:600px; width:90%; max-height:80vh; overflow-y:auto;">';
+    content += '<h3 style="color:#e5e7eb; margin:0 0 16px 0;">🚫 Ban Attivi (' + soarStatus.bans.length + ')</h3>';
+    
+    soarStatus.bans.forEach(function(ban) {
+        content += '<div style="background:#374151; padding:12px; border-radius:6px; margin-bottom:10px;">';
+        content += '<div style="display:flex; justify-content:space-between; align-items:center;">';
+        content += '<div style="font-family:monospace; font-weight:600; color:#e5e7eb;">' + ban.ip + '</div>';
+        content += '<button onclick="unbanIP('' + ban.ip + ''); this.closest('div[style*=fixed]').remove();" style="background:#ef4444; color:white; border:none; padding:6px 12px; border-radius:4px; cursor:pointer;">Unban</button>';
+        content += '</div>';
+        content += '<div style="color:#9ca3af; font-size:0.85em; margin-top:6px;">' + ban.reason + '</div>';
+        content += '<div style="color:#6b7280; font-size:0.75em; margin-top:4px;">Bannato: ' + new Date(ban.banned_at).toLocaleString() + '</div>';
+        content += '</div>';
+    });
+    
+    content += '<button onclick="this.closest('div[style*=fixed]').remove();" style="width:100%; background:#6b7280; color:white; border:none; padding:10px; border-radius:4px; cursor:pointer; margin-top:12px;">Chiudi</button>';
+    content += '</div>';
+    
+    modal.innerHTML = content;
+    modal.onclick = function(e) { if (e.target === modal) modal.remove(); };
+    document.body.appendChild(modal);
+}
+
+function showWhitelistDetails() {
+    console.log('[FASE 17] Mostra dettagli whitelist');
+    if (!soarStatus || !soarStatus.whitelist || soarStatus.whitelist.length === 0) {
+        showExportToast('ℹ️ Whitelist vuota');
+        return;
+    }
+    
+    var modal = document.createElement('div');
+    modal.style.cssText = 'position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.7); z-index:10000; display:flex; align-items:center; justify-content:center;';
+    
+    var content = '<div style="background:#1f2937; border-radius:8px; padding:20px; max-width:600px; width:90%; max-height:80vh; overflow-y:auto;">';
+    content += '<h3 style="color:#e5e7eb; margin:0 0 16px 0;">✅ Whitelist IP (' + soarStatus.whitelist.length + ')</h3>';
+    
+    soarStatus.whitelist.forEach(function(w) {
+        content += '<div style="background:#374151; padding:12px; border-radius:6px; margin-bottom:10px;">';
+        content += '<div style="display:flex; justify-content:space-between; align-items:center;">';
+        content += '<div style="font-family:monospace; font-weight:600; color:#e5e7eb;">' + w.ip + '</div>';
+        content += '<button onclick="removeFromWhitelist('' + w.ip + ''); this.closest('div[style*=fixed]').remove();" style="background:#f59e0b; color:white; border:none; padding:6px 12px; border-radius:4px; cursor:pointer;">Rimuovi</button>';
+        content += '</div>';
+        if (w.reason) {
+            content += '<div style="color:#9ca3af; font-size:0.85em; margin-top:6px;">' + w.reason + '</div>';
+        }
+        content += '<div style="color:#6b7280; font-size:0.75em; margin-top:4px;">Aggiunto: ' + new Date(w.added_at).toLocaleString() + '</div>';
+        content += '</div>';
+    });
+    
+    content += '<button onclick="this.closest('div[style*=fixed]').remove();" style="width:100%; background:#6b7280; color:white; border:none; padding:10px; border-radius:4px; cursor:pointer; margin-top:12px;">Chiudi</button>';
+    content += '</div>';
+    
+    modal.innerHTML = content;
+    modal.onclick = function(e) { if (e.target === modal) modal.remove(); };
+    document.body.appendChild(modal);
+}
+
+function showActionLog() {
+    console.log('[FASE 17] Mostra log azioni');
+    
+    fetch('/api/soar/actions-log')
+        .then(r => r.json())
+        .then(actions => {
+            var modal = document.createElement('div');
+            modal.style.cssText = 'position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.7); z-index:10000; display:flex; align-items:center; justify-content:center;';
+            
+            var content = '<div style="background:#1f2937; border-radius:8px; padding:20px; max-width:800px; width:90%; max-height:80vh; overflow-y:auto;">';
+            content += '<h3 style="color:#e5e7eb; margin:0 0 16px 0;">📋 Log Azioni SOAR (' + actions.length + ')</h3>';
+            
+            if (actions.length === 0) {
+                content += '<div style="color:#9ca3af; text-align:center; padding:20px;">Nessuna azione registrata</div>';
+            } else {
+                actions.slice(0, 50).forEach(function(action) {
+                    var color = action.action === 'BAN' ? '#ef4444' : action.action === 'UNBAN' ? '#10b981' : '#3b82f6';
+                    content += '<div style="background:#374151; padding:10px; border-radius:6px; margin-bottom:8px; border-left:3px solid ' + color + ';">';
+                    content += '<div style="display:flex; justify-content:space-between; align-items:center;">';
+                    content += '<div style="font-weight:600; color:' + color + ';">' + action.action + '</div>';
+                    content += '<div style="color:#6b7280; font-size:0.75em;">' + action.timestamp + '</div>';
+                    content += '</div>';
+                    content += '<div style="font-family:monospace; color:#e5e7eb; margin-top:4px;">' + action.ip + '</div>';
+                    content += '<div style="color:#9ca3af; font-size:0.85em; margin-top:4px;">' + action.reason + '</div>';
+                    content += '</div>';
+                });
+            }
+            
+            content += '<button onclick="this.closest('div[style*=fixed]').remove();" style="width:100%; background:#6b7280; color:white; border:none; padding:10px; border-radius:4px; cursor:pointer; margin-top:12px;">Chiudi</button>';
+            content += '</div>';
+            
+            modal.innerHTML = content;
+            modal.onclick = function(e) { if (e.target === modal) modal.remove(); };
+            document.body.appendChild(modal);
+        })
+        .catch(err => {
+            showExportToast('❌ Errore caricamento log: ' + err.message);
+        });
+}
+
+window.showBanDetails = showBanDetails;
+window.showWhitelistDetails = showWhitelistDetails;
+window.showActionLog = showActionLog;
+
+console.log('[FASE 17] SOAR caricato');

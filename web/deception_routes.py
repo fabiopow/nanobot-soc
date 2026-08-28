@@ -3052,3 +3052,90 @@ async def test_notification(request: Request):
     )
     
     return {'success': True, 'message': f'Notifica {channel} inviata'}
+
+
+@router.post("/api/soar/process-hit")
+async def process_hit_api(request: Request):
+    """
+    Processa un nuovo hit tramite SOAR Event Engine
+    Riceve hit dal flusso SSE e applica decisione automatica
+    """
+    try:
+        data = await request.json()
+        hit = data.get('hit', data)
+        
+        # Importa SOAR Event Engine
+        import sys
+        sys.path.insert(0, '/opt/nanobot')
+        from modules.soar_event_engine import process_new_hit
+        
+        # Processa hit
+        result = process_new_hit(hit)
+        
+        return JSONResponse({
+            'success': True,
+            'decision': result.get('decision'),
+            'action_taken': result.get('action_taken'),
+            'ip': result.get('ip'),
+            'details': result
+        })
+    except Exception as e:
+        logger.error(f"Errore process-hit: {e}")
+        return JSONResponse(
+            status_code=500,
+            content={'success': False, 'error': str(e)}
+        )
+
+@router.get("/api/soar/sse")
+async def soar_sse():
+    """
+    Server-Sent Events per aggiornamenti real-time pannello SOAR
+    """
+    from fastapi.responses import StreamingResponse
+    import asyncio
+    import json
+
+    async def event_generator():
+        msg = json.dumps({"type": "connected", "message": "SOAR SSE connesso"})
+        yield "data: " + msg + chr(10) + chr(10)
+
+        last_bans = {}
+        last_whitelist = []
+        last_config = {}
+
+        while True:
+            try:
+                from modules.soar_engine import load_bans, load_whitelist, load_config
+
+                current_bans = load_bans()
+                current_whitelist = load_whitelist()
+                current_config = load_config()
+
+                if current_bans != last_bans:
+                    msg = json.dumps({"type": "bans_updated", "bans": current_bans})
+                    yield "data: " + msg + chr(10) + chr(10)
+                    last_bans = current_bans
+
+                if current_whitelist != last_whitelist:
+                    msg = json.dumps({"type": "whitelist_updated", "whitelist": current_whitelist})
+                    yield "data: " + msg + chr(10) + chr(10)
+                    last_whitelist = current_whitelist
+
+                if current_config != last_config:
+                    msg = json.dumps({"type": "config_updated", "config": current_config})
+                    yield "data: " + msg + chr(10) + chr(10)
+                    last_config = current_config
+
+                await asyncio.sleep(2)
+            except Exception as e:
+                logger.error(f"Errore SOAR SSE: {e}")
+                await asyncio.sleep(5)
+
+    return StreamingResponse(
+        event_generator(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive"
+        }
+    )
