@@ -3152,3 +3152,45 @@ async def rotate_canary_tokens():
     except Exception as e:
         return {"status": "error", "error": str(e)}
 
+
+
+# ═══════════════════════════════════════════════════════════════
+# FASE 24 Step 4: Attacker Behavior Profiler API
+# ═══════════════════════════════════════════════════════════════
+
+@router.get("/api/deception/attackers/profiles")
+async def get_attacker_profiles(limit: int = 50):
+    """Ritorna profili di tutti gli attaccanti"""
+    from modules.attacker_profiler import get_attacker_profiler
+    profiler = get_attacker_profiler()
+    profiles = profiler.get_all_profiles(limit=limit)
+    return {"profiles": profiles, "total": len(profiles)}
+
+
+@router.get("/api/deception/attackers/profile/{ip}")
+async def get_attacker_profile(ip: str):
+    """Ritorna profilo dettagliato di un IP"""
+    from modules.attacker_profiler import get_attacker_profiler
+    profiler = get_attacker_profiler()
+    profile = profiler.profile_attacker(ip)
+    return profile
+
+
+@router.get("/api/deception/attackers/categories")
+async def get_attacker_categories():
+    """Ritorna statistiche aggregate per categoria"""
+    from modules.attacker_profiler import get_attacker_profiler
+    profiler = get_attacker_profiler()
+    stats = profiler.get_category_stats()
+    return {"categories": stats}
+
+
+@router.get("/api/deception/attackers/top-risk")
+async def get_top_risk_attackers(limit: int = 10):
+    """Ritorna top attackers per risk level + behavior score"""
+    from modules.attacker_profiler import get_attacker_profiler
+    profiler = get_attacker_profiler()
+    profiles = profiler.get_all_profiles(limit=100)
+    # Filtra solo HIGH e CRITICAL
+    high_risk = [p for p in profiles if p["risk_level"] in ["HIGH", "CRITICAL"]]
+    return {"attackers": high_risk[:limit], "total": len(high_risk)}
