@@ -1274,13 +1274,34 @@ users:
             except Exception as e:
                 logger.debug(f"TI enrichment failed: {e}")
 
+        # ═══════════════════════════════════════════════════════
+        # AI ANOMALY ENRICHMENT (FASE 24 - Step 2)
+        # Calcola anomaly score corrente (FASE 22)
+        # ═══════════════════════════════════════════════════════
+        anomaly_score = 0.0
+        anomaly_level = ""
+        try:
+            from modules.ai_anomaly_engine import compute_anomaly_score, get_anomaly_level
+            anomaly_result = compute_anomaly_score(window_minutes=60)
+            anomaly_score = anomaly_result.get('score', 0.0)
+            anomaly_level = anomaly_result.get('level', 'LOW')
+            
+            # Alert speciale se TI match + anomaly score alto
+            if ti_matched == 1 and anomaly_score >= 50:
+                logger.critical(f"[CANARY-TI-AI] CRITICAL: {src_ip} -> TI match + anomaly score {anomaly_score} ({anomaly_level})")
+        except Exception as e:
+            logger.debug(f"AI Anomaly enrichment failed: {e}")
+
+
         cursor.execute("""
             INSERT INTO canary_hits 
             (token_id, timestamp, src_ip, user_agent, validation_endpoint, geo, asn,
-             ti_matched, ti_score, ti_sources, ti_tags)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             ti_matched, ti_score, ti_sources, ti_tags,
+             anomaly_score, anomaly_level)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """, (token_id, timestamp, src_ip, user_agent, endpoint, geo, asn,
-              ti_matched, ti_score, ti_sources, ti_tags))
+              ti_matched, ti_score, ti_sources, ti_tags,
+              anomaly_score, anomaly_level))
         
         conn.commit()
         conn.close()
