@@ -3194,3 +3194,46 @@ async def get_top_risk_attackers(limit: int = 10):
     # Filtra solo HIGH e CRITICAL
     high_risk = [p for p in profiles if p["risk_level"] in ["HIGH", "CRITICAL"]]
     return {"attackers": high_risk[:limit], "total": len(high_risk)}
+
+
+# ═══════════════════════════════════════════════════════════════
+# FASE 24 Step 5: Adaptive Lure System API
+# ═══════════════════════════════════════════════════════════════
+
+@router.get("/api/deception/lures/recommend/{ip}")
+async def recommend_adaptive_lure(ip: str):
+    """Raccomanda esca adattiva per un IP"""
+    from modules.adaptive_lures import get_adaptive_lures
+    system = get_adaptive_lures()
+    return system.recommend_lure(ip)
+
+
+@router.post("/api/deception/lures/deploy")
+async def deploy_adaptive_lure(request: Request):
+    """Deploya esca adattiva per un IP"""
+    from modules.adaptive_lures import get_adaptive_lures
+    body = await request.json()
+    ip = body.get('ip')
+    auto_deploy = body.get('auto_deploy', False)
+
+    if not ip:
+        return {"status": "error", "error": "IP mancante"}
+
+    system = get_adaptive_lures()
+    return system.deploy_adaptive_lure(ip, auto_deploy=auto_deploy)
+
+
+@router.get("/api/deception/lures/suggestions")
+async def suggest_lures(limit: int = 10):
+    """Suggerisce esche per top attackers"""
+    from modules.adaptive_lures import get_adaptive_lures
+    system = get_adaptive_lures()
+    return system.suggest_lures_for_top_attackers(limit=limit)
+
+
+@router.get("/api/deception/lures/stats")
+async def get_lure_stats():
+    """Statistiche lure deployate adattivamente"""
+    from modules.adaptive_lures import get_adaptive_lures
+    system = get_adaptive_lures()
+    return system.get_lure_stats()
