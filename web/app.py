@@ -4883,6 +4883,78 @@ async def get_event_details_api(event_id: str):
         return JSONResponse(content={"error": str(e)}, status_code=500)
 
 
+
+
+# ═══════════════════════════════════════════════════════════════
+# FASE 25 Step 5: Export Engine API
+# ═══════════════════════════════════════════════════════════════
+
+@app.get("/api/hunt/export/csv")
+async def export_csv_api(query: Optional[str] = None, hours: int = 24):
+    """Esporta findings in formato CSV"""
+    from modules.export_engine import get_export_engine
+    from fastapi.responses import Response
+    
+    try:
+        engine = get_export_engine()
+        csv_data = engine.export_csv(query=query, hours=hours)
+        
+        return Response(
+            content=csv_data,
+            media_type="text/csv",
+            headers={
+                "Content-Disposition": f"attachment; filename=hunt_export_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv"
+            }
+        )
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        return JSONResponse(content={"error": str(e)}, status_code=500)
+
+
+@app.get("/api/hunt/export/json")
+async def export_json_api(query: Optional[str] = None, hours: int = 24):
+    """Esporta findings in formato JSON"""
+    from modules.export_engine import get_export_engine
+    from fastapi.responses import Response
+    
+    try:
+        engine = get_export_engine()
+        json_data = engine.export_json(query=query, hours=hours)
+        
+        return Response(
+            content=json_data,
+            media_type="application/json",
+            headers={
+                "Content-Disposition": f"attachment; filename=hunt_export_{datetime.now().strftime('%Y%m%d_%H%M%S')}.json"
+            }
+        )
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        return JSONResponse(content={"error": str(e)}, status_code=500)
+
+
+@app.get("/api/hunt/export/html")
+async def export_html_api(query: Optional[str] = None, hours: int = 24):
+    """Genera report HTML completo (apribile nel browser o stampabile come PDF)"""
+    from modules.export_engine import get_export_engine
+    from fastapi.responses import Response
+    
+    try:
+        engine = get_export_engine()
+        html_data = engine.export_html_report(query=query, hours=hours)
+        
+        return Response(
+            content=html_data,
+            media_type="text/html"
+        )
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        return JSONResponse(content={"error": str(e)}, status_code=500)
+
+
 if __name__ == "__main__":
     import uvicorn
     uvicorn.run(app, host="0.0.0.0", port=8000)

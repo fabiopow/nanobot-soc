@@ -201,6 +201,54 @@
     </div>
 
 
+    
+    <!-- ═══════════════════════════════════════════════════════ -->
+    <!-- FASE 25 Step 5: Export Report -->
+    <!-- ═══════════════════════════════════════════════════════ -->
+    <div style="background: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 20px; margin-bottom: 30px;">
+        <h3 style="color: #58a6ff; margin-top: 0;">📤 Export Report Investigativo</h3>
+        <p style="color: #8b949e; font-size: 0.9em; margin-bottom: 15px;">
+            Esporta i findings in vari formati per analisi offline, reportistica o condivisione
+        </p>
+        
+        <!-- Controlli Export -->
+        <div style="display: flex; gap: 10px; margin-bottom: 15px;">
+            <input type="text" id="export-query" placeholder="Query opzionale (lascia vuoto per tutti gli eventi)" 
+                   style="flex: 1; padding: 10px; background: #0d1117; color: #e6edf3; border: 1px solid #30363d; border-radius: 6px;">
+            <select id="export-hours" style="padding: 10px; background: #0d1117; color: #e6edf3; border: 1px solid #30363d; border-radius: 6px;">
+                <option value="1">Ultime 1h</option>
+                <option value="6">Ultime 6h</option>
+                <option value="24" selected>Ultime 24h</option>
+                <option value="168">Ultimi 7d</option>
+                <option value="720">Ultimi 30d</option>
+            </select>
+        </div>
+        
+        <!-- Bottoni Export -->
+        <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+            <button onclick="exportCSV()" style="padding: 12px 20px; background: #238636; color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: bold;">
+                📄 Export CSV
+            </button>
+            <button onclick="exportJSON()" style="padding: 12px 20px; background: #1f6feb; color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: bold;">
+                📋 Export JSON
+            </button>
+            <button onclick="exportHTML()" style="padding: 12px 20px; background: #8957e5; color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: bold;">
+                🌐 Report HTML
+            </button>
+        </div>
+        
+        <!-- Info Export -->
+        <div style="margin-top: 15px; padding: 10px; background: #0d1117; border-radius: 6px; font-size: 0.85em; color: #8b949e;">
+            <strong>ℹ️ Formati:</strong>
+            <ul style="margin: 5px 0; padding-left: 20px;">
+                <li><strong>CSV:</strong> Raw data per Excel/analisi manuale</li>
+                <li><strong>JSON:</strong> Dati strutturati con metadata e summary</li>
+                <li><strong>HTML:</strong> Report completo stampabile come PDF (Ctrl+P dal browser)</li>
+            </ul>
+        </div>
+    </div>
+
+
     <!-- Sezione Grafici -->
     <div id="charts-section" style="display: none; margin-bottom: 30px;">
         <div style="display: grid; grid-template-columns: 1fr 2fr; gap: 20px;">
@@ -687,6 +735,35 @@
         } catch (error) {
             swimContainer.innerHTML = `<p style="color: #f85149;">❌ Errore: ${error}</p>`;
         }
+    }
+
+
+    // ═══════════════════════════════════════════════════════════════
+    // FASE 25 Step 5: Export JavaScript
+    // ═══════════════════════════════════════════════════════════════
+    
+    function getExportParams() {
+        const query = document.getElementById('export-query').value.trim();
+        const hours = document.getElementById('export-hours').value;
+        return { query: query || null, hours: hours };
+    }
+    
+    function exportCSV() {
+        const params = getExportParams();
+        const url = `/api/hunt/export/csv?query=${encodeURIComponent(params.query || '')}&hours=${params.hours}`;
+        window.open(url, '_blank');
+    }
+    
+    function exportJSON() {
+        const params = getExportParams();
+        const url = `/api/hunt/export/json?query=${encodeURIComponent(params.query || '')}&hours=${params.hours}`;
+        window.open(url, '_blank');
+    }
+    
+    function exportHTML() {
+        const params = getExportParams();
+        const url = `/api/hunt/export/html?query=${encodeURIComponent(params.query || '')}&hours=${params.hours}`;
+        window.open(url, '_blank');
     }
 
 </script>
