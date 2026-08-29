@@ -475,7 +475,7 @@ class CanaryTokensEngine:
     # GENERATORI CANARY TOKENS
     # ============================================================
     
-    def generate_aws_credentials(self, metadata: Optional[Dict] = None) -> Dict:
+    def generate_aws_credentials(self, metadata: Optional[Dict] = None, ttl_hours: int = 0, one_shot: int = 0, auto_rotate: int = 0) -> Dict:
         """
         Genera credenziali AWS fake ma realistiche.
         
@@ -503,7 +503,7 @@ class CanaryTokensEngine:
         })
         
         # Salva nel DB
-        self._save_token(token_id, "aws", value_hash, metadata)
+        self._save_token(token_id, "aws", value_hash, metadata, ttl_hours=ttl_hours, one_shot=one_shot, auto_rotate=auto_rotate)
         
         logger.info(f"Generated AWS canary token: {token_id}")
         
@@ -515,7 +515,7 @@ class CanaryTokensEngine:
             "metadata": metadata
         }
     
-    def generate_ssh_keypair(self, key_type: str = "ed25519", metadata: Optional[Dict] = None) -> Dict:
+    def generate_ssh_keypair(self, key_type: str = "ed25519", metadata: Optional[Dict] = None, ttl_hours: int = 0, one_shot: int = 0, auto_rotate: int = 0) -> Dict:
         """
         Genera una coppia SSH keypair (pub + priv).
         
@@ -564,7 +564,7 @@ class CanaryTokensEngine:
             "type_display": f"SSH Keypair ({key_type.upper()})"
         })
         
-        self._save_token(token_id, "ssh", value_hash, metadata)
+        self._save_token(token_id, "ssh", value_hash, metadata, ttl_hours=ttl_hours, one_shot=one_shot, auto_rotate=auto_rotate)
         
         logger.info(f"Generated SSH canary token: {token_id}")
         
@@ -576,7 +576,7 @@ class CanaryTokensEngine:
             "metadata": metadata
         }
     
-    def generate_jwt_token(self, payload: Optional[Dict] = None, metadata: Optional[Dict] = None) -> Dict:
+    def generate_jwt_token(self, payload: Optional[Dict] = None, metadata: Optional[Dict] = None, ttl_hours: int = 0, one_shot: int = 0, auto_rotate: int = 0) -> Dict:
         """
         Genera un JWT token firmato con chiave civetta.
         
@@ -617,7 +617,7 @@ class CanaryTokensEngine:
             "type_display": "JWT Token"
         })
         
-        self._save_token(token_id, "jwt", value_hash, metadata)
+        self._save_token(token_id, "jwt", value_hash, metadata, ttl_hours=ttl_hours, one_shot=one_shot, auto_rotate=auto_rotate)
         
         logger.info(f"Generated JWT canary token: {token_id}")
         
@@ -630,7 +630,7 @@ class CanaryTokensEngine:
             "metadata": metadata
         }
     
-    def generate_env_file(self, variables: Optional[Dict] = None, metadata: Optional[Dict] = None) -> Dict:
+    def generate_env_file(self, variables: Optional[Dict] = None, metadata: Optional[Dict] = None, ttl_hours: int = 0, one_shot: int = 0, auto_rotate: int = 0) -> Dict:
         """
         Genera un file .env con variabili fake realistiche.
         
@@ -669,7 +669,7 @@ class CanaryTokensEngine:
             "type_display": "Environment File (.env)"
         })
         
-        self._save_token(token_id, "env", value_hash, metadata)
+        self._save_token(token_id, "env", value_hash, metadata, ttl_hours=ttl_hours, one_shot=one_shot, auto_rotate=auto_rotate)
         
         logger.info(f"Generated ENV canary token: {token_id}")
         
@@ -681,7 +681,7 @@ class CanaryTokensEngine:
             "metadata": metadata
         }
     
-    def generate_docker_config(self, metadata: Optional[Dict] = None) -> Dict:
+    def generate_docker_config(self, metadata: Optional[Dict] = None, ttl_hours: int = 0, one_shot: int = 0, auto_rotate: int = 0) -> Dict:
         """
         Genera un fake docker config.json con registry credentials.
         
@@ -722,7 +722,7 @@ class CanaryTokensEngine:
             "type_display": "Docker Config (~/.docker/config.json)"
         })
         
-        self._save_token(token_id, "docker", value_hash, metadata)
+        self._save_token(token_id, "docker", value_hash, metadata, ttl_hours=ttl_hours, one_shot=one_shot, auto_rotate=auto_rotate)
         logger.info(f"Generated Docker config canary: {token_id}")
         
         return {
@@ -732,7 +732,7 @@ class CanaryTokensEngine:
             "metadata": metadata
         }
     
-    def generate_kubeconfig(self, metadata: Optional[Dict] = None) -> Dict:
+    def generate_kubeconfig(self, metadata: Optional[Dict] = None, ttl_hours: int = 0, one_shot: int = 0, auto_rotate: int = 0) -> Dict:
         """
         Genera un fake kubeconfig file per Kubernetes.
         
@@ -780,7 +780,7 @@ users:
             "type_display": "Kubeconfig (~/.kube/config)"
         })
         
-        self._save_token(token_id, "kubeconfig", value_hash, metadata)
+        self._save_token(token_id, "kubeconfig", value_hash, metadata, ttl_hours=ttl_hours, one_shot=one_shot, auto_rotate=auto_rotate)
         logger.info(f"Generated Kubeconfig canary: {token_id}")
         
         return {
@@ -790,7 +790,7 @@ users:
             "metadata": metadata
         }
     
-    def generate_vault_token(self, metadata: Optional[Dict] = None) -> Dict:
+    def generate_vault_token(self, metadata: Optional[Dict] = None, ttl_hours: int = 0, one_shot: int = 0, auto_rotate: int = 0) -> Dict:
         """
         Genera un fake Vault token (HashiCorp Vault).
         
@@ -808,7 +808,7 @@ users:
             "type_display": "Vault Token"
         })
         
-        self._save_token(token_id, "vault", value_hash, metadata)
+        self._save_token(token_id, "vault", value_hash, metadata, ttl_hours=ttl_hours, one_shot=one_shot, auto_rotate=auto_rotate)
         logger.info(f"Generated Vault token canary: {token_id}")
         
         return {
@@ -818,7 +818,7 @@ users:
             "metadata": metadata
         }
     
-    def generate_ssh_known_hosts(self, metadata: Optional[Dict] = None) -> Dict:
+    def generate_ssh_known_hosts(self, metadata: Optional[Dict] = None, ttl_hours: int = 0, one_shot: int = 0, auto_rotate: int = 0) -> Dict:
         """
         Genera un fake ~/.ssh/known_hosts file con host keys.
         
@@ -847,7 +847,7 @@ users:
             "type_display": "SSH Known Hosts (~/.ssh/known_hosts)"
         })
         
-        self._save_token(token_id, "known_hosts", value_hash, metadata)
+        self._save_token(token_id, "known_hosts", value_hash, metadata, ttl_hours=ttl_hours, one_shot=one_shot, auto_rotate=auto_rotate)
         logger.info(f"Generated SSH known_hosts canary: {token_id}")
         
         return {
@@ -857,7 +857,7 @@ users:
             "metadata": metadata
         }
     
-    def generate_pgpass(self, metadata: Optional[Dict] = None) -> Dict:
+    def generate_pgpass(self, metadata: Optional[Dict] = None, ttl_hours: int = 0, one_shot: int = 0, auto_rotate: int = 0) -> Dict:
         """
         Genera un fake ~/.pgpass file (PostgreSQL credentials).
         
@@ -881,7 +881,7 @@ users:
             "type_display": "PostgreSQL Password (~/.pgpass)"
         })
         
-        self._save_token(token_id, "pgpass", value_hash, metadata)
+        self._save_token(token_id, "pgpass", value_hash, metadata, ttl_hours=ttl_hours, one_shot=one_shot, auto_rotate=auto_rotate)
         logger.info(f"Generated pgpass canary: {token_id}")
         
         return {
@@ -1068,19 +1068,28 @@ users:
         return result
 
 
-    def _save_token(self, token_id: str, token_type: str, value_hash: str, metadata: Dict):
-        """Salva un token nel database."""
+    def _save_token(self, token_id: str, token_type: str, value_hash: str, metadata: Dict,
+                    ttl_hours: int = 0, one_shot: int = 0, auto_rotate: int = 0):
+        """Salva un token nel database (FASE 24 Step 3: supporto TTL/one_shot/auto_rotate)."""
+        from datetime import timedelta
         conn = sqlite3.connect(self.db_path)
         cursor = conn.cursor()
-        
+
         created_at = datetime.utcnow().isoformat()
         metadata_json = json.dumps(metadata, default=str)
-        
+
+        # Calcola expires_at se TTL specificato
+        expires_at = ""
+        if ttl_hours > 0:
+            expires_at = (datetime.utcnow() + timedelta(hours=ttl_hours)).isoformat()
+
         cursor.execute("""
-            INSERT INTO canary_tokens (id, type, value_hash, metadata, created_at, status)
-            VALUES (?, ?, ?, ?, ?, 'active')
-        """, (token_id, token_type, value_hash, metadata_json, created_at))
-        
+            INSERT INTO canary_tokens (id, type, value_hash, metadata, created_at, status,
+                                       expires_at, one_shot, auto_rotate)
+            VALUES (?, ?, ?, ?, ?, 'active', ?, ?, ?)
+        """, (token_id, token_type, value_hash, metadata_json, created_at,
+              expires_at, one_shot, auto_rotate))
+
         conn.commit()
         conn.close()
     
@@ -1193,7 +1202,7 @@ users:
         cursor = conn.cursor()
         
         cursor.execute("""
-            SELECT id, status FROM canary_tokens 
+            SELECT id, status, expires_at, one_shot FROM canary_tokens
             WHERE type = ? AND value_hash = ?
         """, (token_type, value_hash))
         
@@ -1203,12 +1212,28 @@ users:
         if not row:
             return False, None
         
-        token_id, status = row
+        token_id, status, expires_at, one_shot = row
         
         # Se il token è disabilitato, non triggerare
         if status == "disabled":
             logger.warning(f"Canary token {token_id} disabled, ignoring validation attempt")
             return False, None
+        # ═══════════════════════════════════════════════════════
+        # FASE 24 Step 3: Check scadenza TTL + one-shot
+        # ═══════════════════════════════════════════════════════
+        if expires_at:
+            try:
+                exp_dt = datetime.fromisoformat(expires_at)
+                if datetime.utcnow() > exp_dt:
+                    logger.info(f"Canary token {token_id} expired (TTL), ignoring validation")
+                    return False, None
+            except Exception as e:
+                logger.debug(f"Errore parsing expires_at: {e}")
+
+        if one_shot == 1 and status == "triggered":
+            logger.info(f"Canary token {token_id} one-shot già usato, ignoring")
+            return False, None
+
         
         # Token valido! Logga l'hit
         self._log_hit(token_id, src_ip, user_agent, endpoint)
@@ -1399,6 +1424,102 @@ users:
             "hits_24h": hits_24h,
             "last_hit": last_hit_time
         }
+
+    # ═══════════════════════════════════════════════════════════════
+    # FASE 24 Step 3: Dynamic Token Rotation
+    # ═══════════════════════════════════════════════════════════════
+    def rotate_expired_tokens(self) -> dict:
+        """
+        Ruota i token scaduti: disabilita quelli expirati e genera
+        sostituti per quelli con auto_rotate=1.
+        """
+        conn = sqlite3.connect(self.db_path)
+        cursor = conn.cursor()
+
+        now = datetime.utcnow().isoformat()
+        rotated = 0
+        disabled = 0
+        one_shot_disabled = 0
+
+        # 1. Trova token scaduti (expires_at < now e status=active)
+        cursor.execute("""
+            SELECT id, type, metadata, auto_rotate FROM canary_tokens
+            WHERE status = 'active' AND expires_at != '' AND expires_at < ?
+        """, (now,))
+        expired_tokens = cursor.fetchall()
+
+        for token_id, token_type, metadata_json, auto_rotate in expired_tokens:
+            try:
+                metadata = json.loads(metadata_json) if metadata_json else {}
+            except:
+                metadata = {}
+
+            # Disabilita il token scaduto
+            cursor.execute("""
+                UPDATE canary_tokens SET status = 'expired' WHERE id = ?
+            """, (token_id,))
+            disabled += 1
+
+            # Se auto_rotate, genera un sostituto
+            if auto_rotate == 1:
+                try:
+                    new_token = self._regenerate_token(token_type, metadata)
+                    if new_token:
+                        rotated += 1
+                        logger.info(f"[ROTATE] Token {token_id} -> nuovo generato")
+                except Exception as e:
+                    logger.error(f"[ROTATE] Errore rigenerazione {token_id}: {e}")
+
+        # 2. Disabilita token one-shot già triggerati
+        cursor.execute("""
+            UPDATE canary_tokens SET status = 'disabled'
+            WHERE one_shot = 1 AND status = 'triggered'
+        """)
+        one_shot_disabled = cursor.rowcount
+
+        conn.commit()
+        conn.close()
+
+        result = {
+            'expired_found': len(expired_tokens),
+            'disabled': disabled,
+            'rotated': rotated,
+            'one_shot_disabled': one_shot_disabled,
+            'timestamp': now
+        }
+        logger.info(f"[ROTATE] Completato: {result}")
+        return result
+
+    def _regenerate_token(self, token_type: str, metadata: dict):
+        """Rigenera un token dello stesso tipo mantenendo i metadati."""
+        clean_meta = {k: v for k, v in metadata.items()
+                      if k not in ('auto_rotate', 'ttl_hours', 'one_shot')}
+
+        generators = {
+            'aws': self.generate_aws_credentials,
+            'ssh': self.generate_ssh_keypair,
+            'jwt': self.generate_jwt_token,
+            'env': self.generate_env_file,
+            'docker': self.generate_docker_config,
+            'kubeconfig': self.generate_kubeconfig,
+            'vault': self.generate_vault_token,
+            'ssh_known_hosts': self.generate_ssh_known_hosts,
+            'pgpass': self.generate_pgpass,
+        }
+
+        generator = generators.get(token_type)
+        if not generator:
+            logger.warning(f"[ROTATE] Nessun generatore per tipo {token_type}")
+            return None
+
+        ttl = metadata.get('ttl_hours', 0)
+        one_shot = metadata.get('one_shot', 0)
+        try:
+            return generator(metadata=clean_meta, ttl_hours=ttl,
+                            one_shot=one_shot, auto_rotate=1)
+        except TypeError:
+            return generator(metadata=clean_meta)
+
 
 
 # Singleton instance

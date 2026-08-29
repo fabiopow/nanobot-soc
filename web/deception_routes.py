@@ -3139,3 +3139,16 @@ async def soar_sse():
             "Connection": "keep-alive"
         }
     )
+
+
+@router.post("/api/canary/rotate")
+async def rotate_canary_tokens():
+    """Ruota token scaduti manualmente (FASE 24 Step 3)"""
+    try:
+        from modules.canary_tokens import get_canary_engine
+        engine = get_canary_engine()
+        result = engine.rotate_expired_tokens()
+        return {"status": "ok", "result": result}
+    except Exception as e:
+        return {"status": "error", "error": str(e)}
+
