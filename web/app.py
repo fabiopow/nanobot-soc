@@ -4958,10 +4958,6 @@ async def get_actor_evolution(actor_id: str, hours: int = 72):
 
 # ============================================================
 
-@app.get("/query", response_class=HTMLResponse)
-async def query_soc_page(request: Request):
-    """Query Builder SOC-grade"""
-    return templates.TemplateResponse("query_soc.html", {"request": request})
 
 
 # ============================================================
