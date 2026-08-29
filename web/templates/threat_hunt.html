@@ -60,6 +60,84 @@
         </div>
     </div>
 
+    
+    <!-- ═══════════════════════════════════════════════════════ -->
+    <!-- FASE 25 Step 2: Query Builder Custom -->
+    <!-- ═══════════════════════════════════════════════════════ -->
+    <div style="background: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 20px; margin-bottom: 30px;">
+        <h3 style="color: #58a6ff; margin-top: 0;">🔍 Query Builder Custom</h3>
+        <p style="color: #8b949e; font-size: 0.9em; margin-bottom: 15px;">
+            Scrivi query personalizzate con DSL: <code style="background: #0d1117; padding: 2px 6px; border-radius: 4px; color: #ffa657;">ip:192.168.1.* AND severity:CRITICAL AND last:24h</code>
+        </p>
+        
+        <!-- Textarea Query -->
+        <div style="margin-bottom: 15px;">
+            <textarea id="query-input" 
+                      placeholder="Es: ip:192.168.1.* AND severity:CRITICAL AND last:24h"
+                      style="width: 100%; min-height: 80px; background: #0d1117; color: #e6edf3; border: 1px solid #30363d; border-radius: 6px; padding: 12px; font-family: 'JetBrains Mono', monospace; font-size: 13px; resize: vertical;"></textarea>
+        </div>
+        
+        <!-- Bottoni Quick Insert -->
+        <div style="display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 15px;">
+            <button class="btn-quick" onclick="insertFilter('ip:')" style="padding: 6px 12px; background: #21262d; color: #58a6ff; border: 1px solid #30363d; border-radius: 6px; cursor: pointer; font-size: 12px;">📍 ip:</button>
+            <button class="btn-quick" onclick="insertFilter('dst:')" style="padding: 6px 12px; background: #21262d; color: #58a6ff; border: 1px solid #30363d; border-radius: 6px; cursor: pointer; font-size: 12px;">🎯 dst:</button>
+            <button class="btn-quick" onclick="insertFilter('severity:HIGH')" style="padding: 6px 12px; background: #21262d; color: #f97316; border: 1px solid #30363d; border-radius: 6px; cursor: pointer; font-size: 12px;">⚠️ severity:HIGH</button>
+            <button class="btn-quick" onclick="insertFilter('severity:CRITICAL')" style="padding: 6px 12px; background: #21262d; color: #ef4444; border: 1px solid #30363d; border-radius: 6px; cursor: pointer; font-size: 12px;">🚨 severity:CRITICAL</button>
+            <button class="btn-quick" onclick="insertFilter('last:24h')" style="padding: 6px 12px; background: #21262d; color: #8b949e; border: 1px solid #30363d; border-radius: 6px; cursor: pointer; font-size: 12px;">🕐 last:24h</button>
+            <button class="btn-quick" onclick="insertFilter('last:7d')" style="padding: 6px 12px; background: #21262d; color: #8b949e; border: 1px solid #30363d; border-radius: 6px; cursor: pointer; font-size: 12px;">📅 last:7d</button>
+            <button class="btn-quick" onclick="insertFilter('port:')" style="padding: 6px 12px; background: #21262d; color: #3fb950; border: 1px solid #30363d; border-radius: 6px; cursor: pointer; font-size: 12px;">🚪 port:</button>
+            <button class="btn-quick" onclick="insertFilter('signature:')" style="padding: 6px 12px; background: #21262d; color: #a371f7; border: 1px solid #30363d; border-radius: 6px; cursor: pointer; font-size: 12px;">🏷️ signature:</button>
+            <button class="btn-quick" onclick="insertFilter(' AND ')" style="padding: 6px 12px; background: #21262d; color: #3fb950; border: 1px solid #30363d; border-radius: 6px; cursor: pointer; font-size: 12px;">➕ AND</button>
+            <button class="btn-quick" onclick="insertFilter(' OR ')" style="padding: 6px 12px; background: #21262d; color: #eab308; border: 1px solid #30363d; border-radius: 6px; cursor: pointer; font-size: 12px;">➖ OR</button>
+            <button class="btn-quick" onclick="clearQuery()" style="padding: 6px 12px; background: #21262d; color: #f85149; border: 1px solid #30363d; border-radius: 6px; cursor: pointer; font-size: 12px;">🗑️ Pulisci</button>
+        </div>
+        
+        <!-- Bottoni Azione -->
+        <div style="display: flex; gap: 10px; margin-bottom: 15px;">
+            <button onclick="runCustomQuery()" style="flex: 1; padding: 12px; background: #238636; color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; font-size: 14px;">▶️ Esegui Query</button>
+            <button onclick="showSaveQueryModal()" style="padding: 12px 20px; background: #1f6feb; color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: bold;">💾 Salva Query</button>
+            <button onclick="loadSavedQueries()" style="padding: 12px 20px; background: #21262d; color: #c9d1d9; border: 1px solid #30363d; border-radius: 6px; cursor: pointer;">📂 Carica Salvate</button>
+        </div>
+        
+        <!-- Risultati Query -->
+        <div id="query-results" style="display: none;">
+            <h4 style="color: #58a6ff; margin-bottom: 10px;">📊 Risultati Query <span id="query-stats" style="font-size: 0.85em; color: #8b949e;"></span></h4>
+            <div id="query-results-container" style="overflow-x: auto; max-height: 400px; overflow-y: auto;">
+                <!-- Tabella risultati -->
+            </div>
+        </div>
+        
+        <!-- Query Salvate -->
+        <div id="saved-queries" style="display: none; margin-top: 20px; padding-top: 15px; border-top: 1px solid #30363d;">
+            <h4 style="color: #58a6ff; margin-bottom: 10px;">💾 Query Salvate</h4>
+            <div id="saved-queries-list" style="display: flex; flex-direction: column; gap: 8px;">
+                <!-- Lista query salvate -->
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Salva Query -->
+    <div id="save-query-modal" style="display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.7); z-index: 1000; align-items: center; justify-content: center;">
+        <div style="background: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 25px; max-width: 500px; width: 90%;">
+            <h3 style="color: #58a6ff; margin-top: 0;">💾 Salva Query</h3>
+            <div style="margin-bottom: 15px;">
+                <label style="color: #8b949e; display: block; margin-bottom: 5px;">Nome Query:</label>
+                <input type="text" id="query-name" placeholder="Es: C2 da IP Russia" 
+                       style="width: 100%; padding: 10px; background: #0d1117; color: #e6edf3; border: 1px solid #30363d; border-radius: 6px;">
+            </div>
+            <div style="margin-bottom: 15px;">
+                <label style="color: #8b949e; display: block; margin-bottom: 5px;">Descrizione (opzionale):</label>
+                <input type="text" id="query-description" placeholder="Es: Caccia C2 da IP RU nelle ultime 24h" 
+                       style="width: 100%; padding: 10px; background: #0d1117; color: #e6edf3; border: 1px solid #30363d; border-radius: 6px;">
+            </div>
+            <div style="display: flex; gap: 10px;">
+                <button onclick="saveQuery()" style="flex: 1; padding: 10px; background: #238636; color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: bold;">💾 Salva</button>
+                <button onclick="closeSaveQueryModal()" style="flex: 1; padding: 10px; background: #21262d; color: #c9d1d9; border: 1px solid #30363d; border-radius: 6px; cursor: pointer;">❌ Annulla</button>
+            </div>
+        </div>
+    </div>
+
+
     <!-- Sezione Grafici -->
     <div id="charts-section" style="display: none; margin-bottom: 30px;">
         <div style="display: grid; grid-template-columns: 1fr 2fr; gap: 20px;">
@@ -217,6 +295,212 @@
             }
         });
     }
+
+    // ═══════════════════════════════════════════════════════════════
+    // FASE 25 Step 2: Query Builder JavaScript
+    // ═══════════════════════════════════════════════════════════════
+    
+    function insertFilter(filter) {
+        const textarea = document.getElementById('query-input');
+        const cursorPos = textarea.selectionStart;
+        const text = textarea.value;
+        textarea.value = text.slice(0, cursorPos) + filter + text.slice(cursorPos);
+        textarea.focus();
+        textarea.selectionStart = textarea.selectionEnd = cursorPos + filter.length;
+    }
+    
+    function clearQuery() {
+        document.getElementById('query-input').value = '';
+        document.getElementById('query-results').style.display = 'none';
+    }
+    
+    async function runCustomQuery() {
+        const query = document.getElementById('query-input').value.trim();
+        if (!query) {
+            alert('⚠️ Inserisci una query prima di eseguire');
+            return;
+        }
+        
+        const resultsDiv = document.getElementById('query-results');
+        const container = document.getElementById('query-results-container');
+        const statsSpan = document.getElementById('query-stats');
+        
+        resultsDiv.style.display = 'block';
+        container.innerHTML = '<p style="text-align: center; padding: 20px; color: #8b949e;">🔄 Esecuzione query in corso...</p>';
+        statsSpan.innerText = '';
+        
+        try {
+            const response = await fetch('/api/hunt/query', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ query: query, limit: 100 })
+            });
+            
+            const data = await response.json();
+            
+            if (data.error) {
+                container.innerHTML = `<p style="color: #f85149; text-align: center;">❌ Errore: ${data.error}</p>`;
+                return;
+            }
+            
+            if (!data.findings || data.findings.length === 0) {
+                container.innerHTML = '<p style="text-align: center; padding: 20px; color: #8b949e;">✅ Nessuna minaccia trovata per questa query</p>';
+                statsSpan.innerText = `(${data.stats.total_events_analyzed} eventi analizzati)`;
+                return;
+            }
+            
+            // Popola tabella risultati
+            let html = '<table style="width: 100%; border-collapse: collapse;">';
+            html += '<thead><tr style="border-bottom: 2px solid #30363d; color: #8b949e; font-size: 0.85em;">';
+            html += '<th style="padding: 8px; text-align: left;">Severità</th>';
+            html += '<th style="padding: 8px; text-align: left;">IP Sorgente</th>';
+            html += '<th style="padding: 8px; text-align: left;">Destinazione</th>';
+            html += '<th style="padding: 8px; text-align: left;">Dettagli</th>';
+            html += '<th style="padding: 8px; text-align: left;">Timestamp</th>';
+            html += '</tr></thead><tbody>';
+            
+            data.findings.forEach(f => {
+                const sevClass = `severity-${f.severity}`;
+                html += `<tr style="border-bottom: 1px solid #21262d;">
+                    <td class="${sevClass}" style="padding: 8px; font-weight: bold;">${f.severity}</td>
+                    <td style="padding: 8px; font-family: monospace; font-size: 0.9em;">${f.source_ip}</td>
+                    <td style="padding: 8px; font-family: monospace; font-size: 0.9em;">${f.destination}</td>
+                    <td style="padding: 8px; font-size: 0.9em;">${f.details}</td>
+                    <td style="padding: 8px; color: #8b949e; font-size: 0.85em;">${formatTimestamp(f.timestamp)}</td>
+                </tr>`;
+            });
+            
+            html += '</tbody></table>';
+            container.innerHTML = html;
+            statsSpan.innerText = `(${data.findings.length} risultati su ${data.stats.total_events_analyzed} eventi analizzati)`;
+            
+        } catch (error) {
+            container.innerHTML = `<p style="color: #f85149; text-align: center;">❌ Errore di rete: ${error}</p>`;
+        }
+    }
+    
+    function formatTimestamp(ts) {
+        try {
+            const date = new Date(ts);
+            return date.toLocaleString('it-IT', { 
+                day: '2-digit', month: '2-digit', 
+                hour: '2-digit', minute: '2-digit' 
+            });
+        } catch {
+            return ts;
+        }
+    }
+    
+    function showSaveQueryModal() {
+        const query = document.getElementById('query-input').value.trim();
+        if (!query) {
+            alert('⚠️ Inserisci una query prima di salvarla');
+            return;
+        }
+        document.getElementById('save-query-modal').style.display = 'flex';
+    }
+    
+    function closeSaveQueryModal() {
+        document.getElementById('save-query-modal').style.display = 'none';
+    }
+    
+    async function saveQuery() {
+        const name = document.getElementById('query-name').value.trim();
+        const query = document.getElementById('query-input').value.trim();
+        const description = document.getElementById('query-description').value.trim();
+        
+        if (!name) {
+            alert('⚠️ Inserisci un nome per la query');
+            return;
+        }
+        
+        try {
+            const response = await fetch('/api/hunt/query/save', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ name, query, description })
+            });
+            
+            const result = await response.json();
+            
+            if (result.status === 'saved') {
+                alert(`✅ Query "${name}" salvata con successo`);
+                closeSaveQueryModal();
+                loadSavedQueries();
+            } else {
+                alert(`❌ Errore: ${result.error || 'Salvataggio fallito'}`);
+            }
+        } catch (error) {
+            alert(`❌ Errore di rete: ${error}`);
+        }
+    }
+    
+    async function loadSavedQueries() {
+        const savedDiv = document.getElementById('saved-queries');
+        const listContainer = document.getElementById('saved-queries-list');
+        
+        savedDiv.style.display = 'block';
+        listContainer.innerHTML = '<p style="color: #8b949e;">🔄 Caricamento...</p>';
+        
+        try {
+            const response = await fetch('/api/hunt/query/saved');
+            const data = await response.json();
+            
+            if (!data.queries || data.queries.length === 0) {
+                listContainer.innerHTML = '<p style="color: #8b949e;">Nessuna query salvata</p>';
+                return;
+            }
+            
+            let html = '';
+            data.queries.forEach(q => {
+                html += `
+                <div style="background: #0d1117; border: 1px solid #30363d; border-radius: 6px; padding: 12px; display: flex; align-items: center; justify-content: space-between;">
+                    <div style="flex: 1;">
+                        <strong style="color: #58a6ff;">${q.name}</strong>
+                        <div style="color: #8b949e; font-size: 0.85em; margin-top: 4px; font-family: monospace;">${q.query}</div>
+                        ${q.description ? `<div style="color: #6e7681; font-size: 0.8em; margin-top: 2px;">${q.description}</div>` : ''}
+                    </div>
+                    <div style="display: flex; gap: 8px; margin-left: 15px;">
+                        <button onclick="useQuery('${q.query.replace(/'/g, "\'")}')" 
+                                style="padding: 6px 12px; background: #238636; color: white; border: none; border-radius: 4px; cursor: pointer; font-size: 12px;">▶️ Usa</button>
+                        <button onclick="deleteQuery(${q.id})" 
+                                style="padding: 6px 12px; background: #da3633; color: white; border: none; border-radius: 4px; cursor: pointer; font-size: 12px;">🗑️</button>
+                    </div>
+                </div>`;
+            });
+            
+            listContainer.innerHTML = html;
+            
+        } catch (error) {
+            listContainer.innerHTML = `<p style="color: #f85149;">❌ Errore: ${error}</p>`;
+        }
+    }
+    
+    function useQuery(query) {
+        document.getElementById('query-input').value = query;
+        document.getElementById('saved-queries').style.display = 'none';
+        runCustomQuery();
+    }
+    
+    async function deleteQuery(queryId) {
+        if (!confirm('Sei sicuro di voler eliminare questa query?')) return;
+        
+        try {
+            const response = await fetch(`/api/hunt/query/${queryId}`, {
+                method: 'DELETE'
+            });
+            
+            const result = await response.json();
+            if (result.status === 'deleted') {
+                loadSavedQueries();
+            } else {
+                alert(`❌ Errore: ${result.error || 'Eliminazione fallita'}`);
+            }
+        } catch (error) {
+            alert(`❌ Errore di rete: ${error}`);
+        }
+    }
+
 </script>
 
 <style>

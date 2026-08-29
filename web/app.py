@@ -4775,6 +4775,77 @@ async def execute_hunt_api(hunt_type: str):
         return JSONResponse(content={"error": str(e), "findings": []}, status_code=500)
 
 
+
+
+# ═══════════════════════════════════════════════════════════════
+# FASE 25 Step 2: Hunt Query Engine API
+# ═══════════════════════════════════════════════════════════════
+
+@app.post("/api/hunt/query")
+async def execute_custom_query(request: Request):
+    """Esegue query custom DSL"""
+    from modules.hunt_query_engine import get_hunt_query_engine
+    body = await request.json()
+    query = body.get('query', '')
+    limit = body.get('limit', 100)
+    
+    if not query:
+        return JSONResponse(content={"error": "Query mancante", "findings": []}, status_code=400)
+    
+    try:
+        engine = get_hunt_query_engine()
+        result = engine.execute_query(query, limit=limit)
+        return JSONResponse(content=result)
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        return JSONResponse(content={"error": str(e), "findings": []}, status_code=500)
+
+
+@app.post("/api/hunt/query/save")
+async def save_hunt_query(request: Request):
+    """Salva query preferita"""
+    from modules.hunt_query_engine import get_hunt_query_engine
+    body = await request.json()
+    name = body.get('name', '')
+    query = body.get('query', '')
+    description = body.get('description', '')
+    
+    if not name or not query:
+        return JSONResponse(content={"error": "Nome e query richiesti"}, status_code=400)
+    
+    try:
+        engine = get_hunt_query_engine()
+        result = engine.save_query(name, query, description)
+        return JSONResponse(content=result)
+    except Exception as e:
+        return JSONResponse(content={"error": str(e)}, status_code=500)
+
+
+@app.get("/api/hunt/query/saved")
+async def get_saved_queries():
+    """Ritorna query salvate"""
+    from modules.hunt_query_engine import get_hunt_query_engine
+    try:
+        engine = get_hunt_query_engine()
+        queries = engine.get_saved_queries()
+        return JSONResponse(content={"queries": queries, "total": len(queries)})
+    except Exception as e:
+        return JSONResponse(content={"error": str(e), "queries": []}, status_code=500)
+
+
+@app.delete("/api/hunt/query/{query_id}")
+async def delete_hunt_query(query_id: int):
+    """Elimina query salvata"""
+    from modules.hunt_query_engine import get_hunt_query_engine
+    try:
+        engine = get_hunt_query_engine()
+        result = engine.delete_query(query_id)
+        return JSONResponse(content=result)
+    except Exception as e:
+        return JSONResponse(content={"error": str(e)}, status_code=500)
+
+
 if __name__ == "__main__":
     import uvicorn
     uvicorn.run(app, host="0.0.0.0", port=8000)
