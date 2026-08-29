@@ -172,14 +172,314 @@ def hunt_data_exfiltration():
                 
     return sorted(findings, key=lambda x: 0 if x["severity"]=="HIGH" else 1)[:10]
 
+
+
+def hunt_dga_domains():
+    """
+    Ipotesi: Domini generati algoritmicamente (DGA) per C2 resilience.
+    Rileva pattern DNS con entropia alta, lunghezza sospetta, TLD rari.
+    """
+    findings = []
+    events = get_recent_events(hours=24)
+    
+    # Analizza query DNS
+    dns_queries = defaultdict(lambda: {"count": 0, "entropy_sum": 0, "lengths": []})
+    
+    for ev in events:
+        if ev.get("event_type") == "dns" or ev.get("proto") == "udp" and ev.get("dest_port") == 53:
+            query = ev.get("query", "") or ev.get("dns_query", "")
+            src = ev.get("src_ip")
+            
+            if query and src and is_internal_ip(src):
+                # Calcola entropia approssimativa del dominio
+                domain = query.split(".")[0] if "." in query else query
+                entropy = len(set(domain)) / max(len(domain), 1)
+                
+                dns_queries[(src, query)]["count"] += 1
+                dns_queries[(src, query)]["entropy_sum"] += entropy
+                dns_queries[(src, query)]["lengths"].append(len(domain))
+    
+    # Trova pattern sospetti
+    for (src, query), data in dns_queries.items():
+        if data["count"] >= 3:  # Query ripetute
+            avg_entropy = data["entropy_sum"] / data["count"]
+            avg_length = sum(data["lengths"]) / len(data["lengths"])
+            
+            # Pattern DGA: entropia alta (>0.7), lunghezza >10, dominio non comune
+            if avg_entropy > 0.7 and avg_length > 10 and not any(common in query for common in ["google", "microsoft", "amazon", "facebook"]):
+                findings.append({
+                    "severity": "HIGH",
+                    "source_ip": src,
+                    "destination": query,
+                    "details": f"Pattern DGA sospetto: {data['count']} query, entropia {avg_entropy:.2f}, lunghezza media {avg_length:.1f}",
+                    "hypothesis": "Domain Generation Algorithm (DGA) - C2 Resilience",
+                    "timestamp": datetime.now().isoformat()
+                })
+    
+    return findings[:10]
+
+
+def hunt_dns_tunneling():
+    """
+    Ipotesi: Esfiltrazione dati via DNS tunneling.
+    Rileva query DNS con payload sospetto (TXT records, sottodomini lunghi).
+    """
+    findings = []
+    events = get_recent_events(hours=24)
+    
+    # Analizza query DNS per pattern tunneling
+    dns_traffic = defaultdict(lambda: {"queries": [], "types": set(), "total_length": 0})
+    
+    for ev in events:
+        if ev.get("event_type") == "dns" or ev.get("proto") == "udp" and ev.get("dest_port") == 53:
+            src = ev.get("src_ip")
+            query = ev.get("query", "") or ev.get("dns_query", "")
+            qtype = ev.get("dns_type", "") or ev.get("query_type", "")
+            
+            if src and query and is_internal_ip(src):
+                dns_traffic[src]["queries"].append(query)
+                dns_traffic[src]["types"].add(qtype)
+                dns_traffic[src]["total_length"] += len(query)
+    
+    # Trova pattern tunneling
+    for src, data in dns_traffic.items():
+        if len(data["queries"]) >= 50:  # Volume alto
+            avg_length = data["total_length"] / len(data["queries"])
+            
+            # Pattern tunneling: volume alto + query lunghe (>50 chars) + TXT records
+            if avg_length > 50 and ("TXT" in data["types"] or len(data["types"]) >= 3):
+                findings.append({
+                    "severity": "CRITICAL",
+                    "source_ip": src,
+                    "destination": f"{len(data['queries'])} query DNS",
+                    "details": f"DNS Tunneling sospetto: {len(data['queries'])} query, lunghezza media {avg_length:.1f}, tipi: {', '.join(data['types'])}",
+                    "hypothesis": "DNS Tunneling - Data Exfiltration",
+                    "timestamp": datetime.now().isoformat()
+                })
+    
+    return findings[:10]
+
+
+def hunt_powershell_abuse():
+    """
+    Ipotesi: Abuso di PowerShell (encoded commands, download cradles).
+    Rileva pattern sospetti nei processi PowerShell.
+    """
+    findings = []
+    events = get_recent_events(hours=24)
+    
+    # Pattern sospetti PowerShell
+    suspicious_patterns = [
+        ("EncodedCommand", "-enc", "Comando PowerShell encoded"),
+        ("DownloadCradle", "downloadstring", "Download cradle IEX/Invoke-WebRequest"),
+        ("BypassExecutionPolicy", "executionpolicy bypass", "Bypass execution policy"),
+        ("HiddenWindow", "-windowstyle hidden", "Esecuzione nascosta"),
+        ("Base64Payload", "frombase64", "Payload Base64")
+    ]
+    
+    for ev in events:
+        process = ev.get("process_name", "") or ev.get("process", "")
+        cmdline = ev.get("cmdline", "") or ev.get("command_line", "")
+        src = ev.get("src_ip") or ev.get("host_ip")
+        
+        if "powershell" in process.lower() or "pwsh" in process.lower():
+            for pattern_name, pattern, description in suspicious_patterns:
+                if pattern.lower() in cmdline.lower():
+                    findings.append({
+                        "severity": "HIGH",
+                        "source_ip": src or "Unknown",
+                        "destination": process,
+                        "details": f"{description}: {cmdline[:100]}...",
+                        "hypothesis": f"PowerShell Abuse - {pattern_name}",
+                        "timestamp": ev.get("timestamp", datetime.now().isoformat())
+                    })
+                    break  # Un finding per evento
+    
+    return findings[:10]
+
+
+def hunt_suspicious_process_chains():
+    """
+    Ipotesi: Catene di processi sospette (parent-child anomali).
+    Rileva sequenze tipo: word.exe -> cmd.exe -> powershell.exe
+    """
+    findings = []
+    events = get_recent_events(hours=24)
+    
+    # Catene sospette note
+    suspicious_chains = [
+        (["word", "excel", "powerpoint"], ["cmd", "powershell", "wscript"], "Office -> Shell (Macro malware)"),
+        (["browser"], ["cmd", "powershell"], "Browser -> Shell (Drive-by download)"),
+        (["explorer"], ["certutil", "bitsadmin"], "Explorer -> LOLBin (Living off the land)")
+    ]
+    
+    # Raggruppa eventi per host e tempo
+    host_events = defaultdict(list)
+    for ev in events:
+        host = ev.get("host_ip") or ev.get("src_ip")
+        if host:
+            host_events[host].append(ev)
+    
+    # Analizza catene per host
+    for host, events_list in host_events.items():
+        # Ordina per timestamp
+        events_list.sort(key=lambda e: e.get("timestamp", ""))
+        
+        # Cerca catene sospette in finestra 60 secondi
+        for i, ev1 in enumerate(events_list):
+            process1 = (ev1.get("process_name", "") or ev1.get("process", "")).lower()
+            
+            for ev2 in events_list[i+1:i+10]:  # Prossimi 10 eventi
+                process2 = (ev2.get("process_name", "") or ev2.get("process", "")).lower()
+                
+                # Controlla se matcha una catena sospetta
+                for parents, children, description in suspicious_chains:
+                    if any(p in process1 for p in parents) and any(c in process2 for c in children):
+                        findings.append({
+                            "severity": "HIGH",
+                            "source_ip": host,
+                            "destination": f"{process1} -> {process2}",
+                            "details": f"Catena processi sospetta: {description}",
+                            "hypothesis": "Suspicious Process Chain - Post-Exploitation",
+                            "timestamp": ev1.get("timestamp", datetime.now().isoformat())
+                        })
+                        break
+    
+    return findings[:10]
+
+
+def hunt_lolbins():
+    """
+    Ipotesi: Uso di LOLBins (Living Off the Land Binaries) per evasione.
+    Rileva uso sospetto di binari di sistema (certutil, bitsadmin, mshta, etc).
+    """
+    findings = []
+    events = get_recent_events(hours=24)
+    
+    # LOLBins noti con pattern sospetti
+    lolbins = {
+        "certutil": ["-urlcache", "-decode", "-encode", "http"],
+        "bitsadmin": ["/transfer", "/create", "/addfile"],
+        "mshta": ["javascript", "vbscript", "http"],
+        "regsvr32": ["/s", "/n", "/u", "scrobj.dll"],
+        "rundll32": ["javascript", "http", ".dll"],
+        "wmic": ["process", "call", "create"]
+    }
+    
+    for ev in events:
+        process = (ev.get("process_name", "") or ev.get("process", "")).lower()
+        cmdline = (ev.get("cmdline", "") or ev.get("command_line", "")).lower()
+        src = ev.get("src_ip") or ev.get("host_ip")
+        
+        for lolbin, patterns in lolbins.items():
+            if lolbin in process:
+                # Controlla se usa pattern sospetti
+                if any(pattern in cmdline for pattern in patterns):
+                    findings.append({
+                        "severity": "HIGH",
+                        "source_ip": src or "Unknown",
+                        "destination": process,
+                        "details": f"LOLBin {lolbin} con pattern sospetto: {cmdline[:100]}...",
+                        "hypothesis": "Living Off the Land (LOLBin) - Evasion",
+                        "timestamp": ev.get("timestamp", datetime.now().isoformat())
+                    })
+                    break
+    
+    return findings[:10]
+
+
+def hunt_web_shells():
+    """
+    Ipotesi: Web shell deployment e utilizzo.
+    Rileva accessi sospetti a file PHP/ASP/JSP con pattern malevoli.
+    """
+    findings = []
+    events = get_recent_events(hours=24)
+    
+    # Pattern web shell
+    shell_extensions = [".php", ".asp", ".aspx", ".jsp", ".jspx"]
+    suspicious_params = ["cmd", "exec", "shell", "command", "eval", "system"]
+    
+    for ev in events:
+        if ev.get("event_type") == "http" or ev.get("proto") == "tcp" and ev.get("dest_port") in [80, 443, 8080]:
+            uri = ev.get("http_uri", "") or ev.get("uri", "") or ev.get("url", "")
+            src = ev.get("src_ip")
+            dst = ev.get("dest_ip")
+            
+            if uri and src and not is_internal_ip(src):  # Accesso esterno
+                # Controlla estensione sospetta
+                if any(uri.lower().endswith(ext) for ext in shell_extensions):
+                    # Controlla parametri sospetti
+                    if any(param in uri.lower() for param in suspicious_params):
+                        findings.append({
+                            "severity": "CRITICAL",
+                            "source_ip": src,
+                            "destination": f"{dst}:{ev.get('dest_port', 80)}",
+                            "details": f"Accesso web shell sospetto: {uri[:100]}",
+                            "hypothesis": "Web Shell Access - Persistent Backdoor",
+                            "timestamp": ev.get("timestamp", datetime.now().isoformat())
+                        })
+    
+    return findings[:10]
+
+
+def hunt_scheduled_task_abuse():
+    """
+    Ipotesi: Abuso di scheduled tasks per persistenza.
+    Rileva creazione/modifica di cron jobs o schtasks sospetti.
+    """
+    findings = []
+    events = get_recent_events(hours=24)
+    
+    # Pattern scheduled task
+    task_patterns = [
+        ("schtasks", ["/create", "/change", "/delete"]),
+        ("crontab", ["-e", "-l", "-r"]),
+        ("at ", ["now", "today", "tomorrow"]),  # Comando at
+        ("systemctl", ["enable", "start", "timer"])
+    ]
+    
+    for ev in events:
+        process = (ev.get("process_name", "") or ev.get("process", "")).lower()
+        cmdline = (ev.get("cmdline", "") or ev.get("command_line", "")).lower()
+        src = ev.get("src_ip") or ev.get("host_ip")
+        
+        for tool, patterns in task_patterns:
+            if tool in process:
+                # Controlla se usa pattern sospetti
+                if any(pattern in cmdline for pattern in patterns):
+                    findings.append({
+                        "severity": "MEDIUM",
+                        "source_ip": src or "Unknown",
+                        "destination": process,
+                        "details": f"Scheduled task creation: {cmdline[:100]}...",
+                        "hypothesis": "Scheduled Task Abuse - Persistence",
+                        "timestamp": ev.get("timestamp", datetime.now().isoformat())
+                    })
+                    break
+    
+    return findings[:10]
+
+
 def execute_hunt(hunt_type):
     """Orchestratore principale"""
     print(f"[HUNT_AUTO] Avvio scenario: {hunt_type}")
-    if hunt_type == "c2_beaconing":
-        return hunt_c2_beaconing()
-    elif hunt_type == "lateral_movement":
-        return hunt_lateral_movement()
-    elif hunt_type == "data_exfiltration":
-        return hunt_data_exfiltration()
+    
+    hunt_map = {
+        "c2_beaconing": hunt_c2_beaconing,
+        "lateral_movement": hunt_lateral_movement,
+        "data_exfiltration": hunt_data_exfiltration,
+        "dga_domains": hunt_dga_domains,
+        "dns_tunneling": hunt_dns_tunneling,
+        "powershell_abuse": hunt_powershell_abuse,
+        "suspicious_process_chains": hunt_suspicious_process_chains,
+        "lolbins": hunt_lolbins,
+        "web_shells": hunt_web_shells,
+        "scheduled_task_abuse": hunt_scheduled_task_abuse,
+    }
+    
+    hunt_func = hunt_map.get(hunt_type)
+    if hunt_func:
+        return hunt_func()
     else:
-        return {"error": "Scenario di caccia non valido"}
+        return {"error": f"Scenario di caccia non valido: {hunt_type}"}

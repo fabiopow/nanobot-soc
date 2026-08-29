@@ -33,9 +33,9 @@
       "time": "05:00",
       "pipeline": "baseline",
       "auto_discovery": true,
-      "next_run": "2026-08-29T05:00:00",
+      "next_run": "2026-08-30T05:00:00",
       "created": "2026-08-10T23:48:42.811144",
-      "last_run": "2026-08-28T05:01:50.536412",
+      "last_run": "2026-08-29T05:04:10.631324",
       "last_error": null,
       "enabled": true
     }
