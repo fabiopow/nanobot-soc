@@ -1,402 +1,246 @@
 """
-Timeline Engine - Aggregazione multi-sorgente per heatmap temporale
-Integra dati da:
-- Elasticsearch (Suricata alerts) - sorgente principale
-- Canary hits (SQLite)
-- Honey ports hits (SQLite)
-- Tabella bans (SQLite)
+Timeline Engine - FASE 25 (Step 4)
+
+Genera timeline investigative avanzate con:
+- Swim lanes per IP/attaccante
+- Correlazione cross-evento visiva
+- MITRE ATT&CK overlay
+- Drill-down su singolo evento
 """
 
-import sqlite3
-from datetime import datetime, timedelta
-from typing import Dict, List
-from collections import defaultdict
+import json
 import logging
-from pathlib import Path
+from datetime import datetime, timedelta
+from typing import Dict, List, Any, Optional
+from collections import defaultdict
 
-logger = logging.getLogger(__name__)
+logger = logging.getLogger("timeline_engine")
+
 
 class TimelineEngine:
+    """Engine per generazione timeline investigative"""
+
     def __init__(self):
-        self.db_path = Path('/opt/nanobot/data/nanobot_soc.db')
-        self.es_host = "https://localhost:9200"
+        from modules.hunt_query_engine import get_hunt_query_engine
+        self.query_engine = get_hunt_query_engine()
+
+    def generate_timeline(self, query: str = None, hours: int = 24, 
+                         max_events: int = 500) -> Dict[str, Any]:
+        """
+        Genera timeline investigativa per una query o tutti gli eventi.
         
-    def get_heatmap_data(self, days: int = 90, source: str = 'all') -> Dict:
-        """Genera dati per heatmap stile GitHub"""
-        heatmap = defaultdict(lambda: {
-            "count": 0,
-            "severity": {"critical": 0, "high": 0, "medium": 0, "low": 0}
-        })
-        
-        end_date = datetime.now()
-        start_date = end_date - timedelta(days=days)
-        
-        # 1. Elasticsearch alerts (sorgente principale!)
-        if source in ['all', 'elasticsearch']:
-            es_hits = self._get_elasticsearch_hits(start_date, end_date)
-            for hit in es_hits:
-                date_str = hit['date']
-                severity_data = hit.get('severity', {})
-                if isinstance(severity_data, dict):
-                    count = sum(severity_data.values())
-                    heatmap[date_str]['count'] += count
-                    for sev_key, sev_count in severity_data.items():
-                        if sev_key in heatmap[date_str]['severity']:
-                            heatmap[date_str]['severity'][sev_key] += sev_count
-        
-        # 2. Canary hits
-        if source in ['all', 'canary']:
-            canary_hits = self._get_canary_hits(start_date, end_date)
-            for hit in canary_hits:
-                heatmap[hit['date']]['count'] += 1
-                heatmap[hit['date']]['severity']['high'] += 1
-        
-        # 3. Honey ports
-        if source in ['all', 'honey']:
-            honey_hits = self._get_honey_hits(start_date, end_date)
-            for hit in honey_hits:
-                heatmap[hit['date']]['count'] += 1
-                heatmap[hit['date']]['severity']['medium'] += 1
-        
-        # Costruisci risultato
-        data = []
-        max_count = 0
-        total = 0
-        
-        for i in range(days):
-            date = (start_date + timedelta(days=i)).strftime('%Y-%m-%d')
-            entry = heatmap.get(date, {
-                "count": 0,
-                "severity": {"critical": 0, "high": 0, "medium": 0, "low": 0}
-            })
-            data.append({
-                "date": date,
-                "count": entry['count'],
-                "severity": entry['severity']
-            })
-            max_count = max(max_count, entry['count'])
-            total += entry['count']
-        
-        return {
-            "data": data,
-            "max_count": max_count,
-            "total_hits": total,
-            "days": days,
-            "start_date": start_date.strftime('%Y-%m-%d'),
-            "end_date": end_date.strftime('%Y-%m-%d')
-        }
-    
-    def _get_elasticsearch_hits(self, start_date: datetime, end_date: datetime) -> List[Dict]:
-        """Query Elasticsearch per Suricata alerts"""
-        hits = []
-        try:
-            from modules.secret_loader import get_elastic_pass
-            import httpx
+        Args:
+            query: query DSL opzionale (se None, tutti gli eventi)
+            hours: finestra temporale
+            max_events: max eventi da analizzare
             
-            es_pass = get_elastic_pass()
-            if not es_pass:
-                logger.warning("Password ES non disponibile")
-                return hits
-            
-            query = {
-                "size": 0,
-                "query": {
-                    "bool": {
-                        "must": [{
-                            "range": {
-                                "@timestamp": {
-                                    "gte": start_date.isoformat(),
-                                    "lte": end_date.isoformat()
-                                }
-                            }
-                        }]
-                    }
-                },
-                "aggs": {
-                    "by_day": {
-                        "date_histogram": {
-                            "field": "@timestamp",
-                            "calendar_interval": "day",
-                            "format": "yyyy-MM-dd"
-                        },
-                        "aggs": {
-                            "severity": {
-                                "terms": {
-                                    "field": "alert.severity",
-                                    "size": 10
-                                }
-                            }
-                        }
-                    }
-                }
+        Returns:
+            dict con timeline strutturata per swim lanes
+        """
+        # Esegui query o carica tutti gli eventi
+        if query:
+            result = self.query_engine.execute_query(query, limit=max_events)
+            findings = result.get('findings', [])
+        else:
+            # Carica tutti gli eventi dalla finestra temporale
+            events = self.query_engine._load_events(hours)
+            findings = []
+            for event in events[:max_events]:
+                finding = self.query_engine._event_to_finding(event, {})
+                findings.append(finding)
+
+        if not findings:
+            return {
+                'timeline': [],
+                'swim_lanes': {},
+                'mitre_techniques': [],
+                'stats': {'total_events': 0, 'unique_ips': 0, 'time_span_hours': 0}
             }
+
+        # Raggruppa per IP sorgente (swim lanes)
+        swim_lanes = defaultdict(list)
+        all_mitre = set()
+        timestamps = []
+
+        for finding in findings:
+            src_ip = finding.get('source_ip', 'Unknown')
+            timestamp = finding.get('timestamp')
             
-            with httpx.Client(verify=False, timeout=15.0) as client:
-                response = client.post(
-                    f"{self.es_host}/.ds-logs-suricata.eve-*/_search",
-                    json=query,
-                    auth=("elastic", es_pass)
-                )
-                
-                if response.status_code == 200:
-                    result = response.json()
-                    buckets = result.get('aggregations', {}).get('by_day', {}).get('buckets', [])
-                    
-                    for bucket in buckets:
-                        date_str = bucket['key_as_string']
-                        severity_buckets = bucket.get('severity', {}).get('buckets', [])
-                        
-                        severity_map = {"critical": 0, "high": 0, "medium": 0, "low": 0}
-                        for sev in severity_buckets:
-                            sev_key = str(sev['key']).lower()
-                            # Normalizza nomi Suricata
-                            if sev_key in ['1', 'critical']:
-                                severity_map['critical'] = sev['doc_count']
-                            elif sev_key in ['2', 'high', 'major']:
-                                severity_map['high'] = sev['doc_count']
-                            elif sev_key in ['3', 'medium']:
-                                severity_map['medium'] = sev['doc_count']
-                            elif sev_key in ['4', 'low', 'info']:
-                                severity_map['low'] = sev['doc_count']
-                        
-                        hits.append({
-                            "date": date_str,
-                            "severity": severity_map
-                        })
-                    logger.info(f"ES: trovati {len(buckets)} giorni con eventi")
-                else:
-                    logger.error(f"ES errore {response.status_code}")
-        
-        except Exception as e:
-            logger.error(f"Errore query ES: {e}")
-        
-        return hits
-    
-    def _get_canary_hits(self, start_date: datetime, end_date: datetime) -> List[Dict]:
-        """Recupera canary hits da SQLite"""
-        hits = []
-        try:
-            if not self.db_path.exists():
-                return hits
-            
-            conn = sqlite3.connect(str(self.db_path))
-            cursor = conn.cursor()
-            
-            cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='canary_hits'")
-            if not cursor.fetchone():
-                conn.close()
-                return hits
-            
-            cursor.execute("""
-                SELECT timestamp FROM canary_hits
-                WHERE timestamp >= ? AND timestamp <= ?
-            """, (start_date.isoformat(), end_date.isoformat()))
-            
-            for row in cursor.fetchall():
+            if timestamp:
                 try:
-                    timestamp = datetime.fromisoformat(row[0].replace('Z', '+00:00'))
-                    hits.append({"date": timestamp.strftime('%Y-%m-%d')})
+                    ts = datetime.fromisoformat(timestamp.replace('Z', '').split('+')[0])
+                    timestamps.append(ts)
                 except:
                     continue
-            
-            conn.close()
-        except Exception as e:
-            logger.error(f"Errore canary_hits: {e}")
-        
-        return hits
-    
-    def _get_honey_hits(self, start_date: datetime, end_date: datetime) -> List[Dict]:
-        """Recupera honey ports hits"""
-        hits = []
-        try:
-            if not self.db_path.exists():
-                return hits
-            
-            conn = sqlite3.connect(str(self.db_path))
-            cursor = conn.cursor()
-            
-            try:
-                cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='honey_hits'")
-                if cursor.fetchone():
-                    cursor.execute("""
-                        SELECT timestamp FROM honey_hits
-                        WHERE timestamp >= ? AND timestamp <= ?
-                    """, (start_date.isoformat(), end_date.isoformat()))
-                    
-                    for row in cursor.fetchall():
-                        try:
-                            timestamp = datetime.fromisoformat(row[0].replace('Z', '+00:00'))
-                            hits.append({"date": timestamp.strftime('%Y-%m-%d')})
-                        except:
-                            continue
-            except:
-                pass
-            
-            conn.close()
-        except Exception as e:
-            logger.error(f"Errore honey_hits: {e}")
-        
-        return hits
-    
-    def get_stats(self, days: int = 30) -> Dict:
-        """Statistiche generali"""
-        heatmap = self.get_heatmap_data(days=days)
-        
-        total_hits = heatmap['total_hits']
-        avg_per_day = total_hits / days if days > 0 else 0
-        
-        # Giorno con più hit (solo se count > 0)
-        max_day = None
-        for entry in heatmap['data']:
-            if entry['count'] > 0:
-                if max_day is None or entry['count'] > max_day['count']:
-                    max_day = entry
-        
-        hourly = self._get_hourly_pattern(days)
-        weekly = self._get_weekly_pattern(days)
-        
+
+            # Aggiungi evento alla swim lane
+            swim_lanes[src_ip].append({
+                'timestamp': timestamp,
+                'severity': finding.get('severity', 'LOW'),
+                'destination': finding.get('destination', 'N/A'),
+                'details': finding.get('details', ''),
+                'category': finding.get('category', 'Unknown'),
+                'ti_matched': finding.get('ti_matched', False),
+                'ti_score': finding.get('ti_score', 0),
+                'attacker_category': finding.get('attacker_category', 'unknown'),
+                'behavior_score': finding.get('behavior_score', 0),
+                'risk_level': finding.get('risk_level', 'LOW'),
+                'protocol': finding.get('protocol', 'N/A'),
+                'event_id': hash(f"{timestamp}_{src_ip}_{finding.get('details', '')}")
+            })
+
+            # Raccogli tecniche MITRE se presenti
+            category = finding.get('category', '')
+            if category and category != 'Unknown':
+                all_mitre.add(category)
+
+        # Ordina eventi per timestamp in ogni swim lane
+        for ip in swim_lanes:
+            swim_lanes[ip].sort(key=lambda e: e['timestamp'] if e['timestamp'] else '')
+
+        # Calcola statistiche
+        time_span = 0
+        if len(timestamps) >= 2:
+            time_span = (max(timestamps) - min(timestamps)).total_seconds() / 3600
+
+        # Identifica correlazioni (stesso IP in finestre temporali vicine)
+        correlations = self._find_correlations(swim_lanes)
+
         return {
-            "total_hits": total_hits,
-            "avg_per_day": round(avg_per_day, 1),
-            "max_day": max_day,
-            "days_analyzed": days,
-            "start_date": heatmap['start_date'],
-            "end_date": heatmap['end_date'],
-            "hourly_pattern": hourly,
-            "weekly_pattern": weekly
+            'timeline': self._build_timeline_data(swim_lanes),
+            'swim_lanes': dict(swim_lanes),
+            'mitre_techniques': sorted(list(all_mitre)),
+            'correlations': correlations,
+            'stats': {
+                'total_events': len(findings),
+                'unique_ips': len(swim_lanes),
+                'time_span_hours': round(time_span, 2),
+                'mitre_count': len(all_mitre)
+            }
         }
-    
-    def _get_hourly_pattern(self, days: int) -> List[Dict]:
-        """Pattern hit per ora (0-23)"""
-        hourly = defaultdict(int)
+
+    def _build_timeline_data(self, swim_lanes: Dict[str, List]) -> List[Dict]:
+        """Costruisce timeline ordinata cronologicamente"""
+        all_events = []
         
-        try:
-            from modules.secret_loader import get_elastic_pass
-            import httpx
+        for ip, events in swim_lanes.items():
+            for event in events:
+                event_with_ip = event.copy()
+                event_with_ip['source_ip'] = ip
+                all_events.append(event_with_ip)
+
+        # Ordina per timestamp
+        all_events.sort(key=lambda e: e['timestamp'] if e['timestamp'] else '')
+        
+        return all_events
+
+    def _find_correlations(self, swim_lanes: Dict[str, List]) -> List[Dict]:
+        """
+        Trova correlazioni tra eventi (stesso IP, finestre temporali vicine).
+        
+        Ritorna lista di gruppi correlati.
+        """
+        correlations = []
+        
+        for ip, events in swim_lanes.items():
+            if len(events) < 2:
+                continue
+
+            # Raggruppa eventi in finestre di 1 ora
+            time_windows = defaultdict(list)
+            for event in events:
+                if event['timestamp']:
+                    try:
+                        ts = datetime.fromisoformat(event['timestamp'].replace('Z', '').split('+')[0])
+                        # Raggruppa per ora
+                        hour_key = ts.strftime('%Y-%m-%d %H:00')
+                        time_windows[hour_key].append(event)
+                    except:
+                        continue
+
+            # Trova finestre con multiple eventi (correlazione)
+            for hour, window_events in time_windows.items():
+                if len(window_events) >= 3:  # Almeno 3 eventi nella stessa ora
+                    correlations.append({
+                        'ip': ip,
+                        'time_window': hour,
+                        'event_count': len(window_events),
+                        'events': window_events[:10],  # Max 10 eventi per visualizzazione
+                        'severity_max': max(
+                            self._severity_to_num(e.get('severity', 'LOW')) 
+                            for e in window_events
+                        )
+                    })
+
+        # Ordina per severità massima
+        correlations.sort(key=lambda c: c['severity_max'], reverse=True)
+        
+        return correlations[:20]  # Max 20 correlazioni
+
+    def _severity_to_num(self, severity: str) -> int:
+        """Converte severity in numero per ordinamento"""
+        sev_map = {'CRITICAL': 4, 'HIGH': 3, 'MEDIUM': 2, 'LOW': 1}
+        return sev_map.get(severity, 0)
+
+    def get_event_details(self, event_id: str) -> Dict[str, Any]:
+        """
+        Ritorna dettagli completi di un evento per drill-down.
+        
+        Args:
+            event_id: ID evento (hash timestamp_ip_details)
             
-            es_pass = get_elastic_pass()
-            if es_pass:
-                start_date = datetime.now() - timedelta(days=days)
-                
-                query = {
-                    "size": 0,
-                    "query": {
-                        "range": {
-                            "@timestamp": {
-                                "gte": start_date.isoformat(),
-                                "lte": datetime.now().isoformat()
-                            }
-                        }
-                    },
-                    "aggs": {
-                        "by_hour": {
-                            "terms": {
-                                "script": {
-                                    "source": "doc['@timestamp'].value.getHour()",
-                                    "lang": "painless"
-                                },
-                                "size": 24
-                            }
-                        }
-                    }
-                }
-                
-                with httpx.Client(verify=False, timeout=15.0) as client:
-                    response = client.post(
-                        f"{self.es_host}/.ds-logs-suricata.eve-*/_search",
-                        json=query,
-                        auth=("elastic", es_pass)
-                    )
-                    
-                    if response.status_code == 200:
-                        buckets = response.json().get('aggregations', {}).get('by_hour', {}).get('buckets', [])
-                        for bucket in buckets:
-                            hour = int(bucket['key'])
-                            hourly[hour] = bucket['doc_count']
-        except Exception as e:
-            logger.error(f"Errore hourly pattern ES: {e}")
-        
-        # Fallback se ES fallisce: usa canary_hits
-        if not hourly:
-            try:
-                if self.db_path.exists():
-                    conn = sqlite3.connect(str(self.db_path))
-                    cursor = conn.cursor()
-                    cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='canary_hits'")
-                    if cursor.fetchone():
-                        start_date = datetime.now() - timedelta(days=days)
-                        cursor.execute("SELECT timestamp FROM canary_hits WHERE timestamp >= ?", (start_date.isoformat(),))
-                        for row in cursor.fetchall():
-                            try:
-                                ts = datetime.fromisoformat(row[0].replace('Z', '+00:00'))
-                                hourly[ts.hour] += 1
-                            except:
-                                continue
-                    conn.close()
-            except Exception as e:
-                logger.error(f"Errore hourly canary: {e}")
-        
-        return [{"hour": h, "count": hourly[h]} for h in range(24)]
-    
-    def _get_weekly_pattern(self, days: int) -> List[Dict]:
-        """Pattern hit per giorno della settimana"""
-        weekly = defaultdict(int)
-        days_names = ['Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab', 'Dom']
-        
-        try:
-            from modules.secret_loader import get_elastic_pass
-            import httpx
-            
-            es_pass = get_elastic_pass()
-            if es_pass:
-                start_date = datetime.now() - timedelta(days=days)
-                
-                query = {
-                    "size": 0,
-                    "query": {
-                        "range": {
-                            "@timestamp": {
-                                "gte": start_date.isoformat(),
-                                "lte": datetime.now().isoformat()
-                            }
-                        }
-                    },
-                    "aggs": {
-                        "by_weekday": {
-                            "terms": {
-                                "script": {
-                                    "source": "doc['@timestamp'].value.getDayOfWeekEnum().getIsoDayOfWeek()",
-                                    "lang": "painless"
-                                },
-                                "size": 7
-                            }
-                        }
-                    }
-                }
-                
-                with httpx.Client(verify=False, timeout=15.0) as client:
-                    response = client.post(
-                        f"{self.es_host}/.ds-logs-suricata.eve-*/_search",
-                        json=query,
-                        auth=("elastic", es_pass)
-                    )
-                    
-                    if response.status_code == 200:
-                        buckets = response.json().get('aggregations', {}).get('by_weekday', {}).get('buckets', [])
-                        for bucket in buckets:
-                            weekday = int(bucket['key']) - 1  # 1=Monday → 0=Lun
-                            if 0 <= weekday < 7:
-                                weekly[weekday] = bucket['doc_count']
-        except Exception as e:
-            logger.error(f"Errore weekly pattern ES: {e}")
-        
-        return [{"day": days_names[d], "count": weekly[d], "weekday": d} for d in range(7)]
+        Returns:
+            dict con dettagli evento + contesto
+        """
+        # Per ora ritorna dati placeholder
+        # In futuro: lookup in DB o cache
+        return {
+            'event_id': event_id,
+            'details': 'Dettagli evento non disponibili (implementazione futura)',
+            'context': {
+                'related_events': [],
+                'threat_intel': {},
+                'attacker_profile': {}
+            }
+        }
 
 
+# Singleton
 _timeline_engine = None
 
-def get_timeline_engine() -> TimelineEngine:
+def get_timeline_engine():
+    """Ritorna istanza singleton del timeline engine"""
     global _timeline_engine
     if _timeline_engine is None:
         _timeline_engine = TimelineEngine()
     return _timeline_engine
+
+
+if __name__ == "__main__":
+    # Test CLI
+    engine = get_timeline_engine()
+
+    print("📊 Timeline Engine - Test")
+    print("=" * 60)
+
+    # Test generazione timeline
+    timeline = engine.generate_timeline(query="severity:HIGH AND last:24h", hours=24, max_events=100)
+
+    print(f"\n📈 Timeline generata:")
+    print(f"   Eventi totali: {timeline['stats']['total_events']}")
+    print(f"   IP unici: {timeline['stats']['unique_ips']}")
+    print(f"   Time span: {timeline['stats']['time_span_hours']}h")
+    print(f"   Tecniche MITRE: {len(timeline['mitre_techniques'])}")
+    print(f"   Correlazioni: {len(timeline['correlations'])}")
+
+    if timeline['swim_lanes']:
+        print(f"\n🏊 Swim lanes:")
+        for ip, events in list(timeline['swim_lanes'].items())[:5]:
+            print(f"   • {ip}: {len(events)} eventi")
+            for e in events[:2]:
+                print(f"     - {e['severity']} | {e['destination']} | {e['details'][:50]}...")
+
+    if timeline['correlations']:
+        print(f"\n🔗 Correlazioni:")
+        for corr in timeline['correlations'][:3]:
+            print(f"   • {corr['ip']} @ {corr['time_window']}: {corr['event_count']} eventi")

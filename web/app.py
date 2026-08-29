@@ -4846,6 +4846,43 @@ async def delete_hunt_query(query_id: int):
         return JSONResponse(content={"error": str(e)}, status_code=500)
 
 
+
+
+# ═══════════════════════════════════════════════════════════════
+# FASE 25 Step 4: Timeline Engine API
+# ═══════════════════════════════════════════════════════════════
+
+@app.post("/api/hunt/timeline")
+async def generate_timeline_api(request: Request):
+    """Genera timeline investigativa per query o tutti gli eventi"""
+    from modules.timeline_engine import get_timeline_engine
+    body = await request.json()
+    query = body.get('query')
+    hours = body.get('hours', 24)
+    max_events = body.get('max_events', 500)
+    
+    try:
+        engine = get_timeline_engine()
+        timeline = engine.generate_timeline(query=query, hours=hours, max_events=max_events)
+        return JSONResponse(content=timeline)
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        return JSONResponse(content={"error": str(e)}, status_code=500)
+
+
+@app.get("/api/hunt/timeline/event/{event_id}")
+async def get_event_details_api(event_id: str):
+    """Ritorna dettagli evento per drill-down"""
+    from modules.timeline_engine import get_timeline_engine
+    try:
+        engine = get_timeline_engine()
+        details = engine.get_event_details(event_id)
+        return JSONResponse(content=details)
+    except Exception as e:
+        return JSONResponse(content={"error": str(e)}, status_code=500)
+
+
 if __name__ == "__main__":
     import uvicorn
     uvicorn.run(app, host="0.0.0.0", port=8000)

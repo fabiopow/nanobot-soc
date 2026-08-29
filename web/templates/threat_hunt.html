@@ -138,6 +138,69 @@
     </div>
 
 
+    
+    <!-- ═══════════════════════════════════════════════════════ -->
+    <!-- FASE 25 Step 4: Timeline Investigativa Avanzata -->
+    <!-- ═══════════════════════════════════════════════════════ -->
+    <div style="background: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 20px; margin-bottom: 30px;">
+        <h3 style="color: #58a6ff; margin-top: 0;">📊 Timeline Investigativa Avanzata</h3>
+        <p style="color: #8b949e; font-size: 0.9em; margin-bottom: 15px;">
+            Visualizza la sequenza temporale degli eventi con swim lanes per IP, correlazioni e MITRE ATT&CK overlay
+        </p>
+        
+        <!-- Controlli Timeline -->
+        <div style="display: flex; gap: 10px; margin-bottom: 15px;">
+            <input type="text" id="timeline-query" placeholder="Query opzionale (lascia vuoto per tutti gli eventi)" 
+                   style="flex: 1; padding: 10px; background: #0d1117; color: #e6edf3; border: 1px solid #30363d; border-radius: 6px;">
+            <select id="timeline-hours" style="padding: 10px; background: #0d1117; color: #e6edf3; border: 1px solid #30363d; border-radius: 6px;">
+                <option value="1">Ultime 1h</option>
+                <option value="6">Ultime 6h</option>
+                <option value="24" selected>Ultime 24h</option>
+                <option value="168">Ultimi 7d</option>
+            </select>
+            <button onclick="generateTimeline()" style="padding: 10px 20px; background: #238636; color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: bold;">📊 Genera Timeline</button>
+        </div>
+        
+        <!-- Statistiche Timeline -->
+        <div id="timeline-stats" style="display: none; margin-bottom: 20px; padding: 15px; background: #0d1117; border-radius: 6px;">
+            <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 15px;">
+                <div>
+                    <div style="color: #8b949e; font-size: 0.85em;">Eventi Totali</div>
+                    <div id="stat-total" style="color: #58a6ff; font-size: 1.5em; font-weight: bold;">0</div>
+                </div>
+                <div>
+                    <div style="color: #8b949e; font-size: 0.85em;">IP Unici</div>
+                    <div id="stat-ips" style="color: #58a6ff; font-size: 1.5em; font-weight: bold;">0</div>
+                </div>
+                <div>
+                    <div style="color: #8b949e; font-size: 0.85em;">Time Span</div>
+                    <div id="stat-span" style="color: #58a6ff; font-size: 1.5em; font-weight: bold;">0h</div>
+                </div>
+                <div>
+                    <div style="color: #8b949e; font-size: 0.85em;">Correlazioni</div>
+                    <div id="stat-corr" style="color: #f97316; font-size: 1.5em; font-weight: bold;">0</div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Swim Lanes -->
+        <div id="timeline-swimlanes" style="display: none;">
+            <h4 style="color: #58a6ff; margin-bottom: 10px;">🏊 Swim Lanes per IP</h4>
+            <div id="swimlanes-container" style="max-height: 500px; overflow-y: auto;">
+                <!-- Swim lanes generate dinamicamente -->
+            </div>
+        </div>
+        
+        <!-- Correlazioni -->
+        <div id="timeline-correlations" style="display: none; margin-top: 20px;">
+            <h4 style="color: #f97316; margin-bottom: 10px;">🔗 Correlazioni Rilevate</h4>
+            <div id="correlations-container">
+                <!-- Correlazioni generate dinamicamente -->
+            </div>
+        </div>
+    </div>
+
+
     <!-- Sezione Grafici -->
     <div id="charts-section" style="display: none; margin-bottom: 30px;">
         <div style="display: grid; grid-template-columns: 1fr 2fr; gap: 20px;">
@@ -530,6 +593,99 @@
             }
         } catch (error) {
             alert(`❌ Errore di rete: ${error}`);
+        }
+    }
+
+
+    // ═══════════════════════════════════════════════════════════════
+    // FASE 25 Step 4: Timeline JavaScript
+    // ═══════════════════════════════════════════════════════════════
+    
+    async function generateTimeline() {
+        const query = document.getElementById('timeline-query').value.trim();
+        const hours = parseInt(document.getElementById('timeline-hours').value);
+        
+        const statsDiv = document.getElementById('timeline-stats');
+        const swimDiv = document.getElementById('timeline-swimlanes');
+        const corrDiv = document.getElementById('timeline-correlations');
+        const swimContainer = document.getElementById('swimlanes-container');
+        const corrContainer = document.getElementById('correlations-container');
+        
+        statsDiv.style.display = 'block';
+        swimDiv.style.display = 'block';
+        swimContainer.innerHTML = '<p style="text-align: center; padding: 20px; color: #8b949e;">🔄 Generazione timeline...</p>';
+        
+        try {
+            const response = await fetch('/api/hunt/timeline', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ query: query || null, hours: hours, max_events: 200 })
+            });
+            
+            const data = await response.json();
+            
+            if (data.error) {
+                swimContainer.innerHTML = `<p style="color: #f85149;">❌ Errore: ${data.error}</p>`;
+                return;
+            }
+            
+            // Aggiorna statistiche
+            document.getElementById('stat-total').innerText = data.stats.total_events;
+            document.getElementById('stat-ips').innerText = data.stats.unique_ips;
+            document.getElementById('stat-span').innerText = data.stats.time_span_hours.toFixed(1) + 'h';
+            document.getElementById('stat-corr').innerText = data.correlations.length;
+            
+            // Renderizza swim lanes
+            if (Object.keys(data.swim_lanes).length === 0) {
+                swimContainer.innerHTML = '<p style="text-align: center; padding: 20px; color: #8b949e;">Nessun evento trovato</p>';
+                corrDiv.style.display = 'none';
+                return;
+            }
+            
+            let swimHTML = '';
+            for (const [ip, events] of Object.entries(data.swim_lanes)) {
+                const category = events[0]?.attacker_category || 'unknown';
+                const tiBadge = events.some(e => e.ti_matched) ? ' 🚨' : '';
+                
+                swimHTML += `
+                <div style="margin-bottom: 15px; padding: 15px; background: #0d1117; border-radius: 6px; border-left: 4px solid #58a6ff;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+                        <div>
+                            <strong style="color: #58a6ff; font-family: monospace;">${ip}${tiBadge}</strong>
+                            <span style="color: #8b949e; font-size: 0.85em; margin-left: 10px;">${category} | ${events.length} eventi</span>
+                        </div>
+                    </div>
+                    <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                        ${events.slice(0, 10).map(e => {
+                            const sevColor = {'CRITICAL': '#ef4444', 'HIGH': '#f97316', 'MEDIUM': '#eab308', 'LOW': '#3b82f6'}[e.severity] || '#6e7681';
+                            return `<div style="padding: 6px 10px; background: ${sevColor}20; border: 1px solid ${sevColor}; border-radius: 4px; font-size: 0.8em; cursor: pointer;" 
+                                        onclick="alert('${e.details.replace(/'/g, "\'")}')">
+                                ${e.severity} | ${e.destination}
+                            </div>`;
+                        }).join('')}
+                    </div>
+                </div>`;
+            }
+            swimContainer.innerHTML = swimHTML;
+            
+            // Renderizza correlazioni
+            if (data.correlations.length > 0) {
+                corrDiv.style.display = 'block';
+                let corrHTML = '';
+                data.correlations.slice(0, 5).forEach(corr => {
+                    corrHTML += `
+                    <div style="padding: 12px; background: #0d1117; border-radius: 6px; margin-bottom: 10px; border-left: 4px solid #f97316;">
+                        <div style="color: #f97316; font-weight: bold;">${corr.ip} @ ${corr.time_window}</div>
+                        <div style="color: #8b949e; font-size: 0.9em; margin-top: 5px;">${corr.event_count} eventi correlati</div>
+                    </div>`;
+                });
+                corrContainer.innerHTML = corrHTML;
+            } else {
+                corrDiv.style.display = 'none';
+            }
+            
+        } catch (error) {
+            swimContainer.innerHTML = `<p style="color: #f85149;">❌ Errore: ${error}</p>`;
         }
     }
 
