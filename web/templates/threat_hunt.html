@@ -354,6 +354,8 @@
             html += '<thead><tr style="border-bottom: 2px solid #30363d; color: #8b949e; font-size: 0.85em;">';
             html += '<th style="padding: 8px; text-align: left;">Severità</th>';
             html += '<th style="padding: 8px; text-align: left;">IP Sorgente</th>';
+            html += '<th style="padding: 8px; text-align: left;">TI</th>';
+            html += '<th style="padding: 8px; text-align: left;">Categoria</th>';
             html += '<th style="padding: 8px; text-align: left;">Destinazione</th>';
             html += '<th style="padding: 8px; text-align: left;">Dettagli</th>';
             html += '<th style="padding: 8px; text-align: left;">Timestamp</th>';
@@ -361,9 +363,39 @@
             
             data.findings.forEach(f => {
                 const sevClass = `severity-${f.severity}`;
+                
+                // Badge TI
+                let tiBadge = '';
+                if (f.ti_matched) {
+                    tiBadge = `<span style="background: #da3633; color: white; padding: 2px 8px; border-radius: 4px; font-size: 0.75em; font-weight: bold;">🚨 TI ${f.ti_score.toFixed(1)}</span>`;
+                    if (f.ti_sources) {
+                        tiBadge += `<div style="font-size: 0.7em; color: #8b949e; margin-top: 2px;">${f.ti_sources}</div>`;
+                    }
+                } else {
+                    tiBadge = '<span style="color: #6e7681; font-size: 0.85em;">—</span>';
+                }
+                
+                // Badge Categoria Attacker
+                let categoryBadge = '';
+                const categoryColors = {
+                    'scanner': '#3b82f6',
+                    'credential_hunter': '#f59e0b',
+                    'malware_operator': '#ef4444',
+                    'targeted_attacker': '#dc2626',
+                    'bot': '#8b5cf6',
+                    'unknown': '#6e7681'
+                };
+                const catColor = categoryColors[f.attacker_category] || '#6e7681';
+                categoryBadge = `<span style="background: ${catColor}; color: white; padding: 2px 8px; border-radius: 4px; font-size: 0.75em; font-weight: bold;">${f.attacker_category}</span>`;
+                if (f.behavior_score > 0) {
+                    categoryBadge += `<div style="font-size: 0.7em; color: #8b949e; margin-top: 2px;">Beh: ${f.behavior_score} | Risk: ${f.risk_level}</div>`;
+                }
+                
                 html += `<tr style="border-bottom: 1px solid #21262d;">
                     <td class="${sevClass}" style="padding: 8px; font-weight: bold;">${f.severity}</td>
                     <td style="padding: 8px; font-family: monospace; font-size: 0.9em;">${f.source_ip}</td>
+                    <td style="padding: 8px;">${tiBadge}</td>
+                    <td style="padding: 8px;">${categoryBadge}</td>
                     <td style="padding: 8px; font-family: monospace; font-size: 0.9em;">${f.destination}</td>
                     <td style="padding: 8px; font-size: 0.9em;">${f.details}</td>
                     <td style="padding: 8px; color: #8b949e; font-size: 0.85em;">${formatTimestamp(f.timestamp)}</td>

@@ -324,20 +324,75 @@ class HuntQueryEngine:
             return False
 
     def _event_to_finding(self, event: Dict, filters: Dict) -> Dict:
-        """Converte evento Suricata in finding"""
+        """Converte evento Suricata in finding con arricchimento TI/Profiler"""
         alert = event.get('alert', {})
+        src_ip = event.get('src_ip', 'N/A')
+        dst_ip = event.get('dest_ip', 'N/A')
+        
+        # ═══════════════════════════════════════════════════════════════
+        # FASE 25 Step 3: Arricchimento TI + Profiler
+        # ═══════════════════════════════════════════════════════════════
+        ti_info = {'matched': False, 'score': 0.0, 'sources': '', 'tags': ''}
+        profiler_info = {'category': 'unknown', 'behavior_score': 0, 'sophistication_score': 0, 'risk_level': 'LOW'}
+        
+        # Lookup TI per src_ip
+        if src_ip != 'N/A':
+            try:
+                from modules.ti_feed_aggregator import check_ip
+                ti_results = check_ip(src_ip)
+                if ti_results:
+                    ti_info['matched'] = True
+                    best = max(ti_results, key=lambda x: x.get('confidence', 0))
+                    ti_info['score'] = best.get('confidence', 0)
+                    ti_info['sources'] = ','.join(sorted(set(r.get('source', '') for r in ti_results)))
+                    tags = set()
+                    for r in ti_results:
+                        tags_str = r.get('tags', '[]')
+                        if isinstance(tags_str, str):
+                            import json as _json
+                            try:
+                                tags.update(_json.loads(tags_str))
+                            except:
+                                pass
+                    ti_info['tags'] = ','.join(sorted(tags))
+            except Exception:
+                pass
+        
+        # Profiler per src_ip
+        if src_ip != 'N/A':
+            try:
+                from modules.attacker_profiler import get_attacker_profiler
+                profiler = get_attacker_profiler()
+                profile = profiler.profile_attacker(src_ip)
+                profiler_info = {
+                    'category': profile.get('category', 'unknown'),
+                    'behavior_score': profile.get('behavior_score', 0),
+                    'sophistication_score': profile.get('sophistication_score', 0),
+                    'risk_level': profile.get('risk_level', 'LOW')
+                }
+            except Exception:
+                pass
         
         return {
             'severity': self._severity_to_string(alert.get('severity', 4)),
-            'source_ip': event.get('src_ip', 'N/A'),
-            'destination': f"{event.get('dest_ip', 'N/A')}:{event.get('dest_port', 0)}",
+            'source_ip': src_ip,
+            'destination': f"{dst_ip}:{event.get('dest_port', 0)}",
             'details': alert.get('signature', 'Unknown alert'),
             'hypothesis': f"Custom query match: {filters.get('signature', 'N/A')}",
             'timestamp': event.get('timestamp', datetime.now().isoformat()),
             'category': alert.get('category', 'Unknown'),
             'gid': alert.get('gid', 0),
             'sid': alert.get('signature_id', 0),
-            'protocol': event.get('proto', 'N/A')
+            'protocol': event.get('proto', 'N/A'),
+            # FASE 25 Step 3: Enrichment fields
+            'ti_matched': ti_info['matched'],
+            'ti_score': ti_info['score'],
+            'ti_sources': ti_info['sources'],
+            'ti_tags': ti_info['tags'],
+            'attacker_category': profiler_info['category'],
+            'behavior_score': profiler_info['behavior_score'],
+            'sophistication_score': profiler_info['sophistication_score'],
+            'risk_level': profiler_info['risk_level']
         }
 
     def _severity_to_string(self, severity: int) -> str:
