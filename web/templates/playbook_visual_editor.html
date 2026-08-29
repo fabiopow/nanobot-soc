@@ -1,0 +1,875 @@
+{% extends "base.html" %}
+
+{% block title %}Playbook Visual Editor - Nanobot{% endblock %}
+
+{% block content %}
+<style>
+    .pve-page { max-width: 1800px; margin: 0 auto; padding: 20px; }
+    .pve-header { display: flex; align-items: center; gap: 20px; padding: 15px; 
+        background: #0f1115; border-radius: 8px; border: 1px solid #1a2a3a; margin-bottom: 20px; }
+    .pve-header h1 { margin: 0; color: #fff; font-size: 1.6rem; letter-spacing: 2px; 
+        font-family: 'JetBrains Mono', monospace; }
+    .pve-header h1 span { color: #00d4ff; }
+    .pve-header .subtitle { color: #8b949e; font-size: 0.85em; margin-left: 10px; }
+    
+    .pve-toolbar { display: flex; gap: 10px; margin-bottom: 20px; }
+    .pve-toolbar button { padding: 10px 18px; border: none; border-radius: 6px; cursor: pointer;
+        font-weight: 600; font-family: 'JetBrains Mono', monospace; font-size: 0.9em;
+        transition: all 0.2s; display: flex; align-items: center; gap: 6px; }
+    .pve-toolbar button:hover { transform: translateY(-2px); box-shadow: 0 4px 12px rgba(0,0,0,0.3); }
+    .btn-save { background: linear-gradient(135deg, #51cf66, #00d4ff); color: #0f1115; }
+    .btn-test { background: linear-gradient(135deg, #7b61ff, #00d4ff); color: #0f1115; }
+    .btn-export { background: linear-gradient(135deg, #f59e0b, #ff6b6b); color: #0f1115; }
+    .btn-clear { background: #161b22; color: #ff6b6b; border: 1px solid #ff6b6b !important; }
+    .btn-load { background: #161b22; color: #00d4ff; border: 1px solid #00d4ff !important; }
+    
+    .pve-layout { display: grid; grid-template-columns: 280px 1fr 320px; gap: 15px; 
+        height: calc(100vh - 240px); min-height: 600px; }
+    
+    .pve-sidebar { background: #0f1115; border: 1px solid #1a2a3a; border-radius: 8px; 
+        padding: 15px; overflow-y: auto; }
+    .pve-sidebar h3 { color: #fff; font-size: 0.9em; margin: 15px 0 10px 0; 
+        font-family: 'JetBrains Mono', monospace; letter-spacing: 1px;
+        border-bottom: 1px solid #1a2a3a; padding-bottom: 8px; }
+    .pve-sidebar h3:first-child { margin-top: 0; }
+    
+    .node-card { background: #161b22; border: 2px solid #1a2a3a; border-radius: 6px; 
+        padding: 10px 12px; margin-bottom: 8px; cursor: grab; user-select: none;
+        transition: all 0.2s; display: flex; align-items: center; gap: 8px;
+        font-size: 0.85em; color: #e6edf3; }
+    .node-card:hover { border-color: var(--node-color); transform: translateX(3px);
+        box-shadow: -3px 0 0 var(--node-color); }
+    .node-card:active { cursor: grabbing; }
+    .node-card .icon { font-size: 1.2em; }
+    .node-card .name { flex: 1; font-family: 'JetBrains Mono', monospace; }
+    .node-card .badge { font-size: 0.7em; padding: 2px 6px; border-radius: 3px;
+        background: rgba(255,255,255,0.08); color: #8b949e; }
+    
+    .pve-canvas-wrap { background: #0a0c10; border: 1px solid #1a2a3a; border-radius: 8px;
+        position: relative; overflow: hidden; }
+    .pve-canvas-toolbar { position: absolute; top: 10px; left: 10px; z-index: 10;
+        display: flex; gap: 5px; background: rgba(15,17,21,0.9); padding: 5px;
+        border-radius: 6px; border: 1px solid #1a2a3a; }
+    .pve-canvas-toolbar button { padding: 6px 10px; background: #161b22; color: #cbd5e1;
+        border: 1px solid #1a2a3a; border-radius: 4px; cursor: pointer; font-size: 0.8em;
+        font-family: 'JetBrains Mono', monospace; }
+    .pve-canvas-toolbar button:hover { background: #1f2937; color: #00d4ff; }
+    
+    .pve-canvas { width: 100%; height: 100%; background-image: 
+        radial-gradient(circle, #1a2a3a 1px, transparent 1px);
+        background-size: 20px 20px; cursor: default; }
+    
+    .pve-node { cursor: move; user-select: none; }
+    .pve-node rect { stroke-width: 2; transition: all 0.2s; }
+    .pve-node:hover rect { filter: brightness(1.2); }
+    .pve-node.selected rect { stroke: #fff !important; stroke-width: 3; }
+    .pve-node text { font-family: 'JetBrains Mono', monospace; pointer-events: none; }
+    .pve-node .port { fill: #fff; cursor: crosshair; transition: all 0.2s;
+        stroke: #0d1117; stroke-width: 2; }
+    .pve-node .port:hover { r: 8; fill: #00d4ff; stroke: #fff; }
+    .pve-node .port-input { fill: #51cf66; }
+    .pve-node .port-output { fill: #ff6b6b; }
+    
+    .pve-connection { fill: none; stroke-width: 2; pointer-events: stroke; cursor: pointer; }
+    .pve-connection:hover { stroke-width: 4; }
+    .pve-connection.selected { stroke-width: 4; stroke: #fff !important; }
+    .pve-temp-connection { fill: none; stroke: #00d4ff; stroke-width: 2; stroke-dasharray: 5,5;
+        pointer-events: none; opacity: 0.7; }
+    
+    .pve-config { background: #0f1115; border: 1px solid #1a2a3a; border-radius: 8px;
+        padding: 15px; overflow-y: auto; }
+    .pve-config h3 { color: #00d4ff; font-size: 1em; margin: 0 0 15px 0;
+        font-family: 'JetBrains Mono', monospace; letter-spacing: 1px;
+        padding-bottom: 10px; border-bottom: 1px solid #1a2a3a; }
+    .pve-config .empty { color: #4b5563; text-align: center; padding: 40px 20px;
+        font-size: 0.9em; }
+    .pve-config .empty-icon { font-size: 3em; margin-bottom: 10px; opacity: 0.3; }
+    .pve-config label { display: block; color: #8b949e; font-size: 0.8em; margin: 12px 0 5px 0;
+        font-family: 'JetBrains Mono', monospace; text-transform: uppercase; letter-spacing: 1px; }
+    .pve-config input, .pve-config select, .pve-config textarea {
+        width: 100%; padding: 8px 10px; background: #0a0c10; border: 1px solid #1a2a3a;
+        border-radius: 4px; color: #fff; font-family: 'JetBrains Mono', monospace; font-size: 0.85em; }
+    .pve-config textarea { resize: vertical; min-height: 80px; }
+    .pve-config input:focus, .pve-config select:focus, .pve-config textarea:focus {
+        outline: none; border-color: #00d4ff; }
+    .pve-config .node-info { background: #161b22; padding: 12px; border-radius: 6px;
+        margin-bottom: 15px; border-left: 3px solid var(--node-color); }
+    .pve-config .node-info .name { color: #fff; font-weight: 700; margin-bottom: 4px; }
+    .pve-config .node-info .desc { color: #8b949e; font-size: 0.8em; }
+    .pve-config .btn-delete { width: 100%; padding: 10px; background: rgba(255,107,107,0.1);
+        color: #ff6b6b; border: 1px solid #ff6b6b; border-radius: 4px; cursor: pointer;
+        font-family: 'JetBrains Mono', monospace; font-weight: 600; margin-top: 20px; }
+    .pve-config .btn-delete:hover { background: #ff6b6b; color: #0f1115; }
+    
+    .pve-modal { display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+        background: rgba(0,0,0,0.8); z-index: 1000; align-items: center; justify-content: center; }
+    .pve-modal.show { display: flex; }
+    .pve-modal-content { background: #0f1115; border: 1px solid #00d4ff; border-radius: 8px;
+        padding: 25px; max-width: 700px; width: 90%; max-height: 80vh; overflow-y: auto; }
+    .pve-modal-content h2 { color: #00d4ff; margin: 0 0 15px 0; }
+    .pve-modal-content pre { background: #0a0c10; padding: 15px; border-radius: 6px;
+        color: #e6edf3; overflow-x: auto; font-size: 0.85em; max-height: 400px; overflow-y: auto; }
+    .pve-modal-content button { margin-top: 15px; padding: 10px 20px; background: #00d4ff;
+        color: #0f1115; border: none; border-radius: 4px; cursor: pointer; font-weight: 700; }
+    
+    .pve-stats { display: flex; gap: 15px; margin-bottom: 15px; font-size: 0.8em;
+        font-family: 'JetBrains Mono', monospace; color: #8b949e; }
+    .pve-stats span { background: #161b22; padding: 4px 10px; border-radius: 4px; }
+    .pve-stats .num { color: #00d4ff; font-weight: 700; }
+    
+    .pve-toast { position: fixed; bottom: 20px; right: 20px; padding: 12px 20px;
+        background: #51cf66; color: #0f1115; border-radius: 6px; font-weight: 600;
+        z-index: 2000; transform: translateX(400px); transition: transform 0.3s; }
+    .pve-toast.show { transform: translateX(0); }
+    .pve-toast.error { background: #ff6b6b; color: #fff; }
+</style>
+
+<div class="pve-page">
+    <div class="pve-header">
+        <svg width="40" height="40" viewBox="0 0 100 100">
+            <path d="M50 5 L93 25 L93 75 L50 95 L7 75 L7 25 Z" fill="none" 
+                  stroke="#00d4ff" stroke-width="4" stroke-linejoin="round"/>
+            <circle cx="30" cy="50" r="8" fill="#ff6b6b"/>
+            <circle cx="70" cy="30" r="8" fill="#51cf66"/>
+            <circle cx="70" cy="70" r="8" fill="#f59e0b"/>
+            <line x1="38" y1="50" x2="62" y2="30" stroke="#00d4ff" stroke-width="2"/>
+            <line x1="38" y1="50" x2="62" y2="70" stroke="#00d4ff" stroke-width="2"/>
+        </svg>
+        <div>
+            <h1>NANOBOT <span>VISUAL EDITOR</span></h1>
+            <span class="subtitle">Drag & drop per costruire playbook SOAR</span>
+        </div>
+    </div>
+    
+    <div class="pve-stats">
+        <span>Nodi: <span class="num" id="stat-nodes">0</span></span>
+        <span>Connessioni: <span class="num" id="stat-connections">0</span></span>
+        <span>Trigger: <span class="num" id="stat-triggers">0</span></span>
+        <span>Actions: <span class="num" id="stat-actions">0</span></span>
+    </div>
+    
+    <div class="pve-toolbar">
+        <button class="btn-load" onclick="showLoadModal()">📂 Load</button>
+        <button class="btn-save" onclick="savePlaybook()">💾 Save Playbook</button>
+        <button class="btn-test" onclick="testPlaybook()">🧪 Test Sandbox</button>
+        <button class="btn-export" onclick="showYamlExport()">📄 Export YAML</button>
+        <button class="btn-clear" onclick="clearCanvas()">🗑️ Clear</button>
+    </div>
+    
+    <div class="pve-layout">
+        <!-- Sidebar: Libreria nodi -->
+        <div class="pve-sidebar">
+            <h3>🎯 TRIGGER (inizio)</h3>
+            <div id="nodes-trigger"></div>
+            
+            <h3>🔀 CONDITION (decisione)</h3>
+            <div id="nodes-condition"></div>
+            
+            <h3>⚡ ACTION (esecuzione)</h3>
+            <div id="nodes-action"></div>
+        </div>
+        
+        <!-- Canvas SVG -->
+        <div class="pve-canvas-wrap">
+            <div class="pve-canvas-toolbar">
+                <button onclick="zoomCanvas(1.2)">➕</button>
+                <button onclick="zoomCanvas(0.8)">➖</button>
+                <button onclick="resetZoom()">🎯 Reset</button>
+                <button onclick="autoLayout()">📐 Auto-layout</button>
+                <button onclick="deleteSelected()" id="btn-delete-selected" style="display:none">🗑️ Delete</button>
+            </div>
+            <svg class="pve-canvas" id="canvas">
+                <defs>
+                    <marker id="arrowhead" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto">
+                        <polygon points="0 0, 10 3, 0 6" fill="#00d4ff"/>
+                    </marker>
+                </defs>
+                <g id="connections-layer"></g>
+                <g id="nodes-layer"></g>
+                <path id="temp-connection" class="pve-temp-connection" style="display:none"/>
+            </svg>
+        </div>
+        
+        <!-- Config Panel -->
+        <div class="pve-config" id="config-panel">
+            <h3>⚙️ CONFIGURAZIONE</h3>
+            <div class="empty">
+                <div class="empty-icon">🎯</div>
+                <div>Clicca su un nodo per configurarlo</div>
+                <div style="margin-top: 10px; font-size: 0.85em;">
+                    Drag & drop i nodi dalla sidebar per iniziare
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal YAML Export -->
+<div class="pve-modal" id="modal-yaml">
+    <div class="pve-modal-content">
+        <h2>📄 YAML Export</h2>
+        <pre id="yaml-output"></pre>
+        <div style="display: flex; gap: 10px;">
+            <button onclick="copyYaml()">📋 Copia</button>
+            <button onclick="downloadYaml()">💾 Download</button>
+            <button onclick="closeModal('modal-yaml')" style="background: #161b22; color: #cbd5e1;">Chiudi</button>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Load -->
+<div class="pve-modal" id="modal-load">
+    <div class="pve-modal-content">
+        <h2>📂 Load Playbook</h2>
+        <div id="load-list" style="margin-bottom: 15px;"></div>
+        <button onclick="closeModal('modal-load')" style="background: #161b22; color: #cbd5e1;">Chiudi</button>
+    </div>
+</div>
+
+<!-- Modal Save -->
+<div class="pve-modal" id="modal-save">
+    <div class="pve-modal-content">
+        <h2>💾 Save Playbook</h2>
+        <label style="color: #8b949e; font-size: 0.9em;">ID Playbook (univoco)</label>
+        <input type="text" id="save-id" placeholder="es: custom_ransomware" 
+               style="width: 100%; padding: 10px; background: #0a0c10; border: 1px solid #1a2a3a; 
+                      border-radius: 4px; color: #fff; margin-top: 5px;">
+        <label style="color: #8b949e; font-size: 0.9em; margin-top: 15px; display: block;">Nome</label>
+        <input type="text" id="save-name" placeholder="es: Custom Ransomware Response"
+               style="width: 100%; padding: 10px; background: #0a0c10; border: 1px solid #1a2a3a;
+                      border-radius: 4px; color: #fff; margin-top: 5px;">
+        <label style="color: #8b949e; font-size: 0.9em; margin-top: 15px; display: block;">Descrizione</label>
+        <textarea id="save-description" placeholder="Descrizione del playbook..."
+                  style="width: 100%; padding: 10px; background: #0a0c10; border: 1px solid #1a2a3a;
+                         border-radius: 4px; color: #fff; margin-top: 5px; min-height: 60px;"></textarea>
+        <div style="display: flex; gap: 10px; margin-top: 20px;">
+            <button onclick="confirmSave()">💾 Salva</button>
+            <button onclick="closeModal('modal-save')" style="background: #161b22; color: #cbd5e1;">Annulla</button>
+        </div>
+    </div>
+</div>
+
+<!-- Toast -->
+<div class="pve-toast" id="toast"></div>
+
+<script>
+// ═══════════════════════════════════════════════════════════════
+// STATO GLOBALE
+// ═══════════════════════════════════════════════════════════════
+const state = {
+    nodes: [],          // [{id, type, nodeId, x, y, config}]
+    connections: [],    // [{id, from, to}]
+    selectedNode: null,
+    selectedConnection: null,
+    dragging: null,
+    connecting: null,
+    nextId: 1,
+    zoom: 1,
+    library: {},
+    currentYaml: ''
+};
+
+// ═══════════════════════════════════════════════════════════════
+// INIT
+// ═══════════════════════════════════════════════════════════════
+async function init() {
+    const res = await fetch('/api/playbooks/nodes');
+    state.library = await res.json();
+    renderSidebar();
+    setupCanvasEvents();
+}
+
+function renderSidebar() {
+    const types = {trigger: 'nodes-trigger', condition: 'nodes-condition', action: 'nodes-action'};
+    for (const [type, containerId] of Object.entries(types)) {
+        const container = document.getElementById(containerId);
+        const nodes = Object.values(state.library).filter(n => n.type === type);
+        container.innerHTML = nodes.map(n => `
+            <div class="node-card" draggable="true" 
+                 data-node-id="${n.id}"
+                 style="--node-color: ${n.color};"
+                 ondragstart="onDragStart(event, '${n.id}')">
+                <span class="icon">${n.icon}</span>
+                <span class="name">${n.name}</span>
+            </div>
+        `).join('');
+    }
+}
+
+// ═══════════════════════════════════════════════════════════════
+// CANVAS EVENTS
+// ═══════════════════════════════════════════════════════════════
+function setupCanvasEvents() {
+    const canvas = document.getElementById('canvas');
+    canvas.addEventListener('dragover', e => e.preventDefault());
+    canvas.addEventListener('drop', onDrop);
+    canvas.addEventListener('click', onCanvasClick);
+    canvas.addEventListener('mousemove', onCanvasMouseMove);
+    canvas.addEventListener('mouseup', onCanvasMouseUp);
+    document.addEventListener('mouseup', onCanvasMouseUp);
+    document.addEventListener('keydown', onKeyDown);
+}
+
+function onDragStart(e, nodeId) {
+    e.dataTransfer.setData('nodeId', nodeId);
+}
+
+function onDrop(e) {
+    e.preventDefault();
+    const nodeId = e.dataTransfer.getData('nodeId');
+    if (!nodeId) return;
+    const rect = document.getElementById('canvas').getBoundingClientRect();
+    const x = (e.clientX - rect.left) / state.zoom;
+    const y = (e.clientY - rect.top) / state.zoom;
+    addNode(nodeId, x, y);
+}
+
+function onCanvasClick(e) {
+    if (e.target.id === 'canvas' || e.target.tagName === 'svg') {
+        deselectAll();
+        renderConfigPanel();
+    }
+}
+
+function onCanvasMouseMove(e) {
+    if (state.connecting) {
+        const rect = document.getElementById('canvas').getBoundingClientRect();
+        const x = (e.clientX - rect.left) / state.zoom;
+        const y = (e.clientY - rect.top) / state.zoom;
+        const from = state.nodes.find(n => n.id === state.connecting.fromId);
+        if (from) {
+            const path = document.getElementById('temp-connection');
+            path.setAttribute('d', `M ${from.x + 180} ${from.y + 30} Q ${(from.x + 180 + x)/2} ${(from.y + 30 + y)/2} ${x} ${y}`);
+            path.style.display = 'block';
+        }
+    }
+    if (state.dragging) {
+        const rect = document.getElementById('canvas').getBoundingClientRect();
+        const x = (e.clientX - rect.left) / state.zoom;
+        const y = (e.clientY - rect.top) / state.zoom;
+        state.dragging.node.x = x - state.dragging.offsetX;
+        state.dragging.node.y = y - state.dragging.offsetY;
+        renderNodes();
+        renderConnections();
+    }
+}
+
+function onCanvasMouseUp(e) {
+    if (state.connecting) {
+        // Controlla se il mouseup è avvenuto su una porta input
+        const target = e.target;
+        if (target.classList && target.classList.contains('port-input')) {
+            // Non resettare, endConnect lo gestirà
+            return;
+        }
+        document.getElementById('temp-connection').style.display = 'none';
+        state.connecting = null;
+    }
+    state.dragging = null;
+}
+
+function onKeyDown(e) {
+    if ((e.key === 'Delete' || e.key === 'Backspace') && 
+        (state.selectedNode || state.selectedConnection) &&
+        !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) {
+        deleteSelected();
+    }
+}
+
+// ═══════════════════════════════════════════════════════════════
+// NODE OPERATIONS
+// ═══════════════════════════════════════════════════════════════
+function addNode(nodeId, x, y) {
+    const libNode = state.library[nodeId];
+    if (!libNode) return;
+    
+    const node = {
+        id: `node_${state.nextId++}`,
+        nodeId: nodeId,
+        type: libNode.type,
+        x: x - 90,
+        y: y - 30,
+        config: {}
+    };
+    
+    // Default config values
+    if (libNode.config_schema) {
+        for (const [key, schema] of Object.entries(libNode.config_schema)) {
+            if (schema.default !== undefined) node.config[key] = schema.default;
+        }
+    }
+    
+    state.nodes.push(node);
+    renderNodes();
+    updateStats();
+    selectNode(node.id);
+    showToast(`✨ ${libNode.name} aggiunto`);
+}
+
+function deleteNode(nodeId) {
+    state.nodes = state.nodes.filter(n => n.id !== nodeId);
+    state.connections = state.connections.filter(c => c.from !== nodeId && c.to !== nodeId);
+    if (state.selectedNode === nodeId) {
+        state.selectedNode = null;
+        renderConfigPanel();
+    }
+    renderNodes();
+    renderConnections();
+    updateStats();
+}
+
+function selectNode(nodeId) {
+    state.selectedNode = nodeId;
+    state.selectedConnection = null;
+    document.getElementById('btn-delete-selected').style.display = 'inline-block';
+    renderNodes();
+    renderConnections();
+    renderConfigPanel();
+}
+
+function deselectAll() {
+    state.selectedNode = null;
+    state.selectedConnection = null;
+    document.getElementById('btn-delete-selected').style.display = 'none';
+    renderNodes();
+    renderConnections();
+    renderConfigPanel();
+}
+
+function startNodeDrag(e, nodeId) {
+    e.stopPropagation();
+    const node = state.nodes.find(n => n.id === nodeId);
+    if (!node) return;
+    const rect = document.getElementById('canvas').getBoundingClientRect();
+    state.dragging = {
+        node: node,
+        offsetX: (e.clientX - rect.left) / state.zoom - node.x,
+        offsetY: (e.clientY - rect.top) / state.zoom - node.y
+    };
+    selectNode(nodeId);
+}
+
+
+function highlightPort(port) {
+    port.setAttribute('r', '8');
+    port.setAttribute('fill', '#00d4ff');
+}
+
+function unhighlightPort(port) {
+    port.setAttribute('r', '6');
+    port.setAttribute('fill', '#fff');
+}
+
+function startPortDrag(e, nodeId) {
+    e.stopPropagation();
+    e.preventDefault();
+    state.connecting = {fromId: nodeId};
+    console.log('🔗 Start connection from', nodeId);
+}
+
+function startConnect(e, nodeId) {
+    e.stopPropagation();
+    state.connecting = {fromId: nodeId};
+}
+
+function endConnect(toId) {
+    console.log('🎯 EndConnect called with', toId, 'state:', state.connecting);
+    if (state.connecting && state.connecting.fromId !== toId) {
+        const exists = state.connections.find(c => 
+            c.from === state.connecting.fromId && c.to === toId);
+        if (!exists) {
+            state.connections.push({
+                id: `conn_${Date.now()}`,
+                from: state.connecting.fromId,
+                to: toId
+            });
+            renderConnections();
+            updateStats();
+            showToast('🔗 Connessione aggiunta');
+        } else {
+            showToast('ℹ️  Connessione già esistente');
+        }
+    } else if (state.connecting && state.connecting.fromId === toId) {
+        showToast('⚠️  Non puoi connettere un nodo a se stesso', true);
+    }
+    state.connecting = null;
+    document.getElementById('temp-connection').style.display = 'none';
+}
+
+// ═══════════════════════════════════════════════════════════════
+// RENDERING
+// ═══════════════════════════════════════════════════════════════
+function renderNodes() {
+    const layer = document.getElementById('nodes-layer');
+    layer.innerHTML = state.nodes.map(node => {
+        const lib = state.library[node.nodeId];
+        const selected = state.selectedNode === node.id;
+        return `
+            <g class="pve-node ${selected ? 'selected' : ''}" 
+               transform="translate(${node.x}, ${node.y})"
+               onmousedown="startNodeDrag(event, '${node.id}')"
+               onclick="event.stopPropagation(); selectNode('${node.id}')">
+                <rect width="180" height="60" rx="8" 
+                      fill="${lib.color}22" 
+                      stroke="${lib.color}" />
+                <text x="15" y="28" font-size="20">${lib.icon}</text>
+                <text x="45" y="28" fill="#fff" font-size="12" font-weight="700">${lib.name}</text>
+                <text x="15" y="45" fill="#8b949e" font-size="10">${lib.type.toUpperCase()}</text>
+                <!-- Input port (tranne trigger) -->
+                ${node.type !== 'trigger' ? `
+                    <circle class="port port-input" cx="0" cy="30" r="6" 
+                            onmouseup="event.stopPropagation(); endConnect('${node.id}')"
+                            onmouseenter="highlightPort(this)"
+                            onmouseleave="unhighlightPort(this)" />
+                ` : ''}
+                <!-- Output port (tranne action) -->
+                ${node.type !== 'action' ? `
+                    <circle class="port port-output" cx="180" cy="30" r="6" 
+                            onmousedown="startPortDrag(event, '${node.id}')"
+                            onmouseenter="highlightPort(this)"
+                            onmouseleave="unhighlightPort(this)" />
+                ` : ''}
+            </g>
+        `;
+    }).join('');
+}
+
+function renderConnections() {
+    const layer = document.getElementById('connections-layer');
+    layer.innerHTML = state.connections.map(conn => {
+        const from = state.nodes.find(n => n.id === conn.from);
+        const to = state.nodes.find(n => n.id === conn.to);
+        if (!from || !to) return '';
+        
+        const x1 = from.x + 180, y1 = from.y + 30;
+        const x2 = to.x, y2 = to.y + 30;
+        const cx = (x1 + x2) / 2;
+        
+        const selected = state.selectedConnection === conn.id;
+        return `
+            <path class="pve-connection ${selected ? 'selected' : ''}"
+                  d="M ${x1} ${y1} Q ${cx} ${y1} ${cx} ${(y1+y2)/2} T ${x2} ${y2}"
+                  stroke="${selected ? '#fff' : '#00d4ff'}"
+                  marker-end="url(#arrowhead)"
+                  onclick="event.stopPropagation(); selectConnection('${conn.id}')" />
+        `;
+    }).join('');
+}
+
+function selectConnection(connId) {
+    state.selectedConnection = connId;
+    state.selectedNode = null;
+    document.getElementById('btn-delete-selected').style.display = 'inline-block';
+    renderNodes();
+    renderConnections();
+    renderConfigPanel();
+}
+
+function renderConfigPanel() {
+    const panel = document.getElementById('config-panel');
+    
+    if (state.selectedNode) {
+        const node = state.nodes.find(n => n.id === state.selectedNode);
+        const lib = state.library[node.nodeId];
+        
+        panel.innerHTML = `
+            <h3>⚙️ CONFIGURAZIONE</h3>
+            <div class="node-info" style="--node-color: ${lib.color};">
+                <div class="name">${lib.icon} ${lib.name}</div>
+                <div class="desc">${lib.description}</div>
+                <div style="color: #4b5563; font-size: 0.75em; margin-top: 5px;">ID: ${node.id}</div>
+            </div>
+            ${renderConfigFields(lib.config_schema, node.config, node.id)}
+            <button class="btn-delete" onclick="deleteNode('${node.id}')">🗑️ Elimina Nodo</button>
+        `;
+    } else if (state.selectedConnection) {
+        panel.innerHTML = `
+            <h3>🔗 CONNESSIONE</h3>
+            <div style="background: #161b22; padding: 15px; border-radius: 6px; margin-bottom: 15px;">
+                <div style="color: #00d4ff; font-weight: 700; margin-bottom: 8px;">Dettagli</div>
+                <div style="color: #8b949e; font-size: 0.85em;">ID: ${state.selectedConnection}</div>
+            </div>
+            <button class="btn-delete" onclick="deleteConnection('${state.selectedConnection}')">🗑️ Elimina Connessione</button>
+        `;
+    } else {
+        panel.innerHTML = `
+            <h3>⚙️ CONFIGURAZIONE</h3>
+            <div class="empty">
+                <div class="empty-icon">🎯</div>
+                <div>Clicca su un nodo per configurarlo</div>
+                <div style="margin-top: 10px; font-size: 0.85em;">
+                    Drag & drop i nodi dalla sidebar per iniziare
+                </div>
+            </div>
+        `;
+    }
+}
+
+function renderConfigFields(schema, config, nodeId) {
+    if (!schema) return '<div style="color: #4b5563;">Nessuna configurazione</div>';
+    
+    return Object.entries(schema).map(([key, s]) => {
+        const value = config[key] !== undefined ? config[key] : '';
+        const id = `cfg_${nodeId}_${key}`;
+        
+        let input = '';
+        if (s.type === 'text') {
+            input = `<input type="text" id="${id}" value="${value}" placeholder="${s.placeholder || ''}"
+                            onchange="updateConfig('${nodeId}', '${key}', this.value)">`;
+        } else if (s.type === 'number') {
+            input = `<input type="number" id="${id}" value="${value}" min="${s.min || 0}" max="${s.max || 100}"
+                            onchange="updateConfig('${nodeId}', '${key}', Number(this.value))">`;
+        } else if (s.type === 'select') {
+            if (s.multiple) {
+                input = `<select id="${id}" multiple size="4"
+                                onchange="updateConfig('${nodeId}', '${key}', Array.from(this.selectedOptions).map(o => o.value))">
+                    ${s.options.map(o => `<option value="${o}" ${value && value.includes(o) ? 'selected' : ''}>${o}</option>`).join('')}
+                </select><small style="color: #4b5563;">Ctrl+Click per multi-selezione</small>`;
+            } else {
+                input = `<select id="${id}" onchange="updateConfig('${nodeId}', '${key}', this.value)">
+                    <option value="">-- Seleziona --</option>
+                    ${s.options.map(o => `<option value="${o}" ${value === o ? 'selected' : ''}>${o}</option>`).join('')}
+                </select>`;
+            }
+        } else if (s.type === 'textarea') {
+            input = `<textarea id="${id}" placeholder="${s.placeholder || ''}"
+                              onchange="updateConfig('${nodeId}', '${key}', this.value)">${value}</textarea>`;
+        } else if (s.type === 'boolean') {
+            input = `<label style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
+                <input type="checkbox" id="${id}" ${value ? 'checked' : ''}
+                       onchange="updateConfig('${nodeId}', '${key}', this.checked)">
+                <span style="color: #e6edf3; text-transform: none;">Abilitato</span>
+            </label>`;
+        }
+        
+        return `<label>${key.replace(/_/g, ' ')}</label>${input}`;
+    }).join('');
+}
+
+function updateConfig(nodeId, key, value) {
+    const node = state.nodes.find(n => n.id === nodeId);
+    if (node) {
+        node.config[key] = value;
+    }
+}
+
+function updateStats() {
+    document.getElementById('stat-nodes').textContent = state.nodes.length;
+    document.getElementById('stat-connections').textContent = state.connections.length;
+    document.getElementById('stat-triggers').textContent = state.nodes.filter(n => n.type === 'trigger').length;
+    document.getElementById('stat-actions').textContent = state.nodes.filter(n => n.type === 'action').length;
+}
+
+// ═══════════════════════════════════════════════════════════════
+// TOOLBAR
+// ═══════════════════════════════════════════════════════════════
+function zoomCanvas(factor) {
+    state.zoom *= factor;
+    state.zoom = Math.max(0.3, Math.min(3, state.zoom));
+    document.getElementById('canvas').style.transform = `scale(${state.zoom})`;
+    document.getElementById('canvas').style.transformOrigin = 'top left';
+}
+
+function resetZoom() {
+    state.zoom = 1;
+    document.getElementById('canvas').style.transform = 'scale(1)';
+}
+
+function autoLayout() {
+    const triggers = state.nodes.filter(n => n.type === 'trigger');
+    const conditions = state.nodes.filter(n => n.type === 'condition');
+    const actions = state.nodes.filter(n => n.type === 'action');
+    
+    let y = 50;
+    triggers.forEach((n, i) => { n.x = 50; n.y = y + i * 100; });
+    conditions.forEach((n, i) => { n.x = 350; n.y = y + i * 100; });
+    actions.forEach((n, i) => { n.x = 650; n.y = y + i * 100; });
+    
+    renderNodes();
+    renderConnections();
+    showToast('📐 Auto-layout applicato');
+}
+
+function deleteSelected() {
+    if (state.selectedNode) {
+        deleteNode(state.selectedNode);
+    } else if (state.selectedConnection) {
+        deleteConnection(state.selectedConnection);
+    }
+}
+
+function deleteConnection(connId) {
+    state.connections = state.connections.filter(c => c.id !== connId);
+    state.selectedConnection = null;
+    renderConnections();
+    updateStats();
+    renderConfigPanel();
+}
+
+function clearCanvas() {
+    if (state.nodes.length === 0) return;
+    if (!confirm('Sei sicuro di voler cancellare tutto il canvas?')) return;
+    state.nodes = [];
+    state.connections = [];
+    state.selectedNode = null;
+    state.selectedConnection = null;
+    renderNodes();
+    renderConnections();
+    renderConfigPanel();
+    updateStats();
+    showToast('🗑️ Canvas pulito');
+}
+
+// ═══════════════════════════════════════════════════════════════
+// YAML GENERATION
+// ═══════════════════════════════════════════════════════════════
+function generateYaml(playbookId = 'custom_playbook', name = 'Custom Playbook', description = '') {
+    const triggers = state.nodes.filter(n => n.type === 'trigger');
+    if (triggers.length === 0) {
+        throw new Error('Serve almeno un trigger');
+    }
+    
+    let yaml = `# Generated by Nanobot Visual Editor\n`;
+    yaml += `id: ${playbookId}\n`;
+    yaml += `name: "${name}"\n`;
+    yaml += `description: "${description}"\n`;
+    yaml += `enabled: true\n\n`;
+    
+    // Trigger (primo trigger trovato)
+    const trigger = triggers[0];
+    const trigLib = state.library[trigger.nodeId];
+    yaml += `trigger:\n`;
+    let trigYaml = trigLib.yaml_template;
+    for (const [key, val] of Object.entries(trigger.config)) {
+        const replacement = Array.isArray(val) ? val.join(', ') : val;
+        trigYaml = trigYaml.replace(`{${key}}`, replacement);
+    }
+    yaml += trigYaml;
+    
+    // Actions
+    const actions = state.nodes.filter(n => n.type === 'action');
+    if (actions.length > 0) {
+        yaml += `\nactions:\n`;
+        actions.forEach(action => {
+            const actLib = state.library[action.nodeId];
+            let actYaml = actLib.yaml_template;
+            for (const [key, val] of Object.entries(action.config)) {
+                const replacement = Array.isArray(val) ? val.join(', ') : String(val);
+                actYaml = actYaml.replaceAll(`{${key}}`, replacement);
+            }
+            yaml += actYaml;
+        });
+    }
+    
+    return yaml;
+}
+
+function showYamlExport() {
+    try {
+        state.currentYaml = generateYaml();
+        document.getElementById('yaml-output').textContent = state.currentYaml;
+        document.getElementById('modal-yaml').classList.add('show');
+    } catch (e) {
+        showToast('❌ ' + e.message, true);
+    }
+}
+
+function copyYaml() {
+    navigator.clipboard.writeText(state.currentYaml);
+    showToast('📋 YAML copiato');
+}
+
+function downloadYaml() {
+    const blob = new Blob([state.currentYaml], {type: 'text/yaml'});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'playbook.yml';
+    a.click();
+    URL.revokeObjectURL(url);
+}
+
+function savePlaybook() {
+    document.getElementById('modal-save').classList.add('show');
+}
+
+async function confirmSave() {
+    const id = document.getElementById('save-id').value.trim();
+    const name = document.getElementById('save-name').value.trim();
+    const description = document.getElementById('save-description').value.trim();
+    
+    if (!id || !name) {
+        showToast('❌ ID e Nome sono obbligatori', true);
+        return;
+    }
+    
+    try {
+        const yaml = generateYaml(id, name, description);
+        
+        const res = await fetch('/api/playbooks/create', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({
+                playbook_id: id,
+                yaml: yaml
+            })
+        });
+        
+        const data = await res.json();
+        if (data.success || data.status === 'ok') {
+            showToast('💾 Playbook salvato');
+            closeModal('modal-save');
+        } else {
+            showToast('❌ ' + (data.error || 'Errore salvataggio'), true);
+        }
+    } catch (e) {
+        showToast('❌ ' + e.message, true);
+    }
+}
+
+async function testPlaybook() {
+    showToast('🧪 Test in sandbox...');
+    // TODO: implementare test sandbox
+    setTimeout(() => showToast('✅ Test completato (simulazione)'), 1500);
+}
+
+async function showLoadModal() {
+    const res = await fetch('/api/playbooks');
+    const playbooks = await res.json();
+    const list = document.getElementById('load-list');
+    list.innerHTML = (Array.isArray(playbooks) ? playbooks : []).map(p => `
+        <div style="background: #161b22; padding: 12px; border-radius: 6px; margin-bottom: 8px; 
+                    cursor: pointer; border-left: 3px solid #00d4ff;" 
+             onclick="loadPlaybook('${p.id || p.name}')">
+            <div style="color: #fff; font-weight: 700;">${p.name || p.id}</div>
+            <div style="color: #8b949e; font-size: 0.8em;">${p.description || ''}</div>
+        </div>
+    `).join('') || '<div style="color: #8b949e;">Nessun playbook disponibile</div>';
+    document.getElementById('modal-load').classList.add('show');
+}
+
+function loadPlaybook(id) {
+    showToast('📂 Load non ancora implementato (TODO)');
+    closeModal('modal-load');
+}
+
+function closeModal(id) {
+    document.getElementById(id).classList.remove('show');
+}
+
+// ═══════════════════════════════════════════════════════════════
+// TOAST
+// ═══════════════════════════════════════════════════════════════
+function showToast(msg, isError = false) {
+    const toast = document.getElementById('toast');
+    toast.textContent = msg;
+    toast.className = 'pve-toast show' + (isError ? ' error' : '');
+    setTimeout(() => toast.classList.remove('show'), 3000);
+}
+
+// ═══════════════════════════════════════════════════════════════
+// INIT
+// ═══════════════════════════════════════════════════════════════
+init();
+</script>
+{% endblock %}

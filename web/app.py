@@ -4286,6 +4286,13 @@ async def get_playbook_yaml(playbook_id: str):
 async def page_playbook_editor(request: Request):
     return templates.TemplateResponse("playbook_editor.html", {"request": request})
 
+@app.get("/playbook-visual")
+async def page_playbook_visual(request: Request):
+    """Editor visuale drag & drop per playbook"""
+    return templates.TemplateResponse("playbook_visual_editor.html", {"request": request})
+
+
+
 
 
 @app.get("/api/playbooks/stats")
@@ -4324,6 +4331,24 @@ async def get_playbooks_stats():
         }
     except Exception as e:
         return {"success": False, "error": str(e)}
+
+
+
+@app.get("/api/playbooks/nodes")
+async def get_playbook_nodes():
+    """Ritorna libreria nodi per editor visuale"""
+    from modules.playbook_node_library import get_node_library
+    return get_node_library()
+
+
+@app.get("/api/playbooks/nodes/{node_type}")
+async def get_playbook_nodes_by_type(node_type: str):
+    """Ritorna nodi filtrati per tipo"""
+    from modules.playbook_node_library import get_nodes_by_type
+    if node_type not in ['trigger', 'condition', 'action']:
+        return {"error": "Tipo non valido"}, 400
+    return get_nodes_by_type(node_type)
+
 
 @app.get("/api/playbooks/executions")
 async def get_playbooks_executions(limit: int = 50):
