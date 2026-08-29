@@ -1,0 +1,212 @@
+{% extends "base.html" %}
+
+{% block title %}AI Anomaly Detection - Nanobot{% endblock %}
+
+{% block content %}
+<style>
+    .ai-page { max-width: 1600px; margin: 0 auto; padding: 30px 40px; }
+    .ai-hero { text-align: center; padding: 40px 20px; margin-bottom: 30px; }
+    .ai-hero h1 { font-size: 3rem; font-weight: 900; letter-spacing: 3px; margin: 0 0 12px 0;
+        background: linear-gradient(135deg, #fff 0%, #ff6b6b 50%, #7b61ff 100%);
+        -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+    .ai-hero p { color: #8b949e; font-size: 1em; margin: 0; }
+    .ai-hero .divider { width: 120px; height: 3px; margin: 20px auto 0;
+        background: linear-gradient(90deg, transparent, #ff6b6b, transparent); }
+    
+    .gauge-container { display: flex; justify-content: center; margin: 30px 0; }
+    .gauge { position: relative; width: 280px; height: 280px; }
+    .gauge svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+    .gauge-bg { fill: none; stroke: rgba(255,255,255,0.05); stroke-width: 15; }
+    .gauge-fill { fill: none; stroke-width: 15; stroke-linecap: round;
+        transition: stroke-dashoffset 1s ease-out; }
+    .gauge-center { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+        text-align: center; }
+    .gauge-score { font-size: 3.5rem; font-weight: 900; line-height: 1;
+        background: linear-gradient(135deg, #fff 0%, var(--gauge-color) 100%);
+        -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+    .gauge-level { color: var(--gauge-color); font-size: 1.1em; font-weight: 700;
+        letter-spacing: 2px; margin-top: 8px; }
+    .gauge-label { color: #8b949e; font-size: 0.85em; margin-top: 4px; }
+    
+    .ai-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; margin-bottom: 30px; }
+    .ai-stat { background: linear-gradient(145deg, rgba(22,27,34,0.8), rgba(13,17,23,0.9));
+        border: 1px solid rgba(255,255,255,0.08); border-radius: 16px; padding: 24px;
+        position: relative; overflow: hidden; text-align: center; }
+    .ai-stat::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 4px; background: var(--acc); }
+    .ai-stat.s1 { --acc: #00d4ff; }
+    .ai-stat.s2 { --acc: #7b61ff; }
+    .ai-stat.s3 { --acc: #f59e0b; }
+    .ai-stat .lbl { color: #8b949e; font-size: 0.75em; font-weight: 700; text-transform: uppercase;
+        letter-spacing: 2px; margin-bottom: 10px; }
+    .ai-stat .val { font-size: 2.2em; font-weight: 900; color: var(--acc); line-height: 1; }
+    .ai-stat .sub { color: #8b949e; font-size: 0.85em; margin-top: 8px; }
+    
+    .ai-section { background: rgba(22,27,34,0.7); border: 1px solid rgba(255,255,255,0.08);
+        border-radius: 16px; padding: 28px; margin-bottom: 24px; }
+    .ai-section h2 { color: #e6edf3; font-size: 1.3rem; margin: 0 0 20px 0; padding-bottom: 14px;
+        border-bottom: 2px solid rgba(255,107,107,0.2); display: flex; align-items: center; gap: 12px; }
+    .ai-section h2 .icon { font-size: 1.4em; }
+    .ai-section h2 .acc { color: #ff6b6b; }
+    
+    .comp-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+    .comp-card { background: rgba(0,0,0,0.3); border: 1px solid rgba(255,255,255,0.05);
+        border-radius: 12px; padding: 20px; text-align: center; }
+    .comp-name { color: #e6edf3; font-size: 1em; font-weight: 700; margin-bottom: 8px; }
+    .comp-value { font-size: 2em; font-weight: 900; color: #ff6b6b; }
+    .comp-bar { height: 6px; background: rgba(255,255,255,0.05); border-radius: 3px; margin-top: 10px; overflow: hidden; }
+    .comp-bar-fill { height: 100%; background: linear-gradient(90deg, #51cf66, #f59e0b, #ff6b6b);
+        transition: width 1s ease-out; }
+    
+    .compare-table { width: 100%; border-collapse: collapse; margin-top: 16px; }
+    .compare-table th { background: rgba(255,107,107,0.1); color: #ff6b6b; padding: 12px;
+        text-align: left; font-weight: 700; font-size: 0.85em; text-transform: uppercase; letter-spacing: 1px; }
+    .compare-table td { padding: 12px; border-bottom: 1px solid rgba(255,255,255,0.05); color: #e6edf3; }
+    .compare-table tr:hover { background: rgba(255,107,107,0.05); }
+    .diff-positive { color: #ff6b6b; font-weight: 700; }
+    .diff-negative { color: #51cf66; font-weight: 700; }
+    .diff-neutral { color: #8b949e; }
+    
+    .history-chart { height: 300px; position: relative; }
+    .history-points { display: flex; align-items: flex-end; justify-content: space-between;
+        height: 250px; gap: 2px; padding: 0 10px; }
+    .history-bar { flex: 1; background: linear-gradient(180deg, var(--bar-color) 0%, rgba(255,107,107,0.2) 100%);
+        border-radius: 3px 3px 0 0; min-height: 2px; position: relative; cursor: pointer;
+        transition: opacity 0.2s; }
+    .history-bar:hover { opacity: 0.7; }
+    .history-bar[data-level="CRITICAL"] { --bar-color: #ff6b6b; }
+    .history-bar[data-level="HIGH"] { --bar-color: #f59e0b; }
+    .history-bar[data-level="MEDIUM"] { --bar-color: #fbbf24; }
+    .history-bar[data-level="LOW"] { --bar-color: #51cf66; }
+    .history-time { text-align: center; color: #8b949e; font-size: 0.75em; margin-top: 8px; }
+    
+    .empty { text-align: center; padding: 40px; color: #8b949e; }
+    
+    @media (max-width: 1000px) { .ai-stats, .comp-grid { grid-template-columns: 1fr; } }
+</style>
+
+<div class="ai-page">
+    <div class="ai-hero">
+        <h1>🧠 AI ANOMALY DETECTION</h1>
+        <p>Rilevamento anomalie ML • Z-score + IsolationForest + Shannon Entropy</p>
+        <div class="divider"></div>
+    </div>
+
+    <!-- Gauge Anomaly Score -->
+    <div class="gauge-container">
+        <div class="gauge" style="--gauge-color: {% if score >= 75 %}#ff6b6b{% elif score >= 50 %}#f59e0b{% elif score >= 25 %}#fbbf24{% else %}#51cf66{% endif %};">
+            <svg viewBox="0 0 100 100">
+                <circle class="gauge-bg" cx="50" cy="50" r="45"></circle>
+                <circle class="gauge-fill" cx="50" cy="50" r="45"
+                    stroke="var(--gauge-color)"
+                    stroke-dasharray="{{ (2 * 3.14159 * 45) | round(2) }}"
+                    stroke-dashoffset="{{ ((2 * 3.14159 * 45) * (1 - score/100)) | round(2) }}"></circle>
+            </svg>
+            <div class="gauge-center">
+                <div class="gauge-score">{{ score }}</div>
+                <div class="gauge-level">{{ level }}</div>
+                <div class="gauge-label">Anomaly Score</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Metriche ML -->
+    <div class="ai-stats">
+        <div class="ai-stat s1">
+            <div class="lbl">Z-Score</div>
+            <div class="val">{{ components.zscore }}</div>
+            <div class="sub">Deviazione statistica</div>
+        </div>
+        <div class="ai-stat s2">
+            <div class="lbl">Isolation Forest</div>
+            <div class="val">{{ components.isoforest }}</div>
+            <div class="sub">Outlier detection ML</div>
+        </div>
+        <div class="ai-stat s3">
+            <div class="lbl">Shannon Entropy</div>
+            <div class="val">{{ components.entropy }}</div>
+            <div class="sub">Beaconing detection</div>
+        </div>
+    </div>
+
+    <!-- Componenti ML -->
+    <div class="ai-section">
+        <h2><span class="icon">📊</span> Componenti <span class="acc">ML</span></h2>
+        <div class="comp-grid">
+            {% for name, value in components.items() %}
+            <div class="comp-card">
+                <div class="comp-name">{{ name | upper }}</div>
+                <div class="comp-value">{{ value }}</div>
+                <div class="comp-bar">
+                    <div class="comp-bar-fill" style="width: {{ value }}%"></div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+
+    <!-- Confronto Baseline vs Corrente -->
+    <div class="ai-section">
+        <h2><span class="icon">📈</span> Baseline vs <span class="acc">Corrente</span></h2>
+        <table class="compare-table">
+            <thead>
+                <tr>
+                    <th>Feature</th>
+                    <th>Corrente</th>
+                    <th>Baseline</th>
+                    <th>Diff</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for key in features.keys() %}
+                <tr>
+                    <td>{{ key | replace('_', ' ') | title }}</td>
+                    <td><strong>{{ features[key] }}</strong></td>
+                    <td>{{ baseline_mean.get(key, 0) }}</td>
+                    <td>
+                        {% set diff = features[key] - baseline_mean.get(key, 0) %}
+                        {% if diff > 0 %}
+                            <span class="diff-positive">+{{ diff | round(1) }}</span>
+                        {% elif diff < 0 %}
+                            <span class="diff-negative">{{ diff | round(1) }}</span>
+                        {% else %}
+                            <span class="diff-neutral">0</span>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <!-- Storico Score -->
+    <div class="ai-section">
+        <h2><span class="icon">📉</span> Storico <span class="acc">Score</span> (ultime {{ history | length }} rilevazioni)</h2>
+        {% if history %}
+        <div class="history-chart">
+            <div class="history-points">
+                {% for h in history %}
+                <div class="history-bar" data-level="{{ h.level }}" 
+                     style="height: {{ (h.score / 100 * 250) | int }}px"
+                     title="{{ h.timestamp[:16] }} - Score: {{ h.score }} ({{ h.level }})"></div>
+                {% endfor %}
+            </div>
+            <div class="history-time">
+                {% if history | length > 1 %}
+                    {{ history[0].timestamp[:16] }} → {{ history[-1].timestamp[:16] }}
+                {% endif %}
+            </div>
+        </div>
+        {% else %}
+        <div class="empty">Nessuno storico disponibile</div>
+        {% endif %}
+    </div>
+
+    <div class="ai-section" style="text-align: center;">
+        <p style="color: #8b949e; font-size: 0.9em;">
+            Ultimo aggiornamento: {{ computed_at[:19] }} • 
+            Baseline: {{ baseline_hours }} ore analizzate • 
+            Soglia alert: score ≥ 60
+        </p>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,75 @@
+#!/usr/bin/env python3
+"""
+AI Anomaly Runner - eseguito ogni 15 min da cron
+Calcola anomaly score e invia alert se soglia superata.
+Usa anomaly_notifier.cooldown per evitare spam.
+"""
+import sys
+sys.path.insert(0, '/opt/nanobot')
+
+import json
+from modules.ai_anomaly_engine import compute_anomaly_score, get_anomaly_level
+from modules.anomaly_notifier import is_in_cooldown
+
+ALERT_THRESHOLD = 60  # Score >= 60 = alert AI-ANOMALY
+
+def run():
+    print("[AI-ANOMALY] Calcolo score...")
+    result = compute_anomaly_score()
+    score = result['score']
+    level = get_anomaly_level(score)
+    
+    print(f"[AI-ANOMALY] Score={score} Livello={level}")
+    print(f"  Componenti: {result['components']}")
+    print(f"  Features: {result['current_features']}")
+    
+    # Salva storico per dashboard
+    try:
+        import os
+        history_path = '/opt/nanobot/data/ai_anomaly_history.json'
+        history = []
+        if os.path.exists(history_path):
+            with open(history_path, 'r') as fh:
+                history = json.load(fh)
+        history.append({
+            'timestamp': result['computed_at'],
+            'score': score,
+            'level': level,
+            'components': result['components'],
+            'features': result['current_features']
+        })
+        # Mantieni ultimi 1000 record
+        history = history[-1000:]
+        with open(history_path, 'w') as fh:
+            json.dump(history, fh)
+    except Exception as e:
+        print(f"[AI-ANOMALY] Errore storico: {e}")
+    
+    if score >= ALERT_THRESHOLD and not is_in_cooldown("ai_anomaly", cooldown_mins=60):
+        # Invia alert (riusa telegram_alert esistente)
+        try:
+            from modules.telegram_alert import send_alert
+            
+            msg = f"🧠 [AI-ANOMALY] Anomaly Score: *{score}* ({level})\n\n"
+            msg += "📊 *Componenti ML:*\n"
+            for k, v in result['components'].items():
+                msg += f"└ {k}: {v}\n"
+            
+            msg += "\n📈 *Feature correnti:*\n"
+            for k, v in result['current_features'].items():
+                baseline = result['baseline_mean'].get(k, 0)
+                diff = v - baseline
+                sign = '+' if diff > 0 else ''
+                msg += f"└ {k}: {v} (baseline: {baseline}, {sign}{diff:.1f})\n"
+            
+            msg += "\n🔗 Dashboard: https://nanobot/anomaly"
+            
+            send_alert(msg, silent=False)
+            print(f"[AI-ANOMALY] ✅ Alert Telegram inviato")
+        except Exception as e:
+            print(f"[AI-ANOMALY] ❌ Errore alert: {e}")
+    else:
+        print(f"[AI-ANOMALY] ℹ️  Sotto soglia o in cooldown")
+
+if __name__ == "__main__":
+    run()

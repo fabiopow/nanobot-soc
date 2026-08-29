@@ -4536,6 +4536,47 @@ async def threat_intel_dashboard(request: Request):
 
 
 
+
+
+@app.get("/anomaly")
+async def anomaly_dashboard(request: Request):
+    """Dashboard AI Anomaly Detection"""
+    import json
+    import os
+    from modules.ai_anomaly_engine import compute_anomaly_score, load_baseline
+    
+    # Score corrente
+    score_data = compute_anomaly_score()
+    
+    # Storico
+    history = []
+    history_path = '/opt/nanobot/data/ai_anomaly_history.json'
+    if os.path.exists(history_path):
+        try:
+            with open(history_path, 'r') as f:
+                history = json.load(f)
+                history = history[-100:]  # Ultimi 100
+        except:
+            pass
+    
+    # Baseline info
+    baseline = load_baseline()
+    baseline_hours = baseline.get('hours_analyzed', 0) if baseline else 0
+    
+    return templates.TemplateResponse("anomaly_dashboard.html", {
+        "request": request,
+        "score": score_data['score'],
+        "level": score_data.get('level', 'LOW'),
+        "components": score_data['components'],
+        "features": score_data['current_features'],
+        "baseline_mean": score_data['baseline_mean'],
+        "computed_at": score_data['computed_at'],
+        "history": history,
+        "baseline_hours": baseline_hours,
+    })
+
+
+
 @app.get("/api/reports/download-zip")
 async def download_reports_zip():
     """Scarica tutti i report come archivio ZIP"""

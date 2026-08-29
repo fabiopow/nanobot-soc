@@ -12,6 +12,8 @@ from typing import Dict, List, Optional
 from modules.soar_engine import (
     load_config, ban_ip, is_whitelisted, log_action, send_notification
 )
+from modules.ti_enrichment import enrich_event
+from modules.ti_alert_engine import maybe_send_ti_alert
 
 logger = logging.getLogger(__name__)
 

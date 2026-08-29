@@ -849,11 +849,7 @@ async def train_ml_model():
 
     if success:
         importances = classifier.get_feature_importance()
-        feature_importance = [
-            {"feature": feat, "importance": round(float(imp), 3)}
-            for feat, imp in importances
-        ]
-        
+        feature_importance = importances
         return JSONResponse(content={
             "status": "ok",
             "message": "Modello addestrato con successo",
