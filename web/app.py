@@ -4955,6 +4955,192 @@ async def export_html_api(query: Optional[str] = None, hours: int = 24):
         return JSONResponse(content={"error": str(e)}, status_code=500)
 
 
+
+
+# ═══════════════════════════════════════════════════════════════
+# FASE 26 Step 3: Compliance & Audit Routes + API
+# ═══════════════════════════════════════════════════════════════
+
+@app.get("/compliance")
+async def compliance_dashboard(request: Request):
+    """Dashboard Compliance & Audit"""
+    from modules.compliance_engine import get_compliance_engine
+    
+    engine = get_compliance_engine()
+    
+    # Summary compliance
+    summary = engine.get_compliance_summary()
+    
+    # Recupera controlli per ogni framework
+    import sqlite3
+    conn = sqlite3.connect(engine.db_path)
+    cursor = conn.cursor()
+    
+    controls = {}
+    for framework in summary['frameworks'].keys():
+        cursor.execute("""
+            SELECT control_id, control_name, status, evidence, last_assessed
+            FROM compliance_controls
+            WHERE framework = ?
+            ORDER BY control_id
+        """, (framework,))
+        
+        controls[framework] = [{
+            'control_id': row[0],
+            'control_name': row[1],
+            'status': row[2],
+            'evidence': row[3] or 'N/A',
+            'last_assessed': row[4]
+        } for row in cursor.fetchall()]
+    
+    conn.close()
+    
+    # Violazioni aperte
+    conn = sqlite3.connect(engine.db_path)
+    cursor = conn.cursor()
+    cursor.execute("""
+        SELECT v.id, v.timestamp, v.severity, v.description, r.name as policy_name
+        FROM policy_violations v
+        LEFT JOIN policy_rules r ON v.policy_id = r.id
+        WHERE v.status = 'OPEN'
+        ORDER BY v.timestamp DESC
+        LIMIT 10
+    """)
+    
+    violations = [{
+        'id': row[0],
+        'timestamp': row[1],
+        'severity': row[2],
+        'description': row[3],
+        'policy_name': row[4] or 'Unknown'
+    } for row in cursor.fetchall()]
+    
+    conn.close()
+    
+    # Audit stats
+    audit_hours = 24
+    audit_stats = engine.get_audit_stats(hours=audit_hours)
+    
+    return templates.TemplateResponse("compliance_dashboard.html", {
+        "request": request,
+        "summary": summary,
+        "controls": controls,
+        "violations": violations,
+        "audit_stats": audit_stats,
+        "audit_hours": audit_hours
+    })
+
+
+@app.post("/api/compliance/assess")
+async def run_compliance_assessment():
+    """Esegue assessment compliance per tutti i framework"""
+    from modules.compliance_engine import get_compliance_engine
+    
+    try:
+        engine = get_compliance_engine()
+        
+        # Import nuovi eventi dai log
+        imported = engine.import_legacy_logs()
+        
+        # Esegui assessment
+        results = engine.assess_compliance(hours=24)
+        
+        return JSONResponse(content={
+            "status": "success",
+            "imported": imported,
+            "results": results
+        })
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        return JSONResponse(content={"error": str(e)}, status_code=500)
+
+
+@app.get("/api/compliance/export/json")
+async def export_compliance_json():
+    """Export report compliance in JSON"""
+    from modules.compliance_engine import get_compliance_engine
+    from fastapi.responses import Response
+    
+    try:
+        engine = get_compliance_engine()
+        
+        summary = engine.get_compliance_summary()
+        
+        # Recupera controlli dettagliati
+        import sqlite3
+        import json as json_module
+        
+        conn = sqlite3.connect(engine.db_path)
+        cursor = conn.cursor()
+        
+        cursor.execute("""
+            SELECT framework, control_id, control_name, description, status, evidence, last_assessed
+            FROM compliance_controls
+            ORDER BY framework, control_id
+        """)
+        
+        controls_list = [{
+            'framework': row[0],
+            'control_id': row[1],
+            'control_name': row[2],
+            'description': row[3],
+            'status': row[4],
+            'evidence': row[5],
+            'last_assessed': row[6]
+        } for row in cursor.fetchall()]
+        
+        conn.close()
+        
+        report = {
+            'metadata': {
+                'generated_at': datetime.now().isoformat(),
+                'system': 'Nanobot Compliance & Audit',
+                'version': '1.0'
+            },
+            'summary': summary,
+            'controls': controls_list
+        }
+        
+        return Response(
+            content=json_module.dumps(report, indent=2, ensure_ascii=False),
+            media_type="application/json",
+            headers={
+                "Content-Disposition": f"attachment; filename=compliance_report_{datetime.now().strftime('%Y%m%d_%H%M%S')}.json"
+            }
+        )
+    except Exception as e:
+        return JSONResponse(content={"error": str(e)}, status_code=500)
+
+
+@app.get("/api/compliance/audit/events")
+async def get_audit_events_api(hours: int = 24, action: Optional[str] = None,
+                               status: Optional[str] = None, limit: int = 100):
+    """Ritorna eventi audit con filtri"""
+    from modules.compliance_engine import get_compliance_engine
+    
+    try:
+        engine = get_compliance_engine()
+        events = engine.get_audit_events(
+            hours=hours,
+            action=action,
+            status=status,
+            limit=limit
+        )
+        
+        return JSONResponse(content={
+            "events": events,
+            "total": len(events),
+            "filters": {
+                "hours": hours,
+                "action": action,
+                "status": status
+            }
+        })
+    except Exception as e:
+        return JSONResponse(content={"error": str(e)}, status_code=500)
+
+
 if __name__ == "__main__":
     import uvicorn
     uvicorn.run(app, host="0.0.0.0", port=8000)

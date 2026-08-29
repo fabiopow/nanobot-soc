@@ -1,0 +1,256 @@
+{% extends "base.html" %}
+{% block title %}Compliance & Audit{% endblock %}
+
+{% block content %}
+<div class="container" style="max-width: 1400px; margin: 0 auto; padding: 20px; color: #c9d1d9;">
+    
+    <!-- Header -->
+    <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 30px; padding: 20px; background: linear-gradient(135deg, #0f1115 0%, #1a2a3a 100%); border-radius: 12px; border: 1px solid #30363d;">
+        <div style="display: flex; align-items: center; gap: 20px;">
+            <a href="/" style="color: #58a6ff; text-decoration: none; font-size: 14px; padding: 8px 16px; background: #21262d; border-radius: 6px;">← Dashboard</a>
+            <h1 style="margin: 0; color: #fff; font-size: 2rem;">🔐 Compliance & <span style="color: #58a6ff;">Audit</span></h1>
+        </div>
+        <div style="display: flex; gap: 10px;">
+            <button onclick="runAssessment()" style="padding: 10px 20px; background: #238636; color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: 600;">
+                🔄 Esegui Assessment
+            </button>
+            <button onclick="exportComplianceReport()" style="padding: 10px 20px; background: #1f6feb; color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: 600;">
+                📤 Export Report
+            </button>
+        </div>
+    </div>
+
+    <!-- Scorecard Frameworks -->
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 20px; margin-bottom: 30px;">
+        {% for framework, data in summary.frameworks.items() %}
+        <div style="background: #161b22; border: 1px solid #30363d; border-radius: 12px; padding: 25px; text-align: center;">
+            <h3 style="margin: 0 0 15px 0; color: #58a6ff; font-size: 1.2rem;">{{ framework }}</h3>
+            <div style="position: relative; width: 120px; height: 120px; margin: 0 auto 15px;">
+                <svg width="120" height="120" viewBox="0 0 120 120" style="transform: rotate(-90deg);">
+                    <circle cx="60" cy="60" r="50" fill="none" stroke="#21262d" stroke-width="10"/>
+                    {% set score_pct = data.score %}
+                    {% set circumference = 314.16 %}
+                    {% set offset = circumference - (circumference * score_pct / 100) %}
+                    <circle cx="60" cy="60" r="50" fill="none" 
+                            stroke="{% if score_pct >= 80 %}#3fb950{% elif score_pct >= 60 %}#d29922{% else %}#f85149{% endif %}" 
+                            stroke-width="10" 
+                            stroke-dasharray="{{ circumference }}" 
+                            stroke-dashoffset="{{ offset }}"
+                            stroke-linecap="round"/>
+                </svg>
+                <div style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); font-size: 1.8rem; font-weight: bold; color: #fff;">
+                    {{ data.score }}%
+                </div>
+            </div>
+            <div style="display: flex; justify-content: space-around; margin-top: 15px; font-size: 0.9em;">
+                <div>
+                    <div style="color: #3fb950; font-weight: bold;">{{ data.pass }}</div>
+                    <div style="color: #8b949e;">Pass</div>
+                </div>
+                <div>
+                    <div style="color: #d29922; font-weight: bold;">{{ data.warning }}</div>
+                    <div style="color: #8b949e;">Warning</div>
+                </div>
+                <div>
+                    <div style="color: #f85149; font-weight: bold;">{{ data.fail }}</div>
+                    <div style="color: #8b949e;">Fail</div>
+                </div>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+
+    <!-- Grid: Checklist + Violations -->
+    <div style="display: grid; grid-template-columns: 2fr 1fr; gap: 20px; margin-bottom: 30px;">
+        
+        <!-- Checklist Controlli -->
+        <div style="background: #161b22; border: 1px solid #30363d; border-radius: 12px; padding: 25px;">
+            <h2 style="margin: 0 0 20px 0; color: #58a6ff; font-size: 1.3rem;">📋 Checklist Controlli</h2>
+            
+            <!-- Framework Selector -->
+            <div style="display: flex; gap: 10px; margin-bottom: 20px;">
+                {% for framework in summary.frameworks.keys() %}
+                <button onclick="showFramework('{{ framework }}')" 
+                        id="btn-{{ framework }}"
+                        style="padding: 8px 16px; background: {% if loop.first %}#1f6feb{% else %}#21262d{% endif %}; color: white; border: none; border-radius: 6px; cursor: pointer;">
+                    {{ framework }}
+                </button>
+                {% endfor %}
+            </div>
+            
+            <!-- Controlli per Framework -->
+            {% for framework, data in summary.frameworks.items() %}
+            <div id="framework-{{ framework }}" style="{% if not loop.first %}display: none;{% endif %}">
+                <table style="width: 100%; border-collapse: collapse;">
+                    <thead>
+                        <tr style="border-bottom: 2px solid #30363d; color: #8b949e;">
+                            <th style="padding: 12px; text-align: left;">Controllo</th>
+                            <th style="padding: 12px; text-align: left;">Nome</th>
+                            <th style="padding: 12px; text-align: center;">Status</th>
+                            <th style="padding: 12px; text-align: left;">Evidence</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for control in controls[framework] %}
+                        <tr style="border-bottom: 1px solid #21262d;">
+                            <td style="padding: 12px; font-family: monospace; color: #58a6ff;">{{ control.control_id }}</td>
+                            <td style="padding: 12px;">{{ control.control_name }}</td>
+                            <td style="padding: 12px; text-align: center;">
+                                {% if control.status == 'PASS' %}
+                                <span style="background: #238636; color: white; padding: 4px 12px; border-radius: 12px; font-size: 0.85em; font-weight: bold;">✅ PASS</span>
+                                {% elif control.status == 'FAIL' %}
+                                <span style="background: #da3633; color: white; padding: 4px 12px; border-radius: 12px; font-size: 0.85em; font-weight: bold;">❌ FAIL</span>
+                                {% else %}
+                                <span style="background: #d29922; color: #000; padding: 4px 12px; border-radius: 12px; font-size: 0.85em; font-weight: bold;">⚠️ WARNING</span>
+                                {% endif %}
+                            </td>
+                            <td style="padding: 12px; color: #8b949e; font-size: 0.9em;">{{ control.evidence }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% endfor %}
+        </div>
+
+        <!-- Violazioni Aperte -->
+        <div style="background: #161b22; border: 1px solid #30363d; border-radius: 12px; padding: 25px;">
+            <h2 style="margin: 0 0 20px 0; color: #f85149; font-size: 1.3rem;">🚨 Violazioni Aperte</h2>
+            <div style="text-align: center; padding: 40px 20px;">
+                <div style="font-size: 3rem; margin-bottom: 10px;">{{ summary.open_violations }}</div>
+                <div style="color: #8b949e;">violazioni policy aperte</div>
+            </div>
+            {% if violations %}
+            <div style="margin-top: 20px;">
+                {% for v in violations[:5] %}
+                <div style="padding: 12px; background: #0d1117; border-radius: 6px; margin-bottom: 10px; border-left: 4px solid #f85149;">
+                    <div style="color: #f85149; font-weight: bold;">{{ v.severity }}</div>
+                    <div style="color: #c9d1d9; font-size: 0.9em; margin-top: 5px;">{{ v.description }}</div>
+                    <div style="color: #8b949e; font-size: 0.8em; margin-top: 5px;">{{ v.timestamp }}</div>
+                </div>
+                {% endfor %}
+            </div>
+            {% else %}
+            <p style="color: #3fb950; text-align: center; margin-top: 20px;">✅ Nessuna violazione aperta</p>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Audit Trail Stats -->
+    <div style="background: #161b22; border: 1px solid #30363d; border-radius: 12px; padding: 25px; margin-bottom: 30px;">
+        <h2 style="margin: 0 0 20px 0; color: #58a6ff; font-size: 1.3rem;">📊 Audit Trail (ultime {{ audit_hours }}h)</h2>
+        
+        <!-- Stats Cards -->
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px; margin-bottom: 20px;">
+            <div style="background: #0d1117; padding: 20px; border-radius: 8px; text-align: center;">
+                <div style="font-size: 2rem; color: #58a6ff; font-weight: bold;">{{ audit_stats.total_events }}</div>
+                <div style="color: #8b949e; font-size: 0.9em;">Eventi Totali</div>
+            </div>
+            <div style="background: #0d1117; padding: 20px; border-radius: 8px; text-align: center;">
+                <div style="font-size: 2rem; color: #3fb950; font-weight: bold;">{{ audit_stats.by_status.get('SUCCESS', 0) }}</div>
+                <div style="color: #8b949e; font-size: 0.9em;">Success</div>
+            </div>
+            <div style="background: #0d1117; padding: 20px; border-radius: 8px; text-align: center;">
+                <div style="font-size: 2rem; color: #f85149; font-weight: bold;">{{ audit_stats.by_status.get('FAILED', 0) }}</div>
+                <div style="color: #8b949e; font-size: 0.9em;">Failed</div>
+            </div>
+            <div style="background: #0d1117; padding: 20px; border-radius: 8px; text-align: center;">
+                <div style="font-size: 2rem; color: #d29922; font-weight: bold;">{{ audit_stats.by_action|length }}</div>
+                <div style="color: #8b949e; font-size: 0.9em;">Azioni Diverse</div>
+            </div>
+        </div>
+
+        <!-- Grafici -->
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px;">
+            <!-- Grafico Azioni -->
+            <div style="background: #0d1117; padding: 20px; border-radius: 8px;">
+                <h4 style="color: #58a6ff; margin-top: 0;">Top Azioni</h4>
+                <canvas id="actionsChart" style="max-height: 250px;"></canvas>
+            </div>
+            
+            <!-- Grafico Trigger -->
+            <div style="background: #0d1117; padding: 20px; border-radius: 8px;">
+                <h4 style="color: #58a6ff; margin-top: 0;">Auto vs Manual</h4>
+                <canvas id="triggerChart" style="max-height: 250px;"></canvas>
+            </div>
+        </div>
+    </div>
+
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+    function showFramework(framework) {
+        // Nascondi tutti
+        document.querySelectorAll('[id^="framework-"]').forEach(el => el.style.display = 'none');
+        document.querySelectorAll('[id^="btn-"]').forEach(el => el.style.background = '#21262d');
+        
+        // Mostra selezionato
+        document.getElementById('framework-' + framework).style.display = 'block';
+        document.getElementById('btn-' + framework).style.background = '#1f6feb';
+    }
+
+    async function runAssessment() {
+        alert('🔄 Assessment compliance in corso...');
+        
+        try {
+            const response = await fetch('/api/compliance/assess', { method: 'POST' });
+            const data = await response.json();
+            alert('✅ Assessment completato! Ricarica la pagina per vedere i risultati aggiornati.');
+            location.reload();
+        } catch (error) {
+            alert('❌ Errore: ' + error);
+        }
+    }
+
+    function exportComplianceReport() {
+        window.open('/api/compliance/export/json', '_blank');
+    }
+
+    // Grafici
+    const actionsData = {{ audit_stats.by_action|tojson }};
+    const triggerData = {{ audit_stats.by_trigger|tojson }};
+
+    // Top azioni (bar chart)
+    const actionLabels = Object.keys(actionsData).slice(0, 10);
+    const actionValues = actionLabels.map(k => actionsData[k]);
+
+    new Chart(document.getElementById('actionsChart'), {
+        type: 'bar',
+        data: {
+            labels: actionLabels,
+            datasets: [{
+                label: 'Numero azioni',
+                data: actionValues,
+                backgroundColor: '#58a6ff',
+                borderRadius: 4
+            }]
+        },
+        options: {
+            responsive: true,
+            plugins: { legend: { display: false } },
+            scales: {
+                y: { beginAtZero: true, ticks: { color: '#8b949e' } },
+                x: { ticks: { color: '#8b949e', maxRotation: 45, minRotation: 45 } }
+            }
+        }
+    });
+
+    // Trigger (doughnut)
+    new Chart(document.getElementById('triggerChart'), {
+        type: 'doughnut',
+        data: {
+            labels: Object.keys(triggerData),
+            datasets: [{
+                data: Object.values(triggerData),
+                backgroundColor: ['#3fb950', '#d29922', '#f85149', '#58a6ff'],
+                borderWidth: 0
+            }]
+        },
+        options: {
+            responsive: true,
+            plugins: { legend: { position: 'bottom', labels: { color: '#c9d1d9' } } }
+        }
+    });
+</script>
+{% endblock %}
