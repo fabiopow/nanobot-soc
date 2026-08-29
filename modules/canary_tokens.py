@@ -1239,10 +1239,48 @@ users:
             except Exception as e:
                 logger.debug(f"GeoIP enrichment failed: {e}")
         
+        # ═══════════════════════════════════════════════════════
+        # TI ENRICHMENT (FASE 24 - Step 1)
+        # Lookup nei feed Threat Intelligence (FASE 21)
+        # ═══════════════════════════════════════════════════════
+        ti_matched = 0
+        ti_score = 0.0
+        ti_sources = ""
+        ti_tags = ""
+        if src_ip:
+            try:
+                from modules.ti_feed_aggregator import check_ip
+                import json as _json
+                ti_results = check_ip(src_ip)
+                if ti_results:
+                    ti_matched = 1
+                    # Prendi il match con confidence più alta
+                    best = max(ti_results, key=lambda x: x.get('confidence', 0))
+                    ti_score = best.get('confidence', 0)
+                    # Raccolgo tutte le sorgenti e tag unici
+                    sources = sorted(set(r.get('source', '') for r in ti_results))
+                    tags = set()
+                    for r in ti_results:
+                        tags_str = r.get('tags', '[]')
+                        if isinstance(tags_str, str):
+                            try:
+                                tags_list = _json.loads(tags_str)
+                                tags.update(tags_list)
+                            except:
+                                pass
+                    ti_sources = ",".join(sources)
+                    ti_tags = ",".join(sorted(tags))
+                    logger.warning(f"[CANARY-TI] Hit + TI match: {src_ip} -> {ti_sources} (score: {ti_score})")
+            except Exception as e:
+                logger.debug(f"TI enrichment failed: {e}")
+
         cursor.execute("""
-            INSERT INTO canary_hits (token_id, timestamp, src_ip, user_agent, validation_endpoint, geo, asn)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
-        """, (token_id, timestamp, src_ip, user_agent, endpoint, geo, asn))
+            INSERT INTO canary_hits 
+            (token_id, timestamp, src_ip, user_agent, validation_endpoint, geo, asn,
+             ti_matched, ti_score, ti_sources, ti_tags)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """, (token_id, timestamp, src_ip, user_agent, endpoint, geo, asn,
+              ti_matched, ti_score, ti_sources, ti_tags))
         
         conn.commit()
         conn.close()
