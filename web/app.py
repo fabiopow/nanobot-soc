@@ -5114,6 +5114,77 @@ async def export_compliance_json():
 
 
 @app.get("/api/compliance/audit/events")
+
+# ═══════════════════════════════════════════════════════════════
+# FASE 29: DevSecOps Pipeline Integration
+# ═══════════════════════════════════════════════════════════════
+
+@app.get("/devsecops")
+async def devsecops_dashboard_page():
+    """Dashboard DevSecOps - Security scanning pipeline"""
+    from fastapi.responses import HTMLResponse
+    from pathlib import Path as _Path
+    
+    template_path = _Path('web/templates/devsecops_dashboard.html')
+    if not template_path.exists():
+        return HTMLResponse(content="<h1>Template not found</h1>", status_code=404)
+    
+    html_content = template_path.read_text()
+    return HTMLResponse(content=html_content)
+
+
+@app.get("/api/devsecops/latest")
+async def get_latest_devsecops_scan():
+    """Recupera ultimo scan DevSecOps"""
+    from modules.devsecops_engine import get_devsecops_engine
+    
+    try:
+        engine = get_devsecops_engine()
+        scan = engine.get_latest_scan()
+        
+        if not scan:
+            return JSONResponse({"error": "No scansione disponibile"}, status_code=404)
+        
+        return JSONResponse(scan)
+    
+    except Exception as e:
+        return JSONResponse({"error": str(e)}, status_code=500)
+
+
+@app.get("/api/devsecops/history")
+async def get_devsecops_history(days: int = 30):
+    """Recupera storico scansioni DevSecOps"""
+    from modules.devsecops_engine import get_devsecops_engine
+    
+    try:
+        engine = get_devsecops_engine()
+        history = engine.get_scan_history(days=days)
+        return JSONResponse(history)
+    
+    except Exception as e:
+        return JSONResponse({"error": str(e)}, status_code=500)
+
+
+@app.post("/api/devsecops/scan")
+async def trigger_devsecops_scan():
+    """Trigger nuova scansione DevSecOps"""
+    from modules.devsecops_engine import get_devsecops_engine
+    
+    try:
+        engine = get_devsecops_engine()
+        result = engine.run_full_scan()
+        
+        return JSONResponse({
+            "success": True,
+            "scan_id": result["scan_id"],
+            "score": result["score"],
+            "total_issues": result["total_issues"]
+        })
+    
+    except Exception as e:
+        return JSONResponse({"success": False, "error": str(e)}, status_code=500)
+
+
 async def get_audit_events_api(hours: int = 24, action: Optional[str] = None,
                                status: Optional[str] = None, limit: int = 100):
     """Ritorna eventi audit con filtri"""

@@ -1,0 +1,650 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DevSecOps Dashboard - Nanobot SOC</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            background: linear-gradient(135deg, #0f0f1e 0%, #1a1a2e 100%);
+            color: #e0e0e0;
+            min-height: 100vh;
+            padding: 20px;
+        }
+        
+        .container {
+            max-width: 1600px;
+            margin: 0 auto;
+        }
+        
+        .header {
+            background: rgba(31, 41, 55, 0.6);
+            border: 1px solid #374151;
+            border-radius: 12px;
+            padding: 24px;
+            margin-bottom: 24px;
+            backdrop-filter: blur(10px);
+        }
+        
+        .header h1 {
+            font-size: 28px;
+            font-weight: 700;
+            color: #60a5fa;
+            margin-bottom: 8px;
+        }
+        
+        .header p {
+            color: #9ca3af;
+            font-size: 14px;
+        }
+        
+        .grid {
+            display: grid;
+            gap: 24px;
+            margin-bottom: 24px;
+        }
+        
+        .grid-4 {
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+        }
+        
+        .grid-2 {
+            grid-template-columns: 1fr 1fr;
+        }
+        
+        @media (max-width: 1024px) {
+            .grid-2 {
+                grid-template-columns: 1fr;
+            }
+        }
+        
+        .card {
+            background: rgba(31, 41, 55, 0.6);
+            border: 1px solid #374151;
+            border-radius: 12px;
+            padding: 24px;
+            backdrop-filter: blur(10px);
+        }
+        
+        .card h2 {
+            font-size: 18px;
+            font-weight: 600;
+            margin-bottom: 16px;
+            color: #60a5fa;
+        }
+        
+        .score-card {
+            text-align: center;
+            padding: 32px 24px;
+        }
+        
+        .score-value {
+            font-size: 64px;
+            font-weight: 700;
+            margin-bottom: 8px;
+        }
+        
+        .score-critical {
+            color: #ef4444;
+        }
+        
+        .score-low {
+            color: #f59e0b;
+        }
+        
+        .score-medium {
+            color: #eab308;
+        }
+        
+        .score-good {
+            color: #10b981;
+        }
+        
+        .score-excellent {
+            color: #3b82f6;
+        }
+        
+        .score-label {
+            font-size: 16px;
+            color: #9ca3af;
+        }
+        
+        .severity-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 16px;
+        }
+        
+        .severity-box {
+            padding: 20px;
+            border-radius: 8px;
+            text-align: center;
+        }
+        
+        .severity-critical {
+            background: rgba(239, 68, 68, 0.2);
+            border: 2px solid #ef4444;
+        }
+        
+        .severity-high {
+            background: rgba(249, 115, 22, 0.2);
+            border: 2px solid #f97316;
+        }
+        
+        .severity-medium {
+            background: rgba(234, 179, 8, 0.2);
+            border: 2px solid #eab308;
+        }
+        
+        .severity-low {
+            background: rgba(16, 185, 129, 0.2);
+            border: 2px solid #10b981;
+        }
+        
+        .severity-count {
+            font-size: 36px;
+            font-weight: 700;
+            margin-bottom: 8px;
+        }
+        
+        .severity-label {
+            font-size: 14px;
+            color: #9ca3af;
+        }
+        
+        .category-list {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+        
+        .category-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 16px;
+            background: rgba(17, 24, 39, 0.6);
+            border-radius: 8px;
+        }
+        
+        .category-name {
+            font-weight: 500;
+            color: #e5e7eb;
+        }
+        
+        .category-count {
+            font-size: 20px;
+            font-weight: 700;
+            color: #60a5fa;
+        }
+        
+        .issues-list {
+            max-height: 600px;
+            overflow-y: auto;
+        }
+        
+        .issue-item {
+            padding: 16px;
+            background: rgba(17, 24, 39, 0.6);
+            border-radius: 8px;
+            margin-bottom: 12px;
+            border-left: 4px solid;
+        }
+        
+        .issue-critical {
+            border-left-color: #ef4444;
+        }
+        
+        .issue-high {
+            border-left-color: #f97316;
+        }
+        
+        .issue-medium {
+            border-left-color: #eab308;
+        }
+        
+        .issue-low {
+            border-left-color: #10b981;
+        }
+        
+        .issue-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 8px;
+        }
+        
+        .issue-severity {
+            padding: 4px 12px;
+            border-radius: 4px;
+            font-size: 12px;
+            font-weight: 600;
+            text-transform: uppercase;
+        }
+        
+        .badge-critical {
+            background: #ef4444;
+            color: white;
+        }
+        
+        .badge-high {
+            background: #f97316;
+            color: white;
+        }
+        
+        .badge-medium {
+            background: #eab308;
+            color: white;
+        }
+        
+        .badge-low {
+            background: #10b981;
+            color: white;
+        }
+        
+        .issue-title {
+            font-weight: 600;
+            color: #e5e7eb;
+            margin-bottom: 4px;
+        }
+        
+        .issue-file {
+            font-size: 13px;
+            color: #9ca3af;
+            margin-bottom: 8px;
+            font-family: 'Courier New', monospace;
+        }
+        
+        .issue-description {
+            font-size: 14px;
+            color: #d1d5db;
+            line-height: 1.5;
+        }
+        
+        .issue-code {
+            margin-top: 8px;
+            padding: 8px;
+            background: rgba(0, 0, 0, 0.4);
+            border-radius: 4px;
+            font-family: 'Courier New', monospace;
+            font-size: 12px;
+            color: #fbbf24;
+            overflow-x: auto;
+        }
+        
+        .button {
+            padding: 12px 24px;
+            border: none;
+            border-radius: 8px;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        
+        .button-primary {
+            background: #3b82f6;
+            color: white;
+        }
+        
+        .button-primary:hover {
+            background: #2563eb;
+        }
+        
+        .button-primary:disabled {
+            background: #6b7280;
+            cursor: not-allowed;
+        }
+        
+        .scan-history {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+        
+        .history-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 12px;
+            background: rgba(17, 24, 39, 0.6);
+            border-radius: 8px;
+        }
+        
+        .history-date {
+            font-size: 13px;
+            color: #9ca3af;
+        }
+        
+        .history-score {
+            font-size: 20px;
+            font-weight: 700;
+        }
+        
+        .history-issues {
+            font-size: 14px;
+            color: #d1d5db;
+        }
+        
+        .loading {
+            text-align: center;
+            padding: 40px;
+            color: #9ca3af;
+        }
+        
+        .spinner {
+            border: 3px solid rgba(96, 165, 250, 0.1);
+            border-top: 3px solid #60a5fa;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 16px;
+        }
+        
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        
+        .actions {
+            display: flex;
+            gap: 12px;
+            margin-bottom: 24px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <!-- Header in stile base.html -->
+        <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 30px; padding: 20px; background: linear-gradient(135deg, #0f1115 0%, #1a2a3a 100%); border-radius: 12px; border: 1px solid #30363d;">
+            <div style="display: flex; align-items: center; gap: 20px;">
+                <button id="sidebar-toggle" onclick="toggleSidebar()" style="background: #21262d; border: 1px solid #30363d; color: #58a6ff; padding: 8px 12px; border-radius: 6px; cursor: pointer; font-size: 1.2em; transition: all 0.2s;">
+                    ☰
+                </button>
+                <a href="/" style="color: #58a6ff; text-decoration: none; font-size: 14px; padding: 8px 16px; background: #21262d; border-radius: 6px;">← Dashboard</a>
+                <h1 style="margin: 0; color: #fff; font-size: 2rem;">🔒 DevSecOps <span style="color: #58a6ff;">Dashboard</span></h1>
+            </div>
+            <div style="display: flex; gap: 10px;">
+                <button id="scanButton" class="button button-primary" onclick="triggerScan()" style="padding: 10px 20px; background: #238636; color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: 600;">
+                    🔄 Esegui Scansione
+                </button>
+            </div>
+        </div>
+        
+        <!-- Sidebar Overlay -->
+        <div id="sidebar-overlay" onclick="toggleSidebar()" style="position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(0,0,0,0.6); z-index: 999; display: none; backdrop-filter: blur(2px);"></div>
+        
+        <!-- Sidebar Menu -->
+        <div id="sidebar" style="position: fixed; top: 0; left: -300px; width: 280px; height: 100vh; background: #161b22; border-right: 1px solid #30363d; transition: left 0.3s cubic-bezier(0.4, 0, 0.2, 1); z-index: 1000; padding-top: 70px; overflow-y: auto; box-shadow: 4px 0 15px rgba(0,0,0,0.5);">
+            <div style="padding: 20px;">
+                <h3 style="color: #58a6ff; margin-bottom: 20px; font-size: 1.2em;">🔐 Nanobot SOC</h3>
+                <a href="/" class="sidebar-link" style="display: block; padding: 12px 20px; color: #c9d1d9; text-decoration: none; border-left: 3px solid transparent; margin-bottom: 5px; border-radius: 4px; transition: all 0.2s;">🏠 Dashboard</a>
+                <a href="/compliance" class="sidebar-link" style="display: block; padding: 12px 20px; color: #c9d1d9; text-decoration: none; border-left: 3px solid transparent; margin-bottom: 5px; border-radius: 4px; transition: all 0.2s;">🔐 Compliance</a>
+                <a href="/devsecops" class="sidebar-link" style="display: block; padding: 12px 20px; color: #58a6ff; text-decoration: none; border-left: 3px solid #58a6ff; margin-bottom: 5px; border-radius: 4px; background: rgba(96, 165, 250, 0.1);">🔒 DevSecOps</a>
+                <a href="/zero-trust" class="sidebar-link" style="display: block; padding: 12px 20px; color: #c9d1d9; text-decoration: none; border-left: 3px solid transparent; margin-bottom: 5px; border-radius: 4px; transition: all 0.2s;">🛡️ Zero Trust</a>
+                <a href="/ti-sharing" class="sidebar-link" style="display: block; padding: 12px 20px; color: #c9d1d9; text-decoration: none; border-left: 3px solid transparent; margin-bottom: 5px; border-radius: 4px; transition: all 0.2s;">🔐 TI Sharing</a>
+                <hr style="border: 0; border-top: 1px solid #30363d; margin: 20px 0;">
+                <a href="/threat-hunt" class="sidebar-link" style="display: block; padding: 12px 20px; color: #c9d1d9; text-decoration: none; border-left: 3px solid transparent; margin-bottom: 5px; border-radius: 4px; transition: all 0.2s;">🎯 Threat Hunting</a>
+                <a href="/soar_dashboard" class="sidebar-link" style="display: block; padding: 12px 20px; color: #c9d1d9; text-decoration: none; border-left: 3px solid transparent; margin-bottom: 5px; border-radius: 4px; transition: all 0.2s;">🛡️ SOAR</a>
+            </div>
+        </div>
+        <!-- Actions rimosse - ora nel header principale -->
+        
+        <div class="grid grid-4">
+            <div class="card score-card">
+                <div id="scoreValue" class="score-value score-excellent">--</div>
+                <div class="score-label">Security Score</div>
+            </div>
+            
+            <div class="card">
+                <h2>Severity Distribution</h2>
+                <div class="severity-grid">
+                    <div class="severity-box severity-critical">
+                        <div id="criticalCount" class="severity-count">0</div>
+                        <div class="severity-label">CRITICAL</div>
+                    </div>
+                    <div class="severity-box severity-high">
+                        <div id="highCount" class="severity-count">0</div>
+                        <div class="severity-label">HIGH</div>
+                    </div>
+                    <div class="severity-box severity-medium">
+                        <div id="mediumCount" class="severity-count">0</div>
+                        <div class="severity-label">MEDIUM</div>
+                    </div>
+                    <div class="severity-box severity-low">
+                        <div id="lowCount" class="severity-count">0</div>
+                        <div class="severity-label">LOW</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="grid grid-2">
+            <div class="card">
+                <h2>Issues by Category</h2>
+                <div id="categoryList" class="category-list">
+                    <div class="loading">Caricamento...</div>
+                </div>
+            </div>
+            
+            <div class="card">
+                <h2>Scan History</h2>
+                <div id="scanHistory" class="scan-history">
+                    <div class="loading">Caricamento...</div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="card">
+            <h2>Issues Details</h2>
+            <div id="issuesList" class="issues-list">
+                <div class="loading">Caricamento...</div>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        let scanData = null;
+        
+        async function loadDashboard() {
+            try {
+                const response = await fetch('/api/devsecops/latest');
+                scanData = await response.json();
+                renderDashboard();
+            } catch (error) {
+                console.error('Error loading dashboard:', error);
+                document.getElementById('categoryList').innerHTML = '<div class="loading">Errore caricamento dati</div>';
+                document.getElementById('issuesList').innerHTML = '<div class="loading">Errore caricamento dati</div>';
+            }
+        }
+        
+        async function loadHistory() {
+            try {
+                const response = await fetch('/api/devsecops/history?days=30');
+                const history = await response.json();
+                renderHistory(history);
+            } catch (error) {
+                console.error('Error loading history:', error);
+            }
+        }
+        
+        function renderDashboard() {
+            if (!scanData) return;
+            
+            // Score
+            const score = scanData.score;
+            const scoreElement = document.getElementById('scoreValue');
+            scoreElement.textContent = score.toFixed(0);
+            
+            if (score >= 90) {
+                scoreElement.className = 'score-value score-excellent';
+            } else if (score >= 70) {
+                scoreElement.className = 'score-value score-good';
+            } else if (score >= 50) {
+                scoreElement.className = 'score-value score-medium';
+            } else if (score >= 30) {
+                scoreElement.className = 'score-value score-low';
+            } else {
+                scoreElement.className = 'score-value score-critical';
+            }
+            
+            // Severity counts
+            document.getElementById('criticalCount').textContent = scanData.critical_count;
+            document.getElementById('highCount').textContent = scanData.high_count;
+            document.getElementById('mediumCount').textContent = scanData.medium_count;
+            document.getElementById('lowCount').textContent = scanData.low_count;
+            
+            // Categories
+            const categories = {
+                'SAST': scanData.sast?.total || 0,
+                'Dependencies': scanData.dependencies?.total || 0,
+                'Secrets': scanData.secrets?.total || 0,
+                'Docker': scanData.docker?.total || 0
+            };
+            
+            const categoryList = document.getElementById('categoryList');
+            categoryList.innerHTML = Object.entries(categories)
+                .map(([name, count]) => `
+                    <div class="category-item">
+                        <span class="category-name">${name}</span>
+                        <span class="category-count">${count}</span>
+                    </div>
+                `).join('');
+            
+            // Issues
+            const allIssues = [
+                ...(scanData.sast?.issues || []),
+                ...(scanData.dependencies?.issues || []),
+                ...(scanData.secrets?.issues || []),
+                ...(scanData.docker?.issues || [])
+            ];
+            
+            const issuesList = document.getElementById('issuesList');
+            if (allIssues.length === 0) {
+                issuesList.innerHTML = '<div class="loading">✅ Nessuna issue trovata!</div>';
+            } else {
+                issuesList.innerHTML = allIssues.slice(0, 50).map(issue => {
+                    const severityClass = issue.severity.toLowerCase();
+                    const badgeClass = `badge-${severityClass}`;
+                    
+                    return `
+                        <div class="issue-item issue-${severityClass}">
+                            <div class="issue-header">
+                                <span class="issue-severity ${badgeClass}">${issue.severity}</span>
+                                <span style="font-size: 12px; color: #9ca3af;">${issue.category}</span>
+                            </div>
+                            <div class="issue-title">${issue.title}</div>
+                            ${issue.file_path ? `<div class="issue-file">📄 ${issue.file_path}${issue.line_number ? `:${issue.line_number}` : ''}</div>` : ''}
+                            <div class="issue-description">${issue.description}</div>
+                            ${issue.code_snippet ? `<div class="issue-code">${issue.code_snippet}</div>` : ''}
+                        </div>
+                    `;
+                }).join('');
+            }
+        }
+        
+        function renderHistory(history) {
+            const historyElement = document.getElementById('scanHistory');
+            
+            if (history.length === 0) {
+                historyElement.innerHTML = '<div class="loading">Nessuno scan precedente</div>';
+                return;
+            }
+            
+            historyElement.innerHTML = history.slice(0, 10).map(scan => {
+                const date = new Date(scan.created_at).toLocaleString('it-IT');
+                let scoreClass = 'score-excellent';
+                
+                if (scan.score < 30) scoreClass = 'score-critical';
+                else if (scan.score < 50) scoreClass = 'score-low';
+                else if (scan.score < 70) scoreClass = 'score-medium';
+                else if (scan.score < 90) scoreClass = 'score-good';
+                
+                return `
+                    <div class="history-item">
+                        <div>
+                            <div class="history-date">${date}</div>
+                            <div class="history-issues">${scan.total_issues} issues</div>
+                        </div>
+                        <div class="history-score ${scoreClass}">${scan.score.toFixed(0)}</div>
+                    </div>
+                `;
+            }).join('');
+        }
+        
+        async function triggerScan() {
+            const button = document.getElementById('scanButton');
+            button.disabled = true;
+            button.textContent = '⏳ Scansione in corso...';
+            
+            try {
+                const response = await fetch('/api/devsecops/scan', { method: 'POST' });
+                const result = await response.json();
+                
+                if (result.success) {
+                    button.textContent = '✅ Scansione completata!';
+                    setTimeout(() => {
+                        loadDashboard();
+                        loadHistory();
+                        button.disabled = false;
+                        button.textContent = '🔄 Esegui Nuova Scansione';
+                    }, 1000);
+                } else {
+                    throw new Error(result.error || 'Scan failed');
+                }
+            } catch (error) {
+                console.error('Error triggering scan:', error);
+                button.disabled = false;
+                button.textContent = '🔄 Esegui Nuova Scansione';
+                alert('Errore durante la scansione: ' + error.message);
+            }
+        }
+        
+        // Load on page load
+        loadDashboard();
+        loadHistory();
+    </script>
+
+    <script>
+        function toggleSidebar() {
+            const sidebar = document.getElementById('sidebar');
+            const overlay = document.getElementById('sidebar-overlay');
+            
+            if (sidebar.style.left === '0px') {
+                sidebar.style.left = '-300px';
+                overlay.style.display = 'none';
+            } else {
+                sidebar.style.left = '0px';
+                overlay.style.display = 'block';
+            }
+        }
+        
+        // Aggiungi effetto hover ai link sidebar
+        document.querySelectorAll('.sidebar-link').forEach(link => {
+            link.addEventListener('mouseenter', function() {
+                if (!this.style.background || this.style.background === 'rgba(96, 165, 250, 0.1)') {
+                    this.style.background = 'rgba(48, 54, 61, 0.5)';
+                    this.style.borderLeftColor = '#58a6ff';
+                }
+            });
+            link.addEventListener('mouseleave', function() {
+                if (this.href.includes('/devsecops')) {
+                    this.style.background = 'rgba(96, 165, 250, 0.1)';
+                    this.style.borderLeftColor = '#58a6ff';
+                } else {
+                    this.style.background = 'transparent';
+                    this.style.borderLeftColor = 'transparent';
+                }
+            });
+        });
+    </script>
+</body>
+</html>
