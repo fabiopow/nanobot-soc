@@ -34,3 +34,6 @@ numpy>=1.26.0      # Dipendenza matplotlib
 pillow>=10.2.0     # Image processing per PDF reports
 rapidfuzz>=3.0.0
 PyJWT>=2.8.0
+
+# FASE 27: Threat Intelligence Sharing (STIX 2.1)
+stix2>=3.0.0
