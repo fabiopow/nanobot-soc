@@ -5233,6 +5233,67 @@ async def export_compliance_html_api(framework: Optional[str] = None, hours: int
         return JSONResponse(content={"error": str(e)}, status_code=500)
 
 
+
+
+# ═══════════════════════════════════════════════════════════════
+# FASE 27 Step 1: STIX 2.1 Export API
+# ═══════════════════════════════════════════════════════════════
+
+@app.get("/api/ti/stix/export")
+async def export_stix_bundle(
+    ioc_types: Optional[str] = None,
+    sources: Optional[str] = None,
+    min_confidence: float = 0.0,
+    max_age_days: Optional[int] = None,
+    limit: int = 10000
+):
+    """Esporta IOC in formato STIX 2.1 Bundle"""
+    from modules.stix_export import get_stix_export
+    from fastapi.responses import Response
+    
+    try:
+        engine = get_stix_export()
+        
+        # Parse lista ioc_types e sources
+        ioc_types_list = ioc_types.split(',') if ioc_types else None
+        sources_list = sources.split(',') if sources else None
+        
+        bundle = engine.export_stix_bundle(
+            ioc_types=ioc_types_list,
+            sources=sources_list,
+            min_confidence=min_confidence,
+            max_age_days=max_age_days,
+            limit=limit
+        )
+        
+        bundle_json = json.dumps(bundle, indent=2, ensure_ascii=False)
+        
+        return Response(
+            content=bundle_json,
+            media_type="application/json",
+            headers={
+                "Content-Disposition": f"attachment; filename=stix_bundle_{datetime.now().strftime('%Y%m%d_%H%M%S')}.json"
+            }
+        )
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        return JSONResponse(content={"error": str(e)}, status_code=500)
+
+
+@app.get("/api/ti/stix/stats")
+async def get_stix_export_stats():
+    """Ritorna statistiche IOC disponibili per export STIX"""
+    from modules.stix_export import get_stix_export
+    
+    try:
+        engine = get_stix_export()
+        stats = engine.get_export_stats()
+        return JSONResponse(content=stats)
+    except Exception as e:
+        return JSONResponse(content={"error": str(e)}, status_code=500)
+
+
 if __name__ == "__main__":
     import uvicorn
     uvicorn.run(app, host="0.0.0.0", port=8000)
