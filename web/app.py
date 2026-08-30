@@ -5643,6 +5643,144 @@ async def get_feed_quality():
     })
 
 
+
+
+# ═══════════════════════════════════════════════════════════════
+# FASE 28: Zero Trust Network Access - Dashboard + API
+# ═══════════════════════════════════════════════════════════════
+
+@app.get("/zero-trust")
+async def zero_trust_dashboard(request: Request):
+    """Dashboard Zero Trust Network Access"""
+    from modules.zero_trust_engine import get_zt_engine
+    
+    engine = get_zt_engine()
+    
+    # Statistiche
+    stats = engine.get_statistics(hours=24)
+    
+    # Sessioni attive
+    sessions = engine.get_active_sessions(limit=50)
+    
+    # Policy
+    import sqlite3
+    conn = sqlite3.connect(engine.db_path)
+    cursor = conn.cursor()
+    cursor.execute("""
+        SELECT name, description, policy_type, action, priority, enabled
+        FROM zt_policies
+        ORDER BY priority ASC
+    """)
+    
+    policies = []
+    for row in cursor.fetchall():
+        policies.append({
+            'name': row[0],
+            'description': row[1],
+            'policy_type': row[2],
+            'action': row[3],
+            'priority': row[4],
+            'enabled': bool(row[5])
+        })
+    
+    conn.close()
+    
+    # Alert recenti
+    alerts = engine.get_recent_alerts(hours=24, limit=50)
+    
+    return templates.TemplateResponse("zero_trust_dashboard.html", {
+        "request": request,
+        "stats": stats,
+        "sessions": sessions,
+        "policies": policies,
+        "alerts": alerts
+    })
+
+
+@app.post("/api/ztna/sessions/{session_id}/terminate")
+async def terminate_session_api(session_id: str):
+    """Termina sessione ZTNA"""
+    from modules.zero_trust_engine import get_zt_engine
+    
+    try:
+        engine = get_zt_engine()
+        result = engine.terminate_session(session_id, reason="Manual termination via dashboard")
+        
+        if result:
+            return JSONResponse(content={"status": "success", "message": "Session terminated"})
+        else:
+            return JSONResponse(content={"status": "error", "message": "Session not found or already terminated"}, status_code=404)
+    except Exception as e:
+        return JSONResponse(content={"error": str(e)}, status_code=500)
+
+
+@app.post("/api/ztna/sessions/{session_id}/reevaluate")
+async def reevaluate_session_api(session_id: str):
+    """Rivaluta risk score sessione"""
+    from modules.ztna_policy_engine import get_ztna_policy_engine
+    
+    try:
+        policy_engine = get_ztna_policy_engine()
+        result = policy_engine.reevaluate_session(session_id)
+        
+        if 'error' in result:
+            return JSONResponse(content={"error": result['error']}, status_code=404)
+        
+        return JSONResponse(content=result)
+    except Exception as e:
+        return JSONResponse(content={"error": str(e)}, status_code=500)
+
+
+@app.get("/api/ztna/statistics")
+async def get_ztna_statistics(hours: int = 24):
+    """Ritorna statistiche ZTNA"""
+    from modules.zero_trust_engine import get_zt_engine
+    
+    try:
+        engine = get_zt_engine()
+        stats = engine.get_statistics(hours=hours)
+        return JSONResponse(content=stats)
+    except Exception as e:
+        return JSONResponse(content={"error": str(e)}, status_code=500)
+
+
+@app.post("/api/ztna/users/{username}/block")
+async def block_user_api(username: str, request: Request):
+    """Blocca utente ZTNA"""
+    from modules.zero_trust_engine import get_zt_engine
+    
+    try:
+        body = await request.json()
+        reason = body.get('reason', 'Manual block via dashboard')
+        
+        engine = get_zt_engine()
+        result = engine.block_identity(username, reason)
+        
+        if result:
+            return JSONResponse(content={"status": "success", "message": f"User {username} blocked"})
+        else:
+            return JSONResponse(content={"status": "error", "message": "User not found"}, status_code=404)
+    except Exception as e:
+        return JSONResponse(content={"error": str(e)}, status_code=500)
+
+
+@app.post("/api/ztna/users/{username}/unblock")
+async def unblock_user_api(username: str):
+    """Sblocca utente ZTNA"""
+    from modules.zero_trust_engine import get_zt_engine
+    
+    try:
+        engine = get_zt_engine()
+        result = engine.unblock_identity(username)
+        
+        if result:
+            return JSONResponse(content={"status": "success", "message": f"User {username} unblocked"})
+        else:
+            return JSONResponse(content={"status": "error", "message": "User not found or not blocked"}, status_code=404)
+    except Exception as e:
+        return JSONResponse(content={"error": str(e)}, status_code=500)
+
+
 if __name__ == "__main__":
     import uvicorn
     uvicorn.run(app, host="0.0.0.0", port=8000)

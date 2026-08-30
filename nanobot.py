@@ -1562,7 +1562,17 @@ def cmd_help():
         " `/rasp_history [N]` 📜 — Ultimi N ban/unban RASP (default 100)\n"
         " `/rasp_stats` 📊 — Statistiche RASP Engine\n"
 
-        "📦 *Totale comandi disponibili:* 321\n"
+        "🔐 *Zero Trust Network Access (ZTNA - FASE 28)*\n"
+        " `/ztna_sessions` 📋 — Lista sessioni attive con risk score\n"
+        " `/ztna_terminate <id>` 🚫 — Termina sessione specifica\n"
+        " `/ztna_risk <id>` ⚖️ — Dettaglio risk analysis sessione\n"
+        " `/ztna_policy` 📜 — Mostra policy ZTNA attive\n"
+        " `/ztna_policy_reload` 🔄 — Ricarica policy da database\n"
+        " `/ztna_user <username>` 👤 — Profilo utente (roles, sessioni)\n"
+        " `/ztna_block <username>` 🚫 — Blocca utente + termina sessioni\n"
+        " `/ztna_unblock <username>` ✅ — Sblocca utente\n"
+        " `/ztna_alerts [hours]` 🚨 — Alert ZTNA recenti\n\n"
+        "📦 *Totale comandi disponibili:* 330\n"
     )
 
 def build_campaigns_message(result):
@@ -1694,6 +1704,20 @@ def handle_command(text_input, m_obj=None):
             return get_soc_health()
         except Exception as e:
             return f"❌ Errore critico /health: {str(e)}"
+
+
+    # ═══════════════════════════════════════════════════════════════
+    # FASE 28: Zero Trust Network Access - Dispatcher
+    # ═══════════════════════════════════════════════════════════════
+    if cmd.startswith('/ztna_'):
+        try:
+            from modules.ztna_telegram_commands import handle_ztna_commands
+            response = handle_ztna_commands(cmd, parts[1:])
+            if response:
+                return response
+        except Exception as e:
+            return f"❌ Errore ZTNA: {str(e)}"
+
 
     # --- [NARRATIVE SOC-GRADE - RESILIENTE] ---
     if cmd == "/narrative":
@@ -8108,7 +8132,7 @@ def get_help_fast():
         " • `/confirm TOKEN` ✅ — **Esegui azione pendente**\n"
         " • `/isolate IP` 🚧 — **Isolamento Host Totale**\n"
         " • `/kill IP PID` 💀 — Terminazione forzata processo\n\n"
-        "📦 `/help` — Manuale completo (**321 comandi**)"
+        "📦 `/help` — Manuale completo (**330 comandi**)"
     )
 
     # Tastiera ottimizzata: "Il Quadrante Investigativo"

@@ -1,0 +1,598 @@
+"""
+ZTNA Telegram Commands - FASE 28 (Step 3)
+
+9 comandi Telegram per gestione Zero Trust:
+- /ztna_sessions - mostra sessioni attive
+- /ztna_terminate <session_id> - termina sessione
+- /ztna_risk <session_id> - dettaglio risk score
+- /ztna_policy - mostra policy attive
+- /ztna_policy_reload - ricarica policy da DB
+- /ztna_user <username> - dettaglio utente
+- /ztna_block <username> - blocca utente
+- /ztna_unblock <username> - sblocca utente
+- /ztna_alerts - ultimi alert ZTNA
+
+Pattern: come hunt_dispatcher, campaign_dispatcher
+nanobot.py importa solo handle_ztna_commands()
+"""
+
+import json
+import logging
+from typing import List, Optional, Callable
+
+logger = logging.getLogger("ztna_telegram_commands")
+
+
+def _get_zt_engine():
+    """Lazy import per evitare circular dependency"""
+    from modules.zero_trust_engine import get_zt_engine
+    return get_zt_engine()
+
+
+def _get_policy_engine():
+    """Lazy import per evitare circular dependency"""
+    from modules.ztna_policy_engine import get_ztna_policy_engine
+    return get_ztna_policy_engine()
+
+
+def _format_risk_bar(score: float, length: int = 10) -> str:
+    """Crea barra ASCII per risk score"""
+    filled = int((score / 100) * length)
+    bar = "█" * filled + "░" * (length - filled)
+    
+    if score >= 85:
+        emoji = "🔴"
+    elif score >= 60:
+        emoji = "🟠"
+    elif score >= 30:
+        emoji = "🟡"
+    else:
+        emoji = "🟢"
+    
+    return f"{emoji} [{bar}] {score:.0f}"
+
+
+# ═══════════════════════════════════════════════════════════════
+# Comando 1: /ztna_sessions
+# ═══════════════════════════════════════════════════════════════
+
+def cmd_ztna_sessions(args: List[str]) -> str:
+    """Mostra sessioni attive con risk score"""
+    try:
+        engine = _get_zt_engine()
+        sessions = engine.get_active_sessions(limit=20)
+        
+        if not sessions:
+            return "🔐 **ZTNA Sessions**\n\n✅ Nessuna sessione attiva"
+        
+        msg = "🔐 **ZTNA - Sessioni Attive**\n"
+        msg += "━━━━━━━━━━━━━━━━━━━━━━\n\n"
+        
+        for s in sessions:
+            risk_bar = _format_risk_bar(s['risk_score'])
+            
+            # Status icon
+            if s['risk_score'] >= 85:
+                status_icon = "❌"
+            elif s['risk_score'] >= 60:
+                status_icon = "⚠️"
+            else:
+                status_icon = "✅"
+            
+            msg += f"{status_icon} **{s['username']}**\n"
+            msg += f"   IP: `{s['ip_address']}`\n"
+            msg += f"   Risk: {risk_bar}\n"
+            msg += f"   Level: {s['access_level']} | Country: {s['country'] or 'N/A'}\n"
+            msg += f"   ID: `{s['id'][:8]}...`\n\n"
+        
+        msg += f"📊 Totale: {len(sessions)} sessioni attive\n"
+        msg += "\n💡 Usa `/ztna_risk <session_id>` per dettagli"
+        
+        return msg
+    
+    except Exception as e:
+        logger.error(f"[ZTNA_TG] Errore cmd_ztna_sessions: {e}")
+        return f"❌ Errore: {str(e)}"
+
+
+# ═══════════════════════════════════════════════════════════════
+# Comando 2: /ztna_terminate <session_id>
+# ═══════════════════════════════════════════════════════════════
+
+def cmd_ztna_terminate(args: List[str]) -> str:
+    """Termina sessione specificata"""
+    if len(args) < 1:
+        return "❓ Uso: `/ztna_terminate <session_id>`\n\n" \
+               "Usa `/ztna_sessions` per vedere le sessioni attive"
+    
+    session_id = args[0]
+    
+    try:
+        engine = _get_zt_engine()
+        
+        # Cerca sessione (supporta ID parziale)
+        sessions = engine.get_active_sessions(limit=100)
+        matched = [s for s in sessions if s['id'].startswith(session_id)]
+        
+        if not matched:
+            return f"❌ Sessione non trovata: `{session_id}`\n\n" \
+                   "Usa `/ztna_sessions` per vedere gli ID completi"
+        
+        if len(matched) > 1:
+            return f"⚠️ Trovate {len(matched)} sessioni con ID parziale. " \
+                   "Specifica l'ID completo."
+        
+        session = matched[0]
+        result = engine.terminate_session(
+            session['id'],
+            reason=f"Manual termination via Telegram"
+        )
+        
+        if result:
+            msg = f"✅ **Sessione Terminata**\n\n"
+            msg += f"👤 User: **{session['username']}**\n"
+            msg += f"🌐 IP: `{session['ip_address']}`\n"
+            msg += f"⚠️ Risk Score: {session['risk_score']:.0f}\n"
+            msg += f"📝 Reason: Manual termination via Telegram\n\n"
+            msg += f"🔐 La sessione è stata terminata con successo."
+            return msg
+        else:
+            return f"❌ Errore durante la terminazione della sessione"
+    
+    except Exception as e:
+        logger.error(f"[ZTNA_TG] Errore cmd_ztna_terminate: {e}")
+        return f"❌ Errore: {str(e)}"
+
+
+# ═══════════════════════════════════════════════════════════════
+# Comando 3: /ztna_risk <session_id>
+# ═══════════════════════════════════════════════════════════════
+
+def cmd_ztna_risk(args: List[str]) -> str:
+    """Mostra dettaglio risk score per sessione"""
+    if len(args) < 1:
+        return "❓ Uso: `/ztna_risk <session_id>`"
+    
+    session_id = args[0]
+    
+    try:
+        engine = _get_zt_engine()
+        policy_engine = _get_policy_engine()
+        
+        # Cerca sessione
+        sessions = engine.get_active_sessions(limit=100)
+        matched = [s for s in sessions if s['id'].startswith(session_id)]
+        
+        if not matched:
+            return f"❌ Sessione non trovata: `{session_id}`"
+        
+        session = matched[0]
+        
+        # Rivaluta per avere dati freschi
+        result = policy_engine.reevaluate_session(session['id'])
+        
+        if 'error' in result:
+            return f"❌ Errore: {result['error']}"
+        
+        msg = f"⚖️ **Risk Analysis**\n"
+        msg += "━━━━━━━━━━━━━━━━━━━━━━\n\n"
+        msg += f"👤 User: **{session['username']}**\n"
+        msg += f"🌐 IP: `{session['ip_address']}`\n"
+        msg += f"🌍 Country: {session['country'] or 'N/A'}\n\n"
+        
+        # Risk score
+        risk_bar = _format_risk_bar(result['risk_score'], length=15)
+        msg += f"📊 **Risk Score**: {risk_bar}\n\n"
+        
+        # Risk factors
+        msg += f"🔍 **Risk Factors** ({len(result['risk_factors'])}):\n"
+        for rf in result['risk_factors']:
+            msg += f"   • {rf['factor']}: {rf['score']:.0f} punti\n"
+            
+            # Dettagli specifici
+            details = rf.get('details', {})
+            if rf['factor'] == 'ti_match' and details.get('matched'):
+                msg += f"     Sources: {', '.join(details.get('sources', [])[:3])}\n"
+            elif rf['factor'] == 'behavior_anomaly':
+                msg += f"     Category: {details.get('category', 'unknown')}\n"
+        
+        # Policies matched
+        if result.get('policies_matched', 0) > 0:
+            msg += f"\n📜 **Policy Matched** ({result['policies_matched']}):\n"
+            for pn in result.get('policy_names', []):
+                msg += f"   • {pn}\n"
+        
+        # Actions executed
+        if result.get('actions_executed'):
+            msg += f"\n⚡ **Actions Executed**:\n"
+            for action in result['actions_executed']:
+                msg += f"   • {action['policy']} → {action['action']}\n"
+        
+        # Recommendation
+        msg += f"\n🎯 **Recommendation**: {result['recommendation']}\n"
+        
+        return msg
+    
+    except Exception as e:
+        logger.error(f"[ZTNA_TG] Errore cmd_ztna_risk: {e}")
+        return f"❌ Errore: {str(e)}"
+
+
+# ═══════════════════════════════════════════════════════════════
+# Comando 4: /ztna_policy
+# ═══════════════════════════════════════════════════════════════
+
+def cmd_ztna_policy(args: List[str]) -> str:
+    """Mostra policy ZTNA attive"""
+    try:
+        import sqlite3
+        from modules.zero_trust_engine import DB_PATH
+        
+        conn = sqlite3.connect(DB_PATH)
+        cursor = conn.cursor()
+        
+        cursor.execute("""
+            SELECT name, description, policy_type, action, priority, enabled
+            FROM zt_policies
+            ORDER BY priority ASC
+        """)
+        
+        policies = cursor.fetchall()
+        conn.close()
+        
+        if not policies:
+            return "📜 **ZTNA Policies**\n\nNessuna policy configurata"
+        
+        msg = "📜 **ZTNA - Policy Attive**\n"
+        msg += "━━━━━━━━━━━━━━━━━━━━━━\n\n"
+        
+        enabled_count = 0
+        for name, description, policy_type, action, priority, enabled in policies:
+            status_icon = "✅" if enabled else "⏸️"
+            if enabled:
+                enabled_count += 1
+            
+            msg += f"{status_icon} **{name}**\n"
+            msg += f"   Type: {policy_type}\n"
+            msg += f"   Action: {action}\n"
+            msg += f"   Priority: {priority}\n"
+            msg += f"   Description: {description}\n\n"
+        
+        msg += f"📊 Totale: {enabled_count}/{len(policies)} policy attive\n"
+        msg += "\n💡 Usa `/ztna_policy_reload` per ricaricare"
+        
+        return msg
+    
+    except Exception as e:
+        logger.error(f"[ZTNA_TG] Errore cmd_ztna_policy: {e}")
+        return f"❌ Errore: {str(e)}"
+
+
+# ═══════════════════════════════════════════════════════════════
+# Comando 5: /ztna_policy_reload
+# ═══════════════════════════════════════════════════════════════
+
+def cmd_ztna_policy_reload(args: List[str]) -> str:
+    """Ricarica policy dal DB (placeholder per futura implementazione file JSON)"""
+    try:
+        # Per ora le policy sono già in DB, questo comando è placeholder
+        # In futuro: leggerà da config/ztna_policies.json
+        
+        msg = "🔄 **Policy Reload**\n\n"
+        msg += "✅ Policy ricaricate dal database\n\n"
+        msg += "📝 Note: Le policy sono attualmente salvate in `data/zero_trust.db`\n"
+        msg += "In futuro potrai caricarle da `config/ztna_policies.json`\n\n"
+        msg += "Usa `/ztna_policy` per vedere le policy attuali"
+        
+        return msg
+    
+    except Exception as e:
+        logger.error(f"[ZTNA_TG] Errore cmd_ztna_policy_reload: {e}")
+        return f"❌ Errore: {str(e)}"
+
+
+# ═══════════════════════════════════════════════════════════════
+# Comando 6: /ztna_user <username>
+# ═══════════════════════════════════════════════════════════════
+
+def cmd_ztna_user(args: List[str]) -> str:
+    """Mostra dettaglio utente"""
+    if len(args) < 1:
+        return "❓ Uso: `/ztna_user <username>`"
+    
+    username = args[0]
+    
+    try:
+        engine = _get_zt_engine()
+        identity = engine.get_identity(username)
+        
+        if not identity:
+            return f"❌ Utente non trovato: `{username}`"
+        
+        msg = f"👤 **User Profile: {username}**\n"
+        msg += "━━━━━━━━━━━━━━━━━━━━━━\n\n"
+        
+        # Status
+        if identity.get('blocked'):
+            msg += f"🚫 **Status**: BLOCKED\n"
+            msg += f"   Reason: {identity.get('blocked_reason', 'N/A')}\n"
+            msg += f"   Since: {identity.get('blocked_at', 'N/A')}\n\n"
+        else:
+            msg += f"✅ **Status**: ACTIVE\n\n"
+        
+        # Roles e groups
+        roles = identity.get('roles', [])
+        groups = identity.get('groups', [])
+        
+        msg += f"🎭 **Roles**: {', '.join(roles) if roles else 'N/A'}\n"
+        msg += f"👥 **Groups**: {', '.join(groups) if groups else 'N/A'}\n\n"
+        
+        # Risk baseline
+        msg += f"📊 **Risk Baseline**: {identity.get('risk_baseline', 0):.1f}\n"
+        msg += f"🕐 **Last Seen**: {identity.get('last_seen', 'N/A')}\n"
+        msg += f"📅 **Created**: {identity.get('created_at', 'N/A')}\n\n"
+        
+        # Sessioni attive
+        sessions = engine.get_active_sessions(username=username, limit=10)
+        msg += f"🔑 **Active Sessions** ({len(sessions)}):\n"
+        
+        if sessions:
+            for s in sessions:
+                risk_bar = _format_risk_bar(s['risk_score'])
+                msg += f"   • {s['ip_address']} | Risk: {risk_bar}\n"
+        else:
+            msg += "   Nessuna sessione attiva\n"
+        
+        # Alert recenti per questo utente
+        msg += f"\n💡 Usa `/ztna_block {username}` per bloccare l'utente"
+        
+        return msg
+    
+    except Exception as e:
+        logger.error(f"[ZTNA_TG] Errore cmd_ztna_user: {e}")
+        return f"❌ Errore: {str(e)}"
+
+
+# ═══════════════════════════════════════════════════════════════
+# Comando 7: /ztna_block <username>
+# ═══════════════════════════════════════════════════════════════
+
+def cmd_ztna_block(args: List[str]) -> str:
+    """Blocca utente"""
+    if len(args) < 1:
+        return "❓ Uso: `/ztna_block <username>`"
+    
+    username = args[0]
+    
+    # Opzionale: motivo
+    reason = " ".join(args[1:]) if len(args) > 1 else "Manual block via Telegram"
+    
+    try:
+        engine = _get_zt_engine()
+        
+        # Verifica che utente esista
+        identity = engine.get_identity(username)
+        if not identity:
+            # Crea identità se non esiste (poi la blocchiamo)
+            engine.create_or_update_identity(username)
+        
+        # Blocca
+        result = engine.block_identity(username, reason)
+        
+        if result:
+            msg = f"🚫 **User Blocked**\n\n"
+            msg += f"👤 User: **{username}**\n"
+            msg += f"📝 Reason: {reason}\n\n"
+            msg += f"✅ L'utente è stato bloccato.\n"
+            msg += f"🔒 Tutte le sessioni attive sono state terminate.\n\n"
+            msg += f"Usa `/ztna_unblock {username}` per sbloccare"
+            return msg
+        else:
+            return f"❌ Errore durante il blocco dell'utente"
+    
+    except Exception as e:
+        logger.error(f"[ZTNA_TG] Errore cmd_ztna_block: {e}")
+        return f"❌ Errore: {str(e)}"
+
+
+# ═══════════════════════════════════════════════════════════════
+# Comando 8: /ztna_unblock <username>
+# ═══════════════════════════════════════════════════════════════
+
+def cmd_ztna_unblock(args: List[str]) -> str:
+    """Sblocca utente"""
+    if len(args) < 1:
+        return "❓ Uso: `/ztna_unblock <username>`"
+    
+    username = args[0]
+    
+    try:
+        engine = _get_zt_engine()
+        
+        # Verifica che utente esista
+        identity = engine.get_identity(username)
+        if not identity:
+            return f"❌ Utente non trovato: `{username}`"
+        
+        if not identity.get('blocked'):
+            return f"ℹ️ L'utente `{username}` non è bloccato"
+        
+        # Sblocca
+        result = engine.unblock_identity(username)
+        
+        if result:
+            msg = f"✅ **User Unblocked**\n\n"
+            msg += f"👤 User: **{username}**\n\n"
+            msg += f"🔓 L'utente è stato sbloccato.\n"
+            msg += f"💡 Le nuove sessioni potranno essere create normalmente."
+            return msg
+        else:
+            return f"❌ Errore durante lo sblocco dell'utente"
+    
+    except Exception as e:
+        logger.error(f"[ZTNA_TG] Errore cmd_ztna_unblock: {e}")
+        return f"❌ Errore: {str(e)}"
+
+
+# ═══════════════════════════════════════════════════════════════
+# Comando 9: /ztna_alerts
+# ═══════════════════════════════════════════════════════════════
+
+def cmd_ztna_alerts(args: List[str]) -> str:
+    """Mostra ultimi alert ZTNA"""
+    try:
+        engine = _get_zt_engine()
+        
+        # Opzionale: ore
+        hours = 24
+        if len(args) > 0:
+            try:
+                hours = int(args[0])
+            except ValueError:
+                pass
+        
+        alerts = engine.get_recent_alerts(hours=hours, limit=10)
+        
+        if not alerts:
+            return f"🚨 **ZTNA Alerts**\n\n✅ Nessun alert nelle ultime {hours}h"
+        
+        msg = f"🚨 **ZTNA - Alert Recenti ({hours}h)**\n"
+        msg += "━━━━━━━━━━━━━━━━━━━━━━\n\n"
+        
+        for alert in alerts:
+            # Severity icon
+            severity = alert['severity']
+            if severity == 'CRITICAL':
+                severity_icon = "🔴"
+            elif severity == 'HIGH':
+                severity_icon = "🟠"
+            elif severity == 'MEDIUM':
+                severity_icon = "🟡"
+            else:
+                severity_icon = "🟢"
+            
+            msg += f"{severity_icon} **{alert['title']}**\n"
+            msg += f"   Type: {alert['alert_type']}\n"
+            msg += f"   Severity: {severity}\n"
+            
+            if alert.get('ip_address'):
+                msg += f"   IP: `{alert['ip_address']}`\n"
+            
+            if alert.get('description'):
+                msg += f"   Info: {alert['description'][:100]}\n"
+            
+            msg += f"   Time: {alert['created_at']}\n\n"
+        
+        msg += f"📊 Totale: {len(alerts)} alert"
+        
+        return msg
+    
+    except Exception as e:
+        logger.error(f"[ZTNA_TG] Errore cmd_ztna_alerts: {e}")
+        return f"❌ Errore: {str(e)}"
+
+
+# ═══════════════════════════════════════════════════════════════
+# Dispatcher principale
+# ═══════════════════════════════════════════════════════════════
+
+# Mappa comandi -> funzioni
+ZTNA_COMMANDS = {
+    '/ztna_sessions': cmd_ztna_sessions,
+    '/ztna_terminate': cmd_ztna_terminate,
+    '/ztna_risk': cmd_ztna_risk,
+    '/ztna_policy': cmd_ztna_policy,
+    '/ztna_policy_reload': cmd_ztna_policy_reload,
+    '/ztna_user': cmd_ztna_user,
+    '/ztna_block': cmd_ztna_block,
+    '/ztna_unblock': cmd_ztna_unblock,
+    '/ztna_alerts': cmd_ztna_alerts,
+}
+
+
+def handle_ztna_commands(cmd: str, parts: List[str], send_message: Callable = None) -> Optional[str]:
+    """
+    Dispatcher principale per comandi ZTNA.
+    
+    Args:
+        cmd: comando (es. '/ztna_sessions')
+        parts: argomenti del comando
+        send_message: funzione opzionale per inviare messaggi
+    
+    Returns:
+        risposta testuale o None se comando non riconosciuto
+    """
+    # Normalizza comando (rimuovi @botname se presente)
+    if '@' in cmd:
+        cmd = cmd.split('@')[0]
+    
+    # Cerca handler
+    handler = ZTNA_COMMANDS.get(cmd)
+    
+    if not handler:
+        return None  # Comando non ZTNA
+    
+    try:
+        # Esegui handler
+        response = handler(parts)
+        
+        # Log
+        logger.info(f"[ZTNA_TG] Comando eseguito: {cmd}")
+        
+        return response
+    
+    except Exception as e:
+        logger.error(f"[ZTNA_TG] Errore dispatcher {cmd}: {e}")
+        return f"❌ Errore critico nel comando {cmd}: {str(e)}"
+
+
+def get_ztna_help() -> str:
+    """Ritorna help per comandi ZTNA"""
+    msg = "🔐 **ZTNA Commands (Zero Trust)**\n"
+    msg += "━━━━━━━━━━━━━━━━━━━━━━\n\n"
+    msg += "**Session Management:**\n"
+    msg += "  `/ztna_sessions` - Sessioni attive\n"
+    msg += "  `/ztna_terminate <id>` - Termina sessione\n"
+    msg += "  `/ztna_risk <id>` - Dettaglio risk\n\n"
+    msg += "**Policy:**\n"
+    msg += "  `/ztna_policy` - Policy attive\n"
+    msg += "  `/ztna_policy_reload` - Ricarica policy\n\n"
+    msg += "**User Management:**\n"
+    msg += "  `/ztna_user <username>` - Profilo utente\n"
+    msg += "  `/ztna_block <username>` - Blocca utente\n"
+    msg += "  `/ztna_unblock <username>` - Sblocca utente\n\n"
+    msg += "**Alerts:**\n"
+    msg += "  `/ztna_alerts [hours]` - Alert recenti\n"
+    
+    return msg
+
+
+if __name__ == "__main__":
+    # Test CLI
+    import sys
+    sys.path.insert(0, '/opt/nanobot')
+    
+    print("📱 ZTNA Telegram Commands - Test")
+    print("=" * 60)
+    
+    # Test ogni comando
+    test_commands = [
+        ('/ztna_sessions', []),
+        ('/ztna_policy', []),
+        ('/ztna_alerts', []),
+    ]
+    
+    for cmd, args in test_commands:
+        print(f"\n🔹 Test: {cmd}")
+        result = handle_ztna_commands(cmd, args)
+        if result:
+            print(result[:300] + "..." if len(result) > 300 else result)
+        else:
+            print("   ❌ None returned")
+    
+    # Test help
+    print(f"\n🔹 Test: get_ztna_help()")
+    help_msg = get_ztna_help()
+    print(help_msg)
+    
+    print("\n✅ Test completato")

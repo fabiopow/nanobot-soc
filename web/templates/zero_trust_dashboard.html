@@ -1,0 +1,272 @@
+{% extends "base.html" %}
+{% block title %}Zero Trust Dashboard{% endblock %}
+
+{% block content %}
+<div class="container" style="max-width: 1600px; margin: 0 auto; padding: 20px; color: #c9d1d9;">
+    
+    <!-- Header -->
+    <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 30px; padding: 20px; background: linear-gradient(135deg, #0f1115 0%, #1a2a3a 100%); border-radius: 12px; border: 1px solid #30363d;">
+        <div style="display: flex; align-items: center; gap: 20px;">
+            <a href="/" style="color: #58a6ff; text-decoration: none; font-size: 14px; padding: 8px 16px; background: #21262d; border-radius: 6px;">← Dashboard</a>
+            <h1 style="margin: 0; color: #fff; font-size: 2rem;">🔐 Zero <span style="color: #58a6ff;">Trust</span></h1>
+        </div>
+        <div style="display: flex; gap: 10px;">
+            <button onclick="refreshAll()" style="padding: 10px 20px; background: #238636; color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: 600;">
+                🔄 Refresh
+            </button>
+        </div>
+    </div>
+
+    <!-- Statistics Cards -->
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 20px; margin-bottom: 30px;">
+        <div style="background: #161b22; border: 1px solid #30363d; border-radius: 12px; padding: 20px; text-align: center;">
+            <div style="font-size: 2.5em; color: #58a6ff; font-weight: bold;">{{ stats.active_sessions }}</div>
+            <div style="color: #8b949e; margin-top: 5px;">Sessioni Attive</div>
+        </div>
+        <div style="background: #161b22; border: 1px solid #30363d; border-radius: 12px; padding: 20px; text-align: center;">
+            <div style="font-size: 2.5em; color: #f85149; font-weight: bold;">{{ stats.terminated_sessions }}</div>
+            <div style="color: #8b949e; margin-top: 5px;">Terminate (24h)</div>
+        </div>
+        <div style="background: #161b22; border: 1px solid #30363d; border-radius: 12px; padding: 20px; text-align: center;">
+            <div style="font-size: 2.5em; color: #d29922; font-weight: bold;">{{ stats.avg_risk_score }}</div>
+            <div style="color: #8b949e; margin-top: 5px;">Avg Risk Score</div>
+        </div>
+        <div style="background: #161b22; border: 1px solid #30363d; border-radius: 12px; padding: 20px; text-align: center;">
+            <div style="font-size: 2.5em; color: #a371f7; font-weight: bold;">{{ stats.alert_count }}</div>
+            <div style="color: #8b949e; margin-top: 5px;">Alert (24h)</div>
+        </div>
+        <div style="background: #161b22; border: 1px solid #30363d; border-radius: 12px; padding: 20px; text-align: center;">
+            <div style="font-size: 2.5em; color: #f97316; font-weight: bold;">{{ stats.blocked_identities }}</div>
+            <div style="color: #8b949e; margin-top: 5px;">Utenti Bloccati</div>
+        </div>
+    </div>
+
+    <!-- Grid: Sessioni + Policy -->
+    <div style="display: grid; grid-template-columns: 2fr 1fr; gap: 20px; margin-bottom: 30px;">
+        
+        <!-- Sessioni Attive -->
+        <div style="background: #161b22; border: 1px solid #30363d; border-radius: 12px; padding: 25px;">
+            <h2 style="margin: 0 0 20px 0; color: #58a6ff; font-size: 1.3rem;">📋 Sessioni Attive</h2>
+            
+            {% if sessions %}
+            <div style="overflow-x: auto;">
+                <table style="width: 100%; border-collapse: collapse;">
+                    <thead>
+                        <tr style="border-bottom: 2px solid #30363d; color: #8b949e;">
+                            <th style="padding: 12px; text-align: left;">Username</th>
+                            <th style="padding: 12px; text-align: left;">IP Address</th>
+                            <th style="padding: 12px; text-align: left;">Country</th>
+                            <th style="padding: 12px; text-align: center;">Risk Score</th>
+                            <th style="padding: 12px; text-align: left;">Access Level</th>
+                            <th style="padding: 12px; text-align: center;">Azioni</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for s in sessions %}
+                        <tr style="border-bottom: 1px solid #21262d;">
+                            <td style="padding: 12px; font-weight: bold;">{{ s.username }}</td>
+                            <td style="padding: 12px; font-family: monospace; color: #58a6ff;">{{ s.ip_address }}</td>
+                            <td style="padding: 12px;">{{ s.country or 'N/A' }}</td>
+                            <td style="padding: 12px; text-align: center;">
+                                {% if s.risk_score >= 85 %}
+                                <span style="background: #da3633; color: white; padding: 4px 12px; border-radius: 12px; font-size: 0.85em; font-weight: bold;">🔴 {{ s.risk_score|round(0) }}</span>
+                                {% elif s.risk_score >= 60 %}
+                                <span style="background: #d29922; color: white; padding: 4px 12px; border-radius: 12px; font-size: 0.85em; font-weight: bold;">🟠 {{ s.risk_score|round(0) }}</span>
+                                {% elif s.risk_score >= 30 %}
+                                <span style="background: #eab308; color: white; padding: 4px 12px; border-radius: 12px; font-size: 0.85em; font-weight: bold;">🟡 {{ s.risk_score|round(0) }}</span>
+                                {% else %}
+                                <span style="background: #238636; color: white; padding: 4px 12px; border-radius: 12px; font-size: 0.85em; font-weight: bold;">🟢 {{ s.risk_score|round(0) }}</span>
+                                {% endif %}
+                            </td>
+                            <td style="padding: 12px;">{{ s.access_level }}</td>
+                            <td style="padding: 12px; text-align: center;">
+                                <button onclick="terminateSession('{{ s.id }}')" style="padding: 6px 12px; background: #da3633; color: white; border: none; border-radius: 4px; cursor: pointer; font-size: 0.85em; margin-right: 5px;">
+                                    🚫
+                                </button>
+                                <button onclick="reevaluateSession('{{ s.id }}')" style="padding: 6px 12px; background: #1f6feb; color: white; border: none; border-radius: 4px; cursor: pointer; font-size: 0.85em;">
+                                    🔄
+                                </button>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <p style="color: #8b949e; text-align: center; padding: 40px;">✅ Nessuna sessione attiva</p>
+            {% endif %}
+        </div>
+
+        <!-- Policy Attive -->
+        <div style="background: #161b22; border: 1px solid #30363d; border-radius: 12px; padding: 25px;">
+            <h2 style="margin: 0 0 20px 0; color: #58a6ff; font-size: 1.3rem;">📜 Policy Attive</h2>
+            
+            <div style="max-height: 400px; overflow-y: auto;">
+                {% for policy in policies %}
+                <div style="padding: 12px; background: #0d1117; border-radius: 6px; margin-bottom: 10px; border-left: 3px solid {% if policy.enabled %}#238636{% else %}#6e7681{% endif %};">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+                        <strong style="color: #c9d1d9;">{{ policy.name }}</strong>
+                        <span style="padding: 2px 8px; background: {% if policy.enabled %}#238636{% else %}#6e7681{% endif %}; color: white; border-radius: 10px; font-size: 0.75em;">
+                            {{ 'ACTIVE' if policy.enabled else 'DISABLED' }}
+                        </span>
+                    </div>
+                    <div style="color: #8b949e; font-size: 0.85em; margin-bottom: 5px;">
+                        <strong>Type:</strong> {{ policy.policy_type }}
+                    </div>
+                    <div style="color: #8b949e; font-size: 0.85em; margin-bottom: 5px;">
+                        <strong>Action:</strong> {{ policy.action }}
+                    </div>
+                    <div style="color: #8b949e; font-size: 0.85em;">
+                        <strong>Priority:</strong> {{ policy.priority }}
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+
+    <!-- Grid: Grafici -->
+    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 30px;">
+        
+        <!-- Top Countries -->
+        <div style="background: #161b22; border: 1px solid #30363d; border-radius: 12px; padding: 25px;">
+            <h3 style="margin: 0 0 20px 0; color: #58a6ff;">🌍 Top Countries</h3>
+            <canvas id="countriesChart" style="max-height: 300px;"></canvas>
+        </div>
+        
+        <!-- Alerts by Severity -->
+        <div style="background: #161b22; border: 1px solid #30363d; border-radius: 12px; padding: 25px;">
+            <h3 style="margin: 0 0 20px 0; color: #58a6ff;">🚨 Alerts by Severity</h3>
+            <canvas id="severityChart" style="max-height: 300px;"></canvas>
+        </div>
+    </div>
+
+    <!-- Alert Recenti -->
+    <div style="background: #161b22; border: 1px solid #30363d; border-radius: 12px; padding: 25px; margin-bottom: 30px;">
+        <h2 style="margin: 0 0 20px 0; color: #58a6ff; font-size: 1.3rem;">🚨 Alert Recenti (24h)</h2>
+        
+        {% if alerts %}
+        <div style="max-height: 400px; overflow-y: auto;">
+            {% for alert in alerts[:20] %}
+            <div style="padding: 12px; background: #0d1117; border-radius: 6px; margin-bottom: 10px; border-left: 4px solid {% if alert.severity == 'CRITICAL' %}#da3633{% elif alert.severity == 'HIGH' %}#d29922{% elif alert.severity == 'MEDIUM' %}#eab308{% else %}#238636{% endif %};">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+                    <strong style="color: #c9d1d9;">{{ alert.title }}</strong>
+                    <span style="padding: 4px 10px; background: {% if alert.severity == 'CRITICAL' %}#da3633{% elif alert.severity == 'HIGH' %}#d29922{% elif alert.severity == 'MEDIUM' %}#eab308{% else %}#238636{% endif %}; color: white; border-radius: 10px; font-size: 0.8em; font-weight: bold;">
+                        {{ alert.severity }}
+                    </span>
+                </div>
+                <div style="color: #8b949e; font-size: 0.9em; margin-bottom: 5px;">
+                    <strong>Type:</strong> {{ alert.alert_type }}
+                </div>
+                {% if alert.ip_address %}
+                <div style="color: #8b949e; font-size: 0.9em; margin-bottom: 5px;">
+                    <strong>IP:</strong> <code style="background: #21262d; padding: 2px 6px; border-radius: 4px;">{{ alert.ip_address }}</code>
+                </div>
+                {% endif %}
+                <div style="color: #8b949e; font-size: 0.85em;">
+                    <strong>Time:</strong> {{ alert.created_at }}
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+        {% else %}
+        <p style="color: #8b949e; text-align: center; padding: 40px;">✅ Nessun alert nelle ultime 24h</p>
+        {% endif %}
+    </div>
+
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+    function refreshAll() {
+        location.reload();
+    }
+    
+    async function terminateSession(sessionId) {
+        if (!confirm('Terminare questa sessione?')) return;
+        
+        try {
+            const response = await fetch(`/api/ztna/sessions/${sessionId}/terminate`, { method: 'POST' });
+            const data = await response.json();
+            
+            if (data.status === 'success') {
+                alert('✅ Sessione terminata');
+                location.reload();
+            } else {
+                alert('❌ Errore: ' + data.message);
+            }
+        } catch (error) {
+            alert('❌ Errore: ' + error);
+        }
+    }
+    
+    async function reevaluateSession(sessionId) {
+        try {
+            const response = await fetch(`/api/ztna/sessions/${sessionId}/reevaluate`, { method: 'POST' });
+            const data = await response.json();
+            
+            if (data.risk_score !== undefined) {
+                alert(`✅ Risk score aggiornato: ${data.risk_score}\nPolicies matched: ${data.policies_matched}`);
+                location.reload();
+            } else {
+                alert('❌ Errore: ' + (data.error || 'Unknown'));
+            }
+        } catch (error) {
+            alert('❌ Errore: ' + error);
+        }
+    }
+    
+    // Countries Chart
+    const countriesData = {{ stats.top_countries|tojson }};
+    if (countriesData.length > 0) {
+        new Chart(document.getElementById('countriesChart'), {
+            type: 'bar',
+            data: {
+                labels: countriesData.map(c => c.country),
+                datasets: [{
+                    label: 'Sessioni',
+                    data: countriesData.map(c => c.count),
+                    backgroundColor: '#58a6ff',
+                    borderRadius: 4
+                }]
+            },
+            options: {
+                responsive: true,
+                plugins: { legend: { display: false } },
+                scales: {
+                    y: { beginAtZero: true, ticks: { color: '#8b949e' } },
+                    x: { ticks: { color: '#8b949e' } }
+                }
+            }
+        });
+    }
+    
+    // Severity Chart
+    const severityData = {{ stats.alerts_by_severity|tojson }};
+    const severityLabels = Object.keys(severityData);
+    const severityValues = Object.values(severityData);
+    
+    if (severityLabels.length > 0) {
+        new Chart(document.getElementById('severityChart'), {
+            type: 'doughnut',
+            data: {
+                labels: severityLabels,
+                datasets: [{
+                    data: severityValues,
+                    backgroundColor: ['#238636', '#eab308', '#d29922', '#da3633'],
+                    borderWidth: 0
+                }]
+            },
+            options: {
+                responsive: true,
+                plugins: {
+                    legend: {
+                        position: 'bottom',
+                        labels: { color: '#c9d1d9' }
+                    }
+                }
+            }
+        });
+    }
+</script>
+{% endblock %}
