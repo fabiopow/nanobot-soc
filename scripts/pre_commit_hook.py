@@ -42,6 +42,14 @@ FALSE_POSITIVE_PATTERNS = [
     r"secrets\.compare_digest\(credentials\.password",  # Password comparison
 ]
 
+
+# File da escludere (contengono regex patterns per detection, non uso reale)
+EXCLUDE_FILES = [
+    'modules/devsecops_engine.py',
+    'scripts/pre_commit_hook.py',
+    'modules/audit_legacy.py',  # Contiene pattern check simili
+]
+
 # Patterns pericolosi
 DANGEROUS_PATTERNS = [
     (r'\beval\s*\(', 'CRITICAL', 'eval() può eseguire codice arbitrario'),
@@ -250,6 +258,11 @@ def main():
     for file_path in staged_files:
         # Skip se file non esiste più (deleted)
         if not os.path.exists(file_path):
+            continue
+        
+        # Skip file nella lista exclude (contengono regex patterns per detection)
+        if any(excl in file_path for excl in EXCLUDE_FILES):
+            print(f"  ⏭️  Skipping {file_path} (DevSecOps engine file)")
             continue
         
         # Esegui tutti i check

@@ -5165,6 +5165,111 @@ async def get_devsecops_history(days: int = 30):
         return JSONResponse({"error": str(e)}, status_code=500)
 
 
+
+
+# ═══════════════════════════════════════════════════════════════
+# FASE 29: CI/CD Webhook API
+# ═══════════════════════════════════════════════════════════════
+
+@app.post("/api/devsecops/webhook/ci")
+async def devsecops_ci_webhook(request: Request):
+    """
+    Webhook per ricevere eventi CI/CD (GitHub Actions, GitLab CI, Gitea Actions)
+    
+    Payload atteso:
+    {
+        "event": "push",
+        "repository": "nanobot",
+        "branch": "master",
+        "commit": "abc123",
+        "actor": "fabiopow",
+        "status": "success",
+        "security_score": 85.5,
+        "issues_count": 10
+    }
+    """
+    from modules.devsecops_engine import get_devsecops_engine
+    from datetime import datetime, timezone
+    
+    try:
+        payload = await request.json()
+        
+        # Log evento CI/CD
+        event = payload.get('event', 'unknown')
+        repo = payload.get('repository', 'unknown')
+        branch = payload.get('branch', 'unknown')
+        commit = payload.get('commit', 'unknown')[:8]
+        actor = payload.get('actor', 'unknown')
+        status = payload.get('status', 'unknown')
+        score = payload.get('security_score', 0)
+        issues = payload.get('issues_count', 0)
+        
+        # Salva in DB come metrica
+        engine = get_devsecops_engine()
+        conn = sqlite3.connect(engine.db_path)
+        cursor = conn.cursor()
+        
+        cursor.execute("""
+            INSERT INTO security_metrics 
+            (metric_date, avg_score, total_scans, total_issues, critical_issues, high_issues)
+            VALUES (?, ?, 1, ?, 0, 0)
+        """, (
+            datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M:%S'),
+            score,
+            issues
+        ))
+        
+        conn.commit()
+        conn.close()
+        
+        logger.info(f"[DEVSECOPS] CI/CD webhook: {event} {repo}/{branch} commit={commit} score={score} status={status}")
+        
+        return JSONResponse({
+            "status": "received",
+            "event": event,
+            "repository": repo,
+            "branch": branch,
+            "score": score
+        })
+    
+    except Exception as e:
+        logger.error(f"[DEVSECOPS] Errore webhook CI/CD: {e}")
+        return JSONResponse({"error": str(e)}, status_code=500)
+
+
+@app.get("/api/devsecops/ci/history")
+async def get_ci_history(limit: int = 10):
+    """Recupera storico eventi CI/CD"""
+    from modules.devsecops_engine import get_devsecops_engine
+    
+    try:
+        engine = get_devsecops_engine()
+        conn = sqlite3.connect(engine.db_path)
+        cursor = conn.cursor()
+        
+        cursor.execute("""
+            SELECT metric_date, avg_score, total_issues, created_at
+            FROM security_metrics
+            ORDER BY created_at DESC
+            LIMIT ?
+        """, (limit,))
+        
+        history = []
+        for row in cursor.fetchall():
+            history.append({
+                'date': row[0],
+                'score': row[1],
+                'issues': row[2],
+                'created_at': row[3]
+            })
+        
+        conn.close()
+        return JSONResponse(history)
+    
+    except Exception as e:
+        return JSONResponse({"error": str(e)}, status_code=500)
+
+
 @app.post("/api/devsecops/scan")
 async def trigger_devsecops_scan():
     """Trigger nuova scansione DevSecOps"""
