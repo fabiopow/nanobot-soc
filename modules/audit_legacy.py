@@ -1,5 +1,5 @@
-# Audit System v5.0 - NANOBOT FULL PROJECT AUDIT
-# Analyzes: Code quality, Security, Database, API, Docker, Systemd, Performance
+# Audit System v6.0 - NANOBOT FULL PROJECT AUDIT
+# Analyzes: Code quality, Security, Database, API, Docker, Systemd, Performance, Zero Trust, DevSecOps, Marketplace
 # modules/audit_legacy.py
 
 import os
@@ -37,6 +37,12 @@ class FullAuditor:
             'dashboard_pages': 0,
             'db_tables': 0,
             'docker_containers': 0,
+            'zero_trust_modules': 0,
+            'devsecops_score': 0,
+            'devsecops_issues': 0,
+            'marketplace_playbooks': 0,
+            'marketplace_reviews': 0,
+            'marketplace_downloads': 0,
         }
     
     def run_audit(self):
@@ -44,45 +50,61 @@ class FullAuditor:
         print("[AUDIT] Avvio scansione completa progetto NANOBOT...")
         
         # 1. Struttura progetto
-        print("  [1/10] Analisi struttura progetto...")
+        print("  [1/14] Analisi struttura progetto...")
         self.audit_project_structure()
         
         # 2. Code quality (pyflakes + AST)
-        print("  [2/10] Analisi qualità codice...")
+        print("  [2/14] Analisi qualità codice...")
         self.audit_code_quality()
         
         # 3. Sicurezza
-        print("  [3/10] Analisi sicurezza...")
+        print("  [3/14] Analisi sicurezza...")
         self.audit_security()
         
         # 4. Moduli Python
-        print("  [4/10] Analisi moduli...")
+        print("  [4/14] Analisi moduli...")
         self.audit_modules()
         
         # 5. API endpoints
-        print("  [5/10] Analisi API endpoints...")
+        print("  [5/14] Analisi API endpoints...")
         self.audit_api_endpoints()
         
         # 6. Database
-        print("  [6/10] Analisi database...")
+        print("  [6/14] Analisi database...")
         self.audit_databases()
         
         # 7. Docker
-        print("  [7/10] Analisi Docker...")
+        print("  [7/14] Analisi Docker...")
         self.audit_docker()
         
         # 8. Systemd
-        print("  [8/10] Analisi systemd services...")
+        print("  [8/14] Analisi systemd services...")
         self.audit_systemd()
         
         # 9. State files
-        print("  [9/10] Analisi file di stato...")
+        print("  [9/14] Analisi file di stato...")
         self.audit_state_files()
         
         # 10. Performance
-        print("  [10/10] Analisi performance...")
+        print("  [10/14] Analisi performance...")
         self.audit_performance()
         
+        # 11. Zero Trust
+        print("  [11/14] Analisi Zero Trust...")
+        self.audit_zero_trust()
+
+        # 12. DevSecOps
+        print("  [12/14] Analisi DevSecOps...")
+        self.audit_devsecops()
+
+        # 13. Marketplace SOAR
+        print("  [13/14] Analisi SOAR Playbook Marketplace...")
+        self.audit_marketplace()
+
+        # 14. Dashboard/Menu integration
+        print("  [14/14] Analisi integrazione dashboard/menu...")
+        self.audit_dashboard_integration()
+
         # Genera report
         self.generate_report()
     
@@ -423,6 +445,302 @@ class FullAuditor:
             except:
                 pass
     
+
+    def audit_zero_trust(self):
+        """Audit FASE 28 - Zero Trust Network Access"""
+        app_file = PROJECT_ROOT / "web" / "app.py"
+        templates_dir = PROJECT_ROOT / "web" / "templates"
+        modules_dir = PROJECT_ROOT / "modules"
+
+        # Cerca moduli Zero Trust in modo flessibile
+        zt_modules = []
+        for pattern in ["*zero*trust*.py", "*ztna*.py"]:
+            zt_modules.extend(modules_dir.glob(pattern))
+
+        self.stats["zero_trust_modules"] = len(zt_modules)
+
+        if not zt_modules:
+            self.issues["zero_trust"].append("⚠️ Nessun modulo Zero Trust/ ZTNA trovato in modules/")
+        else:
+            for module in zt_modules:
+                result = subprocess.run(
+                    ["python3", "-m", "py_compile", str(module)],
+                    capture_output=True,
+                    text=True
+                )
+                if result.returncode != 0:
+                    self.issues["zero_trust"].append(f"❌ Errore sintassi modulo Zero Trust: {module.name}")
+
+        # Route /zero-trust
+        if app_file.exists():
+            app_content = app_file.read_text(errors="ignore")
+            if "/zero-trust" not in app_content:
+                self.issues["zero_trust"].append("⚠️ Route /zero-trust non trovata in web/app.py")
+
+        # Template Zero Trust
+        zt_templates = list(templates_dir.glob("*zero*trust*.html"))
+        if not zt_templates:
+            self.issues["zero_trust"].append("⚠️ Template Zero Trust non trovato in web/templates/")
+
+    def audit_devsecops(self):
+        """Audit FASE 29 - DevSecOps Pipeline Integration"""
+        required_files = [
+            "modules/devsecops_engine.py",
+            "scripts/pre_commit_hook.py",
+            "scripts/run_devsecops_scan.py",
+            "scripts/ci_security_gate.py",
+            "web/templates/devsecops_dashboard.html",
+            ".gitea/workflows/devsecops.yml",
+        ]
+
+        for rel in required_files:
+            path = PROJECT_ROOT / rel
+            if not path.exists():
+                self.issues["devsecops"].append(f"❌ File DevSecOps mancante: {rel}")
+
+        # Sintassi moduli/script
+        for rel in [
+            "modules/devsecops_engine.py",
+            "scripts/pre_commit_hook.py",
+            "scripts/run_devsecops_scan.py",
+            "scripts/ci_security_gate.py",
+        ]:
+            path = PROJECT_ROOT / rel
+            if path.exists():
+                result = subprocess.run(
+                    ["python3", "-m", "py_compile", str(path)],
+                    capture_output=True,
+                    text=True
+                )
+                if result.returncode != 0:
+                    self.issues["devsecops"].append(f"❌ Errore sintassi: {rel}")
+
+        # Route/API DevSecOps
+        app_file = PROJECT_ROOT / "web" / "app.py"
+        if app_file.exists():
+            app = app_file.read_text(errors="ignore")
+            expected_routes = [
+                "/devsecops",
+                "/api/devsecops/latest",
+                "/api/devsecops/history",
+                "/api/devsecops/scan",
+                "/api/devsecops/webhook/ci",
+                "/api/devsecops/ci/history",
+            ]
+            for route in expected_routes:
+                if route not in app:
+                    self.issues["devsecops"].append(f"⚠️ API/route DevSecOps mancante: {route}")
+
+            if 'TemplateResponse("devsecops_dashboard.html"' not in app:
+                self.issues["devsecops"].append("⚠️ /devsecops non sembra usare TemplateResponse/Jinja")
+
+        # Template Jinja
+        tpl = PROJECT_ROOT / "web" / "templates" / "devsecops_dashboard.html"
+        if tpl.exists():
+            tpl_content = tpl.read_text(errors="ignore")
+            if '{% extends "base.html" %}' not in tpl_content:
+                self.issues["devsecops"].append("⚠️ devsecops_dashboard.html non estende base.html")
+            if "{% block content %}" not in tpl_content:
+                self.issues["devsecops"].append("⚠️ devsecops_dashboard.html non ha block content")
+
+        # Ultimo scan DevSecOps
+        report = PROJECT_ROOT / "data" / "devsecops_latest_scan.json"
+        if report.exists():
+            try:
+                data = json.loads(report.read_text())
+                score = float(data.get("score", 0))
+                total = int(data.get("total_issues", 0))
+                self.stats["devsecops_score"] = score
+                self.stats["devsecops_issues"] = total
+
+                if score < 50:
+                    self.issues["devsecops"].append(f"🔴 DevSecOps score basso: {score}/100")
+                if total > 100:
+                    self.issues["devsecops"].append(f"⚠️ Molte issues DevSecOps rilevate: {total}")
+            except Exception as e:
+                self.issues["devsecops"].append(f"⚠️ Impossibile leggere devsecops_latest_scan.json: {e}")
+        else:
+            self.issues["devsecops"].append("⚠️ Report DevSecOps latest mancante: data/devsecops_latest_scan.json")
+
+        # Pre-commit hook installato
+        hook = PROJECT_ROOT / ".git" / "hooks" / "pre-commit"
+        if not hook.exists():
+            self.issues["devsecops"].append("⚠️ Pre-commit hook non installato in .git/hooks/pre-commit")
+
+    def audit_marketplace(self):
+        """Audit FASE 30 - SOAR Playbook Marketplace"""
+        required_files = [
+            "modules/marketplace_engine.py",
+            "web/templates/marketplace_dashboard.html",
+        ]
+
+        for rel in required_files:
+            path = PROJECT_ROOT / rel
+            if not path.exists():
+                self.issues["marketplace"].append(f"❌ File Marketplace mancante: {rel}")
+
+        # Sintassi engine
+        engine_file = PROJECT_ROOT / "modules" / "marketplace_engine.py"
+        if engine_file.exists():
+            result = subprocess.run(
+                ["python3", "-m", "py_compile", str(engine_file)],
+                capture_output=True,
+                text=True
+            )
+            if result.returncode != 0:
+                self.issues["marketplace"].append("❌ Errore sintassi marketplace_engine.py")
+
+            engine_content = engine_file.read_text(errors="ignore")
+            security_checks = ["eval(", "exec(", "os.system", "shell=True", "pickle", "!!python/object"]
+            for check in security_checks:
+                if check not in engine_content:
+                    self.issues["marketplace"].append(f"⚠️ Security check marketplace forse mancante: {check}")
+
+        # Route/API Marketplace
+        app_file = PROJECT_ROOT / "web" / "app.py"
+        if app_file.exists():
+            app = app_file.read_text(errors="ignore")
+            expected_routes = [
+                "/marketplace",
+                "/api/marketplace/playbooks",
+                "/api/marketplace/playbooks/{playbook_id}",
+                "/api/marketplace/playbooks/{playbook_id}/rate",
+                "/api/marketplace/playbooks/{playbook_id}/download",
+                "/api/marketplace/import",
+                "/api/marketplace/validate",
+                "/api/marketplace/stats",
+            ]
+            for route in expected_routes:
+                if route not in app:
+                    self.issues["marketplace"].append(f"⚠️ API/route Marketplace mancante: {route}")
+
+            if 'TemplateResponse("marketplace_dashboard.html"' not in app:
+                self.issues["marketplace"].append("⚠️ /marketplace non sembra usare TemplateResponse/Jinja")
+
+            # Nota: endpoint install ha avuto nome typo in una prima versione
+            if "/api/marketplaybooks/install" in app:
+                self.issues["marketplace"].append("⚠️ Endpoint typo trovato: /api/marketplaybooks/install dovrebbe essere /api/marketplace/install")
+
+        # Template Jinja
+        tpl = PROJECT_ROOT / "web" / "templates" / "marketplace_dashboard.html"
+        if tpl.exists():
+            tpl_content = tpl.read_text(errors="ignore")
+            if '{% extends "base.html" %}' not in tpl_content:
+                self.issues["marketplace"].append("⚠️ marketplace_dashboard.html non estende base.html")
+            if "{% block content %}" not in tpl_content:
+                self.issues["marketplace"].append("⚠️ marketplace_dashboard.html non ha block content")
+
+        # DB Marketplace
+        db = PROJECT_ROOT / "data" / "marketplace.db"
+        if db.exists():
+            try:
+                conn = sqlite3.connect(db)
+                cur = conn.cursor()
+
+                expected_tables = [
+                    "marketplace_playbooks",
+                    "marketplace_reviews",
+                    "marketplace_downloads",
+                ]
+                cur.execute("SELECT name FROM sqlite_master WHERE type='table'")
+                tables = {row[0] for row in cur.fetchall()}
+
+                for table in expected_tables:
+                    if table not in tables:
+                        self.issues["marketplace"].append(f"❌ Tabella Marketplace mancante: {table}")
+
+                if "marketplace_playbooks" in tables:
+                    cur.execute("SELECT COUNT(*) FROM marketplace_playbooks")
+                    self.stats["marketplace_playbooks"] = cur.fetchone()[0]
+
+                    if self.stats["marketplace_playbooks"] < 6:
+                        self.issues["marketplace"].append(
+                            f"⚠️ Marketplace contiene pochi playbooks: {self.stats['marketplace_playbooks']} / attesi almeno 6"
+                        )
+
+                    cur.execute("""
+                        SELECT name FROM marketplace_playbooks
+                        WHERE LOWER(name) LIKE '%malicious%'
+                           OR LOWER(name) LIKE '%safe playbook%'
+                           OR LOWER(name) LIKE '%test security%'
+                    """)
+                    bad_rows = [row[0] for row in cur.fetchall()]
+                    if bad_rows:
+                        self.issues["marketplace"].append(
+                            f"⚠️ Playbook di test ancora presenti nel marketplace: {bad_rows}"
+                        )
+
+                if "marketplace_reviews" in tables:
+                    cur.execute("SELECT COUNT(*) FROM marketplace_reviews")
+                    self.stats["marketplace_reviews"] = cur.fetchone()[0]
+
+                if "marketplace_downloads" in tables:
+                    cur.execute("SELECT COUNT(*) FROM marketplace_downloads")
+                    self.stats["marketplace_downloads"] = cur.fetchone()[0]
+
+                conn.close()
+            except Exception as e:
+                self.issues["marketplace"].append(f"⚠️ Errore verifica marketplace.db: {e}")
+        else:
+            self.issues["marketplace"].append("⚠️ Database marketplace.db mancante")
+
+    def audit_dashboard_integration(self):
+        """Audit integrazione dashboard, Jinja, menu hamburger/sidebar"""
+        base = PROJECT_ROOT / "web" / "templates" / "base.html"
+        app_file = PROJECT_ROOT / "web" / "app.py"
+
+        if not base.exists():
+            self.issues["dashboard_integration"].append("❌ base.html mancante")
+            return
+
+        base_content = base.read_text(errors="ignore")
+
+        # Sidebar/menu
+        sidebar_count = base_content.count("sidebar-link")
+        if sidebar_count < 40:
+            self.issues["dashboard_integration"].append(
+                f"⚠️ Menu sidebar sembra incompleto: {sidebar_count} link trovati"
+            )
+
+        if "sidebar-toggle" not in base_content:
+            self.issues["dashboard_integration"].append("❌ Pulsante hamburger sidebar-toggle mancante in base.html")
+
+        if "toggleSidebar()" not in base_content:
+            self.issues["dashboard_integration"].append("❌ Funzione toggleSidebar() mancante in base.html")
+
+        if "/marketplace" not in base_content:
+            self.issues["dashboard_integration"].append("⚠️ Link /marketplace mancante nel menu sidebar")
+
+        if "/devsecops" not in base_content:
+            self.issues["dashboard_integration"].append("⚠️ Link /devsecops mancante nel menu sidebar")
+
+        # Blocchi Jinja aggiunti
+        if "{% block content %}" not in base_content:
+            self.issues["dashboard_integration"].append("❌ block content mancante in base.html")
+
+        if "{% block extra_styles %}" not in base_content:
+            self.issues["dashboard_integration"].append("⚠️ block extra_styles mancante in base.html")
+
+        if "{% block extra_scripts %}" not in base_content:
+            self.issues["dashboard_integration"].append("⚠️ block extra_scripts mancante in base.html")
+
+        # Title block utile ma non bloccante
+        if "{% block title %}" not in base_content:
+            self.issues["dashboard_integration"].append("⚠️ base.html usa titolo statico, block title mancante")
+
+        # Verifica route TemplateResponse
+        if app_file.exists():
+            app = app_file.read_text(errors="ignore")
+            checks = {
+                "/devsecops": 'TemplateResponse("devsecops_dashboard.html"',
+                "/marketplace": 'TemplateResponse("marketplace_dashboard.html"',
+            }
+            for route, marker in checks.items():
+                if marker not in app:
+                    self.issues["dashboard_integration"].append(
+                        f"⚠️ Route {route} non sembra renderizzare tramite TemplateResponse"
+                    )
+
     def generate_report(self):
         """Genera report finale"""
         total_issues = sum(len(issues) for issues in self.issues.values())
@@ -459,6 +777,10 @@ class FullAuditor:
                 ('systemd', '⚙️ SYSTEMD ISSUES'),
                 ('state_files', '📄 STATE FILE ISSUES'),
                 ('performance', '⚡ PERFORMANCE ISSUES'),
+                ('zero_trust', '🔐 ZERO TRUST ISSUES'),
+                ('devsecops', '🔒 DEVSECOPS ISSUES'),
+                ('marketplace', '🏪 MARKETPLACE ISSUES'),
+                ('dashboard_integration', '🧭 DASHBOARD/MENU INTEGRATION ISSUES'),
                 ('structure', '🏗️ STRUCTURE ISSUES'),
             ]
             
@@ -467,6 +789,14 @@ class FullAuditor:
                 symbol = '✓' if count == 0 else '!'
                 f.write(f"  [{symbol}] {label}: {count}\n")
             
+            f.write("\n=== FASE 28-30 SUMMARY ===\n")
+            f.write(f"  Zero Trust modules: {self.stats.get('zero_trust_modules', 0)}\n")
+            f.write(f"  DevSecOps score: {self.stats.get('devsecops_score', 0)}/100\n")
+            f.write(f"  DevSecOps issues: {self.stats.get('devsecops_issues', 0)}\n")
+            f.write(f"  Marketplace playbooks: {self.stats.get('marketplace_playbooks', 0)}\n")
+            f.write(f"  Marketplace reviews: {self.stats.get('marketplace_reviews', 0)}\n")
+            f.write(f"  Marketplace downloads: {self.stats.get('marketplace_downloads', 0)}\n")
+
             f.write(f"\n[!] TOTAL ISSUES: {total_issues}\n")
             f.write("=" * 70 + "\n\n")
             

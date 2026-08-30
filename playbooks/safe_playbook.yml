@@ -1,9 +1,0 @@
-
-name: Safe Playbook
-description: Playbook sicuro
-trigger:
-  type: alert
-  severity: HIGH
-actions:
-  - name: Block IP
-    type: ban_ip

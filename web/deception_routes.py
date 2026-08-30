@@ -11,6 +11,7 @@ import json
 import os
 import sqlite3
 import logging
+import datetime
 
 from modules.canary_tokens import get_canary_engine
 
@@ -852,6 +853,7 @@ async def canary_trap(token_type: str, token_id: str, request: Request):
     ban_duration = policy.get("ban_duration", "24h")
     telegram_alert = policy.get("telegram_alert", True)
     playbook = policy.get("playbook", "medium.yml")
+    mitre_technique = policy.get("mitre_technique", None)  # FIX: definizione variabile
     
     logger.info(f"Response policy: severity={severity}, auto_ban={auto_ban}, playbook={playbook}")
 
@@ -2257,7 +2259,7 @@ async def add_honeyport_rule(request: Request):
         # Trigger restart listener
         cmd_file = '/opt/nanobot/data/listener_commands.json'
         with open(cmd_file, 'w') as f:
-            json.dump({'action': 'restart', 'timestamp': str(pd.Timestamp.now())}, f)
+            json.dump({'action': 'restart', 'timestamp': str(datetime.now())}, f)
         
         return {
             'success': True,
@@ -2300,7 +2302,7 @@ async def delete_honeyport_rule(port: int):
         # Trigger restart listener
         cmd_file = '/opt/nanobot/data/listener_commands.json'
         with open(cmd_file, 'w') as f:
-            json.dump({'action': 'restart', 'timestamp': str(pd.Timestamp.now())}, f)
+            json.dump({'action': 'restart', 'timestamp': str(datetime.now())}, f)
         
         return {
             'success': True,
@@ -2342,7 +2344,7 @@ async def update_honeyport_rule(port: int, request: Request):
         # Trigger restart listener
         cmd_file = '/opt/nanobot/data/listener_commands.json'
         with open(cmd_file, 'w') as f:
-            json.dump({'action': 'restart', 'timestamp': str(pd.Timestamp.now())}, f)
+            json.dump({'action': 'restart', 'timestamp': str(datetime.now())}, f)
         
         return {
             'success': True,

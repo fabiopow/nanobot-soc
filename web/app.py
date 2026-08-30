@@ -93,7 +93,7 @@ import requests
 from fastapi import Request, FastAPI, Depends
 from fastapi.templating import Jinja2Templates
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import JSONResponse, HTMLResponse
+from fastapi.responses import JSONResponse, HTMLResponse, StreamingResponse
 
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from fastapi import HTTPException, status
@@ -4682,13 +4682,6 @@ async def download_report_pdf(filename: str):
         filename=pdf_filename
     )
 
-
-    return StreamingResponse(
-        zip_buffer,
-        media_type="application/zip",
-        headers={"Content-Disposition": "attachment; filename=nanobot_reports.zip"}
-    )
-
 @app.api_route("/reports/{filename}", methods=["GET", "HEAD", "OPTIONS"])
 async def report_detail(request: Request, filename: str):
     """Mostra il report dentro il template con il bottone Chiudi."""
@@ -5378,7 +5371,7 @@ async def download_marketplace_playbook(playbook_id: str, request: Request):
         return JSONResponse(content={"error": str(e)}, status_code=500)
 
 
-@app.post("/api/marketplaybooks/install/{playbook_id}")
+@app.post("/api/marketplace/install/{playbook_id}")
 async def install_marketplace_playbook(playbook_id: str, request: Request):
     """Installa playbook (tracking + attivazione)"""
     from modules.marketplace_engine import get_marketplace_engine

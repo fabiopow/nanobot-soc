@@ -23,6 +23,23 @@ import string
 import base64
 from datetime import datetime, timedelta
 from typing import Optional, Dict, List, Tuple
+
+
+# Cryptography library (opzionale - per SSH keypairs)
+try:
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import rsa, ed25519
+    from cryptography.hazmat.backends import default_backend
+    CRYPTO_AVAILABLE = True
+except ImportError:
+    CRYPTO_AVAILABLE = False
+
+# PyJWT library (opzionale - per JWT tokens)
+try:
+    import jwt
+    JWT_AVAILABLE = True
+except ImportError:
+    JWT_AVAILABLE = False
 # ============================================================
 # RESPONSE POLICY CONFIGURATION (FASE 3)
 # ============================================================
