@@ -5294,6 +5294,161 @@ async def get_stix_export_stats():
         return JSONResponse(content={"error": str(e)}, status_code=500)
 
 
+
+
+# ═══════════════════════════════════════════════════════════════
+# FASE 27 Step 2: TAXII 2.1 Server API
+# ═══════════════════════════════════════════════════════════════
+
+def _validate_taxii_auth(request: Request) -> bool:
+    """Valida autenticazione TAXII (API key)"""
+    from modules.taxii_server import get_taxii_server
+    server = get_taxii_server()
+    
+    # Check header
+    api_key = request.headers.get("X-API-Key")
+    if api_key and server.validate_api_key(api_key):
+        return True
+    
+    # Check query param
+    api_key = request.query_params.get("api_key")
+    if api_key and server.validate_api_key(api_key):
+        return True
+    
+    return False
+
+
+@app.get("/taxii2/")
+async def taxii_discovery(request: Request):
+    """TAXII 2.1 Discovery endpoint"""
+    from modules.taxii_server import get_taxii_server
+    from fastapi.responses import JSONResponse
+    
+    if not _validate_taxii_auth(request):
+        return JSONResponse(
+            status_code=401,
+            content={"title": "Unauthorized", "description": "Invalid or missing API key"}
+        )
+    
+    try:
+        server = get_taxii_server()
+        discovery = server.get_discovery()
+        return JSONResponse(
+            content=discovery,
+            media_type="application/taxii+json;version=2.1"
+        )
+    except Exception as e:
+        return JSONResponse(status_code=500, content={"error": str(e)})
+
+
+@app.get("/taxii2/api-root")
+async def taxii_api_root(request: Request):
+    """TAXII 2.1 API Root info"""
+    from modules.taxii_server import get_taxii_server
+    from fastapi.responses import JSONResponse
+    
+    if not _validate_taxii_auth(request):
+        return JSONResponse(
+            status_code=401,
+            content={"title": "Unauthorized", "description": "Invalid or missing API key"}
+        )
+    
+    try:
+        server = get_taxii_server()
+        api_root = server.get_api_root()
+        return JSONResponse(
+            content=api_root,
+            media_type="application/taxii+json;version=2.1"
+        )
+    except Exception as e:
+        return JSONResponse(status_code=500, content={"error": str(e)})
+
+
+@app.get("/taxii2/collections/")
+async def taxii_list_collections(request: Request):
+    """TAXII 2.1 List Collections"""
+    from modules.taxii_server import get_taxii_server
+    from fastapi.responses import JSONResponse
+    
+    if not _validate_taxii_auth(request):
+        return JSONResponse(
+            status_code=401,
+            content={"title": "Unauthorized", "description": "Invalid or missing API key"}
+        )
+    
+    try:
+        server = get_taxii_server()
+        collections = server.get_collections()
+        return JSONResponse(
+            content=collections,
+            media_type="application/taxii+json;version=2.1"
+        )
+    except Exception as e:
+        return JSONResponse(status_code=500, content={"error": str(e)})
+
+
+@app.get("/taxii2/collections/{collection_id}/")
+async def taxii_get_collection(collection_id: str, request: Request):
+    """TAXII 2.1 Get Collection info"""
+    from modules.taxii_server import get_taxii_server
+    from fastapi.responses import JSONResponse
+    
+    if not _validate_taxii_auth(request):
+        return JSONResponse(
+            status_code=401,
+            content={"title": "Unauthorized", "description": "Invalid or missing API key"}
+        )
+    
+    try:
+        server = get_taxii_server()
+        collection = server.get_collection(collection_id)
+        
+        if not collection:
+            return JSONResponse(
+                status_code=404,
+                content={"title": "Not Found", "description": f"Collection {collection_id} not found"}
+            )
+        
+        return JSONResponse(
+            content=collection,
+            media_type="application/taxii+json;version=2.1"
+        )
+    except Exception as e:
+        return JSONResponse(status_code=500, content={"error": str(e)})
+
+
+@app.get("/taxii2/collections/{collection_id}/objects")
+async def taxii_get_objects(collection_id: str, request: Request,
+                           limit: int = 1000,
+                           min_confidence: float = 0.5):
+    """TAXII 2.1 Get Objects from Collection"""
+    from modules.taxii_server import get_taxii_server
+    from fastapi.responses import JSONResponse
+    
+    if not _validate_taxii_auth(request):
+        return JSONResponse(
+            status_code=401,
+            content={"title": "Unauthorized", "description": "Invalid or missing API key"}
+        )
+    
+    try:
+        server = get_taxii_server()
+        bundle = server.get_objects(collection_id, limit=limit, min_confidence=min_confidence)
+        
+        if not bundle:
+            return JSONResponse(
+                status_code=404,
+                content={"title": "Not Found", "description": f"Collection {collection_id} not found"}
+            )
+        
+        return JSONResponse(
+            content=bundle,
+            media_type="application/taxii+json;version=2.1"
+        )
+    except Exception as e:
+        return JSONResponse(status_code=500, content={"error": str(e)})
+
+
 if __name__ == "__main__":
     import uvicorn
     uvicorn.run(app, host="0.0.0.0", port=8000)
