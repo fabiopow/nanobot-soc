@@ -713,6 +713,323 @@ class ComplianceEngine:
         }
 
 
+
+
+    # ═══════════════════════════════════════════════════════════════
+    # FASE 26 Step 4: Policy Enforcement
+    # ═══════════════════════════════════════════════════════════════
+    
+    def init_default_policies(self) -> int:
+        """Inizializza policy di default"""
+        conn = sqlite3.connect(self.db_path)
+        cursor = conn.cursor()
+        
+        default_policies = [
+            {
+                'name': 'max_block_ip_per_hour',
+                'description': 'Max 5 azioni block_ip per ora',
+                'rule_type': 'action_threshold',
+                'threshold': 5,
+                'time_window_hours': 1,
+                'severity': 'MEDIUM'
+            },
+            {
+                'name': 'max_failed_actions',
+                'description': 'Max 3 azioni FAILED consecutive',
+                'rule_type': 'consecutive_failures',
+                'threshold': 3,
+                'time_window_hours': 1,
+                'severity': 'HIGH'
+            },
+            {
+                'name': 'manual_override_limit',
+                'description': 'Max 10 override manuali (MANUAL trigger) per ora',
+                'rule_type': 'trigger_threshold',
+                'threshold': 10,
+                'time_window_hours': 1,
+                'severity': 'LOW'
+            },
+            {
+                'name': 'critical_action_success_rate',
+                'description': 'Success rate >= 80% per azioni critiche (block_ip, isolate)',
+                'rule_type': 'success_rate',
+                'threshold': 80,
+                'time_window_hours': 24,
+                'severity': 'CRITICAL'
+            }
+        ]
+        
+        count = 0
+        for policy in default_policies:
+            cursor.execute("""
+                SELECT id FROM policy_rules WHERE name = ?
+            """, (policy['name'],))
+            
+            if not cursor.fetchone():
+                cursor.execute("""
+                    INSERT INTO policy_rules 
+                    (name, description, rule_type, threshold, time_window_hours, severity)
+                    VALUES (?, ?, ?, ?, ?, ?)
+                """, (
+                    policy['name'],
+                    policy['description'],
+                    policy['rule_type'],
+                    policy['threshold'],
+                    policy['time_window_hours'],
+                    policy['severity']
+                ))
+                count += 1
+        
+        conn.commit()
+        conn.close()
+        logger.info(f"[COMPLIANCE] Inizializzate {count} policy di default")
+        return count
+    
+    def check_policy_violations(self, hours: int = 24) -> List[Dict]:
+        """
+        Controlla violazioni policy analizzando eventi audit recenti.
+        
+        Returns:
+            lista violazioni rilevate
+        """
+        conn = sqlite3.connect(self.db_path)
+        cursor = conn.cursor()
+        
+        # Recupera policy attive
+        cursor.execute("""
+            SELECT id, name, description, rule_type, threshold, time_window_hours, severity
+            FROM policy_rules
+            WHERE enabled = 1
+        """)
+        
+        policies = cursor.fetchall()
+        violations = []
+        
+        for policy in policies:
+            policy_id, name, description, rule_type, threshold, time_window, severity = policy
+            
+            # Analizza in base al tipo di regola
+            violation = self._check_single_policy(
+                policy_id, name, description, rule_type, 
+                threshold, time_window, severity, hours
+            )
+            
+            if violation:
+                violations.append(violation)
+                
+                # Salva violazione in DB
+                cursor.execute("""
+                    INSERT INTO policy_violations 
+                    (policy_id, timestamp, severity, description, context, status)
+                    VALUES (?, ?, ?, ?, ?, 'OPEN')
+                """, (
+                    policy_id,
+                    datetime.now().isoformat(),
+                    severity,
+                    violation['description'],
+                    json.dumps(violation['context'])
+                ))
+        
+        conn.commit()
+        conn.close()
+        
+        logger.info(f"[COMPLIANCE] Rilevate {len(violations)} violazioni policy")
+        return violations
+    
+    def _check_single_policy(self, policy_id: int, name: str, description: str,
+                            rule_type: str, threshold: int, time_window: int,
+                            severity: str, hours: int) -> Optional[Dict]:
+        """Controlla una singola policy"""
+        conn = sqlite3.connect(self.db_path)
+        cursor = conn.cursor()
+        
+        cutoff = (datetime.now() - timedelta(hours=time_window)).isoformat()
+        
+        violation = None
+        
+        if rule_type == 'action_threshold':
+            # Max azioni per tipo in time window
+            cursor.execute("""
+                SELECT action, COUNT(*) as count FROM audit_events
+                WHERE timestamp >= ?
+                GROUP BY action
+                HAVING count > ?
+            """, (cutoff, threshold))
+            
+            for row in cursor.fetchall():
+                action, count = row
+                violation = {
+                    'description': f"Policy '{name}' violata: {count} azioni '{action}' nelle ultime {time_window}h (max: {threshold})",
+                    'context': {
+                        'action': action,
+                        'count': count,
+                        'threshold': threshold,
+                        'time_window': time_window
+                    }
+                }
+                break  # Prima violazione trovata
+        
+        elif rule_type == 'consecutive_failures':
+            # Max azioni FAILED consecutive
+            cursor.execute("""
+                SELECT status FROM audit_events
+                WHERE timestamp >= ?
+                ORDER BY timestamp DESC
+                LIMIT 100
+            """, (cutoff,))
+            
+            statuses = [row[0] for row in cursor.fetchall()]
+            consecutive_fails = 0
+            max_consecutive = 0
+            
+            for status in statuses:
+                if status == 'FAILED':
+                    consecutive_fails += 1
+                    max_consecutive = max(max_consecutive, consecutive_fails)
+                else:
+                    consecutive_fails = 0
+            
+            if max_consecutive >= threshold:
+                violation = {
+                    'description': f"Policy '{name}' violata: {max_consecutive} azioni FAILED consecutive (max: {threshold})",
+                    'context': {
+                        'consecutive_failures': max_consecutive,
+                        'threshold': threshold
+                    }
+                }
+        
+        elif rule_type == 'trigger_threshold':
+            # Max trigger per tipo (MANUAL/AUTO)
+            cursor.execute("""
+                SELECT triggered_by, COUNT(*) as count FROM audit_events
+                WHERE timestamp >= ? AND triggered_by != ''
+                GROUP BY triggered_by
+                HAVING count > ?
+            """, (cutoff, threshold))
+            
+            for row in cursor.fetchall():
+                trigger, count = row
+                violation = {
+                    'description': f"Policy '{name}' violata: {count} eventi trigger '{trigger}' nelle ultime {time_window}h (max: {threshold})",
+                    'context': {
+                        'trigger': trigger,
+                        'count': count,
+                        'threshold': threshold,
+                        'time_window': time_window
+                    }
+                }
+                break
+        
+        elif rule_type == 'success_rate':
+            # Success rate per azioni specifiche
+            cursor.execute("""
+                SELECT 
+                    COUNT(*) as total,
+                    SUM(CASE WHEN status = 'SUCCESS' THEN 1 ELSE 0 END) as success
+                FROM audit_events
+                WHERE timestamp >= ? AND action IN ('block_ip', 'isolate', 'escalate')
+            """, (cutoff,))
+            
+            row = cursor.fetchone()
+            total, success = row
+            
+            if total >= 5:  # Minimo 5 eventi per calcolo significativo
+                success_rate = (success / total * 100) if total > 0 else 0
+                if success_rate < threshold:
+                    violation = {
+                        'description': f"Policy '{name}' violata: success rate {success_rate:.1f}% per azioni critiche (min: {threshold}%)",
+                        'context': {
+                            'success_rate': round(success_rate, 1),
+                            'total': total,
+                            'success': success,
+                            'threshold': threshold
+                        }
+                    }
+        
+        conn.close()
+        return violation
+    
+    def get_policy_violations(self, status: str = 'OPEN', limit: int = 50) -> List[Dict]:
+        """Recupera violazioni policy"""
+        conn = sqlite3.connect(self.db_path)
+        cursor = conn.cursor()
+        
+        cursor.execute("""
+            SELECT v.id, v.timestamp, v.severity, v.description, v.context, v.status,
+                   r.name as policy_name, r.description as policy_description
+            FROM policy_violations v
+            LEFT JOIN policy_rules r ON v.policy_id = r.id
+            WHERE v.status = ?
+            ORDER BY v.timestamp DESC
+            LIMIT ?
+        """, (status, limit))
+        
+        violations = []
+        for row in cursor.fetchall():
+            violations.append({
+                'id': row[0],
+                'timestamp': row[1],
+                'severity': row[2],
+                'description': row[3],
+                'context': json.loads(row[4]) if row[4] else {},
+                'status': row[5],
+                'policy_name': row[6] or 'Unknown',
+                'policy_description': row[7] or 'N/A'
+            })
+        
+        conn.close()
+        return violations
+    
+    def resolve_violation(self, violation_id: int, resolution_notes: str = '') -> bool:
+        """Risolvi una violazione policy"""
+        conn = sqlite3.connect(self.db_path)
+        cursor = conn.cursor()
+        
+        cursor.execute("""
+            UPDATE policy_violations
+            SET status = 'RESOLVED', notes = ?
+            WHERE id = ?
+        """, (resolution_notes, violation_id))
+        
+        updated = cursor.rowcount > 0
+        conn.commit()
+        conn.close()
+        
+        if updated:
+            logger.info(f"[COMPLIANCE] Violazione {violation_id} risolta")
+        
+        return updated
+    
+    def send_violation_alert(self, violation: Dict) -> bool:
+        """Invia alert Telegram per violazioni CRITICAL"""
+        if violation['severity'] != 'CRITICAL':
+            return False
+        
+        try:
+            import subprocess
+            
+            message = (
+                f"🚨 VIOLAZIONE POLICY CRITICAL\n\n"
+                f"Policy: {violation['policy_name']}\n"
+                f"Descrizione: {violation['description']}\n"
+                f"Timestamp: {violation['timestamp']}\n"
+                f"Severity: {violation['severity']}"
+            )
+            
+            # Usa nanobot telegram notifier se disponibile
+            subprocess.run([
+                'python3', '-c',
+                f"from modules.telegram_notifier import send_telegram; send_telegram('{message}')"
+            ], timeout=10, capture_output=True)
+            
+            logger.info(f"[COMPLIANCE] Alert Telegram inviato per violazione CRITICAL")
+            return True
+            
+        except Exception as e:
+            logger.error(f"[COMPLIANCE] Errore invio alert Telegram: {e}")
+            return False
+
+
 # Singleton
 _compliance_engine = None
 

@@ -5141,6 +5141,76 @@ async def get_audit_events_api(hours: int = 24, action: Optional[str] = None,
         return JSONResponse(content={"error": str(e)}, status_code=500)
 
 
+
+
+# ═══════════════════════════════════════════════════════════════
+# FASE 26 Step 4: Policy Enforcement API
+# ═══════════════════════════════════════════════════════════════
+
+@app.post("/api/compliance/policy/check")
+async def check_policy_violations_api():
+    """Esegue check violazioni policy"""
+    from modules.compliance_engine import get_compliance_engine
+    
+    try:
+        engine = get_compliance_engine()
+        violations = engine.check_policy_violations(hours=24)
+        
+        return JSONResponse(content={
+            "status": "success",
+            "violations_found": len(violations),
+            "violations": violations
+        })
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        return JSONResponse(content={"error": str(e)}, status_code=500)
+
+
+@app.get("/api/compliance/policy/violations")
+async def get_policy_violations_api(status: str = 'OPEN', limit: int = 50):
+    """Ritorna violazioni policy"""
+    from modules.compliance_engine import get_compliance_engine
+    
+    try:
+        engine = get_compliance_engine()
+        violations = engine.get_policy_violations(status=status, limit=limit)
+        
+        return JSONResponse(content={
+            "violations": violations,
+            "total": len(violations),
+            "status": status
+        })
+    except Exception as e:
+        return JSONResponse(content={"error": str(e)}, status_code=500)
+
+
+@app.post("/api/compliance/policy/violations/{violation_id}/resolve")
+async def resolve_violation_api(violation_id: int, request: Request):
+    """Risolve una violazione policy"""
+    from modules.compliance_engine import get_compliance_engine
+    
+    try:
+        body = await request.json()
+        notes = body.get('notes', '')
+        
+        engine = get_compliance_engine()
+        resolved = engine.resolve_violation(violation_id, notes)
+        
+        if resolved:
+            return JSONResponse(content={
+                "status": "success",
+                "message": f"Violazione {violation_id} risolta"
+            })
+        else:
+            return JSONResponse(content={
+                "status": "error",
+                "message": "Violazione non trovata"
+            }, status_code=404)
+    except Exception as e:
+        return JSONResponse(content={"error": str(e)}, status_code=500)
+
+
 if __name__ == "__main__":
     import uvicorn
     uvicorn.run(app, host="0.0.0.0", port=8000)

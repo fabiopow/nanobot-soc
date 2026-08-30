@@ -115,24 +115,42 @@
 
         <!-- Violazioni Aperte -->
         <div style="background: #161b22; border: 1px solid #30363d; border-radius: 12px; padding: 25px;">
-            <h2 style="margin: 0 0 20px 0; color: #f85149; font-size: 1.3rem;">🚨 Violazioni Aperte</h2>
-            <div style="text-align: center; padding: 40px 20px;">
-                <div style="font-size: 3rem; margin-bottom: 10px;">{{ summary.open_violations }}</div>
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+                <h2 style="margin: 0; color: #f85149; font-size: 1.3rem;">🚨 Violazioni Aperte</h2>
+                <button onclick="checkViolations()" style="padding: 8px 16px; background: #da3633; color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: bold;">
+                    🔍 Check Violazioni
+                </button>
+            </div>
+            
+            <div style="text-align: center; padding: 30px 20px; background: #0d1117; border-radius: 8px; margin-bottom: 20px;">
+                <div style="font-size: 3rem; margin-bottom: 10px; color: {% if summary.open_violations > 0 %}#f85149{% else %}#3fb950{% endif %};">
+                    {{ summary.open_violations }}
+                </div>
                 <div style="color: #8b949e;">violazioni policy aperte</div>
             </div>
-            {% if violations %}
-            <div style="margin-top: 20px;">
-                {% for v in violations[:5] %}
-                <div style="padding: 12px; background: #0d1117; border-radius: 6px; margin-bottom: 10px; border-left: 4px solid #f85149;">
-                    <div style="color: #f85149; font-weight: bold;">{{ v.severity }}</div>
-                    <div style="color: #c9d1d9; font-size: 0.9em; margin-top: 5px;">{{ v.description }}</div>
-                    <div style="color: #8b949e; font-size: 0.8em; margin-top: 5px;">{{ v.timestamp }}</div>
-                </div>
-                {% endfor %}
+            
+            <div id="violations-list" style="max-height: 400px; overflow-y: auto;">
+                {% if violations %}
+                    {% for v in violations %}
+                    <div style="padding: 12px; background: #0d1117; border-radius: 6px; margin-bottom: 10px; border-left: 4px solid {% if v.severity == 'CRITICAL' %}#f85149{% elif v.severity == 'HIGH' %}#d29922{% else %}#58a6ff{% endif %};" id="violation-{{ v.id }}">
+                        <div style="display: flex; justify-content: space-between; align-items: center;">
+                            <div style="flex: 1;">
+                                <div style="color: {% if v.severity == 'CRITICAL' %}#f85149{% elif v.severity == 'HIGH' %}#d29922{% else %}#58a6ff{% endif %}; font-weight: bold; font-size: 0.9em;">
+                                    {{ v.severity }} | {{ v.policy_name }}
+                                </div>
+                                <div style="color: #c9d1d9; font-size: 0.9em; margin-top: 5px;">{{ v.description }}</div>
+                                <div style="color: #8b949e; font-size: 0.8em; margin-top: 5px;">{{ v.timestamp }}</div>
+                            </div>
+                            <button onclick="resolveViolation({{ v.id }})" style="padding: 6px 12px; background: #238636; color: white; border: none; border-radius: 4px; cursor: pointer; font-size: 0.85em; margin-left: 10px;">
+                                ✅ Risolvi
+                            </button>
+                        </div>
+                    </div>
+                    {% endfor %}
+                {% else %}
+                    <p style="color: #3fb950; text-align: center; padding: 20px;">✅ Nessuna violazione aperta</p>
+                {% endif %}
             </div>
-            {% else %}
-            <p style="color: #3fb950; text-align: center; margin-top: 20px;">✅ Nessuna violazione aperta</p>
-            {% endif %}
         </div>
     </div>
 
@@ -252,5 +270,50 @@
             plugins: { legend: { position: 'bottom', labels: { color: '#c9d1d9' } } }
         }
     });
+
+    async function checkViolations() {
+        alert('🔍 Check violazioni policy in corso...');
+        
+        try {
+            const response = await fetch('/api/compliance/policy/check', { method: 'POST' });
+            const data = await response.json();
+            
+            if (data.status === 'success') {
+                alert(`✅ Check completato: ${data.violations_found} violazioni trovate`);
+                location.reload();
+            } else {
+                alert('❌ Errore durante il check');
+            }
+        } catch (error) {
+            alert('❌ Errore: ' + error);
+        }
+    }
+
+    async function resolveViolation(violationId) {
+        const notes = prompt('Note per la risoluzione (opzionale):');
+        
+        try {
+            const response = await fetch(`/api/compliance/policy/violations/${violationId}/resolve`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ notes: notes || '' })
+            });
+            
+            const data = await response.json();
+            
+            if (data.status === 'success') {
+                // Rimuovi elemento dalla UI
+                const element = document.getElementById('violation-' + violationId);
+                if (element) element.remove();
+                
+                alert('✅ Violazione risolta');
+            } else {
+                alert('❌ Errore: ' + data.message);
+            }
+        } catch (error) {
+            alert('❌ Errore: ' + error);
+        }
+    }
+
 </script>
 {% endblock %}
