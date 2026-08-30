@@ -311,6 +311,127 @@ class STIXExportEngine:
         }
 
 
+
+
+    # ═══════════════════════════════════════════════════════════════
+    # FASE 27 Step 5: STIX Import
+    # ═══════════════════════════════════════════════════════════════
+    
+    def import_stix_bundle(self, bundle_json: Dict, source: str = "stix_import") -> Dict[str, Any]:
+        """
+        Importa STIX Bundle nel database IOC locale.
+        
+        Args:
+            bundle_json: STIX Bundle dict
+            source: nome source per tracciamento
+        
+        Returns:
+            dict con statistiche import
+        """
+        from modules.ti_feed_aggregator import _get_conn, _upsert_ioc
+        
+        if bundle_json.get("type") != "bundle":
+            return {"error": "Invalid STIX bundle", "imported": 0}
+        
+        objects = bundle_json.get("objects", [])
+        
+        conn = _get_conn()
+        imported = 0
+        errors = 0
+        
+        try:
+            for obj in objects:
+                if obj.get("type") != "indicator":
+                    continue
+                
+                try:
+                    # Estrai pattern STIX
+                    pattern = obj.get("pattern", "")
+                    pattern_type = obj.get("pattern_type", "stix")
+                    
+                    if pattern_type != "stix":
+                        errors += 1
+                        continue
+                    
+                    # Parsa pattern STIX per estrarre valore e tipo
+                    ioc_value, ioc_type = self._parse_stix_pattern(pattern)
+                    
+                    if not ioc_value or not ioc_type:
+                        errors += 1
+                        continue
+                    
+                    # Confidence (0-100 in STIX, converti a 0.0-1.0)
+                    confidence = obj.get("confidence", 50) / 100.0
+                    
+                    # Tags da labels
+                    tags = obj.get("labels", [])
+                    
+                    # Threat type da external references
+                    threat_type = ""
+                    for ref in obj.get("external_references", []):
+                        if ref.get("source_name") != source:
+                            threat_type = ref.get("description", "")
+                            break
+                    
+                    # Upsert IOC
+                    if _upsert_ioc(conn, ioc_value, ioc_type, source, confidence,
+                                  tags[:5], threat_type):
+                        imported += 1
+                
+                except Exception as e:
+                    logger.error(f"[STIX_IMPORT] Errore parsing indicator: {e}")
+                    errors += 1
+            
+            conn.commit()
+            logger.info(f"[STIX_IMPORT] Importato {imported} IOC, {errors} errori")
+            
+            return {
+                "status": "success",
+                "imported": imported,
+                "errors": errors,
+                "source": source
+            }
+        
+        except Exception as e:
+            logger.error(f"[STIX_IMPORT] Errore generale: {e}")
+            return {"error": str(e), "imported": imported, "errors": errors}
+        finally:
+            conn.close()
+    
+    def _parse_stix_pattern(self, pattern: str) -> tuple:
+        """Parsa pattern STIX per estrarre valore e tipo IOC"""
+        # Pattern STIX esempi:
+        # [ipv4-addr:value = '8.8.8.8']
+        # [domain-name:value = 'example.com']
+        # [url:value = 'http://...']
+        # [file:hashes.'SHA-256' = 'abc123...']
+        
+        pattern_lower = pattern.lower()
+        
+        # Estrai valore tra apici
+        import re
+        value_match = re.search(r"'([^']+)'", pattern)
+        if not value_match:
+            return None, None
+        
+        value = value_match.group(1)
+        
+        # Determina tipo
+        if "ipv4-addr" in pattern_lower or "ipv6-addr" in pattern_lower:
+            return value, "ip"
+        elif "domain-name" in pattern_lower:
+            return value, "domain"
+        elif "url:value" in pattern_lower:
+            return value, "url"
+        elif "sha-256" in pattern_lower:
+            return value, "hash_sha256"
+        elif "sha-1" in pattern_lower:
+            return value, "hash_sha1"
+        elif "md5" in pattern_lower:
+            return value, "hash_md5"
+        
+        return None, None
+
 # Singleton
 _stix_export = None
 

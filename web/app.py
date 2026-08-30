@@ -5552,6 +5552,97 @@ async def ti_sharing_dashboard(request: Request):
     })
 
 
+
+
+# ═══════════════════════════════════════════════════════════════
+# FASE 27 Step 5: STIX Import + Quality API
+# ═══════════════════════════════════════════════════════════════
+
+@app.post("/api/ti/stix/import")
+async def import_stix_bundle_api(request: Request, source: str = "stix_import"):
+    """Importa STIX Bundle da JSON"""
+    from modules.stix_export import get_stix_export
+    
+    try:
+        bundle_json = await request.json()
+        engine = get_stix_export()
+        result = engine.import_stix_bundle(bundle_json, source=source)
+        return JSONResponse(content=result)
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        return JSONResponse(content={"error": str(e)}, status_code=500)
+
+
+@app.get("/api/ti/feeds/quality")
+async def get_feed_quality():
+    """Ritorna quality score per tutti i feed"""
+    from modules.ti_feed_aggregator import get_feed_status
+    import sqlite3
+    
+    feed_status_list = get_feed_status()
+    quality_scores = []
+    
+    for feed in feed_status_list:
+        source = feed.get('source', '')
+        
+        conn = sqlite3.connect('/opt/nanobot/data/ti_feeds.db')
+        cursor = conn.cursor()
+        
+        # Conta IOC
+        cursor.execute("SELECT COUNT(*) FROM ioc WHERE source = ?", (source,))
+        count = cursor.fetchone()[0]
+        
+        # Avg confidence
+        cursor.execute("SELECT AVG(confidence) FROM ioc WHERE source = ?", (source,))
+        avg_conf = cursor.fetchone()[0] or 0
+        
+        # Freshness (ore dall'ultimo update)
+        cursor.execute("SELECT MAX(last_seen) FROM ioc WHERE source = ?", (source,))
+        last_seen = cursor.fetchone()[0]
+        
+        freshness_hours = 999
+        if last_seen:
+            try:
+                from datetime import datetime, timezone
+                last_dt = datetime.fromisoformat(last_seen)
+                freshness_hours = (datetime.now(timezone.utc) - last_dt).total_seconds() / 3600
+            except Exception:
+                pass
+        
+        conn.close()
+        
+        # Calcola quality score (0-100)
+        # Volume: 30% (max 10k IOC = 30 punti)
+        # Confidence: 40% (avg confidence * 40)
+        # Freshness: 30% (<=24h = 30 punti, <=168h = 15 punti, >168h = 0)
+        volume_score = min(30, (count / 10000) * 30)
+        confidence_score = avg_conf * 40
+        freshness_score = 30 if freshness_hours <= 24 else (15 if freshness_hours <= 168 else 0)
+        
+        total_score = round(volume_score + confidence_score + freshness_score, 1)
+        
+        quality_scores.append({
+            'source': source,
+            'score': total_score,
+            'volume_score': round(volume_score, 1),
+            'confidence_score': round(confidence_score, 1),
+            'freshness_score': freshness_score,
+            'ioc_count': count,
+            'avg_confidence': round(avg_conf, 2),
+            'freshness_hours': round(freshness_hours, 1)
+        })
+    
+    # Ordina per score decrescente
+    quality_scores.sort(key=lambda x: x['score'], reverse=True)
+    
+    return JSONResponse(content={
+        'feeds': quality_scores,
+        'total_feeds': len(quality_scores),
+        'avg_score': round(sum(f['score'] for f in quality_scores) / len(quality_scores), 1) if quality_scores else 0
+    })
+
+
 if __name__ == "__main__":
     import uvicorn
     uvicorn.run(app, host="0.0.0.0", port=8000)
