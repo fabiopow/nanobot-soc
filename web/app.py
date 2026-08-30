@@ -5211,6 +5211,28 @@ async def resolve_violation_api(violation_id: int, request: Request):
         return JSONResponse(content={"error": str(e)}, status_code=500)
 
 
+
+
+@app.get("/api/compliance/export/html")
+async def export_compliance_html_api(framework: Optional[str] = None, hours: int = 24):
+    """Export report compliance HTML (stampabile come PDF)"""
+    from modules.compliance_engine import get_compliance_engine
+    from fastapi.responses import Response
+    
+    try:
+        engine = get_compliance_engine()
+        html_report = engine.export_compliance_html(framework=framework, hours=hours)
+        
+        return Response(
+            content=html_report,
+            media_type="text/html"
+        )
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        return JSONResponse(content={"error": str(e)}, status_code=500)
+
+
 if __name__ == "__main__":
     import uvicorn
     uvicorn.run(app, host="0.0.0.0", port=8000)

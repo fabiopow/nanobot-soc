@@ -1030,6 +1030,145 @@ class ComplianceEngine:
             return False
 
 
+
+    # ═══════════════════════════════════════════════════════════════
+    # FASE 26 Step 5: Export Auditor
+    # ═══════════════════════════════════════════════════════════════
+
+    def generate_audit_report(self, framework: str = None, hours: int = 24) -> Dict[str, Any]:
+        """Genera report audit completo per auditor."""
+        import hashlib
+
+        summary = self.get_compliance_summary()
+        violations = self.get_policy_violations(status='OPEN', limit=100)
+        audit_events = self.get_audit_events(hours=hours, limit=500)
+
+        controls = []
+        conn = sqlite3.connect(self.db_path)
+        cursor = conn.cursor()
+
+        if framework:
+            cursor.execute("""
+                SELECT framework, control_id, control_name, status, evidence, last_assessed
+                FROM compliance_controls WHERE framework = ?
+            """, (framework,))
+        else:
+            cursor.execute("""
+                SELECT framework, control_id, control_name, status, evidence, last_assessed
+                FROM compliance_controls
+            """)
+
+        for row in cursor.fetchall():
+            controls.append({
+                'framework': row[0], 'control_id': row[1], 'control_name': row[2],
+                'status': row[3], 'evidence': row[4], 'last_assessed': row[5]
+            })
+        conn.close()
+
+        report_data = {
+            'generated_at': datetime.now().isoformat(),
+            'framework': framework or 'ALL',
+            'time_window_hours': hours,
+            'summary': summary,
+            'controls': controls,
+            'violations': violations,
+            'audit_events_count': len(audit_events)
+        }
+
+        report_json = json.dumps(report_data, sort_keys=True)
+        integrity_hash = hashlib.sha256(report_json.encode()).hexdigest()
+
+        return {
+            'metadata': {
+                'generated_at': datetime.now().isoformat(),
+                'framework': framework or 'ALL',
+                'time_window_hours': hours,
+                'integrity_hash': integrity_hash,
+                'system': 'Nanobot Compliance & Audit',
+                'version': '1.0'
+            },
+            'summary': summary,
+            'controls': controls,
+            'violations': violations,
+            'audit_trail': {
+                'total_events': len(audit_events),
+                'events': audit_events[:50]
+            }
+        }
+
+    def export_compliance_html(self, framework: str = None, hours: int = 24) -> str:
+        """Genera report HTML per auditor (stampabile come PDF)."""
+        report = self.generate_audit_report(framework=framework, hours=hours)
+
+        css = "body{font-family:Arial,sans-serif;margin:40px;color:#333}"
+        css += "h1{color:#2c5282;border-bottom:3px solid #2c5282;padding-bottom:10px}"
+        css += "h2{color:#2c5282;margin-top:30px}"
+        css += ".metadata{background:#f7fafc;padding:15px;border-radius:8px;margin-bottom:30px}"
+        css += ".stats{display:grid;grid-template-columns:repeat(4,1fr);gap:15px;margin:20px 0}"
+        css += ".stat-card{background:#edf2f7;padding:20px;border-radius:8px;text-align:center}"
+        css += ".stat-value{font-size:2em;font-weight:bold;color:#2c5282}"
+        css += "table{width:100%;border-collapse:collapse;margin:20px 0}"
+        css += "th{background:#2c5282;color:white;padding:12px;text-align:left}"
+        css += "td{padding:10px;border-bottom:1px solid #e2e8f0}"
+        css += "tr:nth-child(even){background:#f7fafc}"
+        css += ".status-PASS{color:#38a169;font-weight:bold}"
+        css += ".status-FAIL{color:#e53e3e;font-weight:bold}"
+        css += ".status-WARNING{color:#d69e2e;font-weight:bold}"
+        css += ".footer{margin-top:40px;padding-top:20px;border-top:2px solid #e2e8f0;color:#718096;font-size:0.9em}"
+
+        html_parts = []
+        html_parts.append('<!DOCTYPE html><html lang="it"><head><meta charset="UTF-8">')
+        html_parts.append(f'<title>Compliance Report - {report["metadata"]["generated_at"]}</title>')
+        html_parts.append(f'<style>{css}</style></head><body>')
+        html_parts.append('<h1>🔐 Compliance Audit Report</h1>')
+        html_parts.append('<div class="metadata">')
+        html_parts.append(f'<strong>Generato:</strong> {report["metadata"]["generated_at"]}<br>')
+        html_parts.append(f'<strong>Framework:</strong> {report["metadata"]["framework"]}<br>')
+        html_parts.append(f'<strong>Finestra temporale:</strong> Ultime {report["metadata"]["time_window_hours"]} ore<br>')
+        html_parts.append(f'<strong>Integrity Hash (SHA256):</strong> <code style="background:#f7fafc;padding:2px 6px;border-radius:4px;">{report["metadata"]["integrity_hash"]}</code>')
+        html_parts.append('</div>')
+
+        html_parts.append('<h2>📊 Summary Compliance</h2>')
+        html_parts.append('<div class="stats">')
+        for fw, data in report['summary']['frameworks'].items():
+            html_parts.append(f'<div class="stat-card"><div class="stat-value">{data["score"]}%</div>')
+            html_parts.append(f'<div style="color:#718096;">{fw}</div>')
+            html_parts.append(f'<div style="font-size:0.85em;color:#a0aec0;">{data["pass"]}/{data["total"]} pass</div></div>')
+        html_parts.append('</div>')
+
+        html_parts.append('<h2>📋 Controlli Compliance</h2>')
+        html_parts.append('<table><thead><tr><th>Framework</th><th>Controllo</th><th>Nome</th><th>Status</th><th>Evidence</th></tr></thead><tbody>')
+        for c in report['controls']:
+            status_class = f'status-{c["status"]}'
+            evidence = c["evidence"] if c["evidence"] else "N/A"
+            html_parts.append(f'<tr><td>{c["framework"]}</td><td style="font-family:monospace;">{c["control_id"]}</td>')
+            html_parts.append(f'<td>{c["control_name"]}</td><td class="{status_class}">{c["status"]}</td>')
+            html_parts.append(f'<td style="font-size:0.9em;">{evidence}</td></tr>')
+        html_parts.append('</tbody></table>')
+
+        html_parts.append('<h2>🚨 Violazioni Aperte</h2>')
+        if report['violations']:
+            html_parts.append('<table><thead><tr><th>Timestamp</th><th>Severity</th><th>Policy</th><th>Descrizione</th></tr></thead><tbody>')
+            for v in report['violations'][:20]:
+                html_parts.append(f'<tr><td>{v["timestamp"]}</td><td style="font-weight:bold;">{v["severity"]}</td>')
+                html_parts.append(f'<td>{v["policy_name"]}</td><td style="font-size:0.9em;">{v["description"]}</td></tr>')
+            html_parts.append('</tbody></table>')
+        else:
+            html_parts.append('<p style="color:#38a169;font-weight:bold;">✅ Nessuna violazione aperta</p>')
+
+        html_parts.append(f'<div class="footer"><strong>Nanobot Compliance & Audit System</strong><br>')
+        html_parts.append(f'Report generato automaticamente - Integrity Hash: {report["metadata"]["integrity_hash"]}</div>')
+        html_parts.append('</body></html>')
+
+        return ''.join(html_parts)
+
+    def verify_report_integrity(self, report_json: str, expected_hash: str) -> bool:
+        """Verifica integrità report con hash SHA256."""
+        import hashlib
+        actual_hash = hashlib.sha256(report_json.encode()).hexdigest()
+        return actual_hash == expected_hash
+
+
 # Singleton
 _compliance_engine = None
 
