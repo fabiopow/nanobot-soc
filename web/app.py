@@ -5449,6 +5449,109 @@ async def taxii_get_objects(collection_id: str, request: Request,
         return JSONResponse(status_code=500, content={"error": str(e)})
 
 
+
+
+# ═══════════════════════════════════════════════════════════════
+# FASE 27 Step 4: TI Sharing Dashboard
+# ═══════════════════════════════════════════════════════════════
+
+@app.get("/ti-sharing")
+async def ti_sharing_dashboard(request: Request):
+    """Dashboard Threat Intelligence Sharing"""
+    from modules.ti_feed_aggregator import get_stats, get_feed_status
+    from modules.taxii_server import get_taxii_server
+    from modules.intel_misp import get_misp_client
+    import sqlite3
+    
+    # Stats generali
+    stats = get_stats()
+    feed_status_list = get_feed_status()
+    
+    # Costruisci feed_stats per template
+    feed_stats = []
+    for feed in feed_status_list:
+        source = feed.get('source', '')
+        
+        # Conta IOC per source
+        conn = sqlite3.connect('/opt/nanobot/data/ti_feeds.db')
+        cursor = conn.cursor()
+        
+        cursor.execute("SELECT COUNT(*) FROM ioc WHERE source = ?", (source,))
+        count = cursor.fetchone()[0]
+        
+        cursor.execute("SELECT AVG(confidence) FROM ioc WHERE source = ?", (source,))
+        avg_conf = cursor.fetchone()[0] or 0
+        
+        cursor.execute("SELECT COUNT(DISTINCT ioc_type) FROM ioc WHERE source = ?", (source,))
+        types_count = cursor.fetchone()[0]
+        
+        conn.close()
+        
+        feed_stats.append({
+            'name': source.upper(),
+            'status': feed.get('status', 'error'),
+            'count': count,
+            'avg_confidence': round(avg_conf * 100, 1),
+            'last_update': feed.get('last_update', 'N/A')[:19],
+            'types_count': types_count
+        })
+    
+    # TAXII Collections
+    taxii_server = get_taxii_server()
+    taxii_collections = taxii_server.get_collections().get('collections', [])
+    
+    # IOC by type per grafico
+    ioc_by_type = stats.get('by_type', {})
+    
+    # Confidence distribution per grafico
+    conn = sqlite3.connect('/opt/nanobot/data/ti_feeds.db')
+    cursor = conn.cursor()
+    cursor.execute("""
+        SELECT 
+            CASE 
+                WHEN confidence >= 0.9 THEN 'HIGH (>=0.9)'
+                WHEN confidence >= 0.7 THEN 'MEDIUM (>=0.7)'
+                WHEN confidence >= 0.4 THEN 'LOW (>=0.4)'
+                ELSE 'VERY LOW (<0.4)'
+            END as confidence_level,
+            COUNT(*) as count
+        FROM ioc
+        GROUP BY confidence_level
+    """)
+    confidence_distribution = dict(cursor.fetchall())
+    conn.close()
+    
+    # MISP status
+    misp_client = get_misp_client()
+    misp_status = {
+        'circl': {
+            'status': 'ok',
+            'count': 0,
+            'last_update': 'N/A'
+        },
+        'client_configured': misp_client.is_configured()
+    }
+    
+    # Cerca CIRCL in feed_status
+    for feed in feed_status_list:
+        if feed.get('source') == 'misp_circl':
+            misp_status['circl'] = {
+                'status': feed.get('status', 'error'),
+                'count': feed.get('ioc_count', 0),
+                'last_update': feed.get('last_update', 'N/A')[:19]
+            }
+            break
+    
+    return templates.TemplateResponse("ti_sharing_dashboard.html", {
+        "request": request,
+        "feed_stats": feed_stats,
+        "taxii_collections": taxii_collections,
+        "ioc_by_type": ioc_by_type,
+        "confidence_distribution": confidence_distribution,
+        "misp_status": misp_status
+    })
+
+
 if __name__ == "__main__":
     import uvicorn
     uvicorn.run(app, host="0.0.0.0", port=8000)
