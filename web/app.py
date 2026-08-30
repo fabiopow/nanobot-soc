@@ -5120,18 +5120,9 @@ async def export_compliance_json():
 # ═══════════════════════════════════════════════════════════════
 
 @app.get("/devsecops")
-async def devsecops_dashboard_page():
+async def devsecops_dashboard_page(request: Request):
     """Dashboard DevSecOps - Security scanning pipeline"""
-    from fastapi.responses import HTMLResponse
-    from pathlib import Path as _Path
-    
-    template_path = _Path('web/templates/devsecops_dashboard.html')
-    if not template_path.exists():
-        return HTMLResponse(content="<h1>Template not found</h1>", status_code=404)
-    
-    html_content = template_path.read_text()
-    return HTMLResponse(content=html_content)
-
+    return templates.TemplateResponse("devsecops_dashboard.html", {"request": request})
 
 @app.get("/api/devsecops/latest")
 async def get_latest_devsecops_scan():
@@ -5268,6 +5259,212 @@ async def get_ci_history(limit: int = 10):
     
     except Exception as e:
         return JSONResponse({"error": str(e)}, status_code=500)
+
+
+
+
+# ═══════════════════════════════════════════════════════════════
+# FASE 30: SOAR Playbook Marketplace
+# ═══════════════════════════════════════════════════════════════
+
+@app.get("/marketplace")
+async def marketplace_dashboard_page(request: Request):
+    """Dashboard SOAR Playbook Marketplace"""
+    return templates.TemplateResponse("marketplace_dashboard.html", {"request": request})
+
+@app.get("/api/marketplace/playbooks")
+async def get_marketplace_playbooks(query: str = "", category: str = "",
+                                   min_rating: float = 0, sort_by: str = "rating",
+                                   limit: int = 50):
+    """Recupera playbooks dal marketplace con filtri"""
+    from modules.marketplace_engine import get_marketplace_engine
+    
+    try:
+        engine = get_marketplace_engine()
+        playbooks = engine.search_playbooks(
+            query=query,
+            category=category if category else None,
+            min_rating=min_rating if min_rating > 0 else None,
+            sort_by=sort_by,
+            limit=limit
+        )
+        return JSONResponse(content=playbooks)
+    except Exception as e:
+        return JSONResponse(content={"error": str(e)}, status_code=500)
+
+
+@app.get("/api/marketplace/playbooks/{playbook_id}")
+async def get_marketplace_playbook(playbook_id: str):
+    """Recupera dettaglio di un playbook"""
+    from modules.marketplace_engine import get_marketplace_engine
+    
+    try:
+        engine = get_marketplace_engine()
+        playbook = engine.get_playbook(playbook_id)
+        
+        if not playbook:
+            return JSONResponse(content={"error": "Playbook not found"}, status_code=404)
+        
+        # Aggiungi reviews
+        reviews = engine.get_reviews(playbook_id, limit=20)
+        playbook['reviews'] = reviews
+        
+        return JSONResponse(content=playbook)
+    except Exception as e:
+        return JSONResponse(content={"error": str(e)}, status_code=500)
+
+
+@app.post("/api/marketplace/playbooks/{playbook_id}/rate")
+async def rate_marketplace_playbook(playbook_id: str, request: Request):
+    """Aggiungi rating e recensione a un playbook"""
+    from modules.marketplace_engine import get_marketplace_engine
+    
+    try:
+        body = await request.json()
+        rating = body.get('rating', 0)
+        title = body.get('title', '')
+        comment = body.get('comment', '')
+        user_id = body.get('user_id', 'anonymous')
+        
+        engine = get_marketplace_engine()
+        result = engine.rate_playbook(
+            playbook_id=playbook_id,
+            rating=rating,
+            user_id=user_id,
+            title=title,
+            comment=comment
+        )
+        
+        if 'error' in result:
+            return JSONResponse(content=result, status_code=400)
+        
+        return JSONResponse(content=result)
+    except Exception as e:
+        return JSONResponse(content={"error": str(e)}, status_code=500)
+
+
+@app.post("/api/marketplace/playbooks/{playbook_id}/download")
+async def download_marketplace_playbook(playbook_id: str, request: Request):
+    """Download YAML del playbook con tracking"""
+    from modules.marketplace_engine import get_marketplace_engine
+    from fastapi.responses import Response
+    
+    try:
+        engine = get_marketplace_engine()
+        
+        # Recupera playbook
+        playbook = engine.get_playbook(playbook_id)
+        if not playbook:
+            return JSONResponse(content={"error": "Playbook not found"}, status_code=404)
+        
+        # Esporta YAML
+        yaml_content = engine.export_playbook_yaml(playbook_id)
+        if not yaml_content:
+            return JSONResponse(content={"error": "File YAML not found"}, status_code=404)
+        
+        # Track download
+        client_ip = request.client.host if request.client else None
+        engine.track_download(playbook_id, user_id='anonymous', ip_address=client_ip, action='download')
+        
+        # Ritorna file come download
+        return Response(
+            content=yaml_content,
+            media_type="application/x-yaml",
+            headers={
+                "Content-Disposition": f"attachment; filename={playbook['filename']}"
+            }
+        )
+    except Exception as e:
+        return JSONResponse(content={"error": str(e)}, status_code=500)
+
+
+@app.post("/api/marketplaybooks/install/{playbook_id}")
+async def install_marketplace_playbook(playbook_id: str, request: Request):
+    """Installa playbook (tracking + attivazione)"""
+    from modules.marketplace_engine import get_marketplace_engine
+    
+    try:
+        engine = get_marketplace_engine()
+        
+        client_ip = request.client.host if request.client else None
+        result = engine.install_playbook(
+            playbook_id=playbook_id,
+            user_id='anonymous',
+            ip_address=client_ip
+        )
+        
+        if 'error' in result:
+            return JSONResponse(content=result, status_code=404)
+        
+        return JSONResponse(content=result)
+    except Exception as e:
+        return JSONResponse(content={"error": str(e)}, status_code=500)
+
+
+@app.post("/api/marketplace/import")
+async def import_marketplace_playbook(request: Request):
+    """Importa playbook YAML esterno con validation"""
+    from modules.marketplace_engine import get_marketplace_engine
+    
+    try:
+        body = await request.json()
+        yaml_content = body.get('yaml_content', '')
+        filename = body.get('filename')
+        author = body.get('author', 'Imported')
+        
+        if not yaml_content:
+            return JSONResponse(content={"error": "yaml_content required"}, status_code=400)
+        
+        engine = get_marketplace_engine()
+        result = engine.import_playbook_yaml(
+            yaml_content=yaml_content,
+            filename=filename,
+            author=author,
+            validate_only=False
+        )
+        
+        if not result.get('success'):
+            return JSONResponse(content=result, status_code=400)
+        
+        return JSONResponse(content=result)
+    except Exception as e:
+        return JSONResponse(content={"error": str(e)}, status_code=500)
+
+
+@app.post("/api/marketplace/validate")
+async def validate_marketplace_playbook(request: Request):
+    """Valida playbook YAML senza salvarlo"""
+    from modules.marketplace_engine import get_marketplace_engine
+    
+    try:
+        body = await request.json()
+        yaml_content = body.get('yaml_content', '')
+        
+        if not yaml_content:
+            return JSONResponse(content={"error": "yaml_content required"}, status_code=400)
+        
+        engine = get_marketplace_engine()
+        result = engine.import_playbook_yaml(
+            yaml_content=yaml_content,
+            validate_only=True
+        )
+        
+        return JSONResponse(content=result)
+    except Exception as e:
+        return JSONResponse(content={"error": str(e)}, status_code=500)
+
+
+@app.get("/api/marketplace/stats")
+async def get_marketplace_stats():
+    """Statistiche marketplace"""
+    from modules.marketplace_engine import get_marketplace_engine
+    
+    try:
+        engine = get_marketplace_engine()
+        stats = engine.get_statistics()
+        return JSONResponse(content=stats)
+    except Exception as e:
+        return JSONResponse(content={"error": str(e)}, status_code=500)
 
 
 @app.post("/api/devsecops/scan")

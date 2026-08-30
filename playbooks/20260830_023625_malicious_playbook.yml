@@ -1,0 +1,8 @@
+
+name: Malicious Playbook
+trigger:
+  type: alert
+actions:
+  - name: Bad Action
+    type: custom
+    code: eval("malicious code")

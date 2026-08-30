@@ -1,10 +1,83 @@
-<!DOCTYPE html>
-<html lang="it">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>DevSecOps Dashboard - Nanobot SOC</title>
-    <style>
+{% extends "base.html" %}
+{% block title %}DevSecOps Dashboard{% endblock %}
+
+{% block content %}
+
+    
+        <!-- Header in stile base.html -->
+        <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 30px; padding: 20px; background: linear-gradient(135deg, #0f1115 0%, #1a2a3a 100%); border-radius: 12px; border: 1px solid #30363d;">
+            <div style="display: flex; align-items: center; gap: 20px;">
+                <button id="sidebar-toggle" onclick="toggleSidebar()" style="background: #21262d; border: 1px solid #30363d; color: #58a6ff; padding: 8px 12px; border-radius: 6px; cursor: pointer; font-size: 1.2em; transition: all 0.2s;">
+                    ☰
+                </button>
+                <a href="/" style="color: #58a6ff; text-decoration: none; font-size: 14px; padding: 8px 16px; background: #21262d; border-radius: 6px;">← Dashboard</a>
+                <h1 style="margin: 0; color: #fff; font-size: 2rem;">🔒 DevSecOps <span style="color: #58a6ff;">Dashboard</span></h1>
+            </div>
+            <div style="display: flex; gap: 10px;">
+                <button id="scanButton" class="button button-primary" onclick="triggerScan()" style="padding: 10px 20px; background: #238636; color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: 600;">
+                    🔄 Esegui Scansione
+                </button>
+            </div>
+        </div>
+        <!-- Actions rimosse - ora nel header principale -->
+        
+        <div class="grid grid-4">
+            <div class="card score-card">
+                <div id="scoreValue" class="score-value score-excellent">--</div>
+                <div class="score-label">Security Score</div>
+            </div>
+            
+            <div class="card">
+                <h2>Severity Distribution</h2>
+                <div class="severity-grid">
+                    <div class="severity-box severity-critical">
+                        <div id="criticalCount" class="severity-count">0</div>
+                        <div class="severity-label">CRITICAL</div>
+                    </div>
+                    <div class="severity-box severity-high">
+                        <div id="highCount" class="severity-count">0</div>
+                        <div class="severity-label">HIGH</div>
+                    </div>
+                    <div class="severity-box severity-medium">
+                        <div id="mediumCount" class="severity-count">0</div>
+                        <div class="severity-label">MEDIUM</div>
+                    </div>
+                    <div class="severity-box severity-low">
+                        <div id="lowCount" class="severity-count">0</div>
+                        <div class="severity-label">LOW</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="grid grid-2">
+            <div class="card">
+                <h2>Issues by Category</h2>
+                <div id="categoryList" class="category-list">
+                    <div class="loading">Caricamento...</div>
+                </div>
+            </div>
+            
+            <div class="card">
+                <h2>Scan History</h2>
+                <div id="scanHistory" class="scan-history">
+                    <div class="loading">Caricamento...</div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="card">
+            <h2>Issues Details</h2>
+            <div id="issuesList" class="issues-list">
+                <div class="loading">Caricamento...</div>
+            </div>
+        </div>
+    
+{% endblock %}
+
+{% block extra_styles %}
+<style>
+
         * {
             margin: 0;
             padding: 0;
@@ -359,99 +432,13 @@
             gap: 12px;
             margin-bottom: 24px;
         }
-    </style>
-</head>
-<body>
-    <div class="container">
-        <!-- Header in stile base.html -->
-        <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 30px; padding: 20px; background: linear-gradient(135deg, #0f1115 0%, #1a2a3a 100%); border-radius: 12px; border: 1px solid #30363d;">
-            <div style="display: flex; align-items: center; gap: 20px;">
-                <button id="sidebar-toggle" onclick="toggleSidebar()" style="background: #21262d; border: 1px solid #30363d; color: #58a6ff; padding: 8px 12px; border-radius: 6px; cursor: pointer; font-size: 1.2em; transition: all 0.2s;">
-                    ☰
-                </button>
-                <a href="/" style="color: #58a6ff; text-decoration: none; font-size: 14px; padding: 8px 16px; background: #21262d; border-radius: 6px;">← Dashboard</a>
-                <h1 style="margin: 0; color: #fff; font-size: 2rem;">🔒 DevSecOps <span style="color: #58a6ff;">Dashboard</span></h1>
-            </div>
-            <div style="display: flex; gap: 10px;">
-                <button id="scanButton" class="button button-primary" onclick="triggerScan()" style="padding: 10px 20px; background: #238636; color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: 600;">
-                    🔄 Esegui Scansione
-                </button>
-            </div>
-        </div>
-        
-        <!-- Sidebar Overlay -->
-        <div id="sidebar-overlay" onclick="toggleSidebar()" style="position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(0,0,0,0.6); z-index: 999; display: none; backdrop-filter: blur(2px);"></div>
-        
-        <!-- Sidebar Menu -->
-        <div id="sidebar" style="position: fixed; top: 0; left: -300px; width: 280px; height: 100vh; background: #161b22; border-right: 1px solid #30363d; transition: left 0.3s cubic-bezier(0.4, 0, 0.2, 1); z-index: 1000; padding-top: 70px; overflow-y: auto; box-shadow: 4px 0 15px rgba(0,0,0,0.5);">
-            <div style="padding: 20px;">
-                <h3 style="color: #58a6ff; margin-bottom: 20px; font-size: 1.2em;">🔐 Nanobot SOC</h3>
-                <a href="/" class="sidebar-link" style="display: block; padding: 12px 20px; color: #c9d1d9; text-decoration: none; border-left: 3px solid transparent; margin-bottom: 5px; border-radius: 4px; transition: all 0.2s;">🏠 Dashboard</a>
-                <a href="/compliance" class="sidebar-link" style="display: block; padding: 12px 20px; color: #c9d1d9; text-decoration: none; border-left: 3px solid transparent; margin-bottom: 5px; border-radius: 4px; transition: all 0.2s;">🔐 Compliance</a>
-                <a href="/devsecops" class="sidebar-link" style="display: block; padding: 12px 20px; color: #58a6ff; text-decoration: none; border-left: 3px solid #58a6ff; margin-bottom: 5px; border-radius: 4px; background: rgba(96, 165, 250, 0.1);">🔒 DevSecOps</a>
-                <a href="/zero-trust" class="sidebar-link" style="display: block; padding: 12px 20px; color: #c9d1d9; text-decoration: none; border-left: 3px solid transparent; margin-bottom: 5px; border-radius: 4px; transition: all 0.2s;">🛡️ Zero Trust</a>
-                <a href="/ti-sharing" class="sidebar-link" style="display: block; padding: 12px 20px; color: #c9d1d9; text-decoration: none; border-left: 3px solid transparent; margin-bottom: 5px; border-radius: 4px; transition: all 0.2s;">🔐 TI Sharing</a>
-                <hr style="border: 0; border-top: 1px solid #30363d; margin: 20px 0;">
-                <a href="/threat-hunt" class="sidebar-link" style="display: block; padding: 12px 20px; color: #c9d1d9; text-decoration: none; border-left: 3px solid transparent; margin-bottom: 5px; border-radius: 4px; transition: all 0.2s;">🎯 Threat Hunting</a>
-                <a href="/soar_dashboard" class="sidebar-link" style="display: block; padding: 12px 20px; color: #c9d1d9; text-decoration: none; border-left: 3px solid transparent; margin-bottom: 5px; border-radius: 4px; transition: all 0.2s;">🛡️ SOAR</a>
-            </div>
-        </div>
-        <!-- Actions rimosse - ora nel header principale -->
-        
-        <div class="grid grid-4">
-            <div class="card score-card">
-                <div id="scoreValue" class="score-value score-excellent">--</div>
-                <div class="score-label">Security Score</div>
-            </div>
-            
-            <div class="card">
-                <h2>Severity Distribution</h2>
-                <div class="severity-grid">
-                    <div class="severity-box severity-critical">
-                        <div id="criticalCount" class="severity-count">0</div>
-                        <div class="severity-label">CRITICAL</div>
-                    </div>
-                    <div class="severity-box severity-high">
-                        <div id="highCount" class="severity-count">0</div>
-                        <div class="severity-label">HIGH</div>
-                    </div>
-                    <div class="severity-box severity-medium">
-                        <div id="mediumCount" class="severity-count">0</div>
-                        <div class="severity-label">MEDIUM</div>
-                    </div>
-                    <div class="severity-box severity-low">
-                        <div id="lowCount" class="severity-count">0</div>
-                        <div class="severity-label">LOW</div>
-                    </div>
-                </div>
-            </div>
-        </div>
-        
-        <div class="grid grid-2">
-            <div class="card">
-                <h2>Issues by Category</h2>
-                <div id="categoryList" class="category-list">
-                    <div class="loading">Caricamento...</div>
-                </div>
-            </div>
-            
-            <div class="card">
-                <h2>Scan History</h2>
-                <div id="scanHistory" class="scan-history">
-                    <div class="loading">Caricamento...</div>
-                </div>
-            </div>
-        </div>
-        
-        <div class="card">
-            <h2>Issues Details</h2>
-            <div id="issuesList" class="issues-list">
-                <div class="loading">Caricamento...</div>
-            </div>
-        </div>
-    </div>
     
-    <script>
+</style>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+
         let scanData = null;
         
         async function loadDashboard() {
@@ -611,9 +598,9 @@
         // Load on page load
         loadDashboard();
         loadHistory();
-    </script>
+    
 
-    <script>
+
         function toggleSidebar() {
             const sidebar = document.getElementById('sidebar');
             const overlay = document.getElementById('sidebar-overlay');
@@ -645,6 +632,6 @@
                 }
             });
         });
-    </script>
-</body>
-</html>
+    
+</script>
+{% endblock %}

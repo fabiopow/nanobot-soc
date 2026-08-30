@@ -1,0 +1,643 @@
+{% extends "base.html" %}
+{% block title %}SOAR Playbook Marketplace{% endblock %}
+
+{% block content %}
+
+    
+        <!-- Header -->
+        <div class="header">
+            <div class="header-left">
+                <a href="/" class="back-button">← Dashboard</a>
+                <h1>🏪 SOAR Playbook <span style="color: #58a6ff;">Marketplace</span></h1>
+            </div>
+        </div>
+        
+        <!-- Statistics -->
+        <div class="stats-grid">
+            <div class="stat-card">
+                <div id="totalPlaybooks" class="stat-value">0</div>
+                <div class="stat-label">Playbooks</div>
+            </div>
+            <div class="stat-card">
+                <div id="avgRating" class="stat-value">0.0</div>
+                <div class="stat-label">Rating Medio</div>
+            </div>
+            <div class="stat-card">
+                <div id="totalDownloads" class="stat-value">0</div>
+                <div class="stat-label">Downloads</div>
+            </div>
+            <div class="stat-card">
+                <div id="totalInstalls" class="stat-value">0</div>
+                <div class="stat-label">Installs</div>
+            </div>
+        </div>
+        
+        <!-- Filters -->
+        <div class="filters">
+            <input type="text" id="searchInput" class="filter-input" placeholder="🔍 Cerca playbooks...">
+            <select id="categoryFilter" class="filter-select">
+                <option value="">Tutte le categorie</option>
+                <option value="general">General</option>
+                <option value="security">Security</option>
+                <option value="incident">Incident Response</option>
+                <option value="ransomware">Ransomware</option>
+            </select>
+            <select id="sortBy" class="filter-select">
+                <option value="rating">Ordina per Rating</option>
+                <option value="downloads">Ordina per Downloads</option>
+                <option value="newest">Ordina per Data</option>
+            </select>
+        </div>
+        
+        <!-- Playbooks Grid -->
+        <div id="playbooksGrid" class="playbooks-grid">
+            <div class="loading">Caricamento playbooks...</div>
+        </div>
+    </div>
+    
+    <!-- Rating Modal -->
+    <div id="ratingModal" class="rating-modal">
+        <div class="rating-modal-content">
+            <h3>⭐ Valuta Playbook</h3>
+            <div class="star-input" id="starInput">
+                <span data-rating="1">★</span>
+                <span data-rating="2">★</span>
+                <span data-rating="3">★</span>
+                <span data-rating="4">★</span>
+                <span data-rating="5">★</span>
+            </div>
+            <div class="rating-form">
+                <input type="text" id="ratingTitle" placeholder="Titolo recensione">
+                <textarea id="ratingComment" placeholder="Scrivi la tua recensione..."></textarea>
+                <div class="modal-buttons">
+                    <button class="cancel" onclick="closeRatingModal()">Annulla</button>
+                    <button class="submit" onclick="submitRating()">Invia</button>
+                </div>
+            </div>
+        </div>
+    
+{% endblock %}
+
+{% block extra_styles %}
+<style>
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            background: linear-gradient(135deg, #0f0f1e 0%, #1a1a2e 100%);
+            color: #e0e0e0;
+            min-height: 100vh;
+            padding: 20px;
+        }
+        
+        .container {
+            max-width: 1600px;
+            margin: 0 auto;
+        }
+        
+        .header {
+            background: rgba(31, 41, 55, 0.6);
+            border: 1px solid #374151;
+            border-radius: 12px;
+            padding: 24px;
+            margin-bottom: 24px;
+            backdrop-filter: blur(10px);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+        
+        .header-left {
+            display: flex;
+            align-items: center;
+            gap: 20px;
+        }
+        
+        .back-button {
+            color: #58a6ff;
+            text-decoration: none;
+            padding: 8px 16px;
+            background: #21262d;
+            border-radius: 6px;
+            font-size: 14px;
+        }
+        
+        .header h1 {
+            font-size: 28px;
+            font-weight: 700;
+            color: #60a5fa;
+        }
+        
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 20px;
+            margin-bottom: 24px;
+        }
+        
+        .stat-card {
+            background: rgba(31, 41, 55, 0.6);
+            border: 1px solid #374151;
+            border-radius: 12px;
+            padding: 24px;
+            text-align: center;
+            backdrop-filter: blur(10px);
+        }
+        
+        .stat-value {
+            font-size: 48px;
+            font-weight: 700;
+            color: #60a5fa;
+            margin-bottom: 8px;
+        }
+        
+        .stat-label {
+            font-size: 14px;
+            color: #9ca3af;
+        }
+        
+        .filters {
+            display: flex;
+            gap: 12px;
+            margin-bottom: 24px;
+            flex-wrap: wrap;
+        }
+        
+        .filter-input, .filter-select {
+            padding: 12px 16px;
+            background: rgba(31, 41, 55, 0.6);
+            border: 1px solid #374151;
+            border-radius: 8px;
+            color: #e0e0e0;
+            font-size: 14px;
+            min-width: 200px;
+        }
+        
+        .filter-input:focus, .filter-select:focus {
+            outline: none;
+            border-color: #60a5fa;
+        }
+        
+        .playbooks-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(350px, 1fr));
+            gap: 24px;
+        }
+        
+        .playbook-card {
+            background: rgba(31, 41, 55, 0.6);
+            border: 1px solid #374151;
+            border-radius: 12px;
+            padding: 24px;
+            backdrop-filter: blur(10px);
+            transition: all 0.3s;
+        }
+        
+        .playbook-card:hover {
+            border-color: #60a5fa;
+            transform: translateY(-4px);
+            box-shadow: 0 8px 24px rgba(96, 165, 250, 0.2);
+        }
+        
+        .playbook-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            margin-bottom: 16px;
+        }
+        
+        .playbook-name {
+            font-size: 18px;
+            font-weight: 600;
+            color: #e5e7eb;
+            margin-bottom: 8px;
+        }
+        
+        .playbook-author {
+            font-size: 13px;
+            color: #9ca3af;
+        }
+        
+        .official-badge {
+            padding: 4px 12px;
+            background: #10b981;
+            color: white;
+            border-radius: 4px;
+            font-size: 12px;
+            font-weight: 600;
+        }
+        
+        .playbook-description {
+            font-size: 14px;
+            color: #d1d5db;
+            line-height: 1.5;
+            margin-bottom: 16px;
+        }
+        
+        .playbook-tags {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+            margin-bottom: 16px;
+        }
+        
+        .tag {
+            padding: 4px 12px;
+            background: rgba(96, 165, 250, 0.2);
+            border: 1px solid #60a5fa;
+            border-radius: 12px;
+            font-size: 12px;
+            color: #60a5fa;
+        }
+        
+        .playbook-meta {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding-top: 16px;
+            border-top: 1px solid #374151;
+        }
+        
+        .rating {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        
+        .stars {
+            color: #fbbf24;
+            font-size: 16px;
+        }
+        
+        .rating-count {
+            font-size: 13px;
+            color: #9ca3af;
+        }
+        
+        .downloads {
+            font-size: 13px;
+            color: #9ca3af;
+        }
+        
+        .playbook-actions {
+            display: flex;
+            gap: 8px;
+            margin-top: 16px;
+        }
+        
+        .button {
+            flex: 1;
+            padding: 10px 16px;
+            border: none;
+            border-radius: 6px;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        
+        .button-primary {
+            background: #3b82f6;
+            color: white;
+        }
+        
+        .button-primary:hover {
+            background: #2563eb;
+        }
+        
+        .button-secondary {
+            background: rgba(96, 165, 250, 0.2);
+            color: #60a5fa;
+            border: 1px solid #60a5fa;
+        }
+        
+        .button-secondary:hover {
+            background: rgba(96, 165, 250, 0.3);
+        }
+        
+        .loading {
+            text-align: center;
+            padding: 40px;
+            color: #9ca3af;
+        }
+        
+        .empty-state {
+            text-align: center;
+            padding: 60px;
+            color: #9ca3af;
+        }
+        
+        .empty-state h3 {
+            font-size: 24px;
+            margin-bottom: 12px;
+            color: #e5e7eb;
+        }
+        
+        .rating-modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            background: rgba(0, 0, 0, 0.8);
+            z-index: 1000;
+            align-items: center;
+            justify-content: center;
+        }
+        
+        .rating-modal.active {
+            display: flex;
+        }
+        
+        .rating-modal-content {
+            background: #1f2937;
+            border-radius: 12px;
+            padding: 32px;
+            max-width: 500px;
+            width: 90%;
+        }
+        
+        .rating-modal h3 {
+            color: #e5e7eb;
+            margin-bottom: 20px;
+        }
+        
+        .star-input {
+            display: flex;
+            gap: 8px;
+            margin-bottom: 20px;
+        }
+        
+        .star-input span {
+            font-size: 32px;
+            cursor: pointer;
+            color: #4b5563;
+            transition: color 0.2s;
+        }
+        
+        .star-input span.active, .star-input span:hover {
+            color: #fbbf24;
+        }
+        
+        .rating-form textarea {
+            width: 100%;
+            padding: 12px;
+            background: rgba(17, 24, 39, 0.6);
+            border: 1px solid #374151;
+            border-radius: 6px;
+            color: #e0e0e0;
+            margin-bottom: 16px;
+            resize: vertical;
+            min-height: 100px;
+        }
+        
+        .rating-form input {
+            width: 100%;
+            padding: 12px;
+            background: rgba(17, 24, 39, 0.6);
+            border: 1px solid #374151;
+            border-radius: 6px;
+            color: #e0e0e0;
+            margin-bottom: 16px;
+        }
+        
+        .modal-buttons {
+            display: flex;
+            gap: 12px;
+        }
+        
+        .modal-buttons button {
+            flex: 1;
+            padding: 12px;
+            border: none;
+            border-radius: 6px;
+            font-weight: 600;
+            cursor: pointer;
+        }
+        
+        .modal-buttons .cancel {
+            background: #4b5563;
+            color: white;
+        }
+        
+        .modal-buttons .submit {
+            background: #3b82f6;
+            color: white;
+        }
+    
+</style>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+
+        let playbooks = [];
+        let selectedRating = 0;
+        let currentPlaybookId = null;
+        
+        async function loadPlaybooks() {
+            try {
+                const search = document.getElementById('searchInput').value;
+                const category = document.getElementById('categoryFilter').value;
+                const sortBy = document.getElementById('sortBy').value;
+                
+                let url = `/api/marketplace/playbooks?sort_by=${sortBy}`;
+                if (search) url += `&query=${encodeURIComponent(search)}`;
+                if (category) url += `&category=${encodeURIComponent(category)}`;
+                
+                const response = await fetch(url);
+                playbooks = await response.json();
+                renderPlaybooks();
+            } catch (error) {
+                console.error('Errore caricamento playbooks:', error);
+                document.getElementById('playbooksGrid').innerHTML = 
+                    '<div class="loading">Errore caricamento dati</div>';
+            }
+        }
+        
+        async function loadStats() {
+            try {
+                const response = await fetch('/api/marketplace/stats');
+                const stats = await response.json();
+                
+                document.getElementById('totalPlaybooks').textContent = stats.total_playbooks;
+                document.getElementById('avgRating').textContent = stats.avg_rating.toFixed(1);
+                document.getElementById('totalDownloads').textContent = stats.total_downloads;
+                document.getElementById('totalInstalls').textContent = stats.total_installs;
+            } catch (error) {
+                console.error('Errore caricamento stats:', error);
+            }
+        }
+        
+        function renderPlaybooks() {
+            const grid = document.getElementById('playbooksGrid');
+            
+            if (playbooks.length === 0) {
+                grid.innerHTML = `
+                    <div class="empty-state">
+                        <h3>Nessun playbook trovato</h3>
+                        <p>Prova a modificare i filtri di ricerca</p>
+                    </div>
+                `;
+                return;
+            }
+            
+            grid.innerHTML = playbooks.map(pb => {
+                const stars = '★'.repeat(Math.round(pb.rating_avg)) + '☆'.repeat(5 - Math.round(pb.rating_avg));
+                const tags = pb.tags.slice(0, 3).map(tag => `<span class="tag">${tag}</span>`).join('');
+                const officialBadge = pb.is_official ? '<span class="official-badge">OFFICIAL</span>' : '';
+                
+                return `
+                    <div class="playbook-card">
+                        <div class="playbook-header">
+                            <div>
+                                <div class="playbook-name">${pb.name}</div>
+                                <div class="playbook-author">👤 ${pb.author} • v${pb.version}</div>
+                            </div>
+                            ${officialBadge}
+                        </div>
+                        <div class="playbook-description">${pb.description || 'Nessuna descrizione'}</div>
+                        <div class="playbook-tags">${tags}</div>
+                        <div class="playbook-meta">
+                            <div class="rating">
+                                <span class="stars">${stars}</span>
+                                <span class="rating-count">(${pb.rating_count})</span>
+                            </div>
+                            <div class="downloads">⬇️ ${pb.download_count}</div>
+                        </div>
+                        <div class="playbook-actions">
+                            <button class="button button-primary" onclick="downloadPlaybook('${pb.playbook_id}', '${pb.filename}')">
+                                ⬇️ Download
+                            </button>
+                            <button class="button button-secondary" onclick="openRatingModal('${pb.playbook_id}')">
+                                ⭐ Valuta
+                            </button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+        
+        async function downloadPlaybook(playbookId, filename) {
+            try {
+                const response = await fetch(`/api/marketplace/playbooks/${playbookId}/download`, {
+                    method: 'POST'
+                });
+                
+                if (response.ok) {
+                    const blob = await response.blob();
+                    const url = window.URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = filename;
+                    a.click();
+                    window.URL.revokeObjectURL(url);
+                    
+                    alert('✅ Download avviato!');
+                    loadStats();
+                    loadPlaybooks();
+                } else {
+                    alert('❌ Errore durante il download');
+                }
+            } catch (error) {
+                console.error('Errore download:', error);
+                alert('❌ Errore durante il download');
+            }
+        }
+        
+        function openRatingModal(playbookId) {
+            currentPlaybookId = playbookId;
+            selectedRating = 0;
+            document.getElementById('ratingModal').classList.add('active');
+            updateStars();
+        }
+        
+        function closeRatingModal() {
+            document.getElementById('ratingModal').classList.remove('active');
+            selectedRating = 0;
+            currentPlaybookId = null;
+        }
+        
+        function updateStars() {
+            const stars = document.querySelectorAll('#starInput span');
+            stars.forEach((star, index) => {
+                if (index < selectedRating) {
+                    star.classList.add('active');
+                } else {
+                    star.classList.remove('active');
+                }
+            });
+        }
+        
+        // Star input listeners
+        document.querySelectorAll('#starInput span').forEach(star => {
+            star.addEventListener('click', function() {
+                selectedRating = parseInt(this.dataset.rating);
+                updateStars();
+            });
+        });
+        
+        async function submitRating() {
+            if (selectedRating === 0) {
+                alert('Seleziona un rating da 1 a 5 stelle');
+                return;
+            }
+            
+            const title = document.getElementById('ratingTitle').value;
+            const comment = document.getElementById('ratingComment').value;
+            
+            try {
+                const response = await fetch(`/api/marketplace/playbooks/${currentPlaybookId}/rate`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        rating: selectedRating,
+                        title: title,
+                        comment: comment,
+                        user_id: 'web_user'
+                    })
+                });
+                
+                if (response.ok) {
+                    alert('✅ Grazie per la tua recensione!');
+                    closeRatingModal();
+                    loadPlaybooks();
+                    loadStats();
+                } else {
+                    alert('❌ Errore durante l\'invio della recensione');
+                }
+            } catch (error) {
+                console.error('Errore rating:', error);
+                alert('❌ Errore durante l\'invio della recensione');
+            }
+        }
+        
+        // Filtri listeners
+        document.getElementById('searchInput').addEventListener('input', debounce(loadPlaybooks, 500));
+        document.getElementById('categoryFilter').addEventListener('change', loadPlaybooks);
+        document.getElementById('sortBy').addEventListener('change', loadPlaybooks);
+        
+        function debounce(func, wait) {
+            let timeout;
+            return function executedFunction(...args) {
+                const later = () => {
+                    clearTimeout(timeout);
+                    func(...args);
+                };
+                clearTimeout(timeout);
+                timeout = setTimeout(later, wait);
+            };
+        }
+        
+        // Load on page load
+        loadStats();
+        loadPlaybooks();
+    
+</script>
+{% endblock %}

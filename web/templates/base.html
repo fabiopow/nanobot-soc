@@ -104,6 +104,7 @@
     }
 
 </style>
+{% block extra_styles %}{% endblock %}
 
     <link rel="stylesheet" href="/static/css/mobile.css">
     <script src="/static/js/pwa.js"></script>
@@ -152,6 +153,7 @@
             <a href="/threat-hunt" class="sidebar-link">🎯 Threat Hunting</a>
             <a href="/campaigns" class="sidebar-link">🎯 Campaigns</a>
             <a href="/soar_dashboard" class="sidebar-link">🛡️ SOAR Dashboard</a>
+            <a href="/marketplace" class="sidebar-link">🏪 Playbook Marketplace</a>
             <a href="/playbooks" class="sidebar-link">🛡️ SOAR Playbooks</a>
             <a href="/playbook-visual" class="sidebar-link">🎨 Playbook Visual Editor</a>
             <a href="/playbook-editor" class="sidebar-link" style="padding-left: 35px; font-size: 0.9em;">📝 Playbook Editor</a>
@@ -210,5 +212,6 @@
     <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
 
 
+{% block extra_scripts %}{% endblock %}
 </body>
 </html>
