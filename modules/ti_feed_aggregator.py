@@ -331,6 +331,163 @@ def update_otx_pulses(limit: int = 20) -> Dict:
         conn.close()
 
 
+
+# ============================================================
+# FASE 27 Step 3: MISP Feeds (Opzione A) + Client (Opzione B)
+# ============================================================
+
+# Feed MISP pubblici statici (zero RAM, solo HTTP download)
+MISP_FEED_URLS = {
+    "misp_circl": "https://www.circl.lu/doc/misp/feed-osint/",
+    "misp_botvrij": "https://www.botvrij.eu/data/feed-osint/",
+}
+
+# Mappa tipi Attribute MISP -> nostri tipi
+MISP_TYPE_MAPPING = {
+    "ip-src": "ip",
+    "ip-dst": "ip",
+    "ip": "ip",
+    "domain": "domain",
+    "hostname": "domain",
+    "url": "url",
+    "md5": "hash_md5",
+    "sha1": "hash_sha1",
+    "sha256": "hash_sha256",
+    "domain|ip": "domain",  # Prendi solo il domain
+}
+
+
+def update_misp_feeds(source: str = "misp_circl", max_events: int = 15) -> Dict:
+    """
+    Scarica IOC da feed MISP pubblici statici.
+    
+    Strategia leggera: scarica manifest.json, prende gli ultimi N eventi,
+    scarica solo quei manifesti eventi. Zero RAM, solo HTTP.
+    
+    Args:
+        source: 'misp_circl' o 'misp_botvrij'
+        max_events: max eventi da processare (per limitare tempo/bandwidth)
+    """
+    conn = _get_conn()
+    count = 0
+    feed_url = MISP_FEED_URLS.get(source)
+    
+    if not feed_url:
+        conn.close()
+        return {"source": source, "status": "error", "error": "unknown source"}
+    
+    try:
+        with httpx.Client(timeout=60.0, follow_redirects=True, verify=False) as client:
+            # 1. Scarica manifest.json
+            manifest_url = feed_url + "manifest.json"
+            r = client.get(manifest_url)
+            r.raise_for_status()
+            manifest = r.json()
+            
+            # 2. Ordina eventi per timestamp (più recenti prima)
+            # manifest è un dict: event_uuid -> metadata
+            events_list = []
+            for uuid, meta in manifest.items():
+                timestamp = meta.get("timestamp", "0")
+                try:
+                    # MISP timestamp è Unix epoch (string)
+                    ts = int(timestamp) if timestamp.isdigit() else 0
+                except Exception:
+                    ts = 0
+                events_list.append((ts, uuid, meta))
+            
+            events_list.sort(reverse=True, key=lambda x: x[0])
+            
+            # 3. Processa max_events più recenti
+            processed = 0
+            for ts, uuid, meta in events_list[:max_events]:
+                try:
+                    event_url = f"{feed_url}{uuid}.json"
+                    r = client.get(event_url)
+                    if r.status_code != 200:
+                        continue
+                    
+                    event = r.json()
+                    event_count = _parse_misp_event(conn, event, source)
+                    count += event_count
+                    processed += 1
+                    
+                except Exception as e:
+                    logger.debug(f"[TI] MISP errore evento {uuid}: {e}")
+                    continue
+        
+        conn.commit()
+        _set_feed_status(conn, source, "ok", count, 
+                         f"Processed {processed} events")
+        conn.commit()
+        logger.info(f"[TI] {source}: {count} IOC da {processed} eventi")
+        return {"source": source, "status": "ok", "count": count, "events": processed}
+    
+    except Exception as e:
+        logger.error(f"[TI] {source} errore: {e}")
+        _set_feed_status(conn, source, "error", count, str(e)[:200])
+        conn.commit()
+        return {"source": source, "status": "error", "error": str(e)}
+    finally:
+        conn.close()
+
+
+def _parse_misp_event(conn, event: Dict, source: str) -> int:
+    """Parsa un evento MISP e salva IOC"""
+    count = 0
+    
+    # Estrai metadati evento
+    event_info = event.get("Event", {}).get("info", "MISP Event")[:100]
+    event_tags = []
+    for tag in event.get("Event", {}).get("Tag", [])[:5]:
+        tag_name = tag.get("name", "")
+        if tag_name:
+            event_tags.append(tag_name)
+    
+    # Estrai Attribute
+    attributes = event.get("Event", {}).get("Attribute", [])
+    
+    for attr in attributes:
+        attr_type = attr.get("type", "")
+        value = attr.get("value", "")
+        comment = attr.get("comment", "")[:50]
+        
+        # Mappa tipo MISP -> nostro tipo
+        ioc_type = MISP_TYPE_MAPPING.get(attr_type)
+        if not ioc_type or not value:
+            continue
+        
+        # Gestisci tipi composti (es. "domain|ip")
+        if "|" in value and attr_type in ["domain|ip", "ip-dst|port", "ip-src|port"]:
+            value = value.split("|")[0]
+        
+        # Validazione base
+        if ioc_type == "ip" and ":" in value:
+            value = value.split(":")[0]
+        
+        # Confidence MISP: usiamo to_ids flag
+        to_ids = attr.get("to_ids", False)
+        confidence = 0.8 if to_ids else 0.5
+        
+        # Tag combinati (event + attribute)
+        tags = event_tags.copy()
+        for tag in attr.get("AttributeTag", [])[:3]:
+            if isinstance(tag, dict):
+                tag_name = tag.get("name", "")
+                if tag_name:
+                    tags.append(tag_name)
+        tags = tags[:5]
+        
+        # Threat type da category MISP
+        threat_type = attr.get("category", "")
+        
+        if _upsert_ioc(conn, value, ioc_type, source, confidence,
+                       tags, threat_type):
+            count += 1
+    
+    return count
+
+
 # ============================================================
 # Orchestrazione
 # ============================================================
@@ -343,6 +500,8 @@ def update_all_feeds() -> Dict:
         "threatfox": update_threatfox(),
         "malwarebazaar": update_malwarebazaar(),
         "otx": update_otx_pulses(),
+        "misp_circl": update_misp_feeds("misp_circl"),
+        # "misp_botvrij": update_misp_feeds("misp_botvrij"),  # opzionale
     }
     results["elapsed_seconds"] = round(time.time() - start, 2)
     results["total_ioc"] = sum(
