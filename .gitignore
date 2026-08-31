@@ -98,3 +98,11 @@ README.md.bak_*
 # Investigation reports (generated at runtime)
 data/investigations/
 audit_system/legacy_report.txt
+
+# Aggiunto automaticamente per pulizia release
+# Backup files (creati durante sessioni)
+*.bak_*
+# Directory logs locale (fallback Docker)
+# File temporanei
+*.tmp
+*.cache
