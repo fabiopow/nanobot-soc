@@ -1,3 +1,10 @@
+# Autopilot v2 integration (FASE 31 - Step 6)
+try:
+    from modules.autopilot_hooks import hook_on_correlation
+except ImportError:
+    hook_on_correlation = None
+
+
 """
 Correlation Engine - Multi-Motore
 Correla eventi da diverse fonti (UBA, JA3, Risk Engine, Geo) per identificare pattern complessi.

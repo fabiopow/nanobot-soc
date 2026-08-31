@@ -3,6 +3,13 @@ Investigation Trigger: punto di ingresso per investigazioni automatiche e manual
 """
 import asyncio
 import logging
+
+# Autopilot v2 integration (FASE 31 - Step 6)
+try:
+    from modules.autopilot_hooks import hook_pre_investigate
+except ImportError:
+    hook_pre_investigate = None
+
 import threading
 from datetime import datetime
 from .store import is_enabled
@@ -166,6 +173,16 @@ def _check_rate_limit() -> bool:
 
 
 async def _execute_investigation(target_ip: str, trigger_info: dict, bypass_cooldown: bool = False) -> tuple:
+    # Autopilot v2 hook: valida investigazione prima di lanciare
+    if hook_pre_investigate is not None:
+        try:
+            hook_result = hook_pre_investigate(target_ip, {'trigger': 'behavioral', 'source': 'trigger.py'})
+            if hook_result and hook_result.get('action_type') == 'no_action':
+                logger.info(f"[AUTOPILOT HOOK] Skipping investigation for {target_ip}: {hook_result.get('reason')}")
+                return None, hook_result.get('reason', 'Skipped by autopilot')
+        except Exception as e:
+            logger.warning(f"[AUTOPILOT HOOK] Hook error (continuing): {e}")
+
     """
     Logica core dell'investigazione (usata sia da automatico che da manuale).
     Ritorna (success: bool, message: str)

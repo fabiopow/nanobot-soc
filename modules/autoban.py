@@ -1,3 +1,10 @@
+# Autopilot v2 integration (FASE 31 - Step 6)
+try:
+    from modules.autopilot_hooks import hook_pre_ban
+except ImportError:
+    hook_pre_ban = None
+
+
 import json
 from logger import log_info, log_error
 
@@ -18,6 +25,16 @@ def load_config():
 
 
 def autoban_if_needed(ip, risk_score=None):
+    # Autopilot v2 hook: valida ban prima di eseguire
+    if hook_pre_ban is not None:
+        try:
+            hook_result = hook_pre_ban(ip, {'source': 'autoban', 'risk_score': risk_score})
+            if hook_result and not hook_result.get('approved', True):
+                log_info(f"[AUTOPILOT HOOK] Ban rejected for {ip}: {hook_result.get('reason')}")
+                return {'banned': False, 'reason': 'rejected_by_autopilot', 'hook_result': hook_result}
+        except Exception as e:
+            log_error(f"[AUTOPILOT HOOK] Hook error (continuing): {e}")
+
     """
     Wrapper compatibile con il vecchio sistema.
     Ora usa il nuovo motore IPS basato su policy.

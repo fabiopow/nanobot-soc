@@ -25,6 +25,8 @@ from modules.intel.intel_ja3 import load_ja3_blacklist
 from modules.system_notes import get_last_system_note, set_last_system_note
 from modules.narrative_engine import get_soc_story
 from modules.persona_cmd import (
+
+
     get_persona_report, 
     get_all_personas, 
     persona_top, 
@@ -1572,7 +1574,24 @@ def cmd_help():
         " `/ztna_block <username>` 🚫 — Blocca utente + termina sessioni\n"
         " `/ztna_unblock <username>` ✅ — Sblocca utente\n"
         " `/ztna_alerts [hours]` 🚨 — Alert ZTNA recenti\n\n"
-        "📦 *Totale comandi disponibili:* 330\n"
+        "🤖 *AI Autopilot v2 — Autonomous Decision Engine*\n"
+        " `/autopilot` 📋 — Help comandi autopilot\n"
+        " `/autopilot on` 🟢 — Attiva autopilot (decisioni automatiche)\n"
+        " `/autopilot off` 🔴 — Disattiva autopilot (modalità manuale)\n"
+        " `/autopilot status` 📊 — Status e statistiche (24h)\n"
+        " `/autopilot decide <target>` 🎯 — Forza decisione su target\n"
+        " `/autopilot simulate <scenario> <target>` 🎭 — Simula scenario\n"
+        " `/autopilot risk <target>` ⚖️ — Analisi risk senza decisione\n"
+        " `/autopilot playbook [target|last]` 📋 — Mostra playbook generato\n"
+        " `/autopilot scenarios` 🎭 — Lista scenari disponibili\n"
+        " `/autopilot exec [decision_id|last]` 📊 — Execution report\n"
+        " `/autopilot whitelist add <ip>` ➕ — Aggiungi IP a whitelist\n"
+        " `/autopilot whitelist remove <ip>` ➖ — Rimuovi IP da whitelist\n"
+        " `/autopilot whitelist list` 📜 — Lista IP whitelisted\n"
+        " `/autopilot hooks` 🔗 — Status integration hooks\n"
+        " `/autopilot history [N]` 📜 — Ultime N decisioni (default 10)\n"
+        " `/autopilot stats` 📈 — Statistiche aggregate\n\n"
+        "📦 *Totale comandi disponibili:* 346\n"
     )
 
 def build_campaigns_message(result):
@@ -4708,7 +4727,7 @@ def handle_command(text_input, m_obj=None):
             if response and isinstance(response, str):
                 send_message(response)
 
-            # EXIT: Proteggiamo gli altri 100 comandi
+            # EXIT: Proteggiamo gli altri 117 comandi
             return
 
         except Exception as e:
@@ -7375,7 +7394,20 @@ def handle_command(text_input, m_obj=None):
     MY_CHAT_ID = int(get_telegram_chat_id())  # Il tuo ID Telegram verificato
     Path(PCAP_STORAGE).mkdir(parents=True, exist_ok=True)
 
-    # Fallback universale: comando non riconosciuto
+    # ═══════════════════════════════════════════════════════════════
+    # FASE 31: AI Autopilot v2 - Autonomous Decision Engine
+    # ═══════════════════════════════════════════════════════════════
+    if cmd == "/autopilot" or cmd.startswith("/autopilot "):
+        try:
+            from modules.autopilot_commands import handle_autopilot_command
+            args = parts[1:] if len(parts) > 1 else []
+            return handle_autopilot_command(args)
+        except ImportError as e:
+            return f"❌ AI Autopilot non disponibile: {e}"
+        except Exception as e:
+            return f"❌ Errore Autopilot: {e}"
+
+        # Fallback universale: comando non riconosciuto
     # --- SOAR COMMANDS (FASE 9.1) ---
     if cmd == "/soar_audit":
         try:
@@ -8132,7 +8164,7 @@ def get_help_fast():
         " • `/confirm TOKEN` ✅ — **Esegui azione pendente**\n"
         " • `/isolate IP` 🚧 — **Isolamento Host Totale**\n"
         " • `/kill IP PID` 💀 — Terminazione forzata processo\n\n"
-        "📦 `/help` — Manuale completo (**330 comandi**)"
+        "📦 `/help` — Manuale completo (**346 comandi**)"
     )
 
     # Tastiera ottimizzata: "Il Quadrante Investigativo"

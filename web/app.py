@@ -6147,6 +6147,230 @@ async def unblock_user_api(username: str):
         return JSONResponse(content={"error": str(e)}, status_code=500)
 
 
+
+
+# ============================================================
+# AUTOPILOT v2 DASHBOARD (FASE 31 - Step 7)
+# ============================================================
+
+@app.get("/autopilot")
+async def autopilot_dashboard(request: Request):
+    """AI Autopilot v2 Dashboard"""
+    return templates.TemplateResponse("autopilot_dashboard.html", {"request": request})
+
+
+@app.get("/api/autopilot/status")
+async def api_autopilot_status():
+    """Get autopilot status and stats"""
+    try:
+        from modules.autopilot_engine import get_autopilot_engine
+        from modules.autopilot_action_executor import get_action_executor
+        import sqlite3
+        import json
+        
+        engine = get_autopilot_engine()
+        status = engine.get_status()
+        exec_stats = get_action_executor().get_execution_stats()
+        
+        # Risk distribution (last 24h)
+        risk_dist = {'critical': 0, 'high': 0, 'medium': 0, 'low': 0}
+        action_dist = {}
+        
+        with sqlite3.connect(engine.db_path) as conn:
+            cursor = conn.execute("""
+                SELECT risk_level, COUNT(*) FROM autopilot_decisions
+                WHERE timestamp > datetime('now', '-24 hours')
+                GROUP BY risk_level
+            """)
+            for level, count in cursor.fetchall():
+                if level in risk_dist:
+                    risk_dist[level] = count
+            
+            cursor = conn.execute("""
+                SELECT action_type, COUNT(*) FROM autopilot_decisions
+                WHERE timestamp > datetime('now', '-24 hours')
+                GROUP BY action_type
+            """)
+            for action, count in cursor.fetchall():
+                action_dist[action] = count
+            
+            cursor = conn.execute("SELECT COUNT(*) FROM autopilot_playbooks")
+            total_playbooks = cursor.fetchone()[0]
+        
+        return {
+            'enabled': status.get('enabled', False),
+            'recent_decisions_24h': status.get('recent_decisions_24h', 0),
+            'executed_decisions': exec_stats.get('total_successful_actions', 0),
+            'total_playbooks': total_playbooks,
+            'risk_distribution': risk_dist,
+            'action_distribution': action_dist
+        }
+    except Exception as e:
+        return {'enabled': False, 'error': str(e)}
+
+
+@app.get("/api/autopilot/decisions")
+async def api_autopilot_decisions(limit: int = 20):
+    """Get recent decisions"""
+    try:
+        from modules.autopilot_engine import get_autopilot_engine
+        import sqlite3
+        
+        engine = get_autopilot_engine()
+        with sqlite3.connect(engine.db_path) as conn:
+            conn.row_factory = sqlite3.Row
+            cursor = conn.execute("""
+                SELECT decision_id, target, target_type, action_type,
+                       risk_score, risk_level, confidence, reason,
+                       executed, timestamp
+                FROM autopilot_decisions
+                ORDER BY timestamp DESC
+                LIMIT ?
+            """, (limit,))
+            
+            decisions = []
+            for row in cursor.fetchall():
+                d = dict(row)
+                # Check if playbook was generated for this decision
+                try:
+                    cursor2 = conn.execute(
+                        "SELECT COUNT(*) FROM autopilot_playbooks WHERE playbook_id LIKE ?",
+                        (f"%{d['decision_id']}%",)
+                    )
+                    d['playbook_generated'] = cursor2.fetchone()[0] > 0
+                except:
+                    d['playbook_generated'] = False
+                decisions.append(d)
+            
+            return {'decisions': decisions}
+    except Exception as e:
+        return {'decisions': [], 'error': str(e)}
+
+
+@app.get("/api/autopilot/playbooks")
+async def api_autopilot_playbooks(limit: int = 10):
+    """Get recent playbooks"""
+    try:
+        from modules.autopilot_engine import get_autopilot_engine
+        import sqlite3
+        
+        engine = get_autopilot_engine()
+        with sqlite3.connect(engine.db_path) as conn:
+            conn.row_factory = sqlite3.Row
+            cursor = conn.execute("""
+                SELECT playbook_id, scenario, target, title, description,
+                       steps, metadata, created_at
+                FROM autopilot_playbooks
+                ORDER BY created_at DESC
+                LIMIT ?
+            """, (limit,))
+            
+            playbooks = [dict(row) for row in cursor.fetchall()]
+            
+            # Aggiungi estimated duration
+            for pb in playbooks:
+                try:
+                    steps = __import__('json').loads(pb['steps'])
+                    pb['estimated_duration_minutes'] = len(steps) * 5
+                except:
+                    pb['estimated_duration_minutes'] = 0
+            
+            return {'playbooks': playbooks}
+    except Exception as e:
+        return {'playbooks': [], 'error': str(e)}
+
+
+@app.get("/api/autopilot/hooks")
+async def api_autopilot_hooks():
+    """Get hooks integration status"""
+    try:
+        from modules.autopilot_hooks import get_hooks_status
+        
+        status = get_hooks_status()
+        
+        # Verifica se hooks sono integrati nei moduli
+        hooks_integrated = {
+            'pre_investigate': False,
+            'pre_ban': False,
+            'on_correlation': False
+        }
+        
+        try:
+            import modules.auto_investigate.trigger as trigger
+            hooks_integrated['pre_investigate'] = 'hook_pre_investigate' in dir(trigger)
+        except:
+            pass
+        
+        try:
+            import modules.autoban as autoban
+            hooks_integrated['pre_ban'] = 'hook_pre_ban' in dir(autoban)
+        except:
+            pass
+        
+        try:
+            import modules.correlation_engine as corr
+            hooks_integrated['on_correlation'] = 'hook_on_correlation' in dir(corr)
+        except:
+            pass
+        
+        return {
+            'autopilot_enabled': status.get('autopilot_enabled', False),
+            **hooks_integrated
+        }
+    except Exception as e:
+        return {'error': str(e)}
+
+
+@app.post("/api/autopilot/toggle")
+async def api_autopilot_toggle():
+    """Toggle autopilot on/off"""
+    try:
+        from modules.autopilot_engine import get_autopilot_engine
+        engine = get_autopilot_engine()
+        
+        if engine.is_enabled():
+            engine.disable()
+            new_state = False
+        else:
+            engine.enable()
+            new_state = True
+        
+        return {'success': True, 'enabled': new_state}
+    except Exception as e:
+        return {'success': False, 'error': str(e)}
+
+
+@app.post("/api/autopilot/decide")
+async def api_autopilot_decide(request: Request):
+    """Force manual decision on target"""
+    try:
+        data = await request.json()
+        target = data.get('target', '').strip()
+        target_type = data.get('target_type', 'ip')
+        
+        if not target:
+            return {'error': 'Target required'}
+        
+        from modules.autopilot_engine import get_autopilot_engine
+        engine = get_autopilot_engine()
+        
+        decision = engine.analyze_event(target, target_type)
+        
+        if not decision:
+            return {'error': 'Autopilot disabled or no decision'}
+        
+        return {
+            'decision_id': decision.decision_id,
+            'action_type': decision.action_type.value if hasattr(decision.action_type, 'value') else str(decision.action_type),
+            'risk_score': decision.risk_assessment.unified_risk_score,
+            'confidence': decision.confidence,
+            'reason': decision.reason,
+            'playbook_generated': decision.playbook_generated
+        }
+    except Exception as e:
+        return {'error': str(e)}
+
+
 if __name__ == "__main__":
     import uvicorn
     uvicorn.run(app, host="0.0.0.0", port=8000)

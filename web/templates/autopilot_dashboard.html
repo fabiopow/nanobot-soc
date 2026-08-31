@@ -1,0 +1,698 @@
+{% extends "base.html" %}
+
+{% block title %}🤖 AI Autopilot v2{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <!-- Header -->
+    <div class="row mb-4">
+        <div class="col-12">
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <h1 style="color: #00d4ff; letter-spacing: 2px;">🤖 AI AUTOPILOT <span style="color: #fff;">v2</span></h1>
+                    <p class="text-muted mb-0">FASE 31 - Autonomous SOC Decision Engine</p>
+                </div>
+                <div>
+                    <button id="btn-toggle" class="btn btn-lg" onclick="toggleAutopilot()">
+                        <span id="toggle-text">Loading...</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Status Cards -->
+    <div class="row mb-4" id="status-cards">
+        <div class="col-md-3">
+            <div class="card stat-card">
+                <div class="card-body">
+                    <div class="stat-icon" style="background: linear-gradient(135deg, #00d4ff22, #00d4ff11);">
+                        <i class="fas fa-robot"></i>
+                    </div>
+                    <div class="stat-content">
+                        <div class="stat-label">STATUS</div>
+                        <div class="stat-value" id="stat-status">-</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card stat-card">
+                <div class="card-body">
+                    <div class="stat-icon" style="background: linear-gradient(135deg, #a020f022, #a020f011);">
+                        <i class="fas fa-brain"></i>
+                    </div>
+                    <div class="stat-content">
+                        <div class="stat-label">DECISIONS (24h)</div>
+                        <div class="stat-value" id="stat-decisions">0</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card stat-card">
+                <div class="card-body">
+                    <div class="stat-icon" style="background: linear-gradient(135deg, #00ff8822, #00ff8811);">
+                        <i class="fas fa-check-circle"></i>
+                    </div>
+                    <div class="stat-content">
+                        <div class="stat-label">ACTIONS EXECUTED</div>
+                        <div class="stat-value" id="stat-executed">0</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card stat-card">
+                <div class="card-body">
+                    <div class="stat-icon" style="background: linear-gradient(135deg, #ffaa0022, #ffaa0011);">
+                        <i class="fas fa-book"></i>
+                    </div>
+                    <div class="stat-content">
+                        <div class="stat-label">PLAYBOOKS GENERATED</div>
+                        <div class="stat-value" id="stat-playbooks">0</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Charts Row -->
+    <div class="row mb-4">
+        <div class="col-md-6">
+            <div class="card">
+                <div class="card-header">
+                    <h5 style="color: #00d4ff; margin: 0;">⚖️ Risk Distribution (Last 24h)</h5>
+                </div>
+                <div class="card-body">
+                    <canvas id="riskChart" height="250"></canvas>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-6">
+            <div class="card">
+                <div class="card-header">
+                    <h5 style="color: #00d4ff; margin: 0;">🎯 Actions Taken (Last 24h)</h5>
+                </div>
+                <div class="card-body">
+                    <canvas id="actionsChart" height="250"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Manual Decision Tool -->
+    <div class="row mb-4">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-header">
+                    <h5 style="color: #00d4ff; margin: 0;">🎯 Manual Decision Test</h5>
+                </div>
+                <div class="card-body">
+                    <div class="row">
+                        <div class="col-md-6">
+                            <div class="input-group">
+                                <input type="text" id="manual-target" class="form-control" 
+                                       placeholder="Enter IP/host/user (e.g., 192.168.1.100)"
+                                       style="background: #0d1117; color: white; border: 1px solid #30363d;">
+                                <select id="manual-type" class="form-select" style="background: #0d1117; color: white; border: 1px solid #30363d; max-width: 150px;">
+                                    <option value="ip">IP</option>
+                                    <option value="host">Host</option>
+                                    <option value="user">User</option>
+                                    <option value="domain">Domain</option>
+                                </select>
+                                <button class="btn btn-primary" onclick="manualDecision()" style="background: #00d4ff; border: none;">
+                                    Analyze
+                                </button>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div id="manual-result" style="padding: 10px; background: #0d1117; border-radius: 6px; min-height: 45px; font-family: 'JetBrains Mono', monospace; font-size: 13px;">
+                                <span class="text-muted">Results will appear here...</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Hooks Status -->
+    <div class="row mb-4">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-header">
+                    <h5 style="color: #00d4ff; margin: 0;">🔗 Integration Hooks Status</h5>
+                </div>
+                <div class="card-body">
+                    <div class="row" id="hooks-status">
+                        <div class="col-12 text-center">
+                            <div class="spinner-border text-info" role="status"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Recent Decisions -->
+    <div class="row mb-4">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <h5 style="color: #00d4ff; margin: 0;">📋 Recent Decisions</h5>
+                    <button class="btn btn-sm btn-outline-info" onclick="loadDecisions()">
+                        <i class="fas fa-sync"></i> Refresh
+                    </button>
+                </div>
+                <div class="card-body p-0">
+                    <div class="table-responsive">
+                        <table class="table table-dark table-hover mb-0">
+                            <thead>
+                                <tr>
+                                    <th>Time</th>
+                                    <th>Target</th>
+                                    <th>Action</th>
+                                    <th>Risk Score</th>
+                                    <th>Confidence</th>
+                                    <th>Playbook</th>
+                                    <th>Status</th>
+                                </tr>
+                            </thead>
+                            <tbody id="decisions-tbody">
+                                <tr><td colspan="7" class="text-center text-muted">Loading...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Recent Playbooks -->
+    <div class="row mb-4">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-header">
+                    <h5 style="color: #00d4ff; margin: 0;">📚 Generated Playbooks</h5>
+                </div>
+                <div class="card-body">
+                    <div id="playbooks-container">
+                        <p class="text-muted text-center">Loading playbooks...</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+.stat-card {
+    background: #161b22;
+    border: 1px solid #30363d;
+    border-radius: 12px;
+    transition: transform 0.2s, box-shadow 0.2s;
+}
+.stat-card:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 8px 24px rgba(0, 212, 255, 0.1);
+}
+.stat-card .card-body {
+    display: flex;
+    align-items: center;
+    gap: 15px;
+    padding: 20px;
+}
+.stat-icon {
+    width: 60px;
+    height: 60px;
+    border-radius: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 28px;
+    color: #00d4ff;
+}
+.stat-label {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    color: #8b949e;
+    margin-bottom: 4px;
+}
+.stat-value {
+    font-size: 28px;
+    font-weight: bold;
+    color: #fff;
+    font-family: 'JetBrains Mono', monospace;
+}
+.badge-action {
+    padding: 5px 10px;
+    border-radius: 6px;
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}
+.badge-ban { background: #ff3300; color: white; }
+.badge-isolate { background: #a020f0; color: white; }
+.badge-investigate { background: #00d4ff; color: black; }
+.badge-notify { background: #ffaa00; color: black; }
+.badge-monitor { background: #555; color: white; }
+.badge-no-action { background: #333; color: #888; }
+.badge-critical { background: #ff0055; color: white; }
+.badge-high { background: #ff6600; color: white; }
+.badge-medium { background: #ffaa00; color: black; }
+.badge-low { background: #00cc66; color: white; }
+.playbook-card {
+    background: #0d1117;
+    border: 1px solid #30363d;
+    border-radius: 8px;
+    padding: 15px;
+    margin-bottom: 10px;
+    border-left: 4px solid #00d4ff;
+}
+.playbook-card.c2 { border-left-color: #ff3300; }
+.playbook-card.brute_force { border-left-color: #ff6600; }
+.playbook-card.malware { border-left-color: #a020f0; }
+.playbook-step {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 5px 0;
+    font-size: 12px;
+    color: #c9d1d9;
+}
+.playbook-step-num {
+    width: 24px;
+    height: 24px;
+    background: #00d4ff22;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #00d4ff;
+    font-weight: bold;
+    font-size: 11px;
+    flex-shrink: 0;
+}
+.hook-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 15px;
+    background: #0d1117;
+    border: 1px solid #30363d;
+    border-radius: 6px;
+    margin: 5px;
+}
+.hook-active { border-color: #00cc66; }
+.hook-inactive { border-color: #ff3300; }
+.card {
+    background: #161b22;
+    border: 1px solid #30363d;
+    border-radius: 8px;
+}
+.card-header {
+    background: #0d1115;
+    border-bottom: 1px solid #30363d;
+    padding: 15px 20px;
+}
+.table-dark {
+    background: #161b22;
+    color: #c9d1d9;
+}
+.table-dark th {
+    background: #0d1115;
+    color: #00d4ff;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    border-bottom: 1px solid #30363d;
+}
+.table-dark td {
+    border-bottom: 1px solid #21262d;
+    vertical-align: middle;
+}
+.table-hover tbody tr:hover {
+    background: #1c2128 !important;
+}
+#btn-toggle {
+    padding: 10px 25px;
+    border-radius: 8px;
+    font-weight: bold;
+    letter-spacing: 1px;
+}
+#btn-toggle.enabled {
+    background: linear-gradient(135deg, #00cc66, #00994d);
+    color: white;
+    border: none;
+}
+#btn-toggle.disabled {
+    background: #444;
+    color: #aaa;
+    border: 1px solid #666;
+}
+</style>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+// State
+let riskChart = null;
+let actionsChart = null;
+let refreshInterval = null;
+
+// Initialize
+document.addEventListener('DOMContentLoaded', () => {
+    loadStatus();
+    loadDecisions();
+    loadPlaybooks();
+    loadHooks();
+    initCharts();
+    
+    // Auto-refresh every 15s
+    refreshInterval = setInterval(() => {
+        loadStatus();
+        loadDecisions();
+        loadPlaybooks();
+    }, 15000);
+});
+
+// Load status
+async function loadStatus() {
+    try {
+        const res = await fetch('/api/autopilot/status');
+        const data = await res.json();
+        
+        // Update status button
+        const btn = document.getElementById('btn-toggle');
+        const text = document.getElementById('toggle-text');
+        if (data.enabled) {
+            btn.className = 'btn btn-lg enabled';
+            text.textContent = '🟢 ENABLED';
+        } else {
+            btn.className = 'btn btn-lg disabled';
+            text.textContent = '🔴 DISABLED';
+        }
+        
+        // Update stats
+        document.getElementById('stat-status').textContent = data.enabled ? 'ACTIVE' : 'OFF';
+        document.getElementById('stat-status').style.color = data.enabled ? '#00cc66' : '#ff3300';
+        document.getElementById('stat-decisions').textContent = data.recent_decisions_24h || 0;
+        document.getElementById('stat-executed').textContent = data.executed_decisions || 0;
+        document.getElementById('stat-playbooks').textContent = data.total_playbooks || 0;
+        
+        // Update charts
+        updateCharts(data);
+    } catch (e) {
+        console.error('Status error:', e);
+    }
+}
+
+// Load decisions
+async function loadDecisions() {
+    try {
+        const res = await fetch('/api/autopilot/decisions?limit=20');
+        const data = await res.json();
+        const tbody = document.getElementById('decisions-tbody');
+        
+        if (!data.decisions || data.decisions.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted">No decisions yet</td></tr>';
+            return;
+        }
+        
+        tbody.innerHTML = data.decisions.map(d => {
+            const time = new Date(d.timestamp).toLocaleTimeString('it-IT');
+            const actionBadge = `<span class="badge-action badge-${d.action_type}">${d.action_type}</span>`;
+            const riskBadge = getRiskBadge(d.risk_level);
+            const playbook = d.playbook_generated ? '📋 Yes' : '—';
+            const status = d.executed ? '<span style="color:#00cc66">✅ Executed</span>' : '<span style="color:#888">⏸ Pending</span>';
+            
+            return `
+                <tr>
+                    <td><small>${time}</small></td>
+                    <td><code style="color:#00d4ff">${d.target}</code></td>
+                    <td>${actionBadge}</td>
+                    <td>${d.risk_score?.toFixed(1) || 0} ${riskBadge}</td>
+                    <td>${(d.confidence * 100).toFixed(0)}%</td>
+                    <td>${playbook}</td>
+                    <td>${status}</td>
+                </tr>
+            `;
+        }).join('');
+    } catch (e) {
+        console.error('Decisions error:', e);
+    }
+}
+
+function getRiskBadge(level) {
+    const badges = {
+        'critical': '<span class="badge-action badge-critical">CRIT</span>',
+        'high': '<span class="badge-action badge-high">HIGH</span>',
+        'medium': '<span class="badge-action badge-medium">MED</span>',
+        'low': '<span class="badge-action badge-low">LOW</span>'
+    };
+    return badges[level] || '';
+}
+
+// Load playbooks
+async function loadPlaybooks() {
+    try {
+        const res = await fetch('/api/autopilot/playbooks?limit=5');
+        const data = await res.json();
+        const container = document.getElementById('playbooks-container');
+        
+        if (!data.playbooks || data.playbooks.length === 0) {
+            container.innerHTML = '<p class="text-muted text-center">No playbooks generated yet</p>';
+            return;
+        }
+        
+        container.innerHTML = data.playbooks.map(pb => {
+            const steps = pb.steps ? JSON.parse(pb.steps) : [];
+            const scenarioClass = pb.scenario.replace('_', ' ').split(' ')[0].toLowerCase();
+            
+            return `
+                <div class="playbook-card ${scenarioClass}">
+                    <div class="d-flex justify-content-between mb-2">
+                        <strong style="color:#00d4ff">${pb.title || pb.scenario}</strong>
+                        <small class="text-muted">${new Date(pb.created_at).toLocaleString('it-IT')}</small>
+                    </div>
+                    <div class="mb-2">
+                        <small class="text-muted">Target: <code style="color:#00d4ff">${pb.target}</code></small>
+                        <span class="ms-3 text-muted">•</span>
+                        <small class="text-muted ms-3">${steps.length} steps (~${pb.estimated_duration_minutes || steps.length * 5}min)</small>
+                    </div>
+                    <div style="max-height: 200px; overflow-y: auto;">
+                        ${steps.slice(0, 5).map(s => `
+                            <div class="playbook-step">
+                                <div class="playbook-step-num">${s.order}</div>
+                                <div>
+                                    <strong style="color:#ffaa00">[${s.module}]</strong> 
+                                    <span style="color:#00d4ff">${s.action}</span>
+                                    ${s.description ? `— <small>${s.description}</small>` : ''}
+                                </div>
+                            </div>
+                        `).join('')}
+                        ${steps.length > 5 ? `<div class="text-muted text-center mt-2"><small>+${steps.length - 5} more steps</small></div>` : ''}
+                    </div>
+                </div>
+            `;
+        }).join('');
+    } catch (e) {
+        console.error('Playbooks error:', e);
+    }
+}
+
+// Load hooks status
+async function loadHooks() {
+    try {
+        const res = await fetch('/api/autopilot/hooks');
+        const data = await res.json();
+        const container = document.getElementById('hooks-status');
+        
+        const hooks = [
+            { name: 'pre_investigate', module: 'auto_investigate/trigger.py', active: data.pre_investigate },
+            { name: 'pre_ban', module: 'autoban.py', active: data.pre_ban },
+            { name: 'on_correlation', module: 'correlation_engine.py', active: data.on_correlation }
+        ];
+        
+        container.innerHTML = `
+            <div class="col-md-4 mb-3">
+                <div class="text-center">
+                    <div style="font-size: 12px; color: #8b949e; text-transform: uppercase; letter-spacing: 1px;">Autopilot Engine</div>
+                    <div style="font-size: 24px; color: ${data.autopilot_enabled ? '#00cc66' : '#ff3300'}">
+                        ${data.autopilot_enabled ? '🟢 Active' : '🔴 Disabled'}
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-8">
+                ${hooks.map(h => `
+                    <div class="hook-badge ${h.active ? 'hook-active' : 'hook-inactive'}">
+                        <span style="color: ${h.active ? '#00cc66' : '#ff3300'}; font-size: 18px;">
+                            ${h.active ? '✅' : '❌'}
+                        </span>
+                        <div>
+                            <div style="color: #00d4ff; font-weight: bold; font-size: 13px;">${h.name}</div>
+                            <div style="color: #8b949e; font-size: 11px;">${h.module}</div>
+                        </div>
+                    </div>
+                `).join('')}
+            </div>
+        `;
+    } catch (e) {
+        console.error('Hooks error:', e);
+    }
+}
+
+// Toggle autopilot
+async function toggleAutopilot() {
+    try {
+        const res = await fetch('/api/autopilot/toggle', { method: 'POST' });
+        const data = await res.json();
+        loadStatus();
+        if (data.success) {
+            showToast(`Autopilot ${data.enabled ? 'ENABLED' : 'DISABLED'}`, data.enabled ? 'success' : 'warning');
+        }
+    } catch (e) {
+        console.error('Toggle error:', e);
+    }
+}
+
+// Manual decision
+async function manualDecision() {
+    const target = document.getElementById('manual-target').value.trim();
+    const type = document.getElementById('manual-type').value;
+    const resultDiv = document.getElementById('manual-result');
+    
+    if (!target) {
+        resultDiv.innerHTML = '<span style="color:#ff3300">⚠️ Please enter a target</span>';
+        return;
+    }
+    
+    resultDiv.innerHTML = '<span style="color:#00d4ff">⏳ Analyzing...</span>';
+    
+    try {
+        const res = await fetch('/api/autopilot/decide', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ target, target_type: type })
+        });
+        const data = await res.json();
+        
+        if (data.error) {
+            resultDiv.innerHTML = `<span style="color:#ff3300">❌ ${data.error}</span>`;
+            return;
+        }
+        
+        resultDiv.innerHTML = `
+            <div>
+                <span style="color:#00cc66">✅ Decision: </span>
+                <span class="badge-action badge-${data.action_type}">${data.action_type}</span>
+                <span style="margin-left:10px">Score: <strong style="color:#00d4ff">${data.risk_score?.toFixed(1)}/100</strong></span>
+                <span style="margin-left:10px">Confidence: <strong>${(data.confidence * 100).toFixed(0)}%</strong></span>
+            </div>
+            <div style="margin-top:5px; color:#8b949e; font-size:11px;">
+                ${data.reason || ''}
+                ${data.playbook_generated ? ' | 📋 Playbook generated' : ''}
+            </div>
+        `;
+        
+        // Reload tables
+        loadDecisions();
+        loadPlaybooks();
+    } catch (e) {
+        resultDiv.innerHTML = `<span style="color:#ff3300">❌ Error: ${e.message}</span>`;
+    }
+}
+
+// Initialize charts
+function initCharts() {
+    Chart.defaults.color = '#c9d1d9';
+    Chart.defaults.borderColor = '#30363d';
+    
+    const riskCtx = document.getElementById('riskChart').getContext('2d');
+    riskChart = new Chart(riskCtx, {
+        type: 'doughnut',
+        data: {
+            labels: ['Critical', 'High', 'Medium', 'Low'],
+            datasets: [{
+                data: [0, 0, 0, 0],
+                backgroundColor: ['#ff0055', '#ff6600', '#ffaa00', '#00cc66'],
+                borderColor: '#161b22',
+                borderWidth: 3
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: { position: 'right' }
+            }
+        }
+    });
+    
+    const actionsCtx = document.getElementById('actionsChart').getContext('2d');
+    actionsChart = new Chart(actionsCtx, {
+        type: 'bar',
+        data: {
+            labels: ['Ban', 'Isolate', 'Investigate', 'Notify', 'Monitor', 'No-Action'],
+            datasets: [{
+                label: 'Actions (24h)',
+                data: [0, 0, 0, 0, 0, 0],
+                backgroundColor: ['#ff3300', '#a020f0', '#00d4ff', '#ffaa00', '#666', '#333'],
+                borderRadius: 6
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: {
+                y: { beginAtZero: true, ticks: { stepSize: 1 } }
+            }
+        }
+    });
+}
+
+// Update charts
+function updateCharts(data) {
+    if (data.risk_distribution && riskChart) {
+        const dist = data.risk_distribution;
+        riskChart.data.datasets[0].data = [
+            dist.critical || 0,
+            dist.high || 0,
+            dist.medium || 0,
+            dist.low || 0
+        ];
+        riskChart.update();
+    }
+    
+    if (data.action_distribution && actionsChart) {
+        const ad = data.action_distribution;
+        actionsChart.data.datasets[0].data = [
+            ad.ban || 0,
+            ad.isolate || 0,
+            ad.investigate || 0,
+            ad.notify || 0,
+            ad.monitor || 0,
+            ad.no_action || 0
+        ];
+        actionsChart.update();
+    }
+}
+
+// Toast notification
+function showToast(message, type = 'info') {
+    const toast = document.createElement('div');
+    toast.style.cssText = `
+        position: fixed; top: 20px; right: 20px; padding: 15px 25px;
+        background: ${type === 'success' ? '#00cc66' : type === 'warning' ? '#ffaa00' : '#00d4ff'};
+        color: white; border-radius: 8px; z-index: 9999; font-weight: bold;
+        box-shadow: 0 4px 20px rgba(0,0,0,0.3);
+    `;
+    toast.textContent = message;
+    document.body.appendChild(toast);
+    setTimeout(() => toast.remove(), 3000);
+}
+</script>
+{% endblock %}
