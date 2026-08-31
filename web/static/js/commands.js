@@ -109,20 +109,37 @@ document.addEventListener("DOMContentLoaded", async () => {
 
 // Carica lista comandi dal backend
 async function loadCommands() {
+    const counterEl = document.getElementById("commands-counter");
     try {
         const res = await fetch("/api/commands/list");
         const data = await res.json();
 
         if (data.status === "ok") {
             allCommands = data.commands;
+            
+            // Calcola totale comandi e aggiorna counter
+            const totalCommands = data.commands.reduce((sum, cat) => sum + cat.commands.length, 0);
+            if (counterEl) {
+                counterEl.innerHTML = `📊 <strong style="color:#00d4ff;">${totalCommands}</strong> comandi disponibili`;
+                counterEl.style.color = "#c9d1d9";
+            }
+            
             renderCategories();
             renderCommands();
         } else {
             console.error("Errore caricamento comandi:", data.message);
+            if (counterEl) {
+                counterEl.innerHTML = `❌ Errore caricamento`;
+                counterEl.style.color = "#f85149";
+            }
             document.getElementById("commands-grid").innerHTML = `<p style="color: #f85149;">Errore: ${data.message}</p>`;
         }
     } catch (e) {
         console.error("Errore fetch comandi:", e);
+        if (counterEl) {
+            counterEl.innerHTML = `❌ Errore connessione`;
+            counterEl.style.color = "#f85149";
+        }
         document.getElementById("commands-grid").innerHTML = `<p style="color: #f85149;">Errore di connessione al server.</p>`;
     }
 }
@@ -342,4 +359,4 @@ async function runCommand(cmd, buttonElement) {
         buttonElement.innerHTML = originalText;
     }
 }
-// Cache buster: 1787618795
+// Cache buster: 1788142288
