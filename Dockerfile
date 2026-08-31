@@ -46,10 +46,18 @@ COPY nanobot.crontab /etc/cron.d/nanobot-cron
 RUN chmod 0644 /etc/cron.d/nanobot-cron && \
     crontab /etc/cron.d/nanobot-cron
 
+# Crea directory log PRIMA di diventare utente non-root
+RUN mkdir -p /var/log/nanobot && \
+    mkdir -p /var/run/nanobot && \
+    chown -R nanobot:nanobot /var/log/nanobot 2>/dev/null || true && \
+    chown -R nanobot:nanobot /var/run/nanobot 2>/dev/null || true
+
 # Crea utente non-root per sicurezza
-RUN useradd -m -s /bin/bash nanobot && \
+RUN useradd -m -s /bin/bash nanobot 2>/dev/null || true && \
     chown -R nanobot:nanobot /opt/nanobot && \
-    chown -R nanobot:nanobot /var/log/suricata 2>/dev/null || true
+    chown -R nanobot:nanobot /var/log/suricata 2>/dev/null || true && \
+    chown -R nanobot:nanobot /var/log/nanobot && \
+    chown -R nanobot:nanobot /var/run/nanobot
 
 # Esegui come utente non-root
 USER nanobot
