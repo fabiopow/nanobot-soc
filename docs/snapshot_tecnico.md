@@ -1,5 +1,5 @@
-# 🛰️ NANOBOT SOC — SNAPSHOT TECNICO v14.10.146
-Aggiornato al: 2026-08-21 06:10
+# 🛰️ NANOBOT SOC — SNAPSHOT TECNICO v14.10.147
+Aggiornato al: 2026-08-31 03:07
 
 ## 📊 Performance Reali (Misurate)
 | Componente | Valore |
@@ -12,39 +12,48 @@ Aggiornato al: 2026-08-21 06:10
 | Code Warnings | 354 |
 | Dead Code Modules | 5 |
 
-## 📈 Statistiche Progetto (v14.10.146)
+## 📈 Statistiche Progetto (v14.10.147)
 | Metrica | Valore |
 |---------|--------|
-| File Python | 355 |
-| Righe di codice | 89.500 |
-| Moduli in modules/ | 220 |
-| API Endpoints | 112 |
-| Dashboard Pages | 40 |
-| Database Tables | 28 |
+| File Python | 386 |
+| Righe di codice | 110.272 |
+| Moduli in modules/ | 240 |
+| API Endpoints | 185 |
+| Dashboard Pages | 50 |
+| Database Tables | 62 |
 | Docker Containers | 8 |
 | Playbook SOAR | 5 |
 
-## 🔐 Audit v5.0 — Risultato
+## 🔐 Audit v5.0 — Risultato (v14.10.147)
 | Categoria | Count |
 |-----------|-------|
 | ❌ CRITICAL CODE | 0 ✅ |
-| 🔴 SECURITY | 0 ✅ |
-| 💾 DATABASE | 0 ✅ |
+| 🔴 SECURITY | 0 ✅ (Basic Auth globale rilevato) |
+| 💾 DATABASE | 0 ✅ (whitelist tabelle vuote) |
 | ⚙️ SYSTEMD | 0 ✅ |
-| 🐳 DOCKER | 0 ✅ |
+| 🐳 DOCKER | 0 ✅ (USER nanobot non-root) |
 | 📦 MODULES | 0 ✅ |
 | 📄 STATE FILES | 0 ✅ |
 | ⚡ PERFORMANCE | 0 ✅ |
 | 🏗️ STRUCTURE | 0 ✅ |
+| 🔒 DEVSECOPS | Score 80/100 ✅ |
 
-## 📝 Ultimi Commit
-- 66e8afe fix(audit): DATABASE e SYSTEMD → 0 issues
-- 81a766c (tag: v14.10.144) chore: aggiungi legacy_report.txt a .gitignore
-- 439095f fix(audit): timer systemd 'waiting' riconosciuti come validi
-- 6adef78 fix: audit v5.0 - risolte issues critiche e security
-- fe3706b feat(ml): implementa versioning modelli, upload/download, explainability SHAP-like
-- 74500b7 feat(anti-phishing): ML Dashboard con 5 migliorie enterprise
-- 239fb91 fix(anti-phishing): ML dashboard usa extends base.html come altre pagine
-- 866ea73 fix(anti-phishing): sidebar menu coerente con altre pagine
-- 811f89b feat(anti-phishing): ML Dashboard completa con menu e modello funzionante
-- b48543b fix(anti-phishing): versione robusta phishing_ml con gestione errori
+### DevSecOps Score Breakdown
+- **Secrets Detection**: 14 → 0 (whitelist 11 filtri)
+- **Dependencies**: 2 → 0 (CVE fixati: urllib3 2.7.0, requests 2.34.2)
+- **Docker**: 1 → 0 (USER non-root)
+- **Score Formula**: CATEGORY_CAPS applicati (SAST max 20 punti)
+
+## 📝 Ultimi Commit (v14.10.147)
+- docs: aggiorna README e snapshot per v14.10.147
+- chore: tag v14.10.147 (FASE 28-30)
+- fix(audit): whitelist tabelle vuote + regex cleanup
+- fix(audit): elimina falsi positivi security (Basic Auth globale)
+- feat(devsecops): migliora formula scoring (score 0→80)
+- fix(devsecops): dependencies vulnerabili fixate (CVE urllib3/requests)
+- fix(devsecops): whitelist secrets falsi positivi (11 filtri)
+- feat(docker): USER nanobot non-root
+- feat: FASE 28-30 DevSecOps + Zero Trust + Marketplace
+- feat(zero_trust): ZTNA engine con device attestation
+- feat(marketplace): SOAR playbook marketplace con 6 playbook
+- feat(devsecops): scansione SAST + secrets + dependencies + docker

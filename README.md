@@ -1,4 +1,4 @@
-# 🤖 Nanobot SOC - XDR Engine v14.10.146
+# 🤖 Nanobot SOC - XDR Engine v14.10.147
 
 Sistema di difesa attivo enterprise-grade con integrazione OSINT multipla
 
@@ -143,6 +143,76 @@ Modulo completo per tracking threat actors e campagne coordinate:
 - `/auto-investigate/threat-intel-fusion` - TI Fusion con 9 feeds
 
 ---
+
+### 🔒 DevSecOps Engine ⭐ *NUOVO v14.10.147*
+
+Engine DevSecOps integrato per scansione continua della sicurezza del codice:
+
+**5 Moduli di Scansione:**
+| Modulo | Funzionalità |
+|--------|-------------|
+| `SAST Scanner` | Analisi statica con PyFlakes + check custom |
+| `Secrets Detection` | Rilevamento 10+ tipi di secrets (con whitelist FP) |
+| `Dependency Scanner` | CVE database + versione installata |
+| `Docker Scanner` | Analisi Dockerfile (USER non-root, secrets) |
+| `Code Quality` | Metriche complessità e code smells |
+
+**Features Enterprise:**
+- 🎯 **Score 0-100** con formula CATEGORY_CAPS
+- 📊 **Dashboard web** `/devsecops` con storico scan
+- 🔔 **Pre-commit hooks** che bloccano commit con CRITICAL issues
+- 📈 **CI/CD Integration** con security gates
+- 🗄️ **Database storico** scan in `devsecops.db`
+
+**Dashboard**: `/devsecops`
+
+---
+
+### 🔐 Zero Trust ZTNA Engine ⭐ *NUOVO v14.10.147*
+
+Implementazione Zero Trust Network Access (ZTNA) con device trust e session verification:
+
+**3 Moduli Core:**
+| Modulo | Funzionalità |
+|--------|-------------|
+| `zero_trust_engine.py` | Core engine con device/session/identity management |
+| `ztna_policy.py` | Policy engine con 5 livelli di trust |
+| `device_attestation.py` | Attestazione dispositivi con fingerprinting |
+
+**Features:**
+- 🔐 **Device Fingerprinting**: hash basato su 12+ parametri hardware
+- 📜 **Session Verification**: validazione continua sessioni attive
+- 🎛️ **Trust Levels**: UNTRUSTED → LOW → MEDIUM → HIGH → VERIFIED
+- 📊 **Identity Management**: correlazione user ↔ device ↔ session
+- 🚨 **Policy Violations**: detection automatica e alerting
+- 🗄️ **Database**: `zero_trust.db` con 5 tabelle
+
+**Dashboard**: `/zero_trust`
+
+---
+
+### 🏪 SOAR Playbook Marketplace ⭐ *NUOVO v14.10.147*
+
+Marketplace enterprise per condivisione e installazione SOAR playbooks:
+
+**Features:**
+- 📦 **6 Playbooks** preinstallati (critical, brute_force, phishing, etc.)
+- ⭐ **Reviews & Ratings**: sistema rating 1-5 stelle
+- 📥 **Download Manager**: tracking installazioni
+- 🔍 **Search & Filter**: per categoria, tag, rating
+- 🔒 **Security Audit**: scan automatico playbook prima dell'installazione
+- 🏷️ **Tags System**: categorizzazione multipla
+- 📊 **Statistics**: downloads, reviews, popularity ranking
+
+**Marketplace Stats:**
+- 6 playbook disponibili
+- Sistema reviews attivo
+- Security audit integrato
+
+**Dashboard**: `/marketplace`
+
+---
+
 
 ## 🤖 Autonomous SOC - Auto-Investigation Engine (v14.10.145)
 
@@ -707,6 +777,27 @@ Sicurezza:
     ✅ Centralizzazione in config/secrets.env
     ✅ secret_loader.py per caricamento sicuro
 
+### v14.10.147 (2026-08-31) - FASE 28-30: DevSecOps + Zero Trust + Marketplace
+✅ FASE 28: DevSecOps Engine con scansione SAST, secrets, dependencies, Docker
+✅ FASE 29: Zero Trust ZTNA Engine con device attestation e session verification
+✅ FASE 30: SOAR Playbook Marketplace con 6 playbook, reviews, security audit
+✅ DevSecOps Score: 80/100 (formula migliorata con CATEGORY_CAPS)
+✅ Secrets Detection: whitelist 11 filtri per ridurre falsi positivi
+✅ Dependencies: CVE fixati (urllib3 2.7.0, requests 2.34.2)
+✅ Docker: USER nanobot non-root
+✅ Audit Legacy: SECURITY ISSUES 8→0 (Basic Auth globale rilevato)
+✅ Audit Legacy: DATABASE ISSUES 8→0 (whitelist tabelle vuote)
+✅ 3 nuove dashboard web: `/devsecops`, `/zero_trust`, `/marketplace`
+✅ 3 nuovi moduli: devsecops_engine.py, zero_trust_engine.py, marketplace_engine.py
+
+### v14.10.146 (2026-08-21) - RASP Engine Dashboard
+✅ Dashboard web completa RASP con MITRE ATT&CK coverage
+✅ Mappa geografica Leaflet con 66+ IP bloccati
+✅ Export audit CSV/JSON con 12 campi
+✅ SSE real-time per notifiche istantanee
+✅ SOAR integration con 3 playbook automatici
+
+
 💻 Requisiti Hardware
 
 CPU: Minimo 4 core (x86_64), Raccomandato AMD Ryzen 7 / Intel i7
@@ -891,6 +982,6 @@ Telegram: @fabiopow
 📄 Licenza
 MIT License
 
-🚀 Nanobot SOC v14.10.145 - Enterprise XDR con AI e Autonomous SOAR
+🚀 Nanobot SOC v14.10.147 - Enterprise XDR con Zero Trust, DevSecOps e SOAR Marketplace
 
 
