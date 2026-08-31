@@ -24,6 +24,16 @@ NON_CRITICAL_TABLES = [
     "brand_database",    # Legacy - ora usa brand_database.db separato
     "ml_models",         # Può essere vuota al primo avvio
     "baseline",          # Si popola solo con traffico DNS reale (baseline.db/ip_stats è la principale)
+    
+    # Tabelle che si popolano solo con uso reale del sistema
+    "auto_investigate_cooldowns",  # Cooldown per auto-investigation (si popola quando ci sono cooldown)
+    "ti_enrichments",              # Threat Intelligence enrichment (si popola con enrichment)
+    "token_policies",              # Policy per canary tokens (si popola quando create)
+    "zt_devices",                  # Dispositivi Zero Trust (si popola con registrazione dispositivi)
+    "marketplace_downloads",       # Download playbooks (si popola con download dal marketplace)
+    "policy_violations",           # Violazioni policy compliance (si popola con violazioni)
+    "compliance_reports",          # Report compliance (si popola con generazione report)
+    "dependency_vulns",            # Vulnerabilità dependencies (si popola con scan DevSecOps)
 ]
 
 class FullAuditor:
