@@ -29,11 +29,20 @@ PROJECT_ROOT = Path("/opt/nanobot")
 
 # Severity levels
 SEVERITY = {
-    'CRITICAL': 10,
-    'HIGH': 7,
-    'MEDIUM': 4,
-    'LOW': 1,
+    'CRITICAL': 15,
+    'HIGH': 10,
+    'MEDIUM': 5,
+    'LOW': 0.2,
     'INFO': 0
+}
+
+# Cap massimo di penalità per categoria (evita che code style issues azzerino lo score)
+CATEGORY_CAPS = {
+    'sast': 20,
+    'secrets': 40,
+    'dependency': 30,
+    'docker': 20,
+    'code_quality': 10
 }
 
 # Patterns per secrets detection
@@ -662,19 +671,35 @@ class DevSecOpsEngine:
         return ""
 
     def _calculate_score(self, issues: List[Dict]) -> float:
-        """Calcola security score (0-100)"""
+        """
+        Calcola security score (0-100) con formula migliorata.
+        
+        - Pesi severity: CRITICAL=15, HIGH=10, MEDIUM=5, LOW=0.2
+        - Cap per categoria: evita che issues di code style (SAST) azzerino lo score
+        - Score riflette meglio la sicurezza reale
+        """
         if not issues:
             return 100.0
-        
-        # Penalità per severity
-        penalty = 0
+
+        # Raggruppa penalità per categoria
+        category_penalties = {}
         for issue in issues:
             severity = issue.get('severity', 'LOW')
-            penalty += SEVERITY.get(severity, 0)
-        
+            category = issue.get('category', 'unknown')
+            
+            penalty = SEVERITY.get(severity, 0)
+            category_penalties[category] = category_penalties.get(category, 0) + penalty
+
+        # Applica caps per categoria
+        total_penalty = 0
+        for category, penalty in category_penalties.items():
+            cap = CATEGORY_CAPS.get(category, 50)  # Default cap 50
+            total_penalty += min(penalty, cap)
+
         # Score = 100 - penalty (min 0)
-        score = max(0, 100 - penalty)
+        score = max(0, 100 - total_penalty)
         return round(score, 1)
+
 
     def _save_scan(self, scan_type: str, scan_target: str, score: float,
                   issues: List[Dict]) -> int:
