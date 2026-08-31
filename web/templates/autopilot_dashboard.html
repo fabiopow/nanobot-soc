@@ -101,6 +101,48 @@
         </div>
     </div>
 
+    <!-- Export Section (FASE 31 - Reportistica) -->
+    <div class="row mb-4">
+        <div class="col-12">
+            <div class="card" style="border-left: 4px solid #00cc66;">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <h5 style="color: #00cc66; margin: 0;">📤 Export Reports (JSON / CSV / PDF)</h5>
+                    <small class="text-muted">Machine-friendly data for SIEM, Grafana, ELK, Splunk</small>
+                </div>
+                <div class="card-body">
+                    <div class="row">
+                        <!-- JSON Exports -->
+                        <div class="col-md-7">
+                            <h6 style="color: #00d4ff; margin-bottom: 10px;">📋 JSON Exports (machine-friendly)</h6>
+                            <div class="d-flex flex-wrap gap-2">
+                                <button class="btn btn-sm btn-export" onclick="downloadExport('/api/autopilot/export/stats/json', 'autopilot_stats.json')">
+                                    📊 Stats
+                                </button>
+                                <button class="btn btn-sm btn-export" onclick="downloadExport('/api/autopilot/export/history/json?hours=24', 'autopilot_history_24h.json')">
+                                    📜 History 24h
+                                </button>
+                                <button class="btn btn-sm btn-export" onclick="downloadExport('/api/autopilot/export/playbooks/json?hours=24', 'autopilot_playbooks_24h.json')">
+                                    📚 Playbooks 24h
+                                </button>
+                                <button class="btn btn-sm btn-export" onclick="downloadExport('/api/autopilot/export/executions/json?hours=24', 'autopilot_executions_24h.json')">
+                                    ⚡ Executions 24h
+                                </button>
+                            </div>
+                        </div>
+                        <!-- CSV Export -->
+                        <div class="col-md-5">
+                            <h6 style="color: #00cc66; margin-bottom: 10px;">📊 CSV Export (Excel/Splunk)</h6>
+                            <button class="btn btn-sm btn-export btn-export-csv" onclick="downloadExport('/api/autopilot/export/history/csv?hours=24', 'autopilot_history_24h.csv')">
+                                📊 Decision History CSV (24h)
+                            </button>
+                            <small class="text-muted d-block mt-2">Perfect for Excel, Grafana, Kibana, Splunk</small>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- Manual Decision Tool -->
     <div class="row mb-4">
         <div class="col-12">
@@ -177,6 +219,7 @@
                                     <th>Confidence</th>
                                     <th>Playbook</th>
                                     <th>Status</th>
+                                    <th>PDF</th>
                                 </tr>
                             </thead>
                             <tbody id="decisions-tbody">
@@ -337,6 +380,45 @@
 .table-hover tbody tr:hover {
     background: #1c2128 !important;
 }
+/* Export buttons */
+.btn-export {
+    background: #0d1117;
+    color: #00d4ff;
+    border: 1px solid #30363d;
+    padding: 8px 16px;
+    border-radius: 6px;
+    transition: all 0.2s;
+    margin-right: 8px;
+    margin-bottom: 8px;
+}
+.btn-export:hover {
+    background: #00d4ff22;
+    border-color: #00d4ff;
+    transform: translateY(-2px);
+}
+.btn-export-csv {
+    color: #00cc66;
+    border-color: #00cc66;
+}
+.btn-export-csv:hover {
+    background: #00cc6622;
+}
+.btn-pdf {
+    background: transparent;
+    color: #ffaa00;
+    border: 1px solid #ffaa00;
+    padding: 4px 10px;
+    border-radius: 4px;
+    font-size: 12px;
+    cursor: pointer;
+    transition: all 0.2s;
+}
+.btn-pdf:hover {
+    background: #ffaa00;
+    color: #000;
+    transform: scale(1.05);
+}
+
 #btn-toggle {
     padding: 10px 25px;
     border-radius: 8px;
@@ -437,6 +519,11 @@ async function loadDecisions() {
                     <td>${(d.confidence * 100).toFixed(0)}%</td>
                     <td>${playbook}</td>
                     <td>${status}</td>
+                    <td>
+                        <button class="btn-pdf" onclick="downloadPDF('/api/autopilot/export/decision/${d.decision_id}/pdf', 'decision_${d.decision_id}.pdf')" title="Download Decision PDF">
+                            📄
+                        </button>
+                    </td>
                 </tr>
             `;
         }).join('');
@@ -475,7 +562,12 @@ async function loadPlaybooks() {
                 <div class="playbook-card ${scenarioClass}">
                     <div class="d-flex justify-content-between mb-2">
                         <strong style="color:#00d4ff">${pb.title || pb.scenario}</strong>
-                        <small class="text-muted">${new Date(pb.created_at).toLocaleString('it-IT')}</small>
+                        <div>
+                            <button class="btn-pdf" onclick="downloadPDF('/api/autopilot/export/playbook/${pb.playbook_id}/pdf', 'playbook_${pb.playbook_id}.pdf')" title="Download Playbook PDF">
+                                📄 PDF
+                            </button>
+                            <small class="text-muted ms-2">${new Date(pb.created_at).toLocaleString('it-IT')}</small>
+                        </div>
                     </div>
                     <div class="mb-2">
                         <small class="text-muted">Target: <code style="color:#00d4ff">${pb.target}</code></small>
@@ -679,6 +771,50 @@ function updateCharts(data) {
         ];
         actionsChart.update();
     }
+}
+
+// Download export (JSON/CSV)
+function downloadExport(url, filename) {
+    showToast(`⏳ Downloading ${filename}...`, 'info');
+    
+    fetch(url)
+        .then(res => {
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            return res.blob();
+        })
+        .then(blob => {
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(blob);
+            link.download = filename;
+            link.click();
+            URL.revokeObjectURL(link.href);
+            showToast(`✅ ${filename} downloaded`, 'success');
+        })
+        .catch(e => {
+            showToast(`❌ Download failed: ${e.message}`, 'error');
+        });
+}
+
+// Download PDF
+function downloadPDF(url, filename) {
+    showToast(`⏳ Generating ${filename}...`, 'info');
+    
+    fetch(url)
+        .then(res => {
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            return res.blob();
+        })
+        .then(blob => {
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(blob);
+            link.download = filename;
+            link.click();
+            URL.revokeObjectURL(link.href);
+            showToast(`✅ ${filename} downloaded`, 'success');
+        })
+        .catch(e => {
+            showToast(`❌ PDF generation failed: ${e.message}`, 'error');
+        });
 }
 
 // Toast notification

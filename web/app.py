@@ -6371,6 +6371,101 @@ async def api_autopilot_decide(request: Request):
         return {'error': str(e)}
 
 
+
+
+# ============================================================
+# AUTOPILOT EXPORT ENDPOINTS (FASE 31 - Reportistica)
+# ============================================================
+
+from fastapi.responses import Response, StreamingResponse
+import io
+
+
+@app.get("/api/autopilot/export/decision/{decision_id}/pdf")
+async def export_decision_pdf(decision_id: str):
+    """Export single decision as PDF"""
+    try:
+        from modules.autopilot_reports import generate_decision_pdf
+        pdf_bytes = generate_decision_pdf(decision_id)
+        return Response(
+            content=pdf_bytes,
+            media_type="application/pdf",
+            headers={"Content-Disposition": f"attachment; filename=decision_{decision_id}.pdf"}
+        )
+    except Exception as e:
+        return {"error": str(e)}
+
+
+@app.get("/api/autopilot/export/playbook/{playbook_id}/pdf")
+async def export_playbook_pdf(playbook_id: str):
+    """Export single playbook as PDF"""
+    try:
+        from modules.autopilot_reports import generate_playbook_pdf
+        pdf_bytes = generate_playbook_pdf(playbook_id)
+        return Response(
+            content=pdf_bytes,
+            media_type="application/pdf",
+            headers={"Content-Disposition": f"attachment; filename=playbook_{playbook_id}.pdf"}
+        )
+    except Exception as e:
+        return {"error": str(e)}
+
+
+@app.get("/api/autopilot/export/execution/{decision_id}/pdf")
+async def export_execution_pdf(decision_id: str):
+    """Export execution report as PDF"""
+    try:
+        from modules.autopilot_reports import generate_execution_pdf
+        pdf_bytes = generate_execution_pdf(decision_id)
+        return Response(
+            content=pdf_bytes,
+            media_type="application/pdf",
+            headers={"Content-Disposition": f"attachment; filename=execution_{decision_id}.pdf"}
+        )
+    except Exception as e:
+        return {"error": str(e)}
+
+
+@app.get("/api/autopilot/export/stats/json")
+async def export_stats_json():
+    """Export autopilot stats as JSON"""
+    from modules.autopilot_reports import export_stats_json
+    return export_stats_json()
+
+
+@app.get("/api/autopilot/export/history/json")
+async def export_history_json(hours: int = 24):
+    """Export decision history as JSON"""
+    from modules.autopilot_reports import export_history_json
+    return export_history_json(hours)
+
+
+@app.get("/api/autopilot/export/playbooks/json")
+async def export_playbooks_json(hours: int = 24):
+    """Export playbooks as JSON"""
+    from modules.autopilot_reports import export_playbooks_json
+    return export_playbooks_json(hours)
+
+
+@app.get("/api/autopilot/export/executions/json")
+async def export_executions_json(hours: int = 24):
+    """Export execution reports as JSON"""
+    from modules.autopilot_reports import export_executions_json
+    return export_executions_json(hours)
+
+
+@app.get("/api/autopilot/export/history/csv")
+async def export_history_csv(hours: int = 24):
+    """Export decision history as CSV"""
+    from modules.autopilot_reports import export_history_csv
+    csv_content = export_history_csv(hours)
+    return Response(
+        content=csv_content,
+        media_type="text/csv",
+        headers={"Content-Disposition": f"attachment; filename=autopilot_history_{hours}h.csv"}
+    )
+
+
 if __name__ == "__main__":
     import uvicorn
     uvicorn.run(app, host="0.0.0.0", port=8000)
