@@ -359,42 +359,71 @@ class DevSecOpsEngine:
         
         return dependencies
 
+    def _get_installed_version(self, package_name: str) -> str:
+        """Recupera versione installata di un pacchetto"""
+        try:
+            import importlib.metadata
+            return importlib.metadata.version(package_name)
+        except Exception:
+            return None
+
     def _check_known_vulnerabilities(self, dependencies: List[Dict]) -> List[Dict]:
-        """Check vulnerabilità note (placeholder - integrare con CVE database)"""
+        """Check vulnerabilità note confrontando con versioni installate"""
         issues = []
-        
-        # Esempio: pacchetti con vulnerabilità note
+
+        # Database CVE noti con versioni fixate
         known_vulns = {
             'urllib3': {
-                'vulnerable_versions': ['<2.0.0'],
                 'cve': 'CVE-2023-43804',
                 'severity': 'HIGH',
                 'description': 'Cookie leaking vulnerability',
-                'fixed_version': '2.0.0'
+                'fixed_version': '2.0.7'
             },
             'requests': {
-                'vulnerable_versions': ['<2.31.0'],
-                'cve': 'CVE-2023-32681',
+                'cve': 'CVE-2024-35195',
                 'severity': 'MEDIUM',
                 'description': 'Unintended leak of Proxy-Authorization header',
-                'fixed_version': '2.31.0'
+                'fixed_version': '2.32.0'
+            },
+            'cryptography': {
+                'cve': 'CVE-2023-49083',
+                'severity': 'HIGH',
+                'description': 'NULL pointer dereference in PKCS12 parsing',
+                'fixed_version': '41.0.6'
             }
         }
-        
+
         for dep in dependencies:
-            name = dep['name']
-            if name in known_vulns:
-                vuln = known_vulns[name]
-                issues.append(self._create_issue(
-                    severity=vuln['severity'],
-                    category='dependency',
-                    title=f"Vulnerabilità in {name}",
-                    description=vuln['description'],
-                    cve_ids=[vuln['cve']],
-                    remediation=f"Aggiorna a {name}>={vuln['fixed_version']}"
-                ))
-        
+            name = dep.get('name', '')
+            if name not in known_vulns:
+                continue
+
+            vuln = known_vulns[name]
+            fixed = vuln['fixed_version']
+
+            # Recupera versione installata
+            installed = self._get_installed_version(name)
+            if not installed:
+                continue
+
+            # Confronta versioni
+            try:
+                from packaging import version as pkg_version
+                if pkg_version.parse(installed) < pkg_version.parse(fixed):
+                    issues.append(self._create_issue(
+                        severity=vuln['severity'],
+                        category='dependency',
+                        title=f"Vulnerabilità in {name}",
+                        description=f"{vuln['description']} (installed: {installed}, fixed: {fixed})",
+                        cve_ids=[vuln['cve']],
+                        remediation=f"Aggiorna a {name}>={fixed}"
+                    ))
+            except Exception:
+                continue
+
         return issues
+
+
 
     def _check_outdated_packages(self, dependencies: List[Dict]) -> List[Dict]:
         """Check pacchetti outdated (placeholder)"""
@@ -404,6 +433,67 @@ class DevSecOpsEngine:
     # ═══════════════════════════════════════════════════════════════
     # Secrets Detection
     # ═══════════════════════════════════════════════════════════════
+
+
+    def _is_false_positive_secret(self, line: str) -> bool:
+        """
+        Rileva falsi positivi nella scansione secrets.
+        Ritorna True se la riga è un falso positivo (da ignorare).
+        """
+        line_stripped = line.strip()
+        line_lower = line.lower()
+        
+        # 1. Commenti
+        if line_stripped.startswith('#'):
+            return True
+        
+        # 2. Parametri di funzione (def func(token: str), def verify(...secret: str))
+        if 'def ' in line and (': str' in line or ': bytes' in line or ': dict' in line or '->' in line):
+            return True
+        
+        # 3. Chiamate a funzioni che leggono secrets (get_telegram_token(), get_wazuh_password())
+        getter_patterns = ['get_', 'fetch_', 'load_', 'read_', 'os.environ', 'getenv']
+        secret_words = ['token', 'secret', 'password', 'key', 'credential']
+        for getter in getter_patterns:
+            for secret in secret_words:
+                if getter in line_lower and secret in line_lower and '(' in line:
+                    return True
+        
+        # 4. Lettura da config/dict (config.get('token'), config['token'])
+        if ('.get(' in line or '[' in line) and any(w in line_lower for w in ['token', 'secret', 'password', 'key']):
+            return True
+        
+        # 5. Inizializzazioni a None (self.token = None)
+        if '= None' in line and any(w in line_lower for w in ['token', 'secret', 'password', 'key']):
+            return True
+        
+        # 6. Assegnazioni da JSON (r.json().get('token'))
+        if '.json()' in line and '.get(' in line:
+            return True
+        
+        # 7. Regex patterns (pattern = r'...TOKEN...')
+        if 'pattern' in line_lower and ("r'" in line or 'r"' in line):
+            return True
+        
+        # 8. Assegnazioni da parametri (self.bot_token = bot_token)
+        import re as re_module
+        if re_module.search(r'self\.[\w_]*(token|secret|password|key)[\w_]*\s*=\s*[a-z_]\w*\s*$', line, re_module.I):
+            return True
+        
+        # 9. Stringhe di test/example/assert
+        test_keywords = ['example', 'test', 'fake', 'dummy', 'sample', 'assertin', 'assertequal']
+        if any(kw in line_lower for kw in test_keywords):
+            return True
+        
+        # 10. Assegnazioni che chiamano funzioni (token = generator_method())
+        if re_module.search(r'(token|secret|password|key)[\w_]*\s*=\s*[\w_]+\(', line, re_module.I):
+            return True
+        
+        # 11. Stringhe di log/messaggi
+        if any(kw in line for kw in ['print(', 'logger.', 'self.assertIn', 'self.assertEqual']):
+            return True
+        
+        return False
 
     def scan_secrets(self) -> Dict[str, Any]:
         """Scansione segreti hardcoded"""
@@ -421,12 +511,10 @@ class DevSecOpsEngine:
                     for secret_type, pattern in SECRET_PATTERNS.items():
                         matches = re.finditer(pattern, line)
                         for match in matches:
-                            # Skip se è in commento o usa env vars
-                            if line.strip().startswith('#'):
+                            # Skip falsi positivi usando funzione helper
+                            if self._is_false_positive_secret(line):
                                 continue
-                            if 'os.environ' in line or 'getenv' in line:
-                                continue
-                            
+
                             issues.append(self._create_issue(
                                 severity='CRITICAL',
                                 category='secrets',

@@ -40,11 +40,19 @@ RUN mkdir -p /opt/nanobot/data /opt/nanobot/logs /var/log/suricata
 HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
     CMD curl -f http://127.0.0.1:8000/api/health || exit 1
 
-# Default command (sovrascritto da docker-compose)
-CMD ["python3", "-u", "web/app.py"]
-
-# Setup per il container CRON
+# Setup per il container CRON (richiede root)
 RUN git config --global --add safe.directory /opt/nanobot
 COPY nanobot.crontab /etc/cron.d/nanobot-cron
 RUN chmod 0644 /etc/cron.d/nanobot-cron && \
     crontab /etc/cron.d/nanobot-cron
+
+# Crea utente non-root per sicurezza
+RUN useradd -m -s /bin/bash nanobot && \
+    chown -R nanobot:nanobot /opt/nanobot && \
+    chown -R nanobot:nanobot /var/log/suricata 2>/dev/null || true
+
+# Esegui come utente non-root
+USER nanobot
+
+# Default command (sovrascritto da docker-compose)
+CMD ["python3", "-u", "web/app.py"]
