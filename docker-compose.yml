@@ -101,19 +101,21 @@ services:
     env_file: .env
     command: python3 soc_worker.py
   nanobot-sniffer:
+    user: root
     build: .
     container_name: nanobot-sniffer
     network_mode: host
     restart: unless-stopped
     cap_add:
-    - NET_RAW
-    - NET_ADMIN
+      - NET_RAW
+      - NET_ADMIN
     volumes:
-    - .:/opt/nanobot
-    - /opt/nanobot/data:/opt/nanobot/data
-    - /opt/nanobot/logs:/opt/nanobot/logs
+      - .:/opt/nanobot
+      - /opt/nanobot/data:/opt/nanobot/data
+      - /opt/nanobot/logs:/opt/nanobot/logs
     env_file: .env
     command: python3 modules/ja3_sniffer.py
+
   nanobot-ja3-enricher:
     build: .
     container_name: nanobot-ja3-enricher
@@ -126,9 +128,12 @@ services:
     env_file: .env
     command: python3 modules/ja3_enricher.py
   nanobot-cron:
+    user: root
     build: .
     container_name: nanobot-cron
     network_mode: host
+    cap_add:
+      - SYS_TIME
     restart: unless-stopped
     volumes:
     - .:/opt/nanobot
