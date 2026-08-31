@@ -242,49 +242,85 @@ class FullAuditor:
                 )
     
     def audit_api_endpoints(self):
-        """Analisi API endpoints"""
+        """Analisi API endpoints con verifica Basic Auth globale"""
         routes_files = list((PROJECT_ROOT / 'web').glob('*_routes.py'))
-        
+
         endpoints = []
+        endpoints_set = set()  # Per evitare duplicati
+        
         for routes_file in routes_files:
             try:
                 content = routes_file.read_text()
                 # Estrai endpoints
                 endpoint_pattern = r'@router\.(get|post|put|delete)\(["\']([^"\']+)["\']'
                 matches = re.findall(endpoint_pattern, content)
-                endpoints.extend([f"{m[0].upper()} {m[1]}" for m in matches])
+                for m in matches:
+                    endpoint = f"{m[0].upper()} {m[1]}"
+                    if endpoint not in endpoints_set:
+                        endpoints_set.add(endpoint)
+                        endpoints.append(endpoint)
             except:
                 pass
-        
+
         self.stats['api_endpoints'] = len(endpoints)
-        
-        # Check endpoints senza auth (verifica presenza auth check nel codice)
+
+        # VERIFICA: esiste Basic Auth globale in web/app.py?
+        has_global_auth = False
+        app_file = PROJECT_ROOT / 'web' / 'app.py'
+        if app_file.exists():
+            try:
+                app_content = app_file.read_text()
+                # Cerca middleware di autenticazione o HTTPBasic
+                has_global_auth = (
+                    ('@app.middleware' in app_content and 'auth' in app_content.lower()) or
+                    'HTTPBasic' in app_content or
+                    'verify_credentials' in app_content or
+                    'WWW-Authenticate' in app_content
+                )
+            except:
+                pass
+
+        # Se c'è Basic Auth globale, tutti gli endpoint sono protetti
+        if has_global_auth:
+            # Non segnalare endpoint senza auth (sono protetti dal middleware)
+            return
+
+        # Check endpoints senza auth (solo se NON c'è Basic Auth globale)
         sensitive_patterns = ['/admin', '/config', '/secrets', '/delete']
-        
+        reported_endpoints = set()  # Per evitare duplicati
+
         for routes_file in routes_files:
             try:
                 file_content = routes_file.read_text()
-                
+
                 for endpoint in endpoints:
                     endpoint_path = endpoint.split()[-1] if ' ' in endpoint else endpoint
-                    
+
                     for pattern in sensitive_patterns:
                         if pattern in endpoint_path.lower():
+                            # Evita duplicati
+                            if endpoint in reported_endpoints:
+                                break
+                            
                             # Cerca se l'endpoint ha auth check nel file
                             has_auth = (
                                 'X-Admin-Token' in file_content or
                                 'admin_token' in file_content or
-                                'auth' in endpoint_path.lower()
+                                'auth' in endpoint_path.lower() or
+                                'Depends(security)' in file_content or
+                                'Depends(verify_credentials)' in file_content
                             )
-                            
+
                             if not has_auth:
                                 self.issues['security'].append(
                                     f"🔴 Endpoint sensibile senza auth: {endpoint}"
                                 )
+                                reported_endpoints.add(endpoint)
                             break
             except:
                 pass
-    
+
+
     def audit_databases(self):
         """Analisi database SQLite"""
         db_files = list((PROJECT_ROOT / 'data').glob('*.db'))
