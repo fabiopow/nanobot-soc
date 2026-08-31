@@ -101,6 +101,40 @@
         </div>
     </div>
 
+    <!-- Additional Analytics Charts (FASE 31.2 - Quality of Life) -->
+    <div class="row mb-4">
+        <div class="col-md-4">
+            <div class="card">
+                <div class="card-header">
+                    <h5 style="color: #00d4ff; margin: 0;">🎯 Top Actions</h5>
+                </div>
+                <div class="card-body">
+                    <canvas id="topActionsChart" height="220"></canvas>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="card">
+                <div class="card-header">
+                    <h5 style="color: #00d4ff; margin: 0;">📚 Top Playbooks</h5>
+                </div>
+                <div class="card-body">
+                    <canvas id="topPlaybooksChart" height="220"></canvas>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="card">
+                <div class="card-header">
+                    <h5 style="color: #00d4ff; margin: 0;">📊 Confidence Distribution</h5>
+                </div>
+                <div class="card-body">
+                    <canvas id="confidenceChart" height="220"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- Export Section (FASE 31 - Reportistica) -->
     <div class="row mb-4">
         <div class="col-12">
@@ -136,6 +170,15 @@
                                 📊 Decision History CSV (24h)
                             </button>
                             <small class="text-muted d-block mt-2">Perfect for Excel, Grafana, Kibana, Splunk</small>
+                        </div>
+                    </div>
+                    <hr style="border-color: #30363d; margin: 15px 0;">
+                    <div class="row">
+                        <div class="col-12 text-center">
+                            <button class="btn btn-export-zip" onclick="downloadEverything()">
+                                📦 Download Everything (ZIP)
+                            </button>
+                            <small class="text-muted d-block mt-2">Complete export: all JSON + CSV + README</small>
                         </div>
                     </div>
                 </div>
@@ -206,6 +249,45 @@
                     <button class="btn btn-sm btn-outline-info" onclick="loadDecisions()">
                         <i class="fas fa-sync"></i> Refresh
                     </button>
+                </div>
+                <!-- Filters Toolbar (FASE 31.2) -->
+                <div style="padding: 15px 20px; background: #0d1115; border-bottom: 1px solid #30363d;">
+                    <div class="row g-2">
+                        <div class="col-md-4">
+                            <input type="text" id="filter-target" class="form-control form-control-sm"
+                                   placeholder="🔍 Search target (IP, host, user)..."
+                                   oninput="applyFilters()"
+                                   style="background: #161b22; color: white; border: 1px solid #30363d;">
+                        </div>
+                        <div class="col-md-3">
+                            <select id="filter-action" class="form-select form-select-sm" onchange="applyFilters()"
+                                    style="background: #161b22; color: white; border: 1px solid #30363d;">
+                                <option value="">All Actions</option>
+                                <option value="ban">🚫 Ban</option>
+                                <option value="isolate">🔒 Isolate</option>
+                                <option value="investigate">🔍 Investigate</option>
+                                <option value="notify">📢 Notify</option>
+                                <option value="monitor">👁️ Monitor</option>
+                                <option value="no_action">⏸️ No Action</option>
+                            </select>
+                        </div>
+                        <div class="col-md-3">
+                            <select id="filter-risk" class="form-select form-select-sm" onchange="applyFilters()"
+                                    style="background: #161b22; color: white; border: 1px solid #30363d;">
+                                <option value="">All Risk Levels</option>
+                                <option value="critical">🔴 Critical</option>
+                                <option value="high">🟠 High</option>
+                                <option value="medium">🟡 Medium</option>
+                                <option value="low">🟢 Low</option>
+                            </select>
+                        </div>
+                        <div class="col-md-2">
+                            <button class="btn btn-sm btn-outline-secondary w-100" onclick="clearFilters()">
+                                Clear
+                            </button>
+                        </div>
+                    </div>
+                    <div id="filter-stats" class="mt-2" style="font-size: 11px; color: #8b949e;"></div>
                 </div>
                 <div class="card-body p-0">
                     <div class="table-responsive">
@@ -418,6 +500,25 @@
     color: #000;
     transform: scale(1.05);
 }
+.btn-export-zip {
+    background: linear-gradient(135deg, #a020f0, #6a0dad);
+    color: white;
+    border: none;
+    padding: 12px 30px;
+    border-radius: 8px;
+    font-weight: bold;
+    letter-spacing: 1px;
+    cursor: pointer;
+    transition: all 0.3s;
+    box-shadow: 0 4px 15px rgba(160, 32, 240, 0.3);
+}
+.btn-export-zip:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 6px 20px rgba(160, 32, 240, 0.5);
+}
+.form-control-sm, .form-select-sm {
+    font-size: 13px;
+}
 
 #btn-toggle {
     padding: 10px 25px;
@@ -437,20 +538,241 @@
 }
 </style>
 
-<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js">
+</script>
 <script>
 // State
 let riskChart = null;
 let actionsChart = null;
 let refreshInterval = null;
+let topActionsChart = null;
+let topPlaybooksChart = null;
+let confidenceChart = null;
+let allDecisionsCache = [];  // cache completa per filtri
 
 // Initialize
+
+// ============================================================
+// FASE 31.2 - Analytics Charts + Filters (added functions)
+// ============================================================
+
+function initAnalyticsCharts() {
+    // Top Actions (horizontal bar)
+    const topActionsCtx = document.getElementById('topActionsChart');
+    if (topActionsCtx && typeof Chart !== 'undefined') {
+        topActionsChart = new Chart(topActionsCtx.getContext('2d'), {
+            type: 'bar',
+            data: {
+                labels: [],
+                datasets: [{
+                    label: 'Count (24h)',
+                    data: [],
+                    backgroundColor: '#00d4ff',
+                    borderRadius: 4
+                }]
+            },
+            options: {
+                indexAxis: 'y',
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { display: false } },
+                scales: {
+                    x: { beginAtZero: true, ticks: { stepSize: 1 } }
+                }
+            }
+        });
+    }
+    
+    // Top Playbooks (horizontal bar)
+    const topPbCtx = document.getElementById('topPlaybooksChart');
+    if (topPbCtx && typeof Chart !== 'undefined') {
+        topPlaybooksChart = new Chart(topPbCtx.getContext('2d'), {
+            type: 'bar',
+            data: {
+                labels: [],
+                datasets: [{
+                    label: 'Generated (24h)',
+                    data: [],
+                    backgroundColor: '#a020f0',
+                    borderRadius: 4
+                }]
+            },
+            options: {
+                indexAxis: 'y',
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { display: false } },
+                scales: {
+                    x: { beginAtZero: true, ticks: { stepSize: 1 } }
+                }
+            }
+        });
+    }
+    
+    // Confidence Distribution (histogram)
+    const confCtx = document.getElementById('confidenceChart');
+    if (confCtx && typeof Chart !== 'undefined') {
+        confidenceChart = new Chart(confCtx.getContext('2d'), {
+            type: 'bar',
+            data: {
+                labels: ['0-20%', '20-40%', '40-60%', '60-80%', '80-100%'],
+                datasets: [{
+                    label: 'Decisions',
+                    data: [0, 0, 0, 0, 0],
+                    backgroundColor: ['#ff3300', '#ff6600', '#ffaa00', '#00cc66', '#00d4ff'],
+                    borderRadius: 4
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { display: false } },
+                scales: {
+                    y: { beginAtZero: true, ticks: { stepSize: 1 } }
+                }
+            }
+        });
+    }
+}
+
+function updateAnalyticsCharts(data) {
+    // Top Actions
+    if (topActionsChart && data && data.action_distribution) {
+        const ad = data.action_distribution;
+        const sorted = Object.entries(ad).sort((a, b) => b[1] - a[1]).slice(0, 6);
+        topActionsChart.data.labels = sorted.map(([k]) => k);
+        topActionsChart.data.datasets[0].data = sorted.map(([, v]) => v);
+        topActionsChart.update();
+    }
+    
+    // Top Playbooks
+    if (topPlaybooksChart && data && data.playbook_distribution) {
+        const pd = data.playbook_distribution;
+        const sorted = Object.entries(pd).sort((a, b) => b[1] - a[1]).slice(0, 5);
+        topPlaybooksChart.data.labels = sorted.map(([k]) => k.replace(/_/g, ' '));
+        topPlaybooksChart.data.datasets[0].data = sorted.map(([, v]) => v);
+        topPlaybooksChart.update();
+    }
+    
+    // Confidence Distribution - fetch from decisions
+    if (confidenceChart) {
+        fetch('/api/autopilot/decisions?limit=200')
+            .then(r => r.json())
+            .then(dData => {
+                const bins = [0, 0, 0, 0, 0];
+                (dData.decisions || []).forEach(d => {
+                    const c = (d.confidence || 0) * 100;
+                    if (c < 20) bins[0]++;
+                    else if (c < 40) bins[1]++;
+                    else if (c < 60) bins[2]++;
+                    else if (c < 80) bins[3]++;
+                    else bins[4]++;
+                });
+                confidenceChart.data.datasets[0].data = bins;
+                confidenceChart.update();
+            })
+            .catch(e => console.warn('Confidence chart error:', e));
+    }
+}
+
+function downloadEverything() {
+    showToast('📦 Preparing complete export (ZIP)...', 'info');
+    fetch('/api/autopilot/export/zip')
+        .then(res => {
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            return res.blob();
+        })
+        .then(blob => {
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(blob);
+            link.download = 'autopilot_complete_export.zip';
+            link.click();
+            URL.revokeObjectURL(link.href);
+            showToast('✅ Complete export downloaded', 'success');
+        })
+        .catch(e => showToast(`❌ ZIP failed: ${e.message}`, 'error'));
+}
+
+function renderFilteredDecisions() {
+    const tbody = document.getElementById('decisions-tbody');
+    if (!tbody) return;
+    
+    const targetFilter = (document.getElementById('filter-target')?.value || '').toLowerCase();
+    const actionFilter = document.getElementById('filter-action')?.value || '';
+    const riskFilter = document.getElementById('filter-risk')?.value || '';
+    
+    const filtered = (window.allDecisionsCache || []).filter(d => {
+        if (targetFilter && !d.target.toLowerCase().includes(targetFilter)) return false;
+        if (actionFilter && d.action_type !== actionFilter) return false;
+        if (riskFilter && d.risk_level !== riskFilter) return false;
+        return true;
+    });
+    
+    const statsEl = document.getElementById('filter-stats');
+    if (statsEl) {
+        const anyFilter = targetFilter || actionFilter || riskFilter;
+        const total = (window.allDecisionsCache || []).length;
+        statsEl.textContent = anyFilter 
+            ? `Showing ${filtered.length} of ${total} decisions`
+            : `${total} total decisions`;
+    }
+    
+    if (filtered.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="8" class="text-center text-muted">No decisions match the filters</td></tr>';
+        return;
+    }
+    
+    tbody.innerHTML = filtered.map(d => {
+        const time = new Date(d.timestamp).toLocaleTimeString('it-IT');
+        const actionBadge = `<span class="badge-action badge-${d.action_type}">${d.action_type}</span>`;
+        const riskBadge = getRiskBadge(d.risk_level);
+        const playbook = d.playbook_generated ? '📋 Yes' : '—';
+        const status = d.executed ? '<span style="color:#00cc66">✅ Executed</span>' : '<span style="color:#888">⏸ Pending</span>';
+        return `
+            <tr>
+                <td><small>${time}</small></td>
+                <td><code style="color:#00d4ff">${d.target}</code></td>
+                <td>${actionBadge}</td>
+                <td>${d.risk_score?.toFixed(1) || 0} ${riskBadge}</td>
+                <td>${(d.confidence * 100).toFixed(0)}%</td>
+                <td>${playbook}</td>
+                <td>${status}</td>
+                <td>
+                    <button class="btn-pdf" onclick="downloadPDF('/api/autopilot/export/decision/${d.decision_id}/pdf', 'decision_${d.decision_id}.pdf')" title="Download Decision PDF">📄</button>
+                </td>
+            </tr>
+        `;
+    }).join('');
+}
+
+function applyFilters() {
+    renderFilteredDecisions();
+}
+
+function clearFilters() {
+    const targetEl = document.getElementById('filter-target');
+    const actionEl = document.getElementById('filter-action');
+    const riskEl = document.getElementById('filter-risk');
+    if (targetEl) targetEl.value = '';
+    if (actionEl) actionEl.value = '';
+    if (riskEl) riskEl.value = '';
+    renderFilteredDecisions();
+}
+
+// Ensure globals
+window.allDecisionsCache = window.allDecisionsCache || [];
+
+// ============================================================
+// END FASE 31.2 FUNCTIONS
+// ============================================================
+
 document.addEventListener('DOMContentLoaded', () => {
     loadStatus();
     loadDecisions();
     loadPlaybooks();
     loadHooks();
     initCharts();
+    initAnalyticsCharts();
     
     // Auto-refresh every 15s
     refreshInterval = setInterval(() => {
@@ -486,6 +808,9 @@ async function loadStatus() {
         
         // Update charts
         updateCharts(data);
+        
+        // Update analytics charts (Top Actions, Top Playbooks, Confidence)
+        updateAnalyticsCharts(data);
     } catch (e) {
         console.error('Status error:', e);
     }

@@ -6196,6 +6196,16 @@ async def api_autopilot_status():
             
             cursor = conn.execute("SELECT COUNT(*) FROM autopilot_playbooks")
             total_playbooks = cursor.fetchone()[0]
+            
+            # Playbook scenarios breakdown (24h)
+            playbook_dist = {}
+            cursor = conn.execute("""
+                SELECT scenario, COUNT(*) FROM autopilot_playbooks
+                WHERE created_at > datetime('now', '-24 hours')
+                GROUP BY scenario
+            """)
+            for scenario, count in cursor.fetchall():
+                playbook_dist[scenario] = count
         
         return {
             'enabled': status.get('enabled', False),
@@ -6203,7 +6213,8 @@ async def api_autopilot_status():
             'executed_decisions': exec_stats.get('total_successful_actions', 0),
             'total_playbooks': total_playbooks,
             'risk_distribution': risk_dist,
-            'action_distribution': action_dist
+            'action_distribution': action_dist,
+            'playbook_distribution': playbook_dist
         }
     except Exception as e:
         return {'enabled': False, 'error': str(e)}
@@ -6463,6 +6474,54 @@ async def export_history_csv(hours: int = 24):
         content=csv_content,
         media_type="text/csv",
         headers={"Content-Disposition": f"attachment; filename=autopilot_history_{hours}h.csv"}
+    )
+
+
+
+
+@app.get("/api/autopilot/export/zip")
+async def export_everything_zip():
+    """Export everything as ZIP (JSON + CSV + last PDFs)"""
+    import io
+    import zipfile
+    from modules.autopilot_reports import (
+        export_stats_json, export_history_json, export_playbooks_json,
+        export_executions_json, export_history_csv
+    )
+    import json
+
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, 'w', zipfile.ZIP_DEFLATED) as zf:
+        # JSON files
+        zf.writestr('stats.json', json.dumps(export_stats_json(), indent=2, default=str))
+        zf.writestr('history_24h.json', json.dumps(export_history_json(24), indent=2, default=str))
+        zf.writestr('playbooks_24h.json', json.dumps(export_playbooks_json(24), indent=2, default=str))
+        zf.writestr('executions_24h.json', json.dumps(export_executions_json(24), indent=2, default=str))
+
+        # CSV file
+        zf.writestr('history_24h.csv', export_history_csv(24))
+
+        # README
+        readme = """Nanobot SOC - AI Autopilot v2 Complete Export
+=============================================
+Generated: """ + __import__('datetime').datetime.now().isoformat() + """
+
+Files included:
+- stats.json: aggregate statistics
+- history_24h.json: decision history (24h)
+- playbooks_24h.json: playbooks generated (24h)
+- executions_24h.json: execution reports (24h)
+- history_24h.csv: decision history for Excel/Splunk
+
+Dashboard: http://localhost:8000/autopilot
+"""
+        zf.writestr('README.txt', readme)
+
+    buffer.seek(0)
+    return Response(
+        content=buffer.getvalue(),
+        media_type="application/zip",
+        headers={"Content-Disposition": "attachment; filename=autopilot_complete_export.zip"}
     )
 
 
