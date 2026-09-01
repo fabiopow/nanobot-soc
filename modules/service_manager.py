@@ -22,9 +22,9 @@ logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 MANAGED_SERVICES = {
-    'nanobot': 'nanobot.service',
-    'dashboard': 'nanobot-dashboard.service',
-    'soc': 'nanobot-soc.service',
+    'nanobot': 'nanobot-bot.service',
+    'dashboard': 'nanobot-web.service',
+    'soc': 'nanobot-worker.service',
     'xdr': 'nanobot-xdr.service',
     'webhook': 'nanobot-webhook.service',
     'wazuh': 'wazuh-manager.service',
@@ -259,10 +259,10 @@ class ServiceManager:
         # sincrono il proprio riavvio, perché il processo che dovrebbe
         # rispondere è quello che viene terminato a metà. Lo lanciamo in
         # background e rispondiamo subito, senza attendere l'esito.
-        if systemd_service == 'nanobot-dashboard.service':
+        if systemd_service == 'nanobot-web.service':
             try:
                 subprocess.Popen(
-                    ['bash', '-c', 'sleep 1 && systemctl restart nanobot-dashboard.service'],
+                    ['bash', '-c', 'sleep 1 && systemctl restart nanobot-web.service'],
                     start_new_session=True
                 )
                 self._log_action('restart', service_name, 'success', 'Riavvio dashboard avviato in background')
@@ -924,9 +924,9 @@ service_manager = ServiceManager()
 # Recuperate dalla versione più recente del modulo, prima del merge.
 # ============================================================================
 SERVICES = {
-    "nanobot": "nanobot.service",
-    "dashboard": "nanobot-dashboard.service",
-    "soc": "nanobot-soc.service",
+    "nanobot": "nanobot-bot.service",
+    "dashboard": "nanobot-web.service",
+    "soc": "nanobot-worker.service",
     "xdr": "nanobot-xdr.service",
     "webhook": "nanobot-webhook.service"
 }
@@ -983,7 +983,7 @@ def restart_pipeline():
     try:
         subprocess.check_output(["sudo", "systemctl", "restart", "suricata"])
         subprocess.check_output(["sudo", "systemctl", "restart", "elasticsearch"])
-        subprocess.check_output(["sudo", "systemctl", "restart", "nanobot-dashboard.service"])
+        subprocess.check_output(["sudo", "systemctl", "restart", "nanobot-web.service"])
         return {"status": "OK", "detail": "Pipeline Suricata -> Elastic -> Dashboard riavviata"}
     except Exception as e:
         return {"status": "CRIT", "detail": str(e)}

@@ -6,7 +6,7 @@ Definisce soglie, timeout e parametri operativi
 
 # === THRESHOLDS ===
 MIN_SEVERITY = "high"
-COOLDOWN_MINUTES = 30
+COOLDOWN_MINUTES = 15
 MAX_INVESTIGATIONS_PER_HOUR = 5
 
 # === IP PIPELINE ===

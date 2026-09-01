@@ -1,43 +1,43 @@
 {
   "schedules": [
     {
-      "id": "sched_65169d49",
+      "id": "sched_auto_baseline",
+      "target": "auto",
+      "frequency": "daily",
+      "time": "08:00",
+      "pipeline": "baseline",
+      "auto_discovery": true,
+      "next_run": "2026-09-02T08:00:00",
+      "created": "2026-09-01T04:40:54.117596",
+      "last_run": null,
+      "enabled": true,
+      "last_error": null
+    },
+    {
+      "id": "sched_full_54",
       "target": "192.168.1.54",
       "frequency": "daily",
       "time": "03:00",
       "pipeline": "full",
       "auto_discovery": false,
-      "next_run": "2026-08-31T03:00:00",
-      "created": "2026-08-10T04:25:24.913424",
-      "last_run": "2026-08-30T03:00:50.367840",
+      "next_run": "2026-09-02T03:00:00",
+      "created": "2026-09-01T04:40:54.117610",
+      "last_run": null,
       "enabled": true,
       "last_error": null
     },
     {
-      "id": "sched_5070c8b0",
-      "target": "192.168.1.100",
-      "frequency": "monthly",
-      "time": "02:00",
+      "id": "sched_baseline_155",
+      "target": "192.168.1.155",
+      "frequency": "daily",
+      "time": "04:00",
       "pipeline": "baseline",
       "auto_discovery": false,
-      "next_run": "2026-09-01T02:00:00",
-      "created": "2026-08-10T23:44:24.126216",
+      "next_run": "2026-09-02T04:00:00",
+      "created": "2026-09-01T04:40:54.117613",
       "last_run": null,
-      "last_error": null,
-      "enabled": true
-    },
-    {
-      "id": "sched_f27215fa",
-      "target": "auto",
-      "frequency": "daily",
-      "time": "05:00",
-      "pipeline": "baseline",
-      "auto_discovery": true,
-      "next_run": "2026-08-31T05:00:00",
-      "created": "2026-08-10T23:48:42.811144",
-      "last_run": "2026-08-30T05:06:36.747101",
-      "last_error": null,
-      "enabled": true
+      "enabled": true,
+      "last_error": null
     }
   ]
 }

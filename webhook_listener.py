@@ -22,10 +22,10 @@ WEBHOOK_SECRET = os.getenv("WEBHOOK_SECRET", "insecure-fallback-change-me")
 NANOBOT_DIR = "/opt/nanobot"
 LOG_FILE = "/opt/nanobot/logs/webhook_deploy.log"
 SERVICES = [
-    "nanobot.service",
-    "nanobot-dashboard.service",
+    "nanobot-bot.service",
+    "nanobot-web.service",
     "nanobot-xdr.service",
-    "nanobot-soc.service"
+    "nanobot-worker.service"
 ]
 
 # Setup logging

@@ -3382,7 +3382,7 @@ async def api_restart_services():
     try:
         
         results = {}
-        services = ['nanobot', 'dashboard', 'soc', 'xdr']
+        services = ['nanobot-bot', 'nanobot-web', 'nanobot-worker', 'nanobot-xdr']
         
         for service in services:
             result = service_manager.restart_service(service)

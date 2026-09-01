@@ -82,7 +82,7 @@ def check_dashboard():
         import os
         if os.path.exists('/.dockerenv'):
             return {"status": "OK", "detail": "Servizio attivo (Docker)"}
-        out = subprocess.check_output("systemctl is-active nanobot-dashboard.service", shell=True, timeout=3)
+        out = subprocess.check_output("systemctl is-active nanobot-web.service", shell=True, timeout=3)
         status = out.decode().strip()
         if status == "active":
             return {"status": "OK", "detail": "Servizio attivo"}
@@ -97,7 +97,7 @@ def check_bot():
         import os
         if os.path.exists('/.dockerenv'):
             return {"status": "OK", "detail": "Servizio attivo (Docker)"}
-        out = subprocess.check_output("systemctl is-active nanobot.service", shell=True, timeout=3)
+        out = subprocess.check_output("systemctl is-active nanobot-bot.service", shell=True, timeout=3)
         status = out.decode().strip()
         if status == "active":
             return {"status": "OK", "detail": "Servizio attivo"}
