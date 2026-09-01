@@ -75,7 +75,96 @@
     <!-- REPORT RECENTI -->
     <div style="background: #161b22; padding: 20px; border-radius: 8px; margin-bottom: 30px; border: 1px solid #30363d;">
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
-            <h3 style="color: #58a6ff; margin: 0;">📄 Report Recenti</h3>
+            <h3 style="color: #58a6ff; margin: 0;">📄 
+    <!-- ═══════════════════════════════════════════════════════ -->
+    <!-- NUOVA SCHEDULAZIONE (Form) -->
+    <!-- ═══════════════════════════════════════════════════════ -->
+    <div class="row mb-4 justify-content-center">
+        <div class="col-12 col-lg-10">
+            <div class="card" style="border-left: 4px solid #00d4ff; box-shadow: 0 4px 12px rgba(0, 212, 255, 0.1);">
+                <div class="card-header">
+                    <h5 style="color: #00d4ff; margin: 0;">➕ Nuova Schedulazione</h5>
+                </div>
+                </div>
+                <div class="card-body">
+                    <!-- Riga 1: Target + Frequenza + Ora -->
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-5">
+                            <label class="form-label" style="color: #8b949e; font-size: 12px; font-weight: 600;">
+                                🎯 Target (IP/Hostname/auto)
+                            </label>
+                            <input type="text" id="sched-target" class="form-control" 
+                                   placeholder="es. 192.168.1.100 o auto"
+                                   style="background: #0d1117; color: white; border: 1px solid #30363d; padding: 10px;">
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label" style="color: #8b949e; font-size: 12px; font-weight: 600;">
+                                📅 Frequenza
+                            </label>
+                            <select id="sched-frequency" class="form-select" 
+                                    style="background: #0d1117; color: white; border: 1px solid #30363d; padding: 10px;">
+                                <option value="daily">Giornaliera</option>
+                                <option value="weekly">Settimanale</option>
+                                <option value="monthly">Mensile</option>
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label" style="color: #8b949e; font-size: 12px; font-weight: 600;">
+                                🕐 Ora
+                            </label>
+                            <input type="time" id="sched-time" class="form-control" value="08:00"
+                                   style="background: #0d1117; color: white; border: 1px solid #30363d; padding: 10px;">
+                        </div>
+                    </div>
+                    
+                    <!-- Riga 2: Pipeline + Auto Discovery + Button -->
+                    <div class="row g-3">
+                        <div class="col-md-4">
+                            <label class="form-label" style="color: #8b949e; font-size: 12px; font-weight: 600;">
+                                🔧 Pipeline
+                            </label>
+                            <select id="sched-pipeline" class="form-select"
+                                    style="background: #0d1117; color: white; border: 1px solid #30363d; padding: 10px;">
+                                <option value="baseline">Baseline (leggera)</option>
+                                <option value="full">Full (completa)</option>
+                                <option value="run">Run (standard)</option>
+                                <option value="host">Host (dettagliata)</option>
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label" style="color: #8b949e; font-size: 12px; font-weight: 600;">
+                                🤖 Auto Discovery
+                            </label>
+                            <div class="form-check" style="padding: 10px; background: #0d1117; border: 1px solid #30363d; border-radius: 6px;">
+                                <input type="checkbox" id="sched-auto" class="form-check-input"
+                                       style="background: #0d1117; border: 1px solid #30363d;">
+                                <label class="form-check-label" style="color: #c9d1d9; font-size: 13px;">
+                                    Trova IP attivi automaticamente (solo se Target = "auto")
+                                </label>
+                            </div>
+                        </div>
+                        <div class="col-md-4 d-flex align-items-end">
+                            <button class="btn w-100" onclick="createSchedule()"
+                                    style="background: linear-gradient(135deg, #00d4ff, #0099cc); color: black; font-weight: bold; padding: 12px; border: none; border-radius: 8px; letter-spacing: 0.5px;">
+                                ➕ Crea Schedulazione
+                            </button>
+                        </div>
+                    </div>
+                    
+                    <!-- Feedback -->
+                    <div id="sched-feedback" class="mt-3" style="display: none;">
+                        <div class="alert" style="background: #0d1117; border: 1px solid #00d4ff; color: #00d4ff; padding: 15px; border-radius: 8px;">
+                            <span id="sched-feedback-text"></span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    </div>
+
+
+    Report Recenti</h3>
             <select id="report-filter" onchange="loadReports()" style="padding: 6px 12px; background: #21262d; border: 1px solid #30363d; color: #c9d1d9; border-radius: 6px;">
                 <option value="">Tutti</option>
                 <option value="full">FULL</option>
@@ -181,6 +270,91 @@
 .action-btn.danger:hover {
     background: #f8514922;
 }
+
+/* FIX LAYOUT - Form Schedulazioni centrato */
+.card[style*="border-left: 4px solid #00d4ff"] .row.g-3 {
+    margin-left: 0 !important;
+    margin-right: 0 !important;
+}
+
+.card[style*="border-left: 4px solid #00d4ff"] .col-md-5,
+.card[style*="border-left: 4px solid #00d4ff"] .col-md-4,
+.card[style*="border-left: 4px solid #00d4ff"] .col-md-3 {
+    padding-left: 15px !important;
+    padding-right: 15px !important;
+}
+
+/* Label più evidenti */
+.form-label {
+    display: block;
+    margin-bottom: 8px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}
+
+/* Input e select più grandi */
+.form-control, .form-select {
+    padding: 10px 12px !important;
+    font-size: 14px !important;
+}
+
+/* Button più evidente */
+button[onclick="createSchedule()"] {
+    transition: all 0.3s ease !important;
+    box-shadow: 0 4px 15px rgba(0, 212, 255, 0.3) !important;
+}
+
+button[onclick="createSchedule()"]:hover {
+    transform: translateY(-2px) !important;
+    box-shadow: 0 6px 20px rgba(0, 212, 255, 0.5) !important;
+}
+
+
+/* ═══════════════════════════════════════════════════════════ */
+/* FORZA CENTRATURA FORM SCHEDULAZIONI */
+/* ═══════════════════════════════════════════════════════════ */
+
+/* Selettore specifico per la card Nuova Schedulazione */
+.card h5:contains("➕ Nuova Schedulazione") ~ .card-body,
+.card:has(h5:contains("Nuova Schedulazione")),
+.card[style*="border-left: 4px solid #00d4ff"]:has(h5) {
+    margin-left: auto !important;
+    margin-right: auto !important;
+    max-width: 1000px !important;
+    width: 100% !important;
+}
+
+/* Forza la row padre a centrare */
+.row:has(> .col-12 > .card h5) {
+    justify-content: center !important;
+}
+
+/* Fallback: centra tutte le card con border-left azzurro */
+.card[style*="border-left: 4px solid #00d4ff"] {
+    margin-left: auto !important;
+    margin-right: auto !important;
+    max-width: 1000px !important;
+    width: 90% !important;
+}
+
+/* Centra il col-12 che contiene la card */
+.col-12:has(> .card h5) {
+    display: flex !important;
+    justify-content: center !important;
+}
+
+/* Selettore più aggressivo: qualsiasi card con titolo "Nuova Schedulazione" */
+h5:contains("Nuova Schedulazione") {
+    /* Questo selettore non funziona in CSS standard, ma lo lascio per compatibilità */
+}
+
+/* Soluzione finale: centra il container principale se ha solo una card */
+.container-fluid > .row > .col-12 > .card:only-child {
+    margin-left: auto !important;
+    margin-right: auto !important;
+    max-width: 1000px !important;
+}
+
 </style>
 
 <script>
@@ -640,3 +814,84 @@ loadAllData();
 setInterval(loadAllData, 30000);
 </script>
 {% endblock %}
+
+<script>
+// ═══════════════════════════════════════════════════════
+// CREAZIONE SCHEDULAZIONI
+// ═══════════════════════════════════════════════════════
+async function createSchedule() {
+    const target = document.getElementById('sched-target').value.trim();
+    const frequency = document.getElementById('sched-frequency').value;
+    const time = document.getElementById('sched-time').value;
+    const pipeline = document.getElementById('sched-pipeline').value;
+    const autoDiscovery = document.getElementById('sched-auto').checked;
+    
+    const feedback = document.getElementById('sched-feedback');
+    const feedbackText = document.getElementById('sched-feedback-text');
+    
+    // Validazione
+    if (!target) {
+        showFeedback('⚠️ Inserisci un target (IP, hostname o "auto")', 'warning');
+        return;
+    }
+    
+    // Mostra loading
+    showFeedback('⏳ Creazione schedulazione...', 'info');
+    
+    try {
+        const response = await fetch('/auto-investigate/api/schedule/add', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                target: target,
+                frequency: frequency,
+                time: time,
+                pipeline: pipeline,
+                auto_discovery: autoDiscovery
+            })
+        });
+        
+        const data = await response.json();
+        
+        if (data.success) {
+            showFeedback(`✅ ${data.message}`, 'success');
+            // Pulisci form
+            document.getElementById('sched-target').value = '';
+            // Ricarica lista schedulazioni
+            setTimeout(() => {
+                location.reload();
+            }, 1500);
+        } else {
+            showFeedback(`❌ Errore: ${data.error}`, 'danger');
+        }
+    } catch (error) {
+        showFeedback(`❌ Errore: ${error.message}`, 'danger');
+    }
+}
+
+function showFeedback(message, type) {
+    const feedback = document.getElementById('sched-feedback');
+    const feedbackText = document.getElementById('sched-feedback-text');
+    
+    feedback.style.display = 'block';
+    feedbackText.textContent = message;
+    
+    // Cambia colore in base al tipo
+    const alertDiv = feedback.querySelector('.alert');
+    alertDiv.className = `alert alert-${type}`;
+    
+    if (type === 'success') {
+        alertDiv.style.borderColor = '#00cc66';
+        alertDiv.style.color = '#00cc66';
+    } else if (type === 'danger') {
+        alertDiv.style.borderColor = '#ff3300';
+        alertDiv.style.color = '#ff3300';
+    } else if (type === 'warning') {
+        alertDiv.style.borderColor = '#ffaa00';
+        alertDiv.style.color = '#ffaa00';
+    } else {
+        alertDiv.style.borderColor = '#00d4ff';
+        alertDiv.style.color = '#00d4ff';
+    }
+}
+</script>

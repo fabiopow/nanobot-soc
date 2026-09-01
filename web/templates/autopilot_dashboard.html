@@ -22,9 +22,9 @@
     </div>
 
     <!-- Status Cards -->
-    <div class="row mb-4" id="status-cards">
-        <div class="col-md-3">
-            <div class="card stat-card">
+    <div class="row g-3 mb-4" id="status-cards">
+        <div class="col-3">
+            <div class="card stat-card h-100">
                 <div class="card-body">
                     <div class="stat-icon" style="background: linear-gradient(135deg, #00d4ff22, #00d4ff11);">
                         <i class="fas fa-robot"></i>
@@ -36,8 +36,8 @@
                 </div>
             </div>
         </div>
-        <div class="col-md-3">
-            <div class="card stat-card">
+        <div class="col-3">
+            <div class="card stat-card h-100">
                 <div class="card-body">
                     <div class="stat-icon" style="background: linear-gradient(135deg, #a020f022, #a020f011);">
                         <i class="fas fa-brain"></i>
@@ -49,8 +49,8 @@
                 </div>
             </div>
         </div>
-        <div class="col-md-3">
-            <div class="card stat-card">
+        <div class="col-3">
+            <div class="card stat-card h-100">
                 <div class="card-body">
                     <div class="stat-icon" style="background: linear-gradient(135deg, #00ff8822, #00ff8811);">
                         <i class="fas fa-check-circle"></i>
@@ -62,8 +62,8 @@
                 </div>
             </div>
         </div>
-        <div class="col-md-3">
-            <div class="card stat-card">
+        <div class="col-3">
+            <div class="card stat-card h-100">
                 <div class="card-body">
                     <div class="stat-icon" style="background: linear-gradient(135deg, #ffaa0022, #ffaa0011);">
                         <i class="fas fa-book"></i>
@@ -259,7 +259,7 @@
                                    oninput="applyFilters()"
                                    style="background: #161b22; color: white; border: 1px solid #30363d;">
                         </div>
-                        <div class="col-md-3">
+                        <div class="col-3">
                             <select id="filter-action" class="form-select form-select-sm" onchange="applyFilters()"
                                     style="background: #161b22; color: white; border: 1px solid #30363d;">
                                 <option value="">All Actions</option>
@@ -271,7 +271,7 @@
                                 <option value="no_action">⏸️ No Action</option>
                             </select>
                         </div>
-                        <div class="col-md-3">
+                        <div class="col-3">
                             <select id="filter-risk" class="form-select form-select-sm" onchange="applyFilters()"
                                     style="background: #161b22; color: white; border: 1px solid #30363d;">
                                 <option value="">All Risk Levels</option>
@@ -337,6 +337,9 @@
     border: 1px solid #30363d;
     border-radius: 12px;
     transition: transform 0.2s, box-shadow 0.2s;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
 }
 .stat-card:hover {
     transform: translateY(-3px);
@@ -347,6 +350,7 @@
     align-items: center;
     gap: 15px;
     padding: 20px;
+    flex: 1;
 }
 .stat-icon {
     width: 60px;
@@ -536,6 +540,106 @@
     color: #aaa;
     border: 1px solid #666;
 }
+
+/* Card responsive - mantengono 4 colonne anche su mobile */
+#status-cards .col-3 {
+    flex: 0 0 auto;
+    width: 25%;
+}
+
+/* Riduci padding su schermi molto piccoli */
+@media (max-width: 576px) {
+    .stat-card .card-body {
+        padding: 12px;
+        gap: 10px;
+    }
+    .stat-icon {
+        width: 45px;
+        height: 45px;
+        font-size: 20px;
+    }
+    .stat-value {
+        font-size: 20px;
+    }
+    .stat-label {
+        font-size: 9px;
+    }
+}
+
+/* FORCE AUTOPILOT STATUS CARDS GRID START */
+#status-cards {
+    display: grid !important;
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+    gap: 16px !important;
+    margin-bottom: 24px !important;
+    width: 100% !important;
+}
+
+#status-cards > div {
+    width: auto !important;
+    max-width: none !important;
+    flex: none !important;
+    padding-left: 0 !important;
+    padding-right: 0 !important;
+    min-width: 0 !important;
+}
+
+#status-cards .stat-card {
+    height: 100% !important;
+    min-height: 118px !important;
+    width: 100% !important;
+}
+
+#status-cards .stat-card .card-body {
+    height: 100% !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: flex-start !important;
+    gap: 14px !important;
+}
+
+#status-cards .stat-content {
+    min-width: 0 !important;
+}
+
+#status-cards .stat-label {
+    white-space: normal !important;
+    line-height: 1.2 !important;
+}
+
+#status-cards .stat-value {
+    line-height: 1.1 !important;
+}
+
+/* Su schermi stretti resta comunque una riga, ma più compatta */
+@media (max-width: 900px) {
+    #status-cards {
+        gap: 10px !important;
+    }
+
+    #status-cards .stat-card .card-body {
+        padding: 12px !important;
+        gap: 8px !important;
+    }
+
+    #status-cards .stat-icon {
+        width: 42px !important;
+        height: 42px !important;
+        font-size: 19px !important;
+        flex-shrink: 0 !important;
+    }
+
+    #status-cards .stat-label {
+        font-size: 9px !important;
+        letter-spacing: 0.5px !important;
+    }
+
+    #status-cards .stat-value {
+        font-size: 19px !important;
+    }
+}
+/* FORCE AUTOPILOT STATUS CARDS GRID END */
+
 </style>
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js">

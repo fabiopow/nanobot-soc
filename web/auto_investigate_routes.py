@@ -508,6 +508,63 @@ async def cancel_schedule(request: Request):
         return {"success": False, "error": str(e)}
 
 
+
+
+@router.post("/auto-investigate/api/schedule/add")
+async def add_schedule_api(request: Request):
+    """Crea una nuova schedulazione"""
+    try:
+        body = await request.json()
+        
+        target = body.get("target", "").strip()
+        frequency = body.get("frequency", "daily")
+        time_str = body.get("time", "08:00")
+        pipeline = body.get("pipeline", "baseline")
+        auto_discovery = body.get("auto_discovery", False)
+        
+        # Validazioni
+        if not target:
+            return {"success": False, "error": "Target obbligatorio"}
+        
+        if frequency not in ["daily", "weekly", "monthly"]:
+            return {"success": False, "error": "Frequenza non valida (daily/weekly/monthly)"}
+        
+        # Validazione formato ora
+        try:
+            hour, minute = map(int, time_str.split(':'))
+            if not (0 <= hour <= 23 and 0 <= minute <= 59):
+                raise ValueError
+        except:
+            return {"success": False, "error": "Formato ora non valido (HH:MM)"}
+        
+        if pipeline not in ["full", "run", "host", "user", "campaign", "baseline"]:
+            return {"success": False, "error": "Pipeline non valida"}
+        
+        # Creo la schedulazione
+        from modules.auto_investigate.schedule import add_schedule
+        
+        result = add_schedule(
+            target=target,
+            frequency=frequency,
+            time_str=time_str,
+            pipeline=pipeline,
+            auto_discovery=auto_discovery
+        )
+        
+        if result.get("error"):
+            return {"success": False, "error": result["error"]}
+        
+        return {
+            "success": True,
+            "message": f"Schedulazione creata: {result.get('id', 'N/A')}",
+            "schedule_id": result.get("id")
+        }
+        
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+
 @router.post("/auto-investigate/api/cooldown/clear")
 async def clear_cooldown(request: Request):
     """Rimuove un cooldown manualmente"""
