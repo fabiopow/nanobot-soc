@@ -7634,7 +7634,6 @@ async def api_campaign_stats():
 
 # ============================================================
 # RULES ENGINE API (FASE 34.2 — YARA/Sigma/IOC)
-# Integrato nella dashboard /threat-hunt esistente
 # ============================================================
 
 @app.post("/api/rules-engine/scan")
