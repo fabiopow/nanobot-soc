@@ -7630,3 +7630,120 @@ async def api_campaign_stats():
     except Exception as e:
         return {"error": str(e)}
 
+
+
+# ============================================================
+# RULES ENGINE API (FASE 34.2 — YARA/Sigma/IOC)
+# Integrato nella dashboard /threat-hunt esistente
+# ============================================================
+
+@app.post("/api/rules-engine/scan")
+async def api_rules_scan(request: Request):
+    """Esegui scan (yara_file, yara_text, yara_dir, sigma, ioc, ioc_text, full)"""
+    try:
+        body = await request.json()
+        scan_type = body.get("type", "full")
+        target = body.get("target")
+        text = body.get("text")
+        hours = body.get("hours", 24)
+        
+        from modules.rules_engine import get_rules_engine
+        engine = get_rules_engine()
+        return engine.run_scan(scan_type, target=target, text=text, hours=hours)
+    except Exception as e:
+        return {"error": str(e)}
+
+
+@app.get("/api/rules-engine/stats")
+async def api_rules_stats():
+    """Statistiche Rules Engine"""
+    try:
+        from modules.rules_engine import get_rules_engine
+        return get_rules_engine().get_stats()
+    except Exception as e:
+        return {"error": str(e)}
+
+
+@app.get("/api/rules-engine/history")
+async def api_rules_history(limit: int = 20):
+    """Storico scan"""
+    try:
+        from modules.rules_engine import get_rules_engine
+        return {"history": get_rules_engine().get_scan_history(limit=limit)}
+    except Exception as e:
+        return {"history": [], "error": str(e)}
+
+
+@app.get("/api/rules-engine/yara/rules")
+async def api_re_yara_rules():
+    """Lista regole YARA"""
+    try:
+        from modules.rules_engine import get_rules_engine
+        return {"rules": get_rules_engine().yara.get_rules()}
+    except Exception as e:
+        return {"rules": [], "error": str(e)}
+
+
+@app.get("/api/rules-engine/sigma/rules")
+async def api_re_sigma_rules():
+    """Lista regole Sigma"""
+    try:
+        from modules.rules_engine import get_rules_engine
+        return {"rules": get_rules_engine().sigma.get_rules()}
+    except Exception as e:
+        return {"rules": [], "error": str(e)}
+
+
+@app.get("/api/rules-engine/iocs")
+async def api_re_iocs():
+    """Lista IOC"""
+    try:
+        from modules.rules_engine import get_rules_engine
+        return {"iocs": get_rules_engine().ioc.get_iocs()}
+    except Exception as e:
+        return {"iocs": [], "error": str(e)}
+
+
+@app.post("/api/rules-engine/iocs")
+async def api_re_add_ioc(request: Request):
+    """Aggiungi IOC"""
+    try:
+        body = await request.json()
+        from modules.rules_engine import get_rules_engine
+        ioc = get_rules_engine().ioc.add_ioc(body)
+        return {"success": True, "ioc": ioc}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+@app.delete("/api/rules-engine/iocs/{ioc_id}")
+async def api_re_delete_ioc(ioc_id: str):
+    """Elimina IOC"""
+    try:
+        from modules.rules_engine import get_rules_engine
+        return {"success": get_rules_engine().ioc.delete_ioc(ioc_id)}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+@app.post("/api/rules-engine/yara/reload")
+async def api_re_yara_reload():
+    """Ricarica regole YARA"""
+    try:
+        from modules.rules_engine import get_rules_engine
+        get_rules_engine().yara.reload_rules()
+        return {"success": True, "count": len(get_rules_engine().yara.rules)}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+@app.post("/api/rules-engine/sigma/reload")
+async def api_re_sigma_reload():
+    """Ricarica regole Sigma"""
+    try:
+        from modules.rules_engine import get_rules_engine
+        get_rules_engine().sigma.reload_rules()
+        return {"success": True, "count": len(get_rules_engine().sigma.rules)}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
