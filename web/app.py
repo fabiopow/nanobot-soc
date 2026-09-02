@@ -7425,3 +7425,159 @@ async def api_art_campaign_tests(technique: str = ""):
     except Exception as e:
         return {"tests": [], "error": str(e)}
 
+
+
+# ============================================================
+# RED TEAM CAMPAIGN MANAGER API (FASE 34)
+# ============================================================
+
+@app.get("/campaign-manager")
+async def campaign_manager_page(request: Request):
+    """Dashboard Campaign Manager"""
+    return templates.TemplateResponse("campaign_manager_dashboard.html", {"request": request})
+
+
+@app.get("/api/campaigns")
+async def api_list_campaigns():
+    """Lista campagne"""
+    try:
+        from modules.campaign_manager import get_campaign_manager
+        mgr = get_campaign_manager()
+        return {"campaigns": mgr.list_campaigns()}
+    except Exception as e:
+        return {"campaigns": [], "error": str(e)}
+
+
+@app.get("/api/campaigns/templates")
+async def api_list_templates():
+    """Lista template disponibili"""
+    try:
+        from modules.campaign_manager import get_campaign_manager
+        mgr = get_campaign_manager()
+        return {"templates": mgr.list_templates()}
+    except Exception as e:
+        return {"templates": [], "error": str(e)}
+
+
+@app.post("/api/campaigns/from-template")
+async def api_create_from_template(request: Request):
+    """Crea campagna da template"""
+    try:
+        body = await request.json()
+        template_name = body.get("template_name", "")
+        from modules.campaign_manager import get_campaign_manager
+        mgr = get_campaign_manager()
+        camp = mgr.create_from_template(template_name)
+        if camp:
+            return {"success": True, "campaign": camp}
+        return {"success": False, "error": "Template not found"}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+@app.post("/api/campaigns")
+async def api_create_campaign(request: Request):
+    """Crea campagna custom"""
+    try:
+        body = await request.json()
+        from modules.campaign_manager import get_campaign_manager
+        mgr = get_campaign_manager()
+        camp = mgr.create_campaign(
+            name=body.get("name", ""),
+            description=body.get("description", ""),
+            mitre_tactics=body.get("mitre_tactics", ""),
+            difficulty=body.get("difficulty", "medium"),
+            stages=body.get("stages", [])
+        )
+        return {"success": True, "campaign": camp}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+@app.get("/api/campaigns/{campaign_id}")
+async def api_get_campaign(campaign_id: str):
+    """Dettagli campagna"""
+    try:
+        from modules.campaign_manager import get_campaign_manager
+        mgr = get_campaign_manager()
+        camp = mgr.get_campaign(campaign_id)
+        if camp:
+            return {"campaign": camp}
+        return {"error": "Campaign not found"}
+    except Exception as e:
+        return {"error": str(e)}
+
+
+@app.delete("/api/campaigns/{campaign_id}")
+async def api_delete_campaign(campaign_id: str):
+    """Elimina campagna"""
+    try:
+        from modules.campaign_manager import get_campaign_manager
+        mgr = get_campaign_manager()
+        success = mgr.delete_campaign(campaign_id)
+        return {"success": success}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+@app.post("/api/campaigns/{campaign_id}/execute")
+async def api_execute_campaign(campaign_id: str, request: Request):
+    """Esegui campagna"""
+    try:
+        body = await request.json()
+        mode = body.get("mode", "dry")
+        from modules.campaign_manager import get_campaign_manager
+        mgr = get_campaign_manager()
+        result = mgr.execute_campaign(campaign_id, mode=mode)
+        return result
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+@app.get("/api/campaigns/executions/{execution_id}")
+async def api_get_execution(execution_id: str):
+    """Dettagli esecuzione"""
+    try:
+        from modules.campaign_manager import get_campaign_manager
+        mgr = get_campaign_manager()
+        execution = mgr.get_execution(execution_id)
+        if execution:
+            return {"execution": execution}
+        return {"error": "Execution not found"}
+    except Exception as e:
+        return {"error": str(e)}
+
+
+@app.get("/api/campaigns/executions/{execution_id}/report")
+async def api_campaign_report(execution_id: str):
+    """Report completo esecuzione"""
+    try:
+        from modules.campaign_manager import get_campaign_manager
+        mgr = get_campaign_manager()
+        report = mgr.generate_campaign_report(execution_id)
+        return report
+    except Exception as e:
+        return {"error": str(e)}
+
+
+@app.get("/api/campaigns/history")
+async def api_campaign_history(limit: int = 20):
+    """Storico esecuzioni campagne"""
+    try:
+        from modules.campaign_manager import get_campaign_manager
+        mgr = get_campaign_manager()
+        return {"history": mgr.get_execution_history(limit=limit)}
+    except Exception as e:
+        return {"history": [], "error": str(e)}
+
+
+@app.get("/api/campaigns/stats")
+async def api_campaign_stats():
+    """Statistiche generali"""
+    try:
+        from modules.campaign_manager import get_campaign_manager
+        mgr = get_campaign_manager()
+        return mgr.get_stats()
+    except Exception as e:
+        return {"error": str(e)}
+
