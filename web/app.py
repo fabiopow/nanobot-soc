@@ -7096,3 +7096,100 @@ async def api_mitre_coverage_export_markdown():
     except Exception as e:
         return {"error": str(e)}
 
+
+
+# ============================================================
+# PURPLE TEAM ENHANCEMENTS API (FASE 33+)
+# ============================================================
+
+@app.get("/api/purple-team/cron/status")
+async def api_purple_team_cron_status():
+    """Stato cron scheduler"""
+    try:
+        from modules.purple_team_cron import get_cron_status
+        return get_cron_status()
+    except Exception as e:
+        return {"error": str(e)}
+
+
+@app.post("/api/purple-team/cron/run")
+async def api_purple_team_cron_run():
+    """Esegui cron manualmente"""
+    try:
+        from modules.purple_team_cron import run_scheduled_scenarios
+        return run_scheduled_scenarios()
+    except Exception as e:
+        return {"error": str(e)}
+
+
+@app.post("/api/purple-team/cron/toggle")
+async def api_purple_team_cron_toggle(request: Request):
+    """Attiva/disattiva cron"""
+    try:
+        body = await request.json()
+        enabled = body.get("enabled", True)
+        from modules.purple_team_cron import toggle_cron
+        return {"success": toggle_cron(enabled)}
+    except Exception as e:
+        return {"error": str(e)}
+
+
+@app.get("/api/purple-team/report/weekly")
+async def api_purple_team_weekly_report():
+    """Report settimanale"""
+    try:
+        from modules.purple_team_reports import generate_weekly_report
+        return generate_weekly_report()
+    except Exception as e:
+        return {"error": str(e)}
+
+
+@app.get("/api/purple-team/report/weekly/telegram")
+async def api_purple_team_weekly_report_telegram():
+    """Report settimanale formattato per Telegram"""
+    try:
+        from modules.purple_team_reports import generate_weekly_report, format_report_telegram
+        report = generate_weekly_report()
+        return {"message": format_report_telegram(report)}
+    except Exception as e:
+        return {"error": str(e)}
+
+
+@app.post("/api/purple-team/art/clone")
+async def api_purple_team_art_clone():
+    """Clona repository Atomic Red Team"""
+    try:
+        from modules.purple_team_art_importer import get_art_importer
+        importer = get_art_importer()
+        success = importer.clone_repo()
+        return {"success": success}
+    except Exception as e:
+        return {"error": str(e)}
+
+
+@app.get("/api/purple-team/art/tests")
+async def api_purple_team_art_tests(technique: str = ""):
+    """Lista test Atomic Red Team disponibili"""
+    try:
+        from modules.purple_team_art_importer import get_art_importer
+        importer = get_art_importer()
+        tests = importer.list_available_tests(technique if technique else None)
+        return {"count": len(tests), "tests": tests[:50]}  # Max 50
+    except Exception as e:
+        return {"error": str(e)}
+
+
+@app.post("/api/purple-team/art/import/{technique}")
+async def api_purple_team_art_import(technique: str, max_tests: int = 3):
+    """Importa test da tecnica ART"""
+    try:
+        from modules.purple_team_art_importer import get_art_importer
+        importer = get_art_importer()
+        scenarios = importer.import_technique_batch(technique.upper(), max_tests)
+        return {
+            "imported": len(scenarios),
+            "scenarios": scenarios
+        }
+    except Exception as e:
+        return {"error": str(e)}
+

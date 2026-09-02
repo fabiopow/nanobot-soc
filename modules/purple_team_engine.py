@@ -219,6 +219,150 @@ PURPLE_SCENARIOS = [
 # PURPLE TEAM ENGINE
 # ============================================================
 
+
+# ============================================================
+# SCENARI AGGIUNTIVI - Copertura critical gaps (FASE 33+)
+# ============================================================
+
+ADDITIONAL_SCENARIOS = [
+    # TACTIC: Reconnaissance (TA0043)
+    PurpleScenario(
+        id="T1595_active_scanning",
+        name="Active Scanning - Reconnaissance",
+        mitre_technique="T1595",
+        mitre_tactic="Reconnaissance",
+        description="Simula scanning attivo verso target esterni (safe)",
+        severity="medium",
+        commands=[
+            {"type": "shell", "cmd": "echo 'Active scanning simulation (DNS only, safe)'", "timeout": 5},
+            {"type": "shell", "cmd": "for host in google.com cloudflare.com; do dig +short \$host 2>/dev/null || echo 'dig simulated'; done", "timeout": 10},
+        ],
+        expected_detection="Reconnaissance DNS queries",
+        cleanup_commands=[],
+        requires_root=False,
+        estimated_duration=15
+    ),
+    
+    # TACTIC: Initial Access (TA0001)
+    PurpleScenario(
+        id="T1566_phishing",
+        name="Phishing Email Simulation",
+        mitre_technique="T1566",
+        mitre_tactic="Initial Access",
+        description="Simula ricezione email phishing (no send, safe)",
+        severity="critical",
+        commands=[
+            {"type": "shell", "cmd": "echo 'Phishing simulation - generating test email metadata'", "timeout": 5},
+            {"type": "shell", "cmd": "echo 'Subject: Urgent - Verify Account' > /tmp/phishing_test.txt && cat /tmp/phishing_test.txt", "timeout": 5},
+        ],
+        expected_detection="Phishing detection via email analysis",
+        cleanup_commands=[
+            {"cmd": "rm -f /tmp/phishing_test.txt", "timeout": 5}
+        ],
+        requires_root=False,
+        estimated_duration=15
+    ),
+    
+    # TACTIC: Privilege Escalation (TA0004)
+    PurpleScenario(
+        id="T1548_sudo_abuse",
+        name="Sudo Enumeration (Privilege Escalation)",
+        mitre_technique="T1548",
+        mitre_tactic="Privilege Escalation",
+        description="Simula enumerazione privilegi sudo",
+        severity="high",
+        commands=[
+            {"type": "shell", "cmd": "echo 'Privilege escalation simulation'", "timeout": 5},
+            {"type": "shell", "cmd": "sudo -l 2>&1 | head -3 || echo 'sudo enumeration simulated'", "timeout": 10},
+            {"type": "shell", "cmd": "id", "timeout": 5},
+        ],
+        expected_detection="Privilege enumeration detection",
+        cleanup_commands=[],
+        requires_root=False,
+        estimated_duration=15
+    ),
+    
+    # TACTIC: Defense Evasion (TA0005)
+    PurpleScenario(
+        id="T1027_obfuscation",
+        name="Encoded Command (Defense Evasion)",
+        mitre_technique="T1027",
+        mitre_tactic="Defense Evasion",
+        description="Esegue comando encoded (base64 - safe)",
+        severity="high",
+        commands=[
+            {"type": "shell", "cmd": "echo 'Obfuscation simulation'", "timeout": 5},
+            {"type": "shell", "cmd": "echo 'echo test' | base64 | base64 -d", "timeout": 5},
+            {"type": "shell", "cmd": "echo 'Obfuscation test completed'", "timeout": 5},
+        ],
+        expected_detection="Encoded command detection",
+        cleanup_commands=[],
+        requires_root=False,
+        estimated_duration=10
+    ),
+    
+    # TACTIC: Collection (TA0009)
+    PurpleScenario(
+        id="T1005_local_data",
+        name="Data from Local System",
+        mitre_technique="T1005",
+        mitre_tactic="Collection",
+        description="Simula collection di dati locali (safe)",
+        severity="high",
+        commands=[
+            {"type": "shell", "cmd": "echo 'Collection simulation'", "timeout": 5},
+            {"type": "shell", "cmd": "ls -la /tmp 2>/dev/null | head -3", "timeout": 5},
+            {"type": "shell", "cmd": "find /tmp -maxdepth 1 -type f 2>/dev/null | head -3 || echo 'collection simulated'", "timeout": 10},
+        ],
+        expected_detection="File collection activity",
+        cleanup_commands=[],
+        requires_root=False,
+        estimated_duration=15
+    ),
+    
+    # TACTIC: Impact (TA0040)
+    PurpleScenario(
+        id="T1486_ransomware_sim",
+        name="Ransomware Simulation (Safe)",
+        mitre_technique="T1486",
+        mitre_tactic="Impact",
+        description="Simula comportamento ransomware (solo in /tmp, safe)",
+        severity="critical",
+        commands=[
+            {"type": "shell", "cmd": "echo 'Ransomware simulation (safe - only /tmp)'", "timeout": 5},
+            {"type": "shell", "cmd": "mkdir -p /tmp/ransom_test && echo 'test' > /tmp/ransom_test/test.txt", "timeout": 5},
+            {"type": "shell", "cmd": "mv /tmp/ransom_test/test.txt /tmp/ransom_test/test.txt.encrypted 2>/dev/null || echo 'ransomware simulated'", "timeout": 5},
+        ],
+        expected_detection="Ransomware behavior detection",
+        cleanup_commands=[
+            {"cmd": "rm -rf /tmp/ransom_test", "timeout": 5}
+        ],
+        requires_root=False,
+        estimated_duration=15
+    ),
+    
+    # TACTIC: Resource Development (TA0042)
+    PurpleScenario(
+        id="T1584_acquire_infrastructure",
+        name="Infrastructure Acquisition Simulation",
+        mitre_technique="T1584",
+        mitre_tactic="Resource Development",
+        description="Simula ricerca infrastrutture (DNS queries)",
+        severity="medium",
+        commands=[
+            {"type": "shell", "cmd": "echo 'Resource development simulation'", "timeout": 5},
+            {"type": "shell", "cmd": "nslookup github.com 2>/dev/null | head -5 || echo 'infrastructure query simulated'", "timeout": 10},
+        ],
+        expected_detection="Reconnaissance queries",
+        cleanup_commands=[],
+        requires_root=False,
+        estimated_duration=10
+    ),
+]
+
+# Aggiungo gli scenari alla lista principale
+PURPLE_SCENARIOS.extend(ADDITIONAL_SCENARIOS)
+
 class PurpleTeamEngine:
     """
     Engine principale per Purple Team Automation.
