@@ -332,7 +332,8 @@ async function loadCampaigns() {
                     📋 ${c.total_stages} stages | 🎯 ${c.mitre_tactics || 'N/A'} | ⏱️ ~${c.estimated_duration}s
                 </div>
                 <div>
-                    <button class="camp-btn camp-btn-dry" onclick="executeCampaign('${c.campaign_id}', 'dry')">🧪 Dry Run</button>
+                    <button class="camp-btn camp-btn-dry" onclick="executeCampaign('${c.campaign_id}', 'dry')">🧪 Dry</button>
+                    <button class="camp-btn camp-btn-run" onclick="executeCampaign('${c.campaign_id}', 'simulate')" style="color: #a020f0; border-color: #a020f0;">🎭 Simulate</button>
                     <button class="camp-btn camp-btn-run" onclick="executeCampaign('${c.campaign_id}', 'real')">🔥 Real</button>
                     <button class="camp-btn camp-btn-delete" onclick="deleteCampaign('${c.campaign_id}')">🗑️</button>
                 </div>

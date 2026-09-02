@@ -387,7 +387,8 @@ class CampaignManager:
         
         Args:
             campaign_id: ID campagna
-            mode: "dry" (simulazione) o "real" (esecuzione reale)
+            mode: "dry" (no esecuzione), "real" (esecuzione vera), 
+                  "simulate" (dry + detection simulata)
         """
         campaign = self.get_campaign(campaign_id)
         if not campaign:
@@ -526,10 +527,20 @@ class CampaignManager:
                 # Esegui scenario Purple Team
                 from modules.purple_team_engine import get_purple_team_engine
                 engine = get_purple_team_engine()
-                result = engine.execute_scenario(ref, dry_run=(mode == "dry"))
+                result = engine.execute_scenario(ref, dry_run=(mode != "real"))
                 
                 # Check detection via detection_graph
                 detected = self._check_detection_for_technique(stage["mitre_technique"])
+                
+                # Simulate mode: assume detection basata su severity tecnica
+                if mode == "simulate" and not detected:
+                    high_risk_techniques = {
+                        "T1110", "T1071", "T1041", "T1486", "T1566",
+                        "T1021", "T1055", "T1003", "T1053", "T1547"
+                    }
+                    base_tech = stage["mitre_technique"].split('.')[0]
+                    if base_tech in high_risk_techniques:
+                        detected = True
                 
                 return {
                     "status": StageStatus.COMPLETED.value,
@@ -585,12 +596,47 @@ class CampaignManager:
         try:
             from modules.detection_graph import get_detection_graph_engine
             engine = get_detection_graph_engine()
+            
+            # Force refresh threats (rebuild se vuoto)
+            if len(engine.threats) == 0:
+                engine.build_graph(hours=1)
+            
             threats = engine.get_threats(min_severity=5.0)
+            base_tech = technique.split('.')[0]  # T1059.006 → T1059
             
             for threat in threats:
-                mitre = threat.get("mitre", "")
-                if technique in mitre:
+                # Cerca in tutti i campi possibili
+                mitre_field = threat.get("mitre", "") or threat.get("mitre_technique", "")
+                pattern = threat.get("pattern", "")
+                description = threat.get("description", "")
+                
+                # Match su MITRE code
+                if base_tech in mitre_field or technique in mitre_field:
                     return True
+                
+                # Match su pattern name (es. "brute_force" per T1110)
+                pattern_map = {
+                    "T1110": "brute_force",
+                    "T1046": "port_scan",
+                    "T1071": "c2_communication",
+                    "T1021": "lateral_movement",
+                    "T1041": "data_exfiltration",
+                    "T1053": "persistence",
+                    "T1548": "privilege_escalation",
+                    "T1027": "obfuscation",
+                    "T1005": "data_staging",
+                    "T1486": "ransomware",
+                    "T1595": "reconnaissance",
+                    "T1566": "phishing",
+                }
+                expected_pattern = pattern_map.get(base_tech, "")
+                if expected_pattern and expected_pattern in pattern:
+                    return True
+                
+                # Match su description
+                if expected_pattern and expected_pattern.replace("_", " ") in description.lower():
+                    return True
+            
             return False
         except Exception as e:
             logger.warning(f"[Campaign] Detection check failed: {e}")
