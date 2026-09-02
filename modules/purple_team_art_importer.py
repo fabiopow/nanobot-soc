@@ -178,7 +178,10 @@ class AtomicRedTeamImporter:
             return None
     
     def _infer_tactic(self, technique_id: str) -> str:
-        """Inferisce tactic da ID tecnica"""
+        """Inferisce tactic da ID tecnica (supporta subtechniques)"""
+        # Rimuovi subtechnique (T1059.006 → T1059)
+        base_technique = technique_id.split('.')[0]
+        
         # Mapping basato su numeri MITRE
         tactic_map = {
             "T1595": "Reconnaissance",
@@ -225,7 +228,7 @@ class AtomicRedTeamImporter:
             "T1485": "Impact",
         }
         
-        return tactic_map.get(technique_id, "Unknown")
+        return tactic_map.get(base_technique, tactic_map.get(technique_id, "Unknown"))
     
     def import_technique_batch(self, technique_id: str, max_tests: int = 3) -> List[Dict]:
         """Importa tutti i test di una tecnica (max N)"""
