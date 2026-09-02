@@ -287,6 +287,10 @@ class DetectionGraphEngine:
         if not src_ip or not dest_ip:
             return
 
+        # Salta IP whitelistati (riduce falsi positivi)
+        if self._is_whitelisted_ip(src_ip) or self._is_whitelisted_ip(dest_ip):
+            return
+
         # Crea nodi IP
         src_node = self._get_or_create_node(
             node_id=f"ip_{src_ip}",
@@ -401,6 +405,15 @@ class DetectionGraphEngine:
         self._detect_c2_communication()
         self._detect_data_exfiltration()
         self._detect_privilege_escalation()
+        self._detect_brute_force()
+        self._detect_port_scanning()
+        self._detect_dns_tunneling()
+        self._detect_persistence()
+        self._detect_data_staging()
+        self._detect_high_volume_communication()
+        self._detect_unusual_ports()
+        self._detect_external_to_internal()
+        self._detect_long_duration_connections()
 
     def _detect_lateral_movement(self):
         """
@@ -450,7 +463,9 @@ class DetectionGraphEngine:
             if edge.edge_type == EdgeType.COMMUNICATION:
                 dest = self.nodes.get(edge.target_id)
                 if dest and not self._is_internal_ip(dest.label):
-                    dest_stats[dest.label].append(edge)
+                    # Salta IP whitelistati
+                    if not self._is_whitelisted_ip(dest.label):
+                        dest_stats[dest.label].append(edge)
 
         # Analizza pattern di comunicazione
         for dest_ip, edges in dest_stats.items():
@@ -508,6 +523,416 @@ class DetectionGraphEngine:
     # ============================================================
     # HELPER METHODS
     # ============================================================
+
+
+    # ============================================================
+    # WHITELIST MANAGEMENT
+    # ============================================================
+
+    def _load_whitelist(self) -> Dict:
+        """Carica whitelist da file di configurazione"""
+        whitelist_path = "config/detection_whitelist.json"
+        try:
+            with open(whitelist_path, 'r') as f:
+                return json.load(f)
+        except FileNotFoundError:
+            logger.warning("[DetectionGraph] Whitelist non trovato, uso default")
+            return {"whitelisted_ips": [], "whitelisted_subnets": [], "whitelisted_domains": []}
+        except json.JSONDecodeError as e:
+            logger.error(f"[DetectionGraph] Errore parsing whitelist: {e}")
+            return {"whitelisted_ips": [], "whitelisted_subnets": [], "whitelisted_domains": []}
+
+    def _is_whitelisted_ip(self, ip: str) -> bool:
+        """Verifica se un IP è in whitelist"""
+        whitelist = self._load_whitelist()
+        
+        # Check IP diretti
+        for entry in whitelist.get("whitelisted_ips", []):
+            if entry.get("ip") == ip:
+                return True
+        
+        # Check subnet (CIDR)
+        import ipaddress
+        try:
+            ip_obj = ipaddress.ip_address(ip)
+            for subnet_entry in whitelist.get("whitelisted_subnets", []):
+                subnet = subnet_entry.get("subnet")
+                try:
+                    if ip_obj in ipaddress.ip_network(subnet, strict=False):
+                        return True
+                except ValueError:
+                    continue
+        except ValueError:
+            pass
+        
+        return False
+
+    def _is_whitelisted_domain(self, domain: str) -> bool:
+        """Verifica se un dominio è in whitelist"""
+        whitelist = self._load_whitelist()
+        whitelisted = whitelist.get("whitelisted_domains", [])
+        
+        # Check dominio esatto o sottodominio
+        for wl_domain in whitelisted:
+            if domain == wl_domain or domain.endswith('.' + wl_domain):
+                return True
+        
+        return False
+
+    def get_whitelist(self) -> Dict:
+        """Ritorna la whitelist attuale"""
+        return self._load_whitelist()
+
+    def add_to_whitelist(self, ip: str, service: str = "", reason: str = "") -> bool:
+        """Aggiunge un IP alla whitelist"""
+        whitelist_path = "config/detection_whitelist.json"
+        try:
+            whitelist = self._load_whitelist()
+            
+            # Verifica se già presente
+            for entry in whitelist.get("whitelisted_ips", []):
+                if entry.get("ip") == ip:
+                    return False  # Già presente
+            
+            # Aggiungi
+            whitelist.setdefault("whitelisted_ips", []).append({
+                "ip": ip,
+                "service": service,
+                "reason": reason,
+                "added_by": "user"
+            })
+            
+            # Salva
+            with open(whitelist_path, 'w') as f:
+                json.dump(whitelist, f, indent=2)
+            
+            logger.info(f"[DetectionGraph] IP {ip} aggiunto alla whitelist")
+            return True
+        except Exception as e:
+            logger.error(f"[DetectionGraph] Errore aggiunta whitelist: {e}")
+            return False
+
+    def remove_from_whitelist(self, ip: str) -> bool:
+        """Rimuove un IP dalla whitelist"""
+        whitelist_path = "config/detection_whitelist.json"
+        try:
+            whitelist = self._load_whitelist()
+            
+            original_count = len(whitelist.get("whitelisted_ips", []))
+            whitelist["whitelisted_ips"] = [
+                entry for entry in whitelist.get("whitelisted_ips", [])
+                if entry.get("ip") != ip
+            ]
+            
+            if len(whitelist["whitelisted_ips"]) < original_count:
+                with open(whitelist_path, 'w') as f:
+                    json.dump(whitelist, f, indent=2)
+                logger.info(f"[DetectionGraph] IP {ip} rimosso dalla whitelist")
+                return True
+            return False
+        except Exception as e:
+            logger.error(f"[DetectionGraph] Errore rimozione whitelist: {e}")
+            return False
+
+
+
+    def _detect_brute_force(self):
+        """
+        Rileva brute force: tentativi login ripetuti (SSH, RDP, web)
+        MITRE: T1110 - Brute Force
+        """
+        from collections import defaultdict
+        
+        # Raggruppa tentativi di autenticazione per IP sorgente
+        auth_attempts = defaultdict(list)
+        
+        for edge in self.edges:
+            if edge.edge_type == EdgeType.AUTHENTICATION:
+                src = self.nodes.get(edge.source_id)
+                dst = self.nodes.get(edge.target_id)
+                if src and dst:
+                    auth_attempts[src.label].append({
+                        'target': dst.label,
+                        'timestamp': edge.timestamp,
+                        'properties': edge.properties
+                    })
+        
+        # Rileva brute force: > 10 tentativi in 1 ora
+        for src_ip, attempts in auth_attempts.items():
+            if len(attempts) >= 10:
+                # Verifica se tentativi verso lo stesso target
+                targets = set(a['target'] for a in attempts)
+                if len(targets) <= 3:  # Pochi target = brute force mirato
+                    self.threats.append(ThreatAlert(
+                        pattern_type=ThreatPattern.CREDENTIAL_ACCESS,
+                        severity=7.5,
+                        confidence=0.80,
+                        involved_nodes=[src_ip] + list(targets)[:3],
+                        description=f"Brute force rilevato: {src_ip} → {len(targets)} target, {len(attempts)} tentativi",
+                        mitre_technique="T1110 - Brute Force",
+                        timestamp=datetime.now().isoformat()
+                    ))
+
+    def _detect_port_scanning(self):
+        """
+        Rileva port scanning: connessioni a molte porte diverse
+        MITRE: T1046 - Network Service Scanning
+        """
+        from collections import defaultdict
+        
+        # Raggruppa connessioni per IP sorgente
+        port_access = defaultdict(set)
+        
+        for edge in self.edges:
+            if edge.edge_type == EdgeType.COMMUNICATION:
+                src = self.nodes.get(edge.source_id)
+                if src:
+                    dest_port = edge.properties.get('dest_port')
+                    if dest_port:
+                        port_access[src.label].add(dest_port)
+        
+        # Rileva scanning: > 20 porte diverse
+        for src_ip, ports in port_access.items():
+            if len(ports) >= 20:
+                self.threats.append(ThreatAlert(
+                    pattern_type=ThreatPattern.LATERAL_MOVEMENT,
+                    severity=7.0,
+                    confidence=0.75,
+                    involved_nodes=[src_ip],
+                    description=f"Port scanning rilevato: {src_ip} → {len(ports)} porte diverse",
+                    mitre_technique="T1046 - Network Service Scanning",
+                    timestamp=datetime.now().isoformat()
+                ))
+
+    def _detect_dns_tunneling(self):
+        """
+        Rileva DNS tunneling: query DNS anomale (domini lunghi, base64)
+        MITRE: T1071.004 - DNS
+        """
+        # Cerca nodi di tipo domain con caratteristiche sospette
+        for node in self.nodes.values():
+            if node.node_type == NodeType.DOMAIN:
+                domain = node.label
+                
+                # Indicatori di DNS tunneling:
+                # - Dominio molto lungo (> 50 caratteri)
+                # - Alta entropia (molte lettere casuali)
+                # - Molti sottodomini (> 5 livelli)
+                
+                if len(domain) > 50:
+                    # Calcola entropia semplice
+                    unique_chars = len(set(domain))
+                    entropy_score = unique_chars / len(domain) if len(domain) > 0 else 0
+                    
+                    if entropy_score > 0.6:  # Alta entropia = sospetto
+                        self.threats.append(ThreatAlert(
+                            pattern_type=ThreatPattern.C2_COMMUNICATION,
+                            severity=8.0,
+                            confidence=0.70,
+                            involved_nodes=[domain],
+                            description=f"DNS tunneling sospetto: {domain[:50]}... ({len(domain)} char, entropia {entropy_score:.2f})",
+                            mitre_technique="T1071.004 - DNS",
+                            timestamp=datetime.now().isoformat()
+                        ))
+
+    def _detect_persistence(self):
+        """
+        Rileva persistence: processi che si riavviano frequentemente
+        MITRE: T1547 - Boot or Logon Autostart Execution
+        """
+        from collections import defaultdict
+        
+        # Raggruppa esecuzioni processo per nome
+        process_execs = defaultdict(list)
+        
+        for edge in self.edges:
+            if edge.edge_type == EdgeType.PROCESS_EXEC:
+                src = self.nodes.get(edge.source_id)
+                if src and src.node_type == NodeType.PROCESS:
+                    process_execs[src.label].append(edge.timestamp)
+        
+        # Rileva persistence: > 5 esecuzioni in 24h
+        for process_name, timestamps in process_execs.items():
+            if len(timestamps) >= 5:
+                # Verifica se esecuzioni sono distribuite nel tempo (persistence)
+                # vs burst (uso normale)
+                if len(set(timestamps)) >= 3:  # Almeno 3 timestamp diversi
+                    self.threats.append(ThreatAlert(
+                        pattern_type=ThreatPattern.PERSISTENCE,
+                        severity=7.5,
+                        confidence=0.70,
+                        involved_nodes=[process_name],
+                        description=f"Persistence sospetta: {process_name} eseguito {len(timestamps)} volte in 24h",
+                        mitre_technique="T1547 - Boot or Logon Autostart Execution",
+                        timestamp=datetime.now().isoformat()
+                    ))
+
+    def _detect_data_staging(self):
+        """
+        Rileva data staging: grandi volumi di file access prima di exfiltration
+        MITRE: T1074 - Data Staged
+        """
+        from collections import defaultdict
+        
+        # Raggruppa accessi file per processo
+        file_accesses = defaultdict(list)
+        
+        for edge in self.edges:
+            if edge.edge_type == EdgeType.FILE_ACCESS:
+                src = self.nodes.get(edge.source_id)
+                if src and src.node_type == NodeType.PROCESS:
+                    file_accesses[src.label].append(edge)
+        
+        # Rileva staging: processo che accede a molti file (> 20)
+        for process_name, accesses in file_accesses.items():
+            if len(accesses) >= 20:
+                self.threats.append(ThreatAlert(
+                    pattern_type=ThreatPattern.DATA_EXFILTRATION,
+                    severity=8.5,
+                    confidence=0.75,
+                    involved_nodes=[process_name],
+                    description=f"Data staging sospetto: {process_name} accede a {len(accesses)} file (pre-exfiltration?)",
+                    mitre_technique="T1074 - Data Staged",
+                    timestamp=datetime.now().isoformat()
+                ))
+
+
+
+    def _detect_high_volume_communication(self):
+        """
+        Rileva comunicazioni ad alto volume: IP che comunicano con molti target
+        MITRE: T1071 - Application Layer Protocol
+        """
+        from collections import defaultdict
+        
+        # Conta connessioni per IP sorgente
+        connection_counts = defaultdict(set)
+        
+        for edge in self.edges:
+            if edge.edge_type == EdgeType.COMMUNICATION:
+                src = self.nodes.get(edge.source_id)
+                dst = self.nodes.get(edge.target_id)
+                if src and dst:
+                    # Solo IP interni che comunicano con molti esterni
+                    if self._is_internal_ip(src.label) and not self._is_internal_ip(dst.label):
+                        connection_counts[src.label].add(dst.label)
+        
+        # Rileva: IP interno che comunica con > 15 IP esterni diversi
+        for src_ip, targets in connection_counts.items():
+            if len(targets) >= 15:
+                self.threats.append(ThreatAlert(
+                    pattern_type=ThreatPattern.C2_COMMUNICATION,
+                    severity=7.5,
+                    confidence=0.70,
+                    involved_nodes=[src_ip] + list(targets)[:5],
+                    description=f"High volume communication: {src_ip} → {len(targets)} IP esterni diversi",
+                    mitre_technique="T1071 - Application Layer Protocol",
+                    timestamp=datetime.now().isoformat()
+                ))
+
+    def _detect_unusual_ports(self):
+        """
+        Rileva connessioni su porte non standard
+        MITRE: T1571 - Non-Standard Port
+        """
+        standard_ports = {80, 443, 53, 22, 8080, 8443, 25, 110, 143, 993, 995, 587, 465}
+        
+        # Cerca connessioni su porte non standard
+        unusual_connections = []
+        for edge in self.edges:
+            if edge.edge_type == EdgeType.COMMUNICATION:
+                dest_port = edge.properties.get('dest_port')
+                if dest_port and dest_port not in standard_ports:
+                    src = self.nodes.get(edge.source_id)
+                    dst = self.nodes.get(edge.target_id)
+                    if src and dst:
+                        if self._is_internal_ip(src.label) and not self._is_internal_ip(dst.label):
+                            unusual_connections.append({
+                                'src': src.label,
+                                'dst': dst.label,
+                                'port': dest_port
+                            })
+        
+        # Raggruppa per porta
+        from collections import defaultdict
+        port_groups = defaultdict(list)
+        for conn in unusual_connections:
+            port_groups[conn['port']].append(conn)
+        
+        # Report solo porte con molte connessioni
+        for port, conns in port_groups.items():
+            if len(conns) >= 5:
+                sample = f"{conns[0]['src']} → {conns[0]['dst']}:{port}"
+                self.threats.append(ThreatAlert(
+                    pattern_type=ThreatPattern.COMMAND_CONTROL,
+                    severity=6.5,
+                    confidence=0.65,
+                    involved_nodes=list(set(c['src'] for c in conns[:3])),
+                    description=f"Unusual port activity: porta {port} ({len(conns)} connessioni, es: {sample})",
+                    mitre_technique="T1571 - Non-Standard Port",
+                    timestamp=datetime.now().isoformat()
+                ))
+
+    def _detect_external_to_internal(self):
+        """
+        Rileva connessioni initiatate da esterno verso interno (sospette)
+        MITRE: T1133 - External Remote Services
+        """
+        # Cerca connessioni dove src=esterno e dst=interno
+        inbound_connections = defaultdict(list)
+        
+        for edge in self.edges:
+            if edge.edge_type == EdgeType.COMMUNICATION:
+                src = self.nodes.get(edge.source_id)
+                dst = self.nodes.get(edge.target_id)
+                if src and dst:
+                    if not self._is_internal_ip(src.label) and self._is_internal_ip(dst.label):
+                        inbound_connections[dst.label].append(src.label)
+        
+        # Report solo target con molte connessioni inbound da sorgenti diverse
+        for target, sources in inbound_connections.items():
+            unique_sources = list(set(sources))
+            if len(unique_sources) >= 10:
+                self.threats.append(ThreatAlert(
+                    pattern_type=ThreatPattern.LATERAL_MOVEMENT,
+                    severity=7.0,
+                    confidence=0.60,
+                    involved_nodes=[target] + unique_sources[:5],
+                    description=f"Inbound flood: {target} riceve connessioni da {len(unique_sources)} IP esterni",
+                    mitre_technique="T1133 - External Remote Services",
+                    timestamp=datetime.now().isoformat()
+                ))
+
+    def _detect_long_duration_connections(self):
+        """
+        Rileva connessioni molto frequenti (potenziale beaconing persistente)
+        MITRE: T1071.001 - Web Protocols
+        """
+        from collections import defaultdict
+        
+        # Raggruppa comunicazioni per coppia src-dst
+        pair_counts = defaultdict(int)
+        
+        for edge in self.edges:
+            if edge.edge_type == EdgeType.COMMUNICATION:
+                src = self.nodes.get(edge.source_id)
+                dst = self.nodes.get(edge.target_id)
+                if src and dst:
+                    pair_counts[(src.label, dst.label)] += 1
+        
+        # Report coppie con molte comunicazioni
+        for (src, dst), count in pair_counts.items():
+            if count >= 20 and self._is_internal_ip(src) and not self._is_internal_ip(dst):
+                self.threats.append(ThreatAlert(
+                    pattern_type=ThreatPattern.C2_COMMUNICATION,
+                    severity=8.0,
+                    confidence=0.85,
+                    involved_nodes=[src, dst],
+                    description=f"Persistent connection: {src} → {dst} ({count} comunicazioni)",
+                    mitre_technique="T1071.001 - Web Protocols",
+                    timestamp=datetime.now().isoformat()
+                ))
+
 
     def _is_internal_ip(self, ip: str) -> bool:
         """Verifica se un IP è interno (RFC 1918)"""

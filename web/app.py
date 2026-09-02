@@ -6621,6 +6621,68 @@ if __name__ == "__main__":
 # THREAT INTELLIGENCE APIs (FASE 3)
 # ============================================
 
+
+
+# ============================================================
+# WHITELIST API (FASE 32 - Miglioramenti)
+# ============================================================
+
+@app.get("/api/detection-graph/whitelist")
+async def api_detection_graph_whitelist():
+    """Ritorna la whitelist attuale"""
+    try:
+        from modules.detection_graph import get_detection_graph_engine
+        engine = get_detection_graph_engine()
+        return engine.get_whitelist()
+    except Exception as e:
+        return {"whitelisted_ips": [], "whitelisted_domains": [], "error": str(e)}
+
+
+@app.post("/api/detection-graph/whitelist/add")
+async def api_whitelist_add(request: Request):
+    """Aggiunge IP alla whitelist"""
+    try:
+        body = await request.json()
+        ip = body.get("ip", "").strip()
+        service = body.get("service", "")
+        reason = body.get("reason", "")
+        
+        if not ip:
+            return {"success": False, "error": "IP obbligatorio"}
+        
+        from modules.detection_graph import get_detection_graph_engine
+        engine = get_detection_graph_engine()
+        
+        success = engine.add_to_whitelist(ip, service, reason)
+        if success:
+            return {"success": True, "message": f"IP {ip} aggiunto alla whitelist"}
+        else:
+            return {"success": False, "error": f"IP {ip} già in whitelist"}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+@app.post("/api/detection-graph/whitelist/remove")
+async def api_whitelist_remove(request: Request):
+    """Rimuove IP dalla whitelist"""
+    try:
+        body = await request.json()
+        ip = body.get("ip", "").strip()
+        
+        if not ip:
+            return {"success": False, "error": "IP obbligatorio"}
+        
+        from modules.detection_graph import get_detection_graph_engine
+        engine = get_detection_graph_engine()
+        
+        success = engine.remove_from_whitelist(ip)
+        if success:
+            return {"success": True, "message": f"IP {ip} rimosso dalla whitelist"}
+        else:
+            return {"success": False, "error": f"IP {ip} non trovato in whitelist"}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
 @app.get("/api/soar/threat_intelligence")
 async def get_threat_intelligence(hours: int = 72):
     """Riepilogo completo Threat Intelligence per la dashboard"""

@@ -1,0 +1,222 @@
+{
+  "description": "Whitelist per Detection Graph - riduce falsi positivi",
+  "updated_at": "2026-09-02",
+  "whitelisted_ips": [
+    {
+      "ip": "149.154.166.110",
+      "service": "Telegram",
+      "reason": "Telegram API servers",
+      "added_by": "auto"
+    },
+    {
+      "ip": "149.154.167.51",
+      "service": "Telegram",
+      "reason": "Telegram API servers",
+      "added_by": "auto"
+    },
+    {
+      "ip": "149.154.175.53",
+      "service": "Telegram",
+      "reason": "Telegram API servers",
+      "added_by": "auto"
+    },
+    {
+      "ip": "8.8.8.8",
+      "service": "Google DNS",
+      "reason": "Public DNS resolver",
+      "added_by": "auto"
+    },
+    {
+      "ip": "8.8.4.4",
+      "service": "Google DNS",
+      "reason": "Public DNS resolver",
+      "added_by": "auto"
+    },
+    {
+      "ip": "1.1.1.1",
+      "service": "Cloudflare DNS",
+      "reason": "Public DNS resolver",
+      "added_by": "auto"
+    },
+    {
+      "ip": "1.0.0.1",
+      "service": "Cloudflare DNS",
+      "reason": "Public DNS resolver",
+      "added_by": "auto"
+    },
+    {
+      "ip": "9.9.9.9",
+      "service": "Quad9 DNS",
+      "reason": "Public DNS resolver",
+      "added_by": "auto"
+    },
+    {
+      "ip": "104.16.249.249",
+      "service": "Cloudflare",
+      "reason": "Cloudflare CDN",
+      "added_by": "auto"
+    },
+    {
+      "ip": "146.75.61.91",
+      "service": "Fastly",
+      "reason": "Fastly CDN",
+      "added_by": "auto"
+    },
+    {
+      "ip": "34.95.113.255",
+      "service": "Google Cloud",
+      "reason": "Google Cloud Platform",
+      "added_by": "auto"
+    },
+    {
+      "ip": "8.211.36.15",
+      "service": "Alibaba Cloud",
+      "reason": "Alibaba Cloud",
+      "added_by": "auto"
+    },
+    {
+      "ip": "47.254.175.31",
+      "service": "Alibaba Cloud",
+      "reason": "Alibaba Cloud",
+      "added_by": "auto"
+    },
+    {
+      "ip": "163.181.50.221",
+      "service": "CDN",
+      "reason": "CDN provider",
+      "added_by": "auto"
+    },
+    {
+      "ip": "47.246.46.198",
+      "service": "Alibaba Cloud",
+      "reason": "Alibaba Cloud",
+      "added_by": "auto"
+    },
+    {
+      "ip": "185.199.111.153",
+      "service": "GitHub Pages",
+      "reason": "GitHub Pages CDN",
+      "added_by": "auto"
+    },
+    {
+      "ip": "4.176.49.0",
+      "service": "Microsoft Azure",
+      "reason": "Microsoft Azure service",
+      "added_by": "auto"
+    }
+  ],
+  "whitelisted_subnets": [
+    {
+      "subnet": "149.154.160.0/20",
+      "service": "Telegram",
+      "reason": "Telegram network range"
+    },
+    {
+      "subnet": "104.16.0.0/16",
+      "service": "Cloudflare",
+      "reason": "Cloudflare CDN range"
+    },
+    {
+      "subnet": "146.75.0.0/16",
+      "service": "Fastly",
+      "reason": "Fastly CDN range"
+    },
+    {
+      "subnet": "34.0.0.0/8",
+      "service": "Google Cloud",
+      "reason": "Google Cloud range"
+    },
+    {
+      "subnet": "47.245.0.0/16",
+      "service": "Alibaba Cloud",
+      "reason": "Alibaba Cloud range"
+    },
+    {
+      "subnet": "47.246.0.0/16",
+      "service": "Alibaba Cloud",
+      "reason": "Alibaba Cloud range"
+    },
+    {
+      "subnet": "8.211.0.0/16",
+      "service": "Alibaba Cloud",
+      "reason": "Alibaba Cloud range"
+    },
+    {
+      "subnet": "185.199.108.0/22",
+      "service": "GitHub Pages",
+      "reason": "GitHub Pages CDN"
+    },
+    {
+      "subnet": "4.128.0.0/10",
+      "service": "Microsoft Azure",
+      "reason": "Microsoft Azure range"
+    },
+    {
+      "subnet": "13.64.0.0/11",
+      "service": "Microsoft Azure",
+      "reason": "Microsoft Azure range"
+    },
+    {
+      "subnet": "20.0.0.0/11",
+      "service": "Microsoft Azure",
+      "reason": "Microsoft Azure range"
+    },
+    {
+      "subnet": "40.64.0.0/10",
+      "service": "Microsoft Azure",
+      "reason": "Microsoft Azure range"
+    },
+    {
+      "subnet": "52.0.0.0/12",
+      "service": "Microsoft Azure",
+      "reason": "Microsoft Azure range"
+    },
+    {
+      "subnet": "104.40.0.0/13",
+      "service": "Microsoft Azure",
+      "reason": "Microsoft Azure range"
+    },
+    {
+      "subnet": "191.232.0.0/13",
+      "service": "Microsoft Azure",
+      "reason": "Microsoft Azure range"
+    }
+  ],
+  "whitelisted_domains": [
+    "telegram.org",
+    "t.me",
+    "tdesktop.com",
+    "telegram.me",
+    "google.com",
+    "googleapis.com",
+    "gstatic.com",
+    "microsoft.com",
+    "windowsupdate.com",
+    "office.com",
+    "office365.com",
+    "azure.com",
+    "github.com",
+    "githubusercontent.com",
+    "cloudflare.com",
+    "cdn.cloudflare.net",
+    "mozilla.org",
+    "mozilla.com",
+    "firefox.com",
+    "apple.com",
+    "icloud.com",
+    "ubuntu.com",
+    "debian.org",
+    "ntp.org",
+    "azure.net",
+    "azureedge.net",
+    "windows.net",
+    "microsoftonline.com",
+    "login.microsoftonline.com",
+    "graph.microsoft.com",
+    "outlook.com",
+    "live.com",
+    "hotmail.com",
+    "msftauth.net",
+    "trafficmanager.net"
+  ]
+}
