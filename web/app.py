@@ -6814,3 +6814,285 @@ async def api_timeline_stats(days: int = 30):
     stats = engine.get_stats(days=days)
     return stats
 
+
+
+# ============================================================
+# PURPLE TEAM API (FASE 33)
+# ============================================================
+
+@app.get("/purple-team")
+async def purple_team_dashboard(request: Request):
+    """Dashboard Purple Team Automation"""
+    return templates.TemplateResponse("purple_team_dashboard.html", {"request": request})
+
+
+@app.get("/api/purple-team/scenarios")
+async def api_purple_team_scenarios():
+    """Lista scenari disponibili"""
+    try:
+        from modules.purple_team_engine import get_purple_team_engine
+        engine = get_purple_team_engine()
+        return {"scenarios": engine.list_scenarios()}
+    except Exception as e:
+        return {"scenarios": [], "error": str(e)}
+
+
+@app.post("/api/purple-team/execute")
+async def api_purple_team_execute(request: Request):
+    """Esegui uno scenario"""
+    try:
+        body = await request.json()
+        scenario_id = body.get("scenario_id", "")
+        dry_run = body.get("dry_run", False)
+        
+        if not scenario_id:
+            return {"success": False, "error": "scenario_id obbligatorio"}
+        
+        from modules.purple_team_engine import get_purple_team_engine
+        engine = get_purple_team_engine()
+        
+        result = engine.execute_scenario(scenario_id, dry_run=dry_run)
+        
+        # Trigger Detection Graph rebuild dopo esecuzione
+        try:
+            from modules.detection_graph import get_detection_graph_engine
+            dg_engine = get_detection_graph_engine()
+            dg_engine.build_graph(hours=1)  # Rebuild grafo con ultimi eventi
+        except Exception as e:
+            pass  # Non fallire se Detection Graph non disponibile
+        
+        return {
+            "success": True,
+            "result": {
+                "execution_id": result.execution_id,
+                "scenario_id": result.scenario_id,
+                "status": result.status.value,
+                "detection_result": result.detection_result.value,
+                "detection_time_seconds": result.detection_time_seconds,
+                "duration_seconds": result.duration_seconds,
+                "alerts_triggered": result.alerts_triggered
+            }
+        }
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+@app.get("/api/purple-team/results/{execution_id}")
+async def api_purple_team_results(execution_id: str):
+    """Ottieni risultato esecuzione"""
+    try:
+        from modules.purple_team_engine import get_purple_team_engine
+        engine = get_purple_team_engine()
+        result = engine.get_execution(execution_id)
+        
+        if result:
+            return {"result": result}
+        return {"result": None, "error": "Execution not found"}
+    except Exception as e:
+        return {"result": None, "error": str(e)}
+
+
+@app.get("/api/purple-team/history")
+async def api_purple_team_history(limit: int = 20):
+    """Storico esecuzioni"""
+    try:
+        from modules.purple_team_engine import get_purple_team_engine
+        engine = get_purple_team_engine()
+        return {"history": engine.get_execution_history(limit=limit)}
+    except Exception as e:
+        return {"history": [], "error": str(e)}
+
+
+@app.get("/api/purple-team/stats")
+async def api_purple_team_stats():
+    """Statistiche Purple Team"""
+    try:
+        from modules.purple_team_engine import get_purple_team_engine
+        engine = get_purple_team_engine()
+        return engine.get_stats()
+    except Exception as e:
+        return {"error": str(e)}
+
+
+
+@app.post("/api/purple-team/autopilot-decide/{execution_id}")
+async def api_purple_team_autopilot_decide(execution_id: str):
+    """
+    Chiede ad Autopilot di decidere su un'esecuzione Purple Team.
+    Integra Purple Team con Autopilot v2.
+    """
+    try:
+        from modules.purple_team_engine import get_purple_team_engine
+        from modules.autopilot_engine import get_autopilot_engine
+        
+        # Ottieni esecuzione
+        pt_engine = get_purple_team_engine()
+        execution = pt_engine.get_execution(execution_id)
+        
+        if not execution:
+            return {"success": False, "error": "Execution not found"}
+        
+        # Estrai target dal scenario
+        scenario_id = execution.get("scenario_id", "")
+        
+        # Determina target in base allo scenario
+        # Default: IP interno simulato (192.168.1.254 è il target nei nostri scenari)
+        target = "192.168.1.254"
+        target_type = "ip"
+        
+        # Mapping scenari → target specifici
+        scenario_targets = {
+            "T1110_brute_force_ssh": ("192.168.1.254", "ip"),
+            "T1046_port_scanning": ("192.168.1.254", "ip"),
+            "T1071_c2_beaconing": ("example.com", "domain"),
+            "T1021_lateral_movement": ("192.168.1.54", "ip"),
+            "T1041_data_exfiltration": ("httpbin.org", "domain"),
+            "T1053_scheduled_task": ("192.168.1.54", "ip"),
+            "T1087_account_discovery": ("root", "user"),
+            "T1083_file_discovery": ("/tmp", "host"),
+        }
+        
+        if scenario_id in scenario_targets:
+            target, target_type = scenario_targets[scenario_id]
+        
+        # Chiama Autopilot
+        ap_engine = get_autopilot_engine()
+        decision = await ap_engine.decide(target, target_type)
+        
+        if not decision:
+            return {"success": False, "error": "Autopilot non ha prodotto decisione"}
+        
+        # Ritorna decisione
+        return {
+            "success": True,
+            "execution_id": execution_id,
+            "scenario_id": scenario_id,
+            "target": target,
+            "target_type": target_type,
+            "decision": {
+                "action_type": decision.action_type,
+                "risk_score": decision.risk_score,
+                "risk_level": decision.risk_level,
+                "confidence": decision.confidence,
+                "playbook_generated": decision.playbook_generated,
+                "reason": decision.reason,
+                "decision_id": decision.decision_id
+            }
+        }
+    except Exception as e:
+        import traceback
+        return {"success": False, "error": str(e), "traceback": traceback.format_exc()}
+
+
+@app.post("/api/purple-team/autopilot-risk/{execution_id}")
+async def api_purple_team_autopilot_risk(execution_id: str):
+    """Analisi rischio dettagliata per scenario eseguito"""
+    try:
+        from modules.purple_team_engine import get_purple_team_engine
+        from modules.autopilot.aggregator import aggregate_risk
+        
+        pt_engine = get_purple_team_engine()
+        execution = pt_engine.get_execution(execution_id)
+        
+        if not execution:
+            return {"success": False, "error": "Execution not found"}
+        
+        scenario_id = execution.get("scenario_id", "")
+        
+        # Mapping scenari → target
+        scenario_targets = {
+            "T1110_brute_force_ssh": ("192.168.1.254", "ip"),
+            "T1046_port_scanning": ("192.168.1.254", "ip"),
+            "T1071_c2_beaconing": ("example.com", "domain"),
+            "T1021_lateral_movement": ("192.168.1.54", "ip"),
+        }
+        
+        target, target_type = scenario_targets.get(scenario_id, ("192.168.1.254", "ip"))
+        
+        # Aggrega risk
+        risk_data = await aggregate_risk(target, target_type)
+        
+        return {
+            "success": True,
+            "target": target,
+            "risk_data": risk_data
+        }
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+
+# ============================================================
+# MITRE COVERAGE API (FASE 33)
+# ============================================================
+
+@app.get("/api/mitre-coverage/matrix")
+async def api_mitre_coverage_matrix():
+    """Coverage matrix completa"""
+    try:
+        from modules.mitre_coverage import get_mitre_coverage_engine
+        engine = get_mitre_coverage_engine()
+        return engine.generate_coverage_matrix()
+    except Exception as e:
+        return {"error": str(e)}
+
+
+@app.get("/api/mitre-coverage/gaps")
+async def api_mitre_coverage_gaps():
+    """Gap analysis"""
+    try:
+        from modules.mitre_coverage import get_mitre_coverage_engine
+        engine = get_mitre_coverage_engine()
+        return engine.get_gap_analysis()
+    except Exception as e:
+        return {"error": str(e)}
+
+
+@app.get("/api/mitre-coverage/summary")
+async def api_mitre_coverage_summary():
+    """Summary coverage"""
+    try:
+        from modules.mitre_coverage import get_mitre_coverage_engine
+        engine = get_mitre_coverage_engine()
+        return engine.get_coverage_summary()
+    except Exception as e:
+        return {"error": str(e)}
+
+
+@app.get("/api/mitre-coverage/export/json")
+async def api_mitre_coverage_export_json():
+    """Export JSON"""
+    try:
+        from modules.mitre_coverage import get_mitre_coverage_engine
+        from fastapi.responses import Response
+        
+        engine = get_mitre_coverage_engine()
+        json_data = engine.export_json()
+        
+        return Response(
+            content=json_data,
+            media_type="application/json",
+            headers={"Content-Disposition": "attachment; filename=mitre_coverage_matrix.json"}
+        )
+    except Exception as e:
+        return {"error": str(e)}
+
+
+@app.get("/api/mitre-coverage/export/markdown")
+async def api_mitre_coverage_export_markdown():
+    """Export Markdown"""
+    try:
+        from modules.mitre_coverage import get_mitre_coverage_engine
+        from fastapi.responses import Response
+        
+        engine = get_mitre_coverage_engine()
+        md_data = engine.export_markdown()
+        
+        return Response(
+            content=md_data,
+            media_type="text/markdown",
+            headers={"Content-Disposition": "attachment; filename=mitre_coverage_matrix.md"}
+        )
+    except Exception as e:
+        return {"error": str(e)}
+

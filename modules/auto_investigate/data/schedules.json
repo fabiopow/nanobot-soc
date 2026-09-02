@@ -20,9 +20,9 @@
       "time": "03:00",
       "pipeline": "full",
       "auto_discovery": false,
-      "next_run": "2026-09-02T03:00:00",
+      "next_run": "2026-09-03T03:00:00",
       "created": "2026-09-01T04:40:54.117610",
-      "last_run": null,
+      "last_run": "2026-09-02T03:00:42.718045",
       "enabled": true,
       "last_error": null
     },

@@ -1591,7 +1591,18 @@ def cmd_help():
         " `/autopilot hooks` 🔗 — Status integration hooks\n"
         " `/autopilot history [N]` 📜 — Ultime N decisioni (default 10)\n"
         " `/autopilot stats` 📈 — Statistiche aggregate\n\n"
-        "📦 *Totale comandi disponibili:* 346\n"
+        "\n🎯 *PURPLE TEAM:*\n"
+        " `/pt` 🎯 — Help comandi Purple Team\n"
+        " `/pt run <scenario>` 🚀 — Esegui scenario\n"
+        " `/pt status` 📊 — Status engine\n"
+        " `/pt last` 🕐 — Ultima esecuzione\n"
+        " `/pt gaps` ⚠️ — Gap analysis\n"
+        " `/pt coverage` 📈 — MITRE coverage\n"
+        " `/pt simulate <technique>` 🎭 — Simula tecnica\n"
+        " `/pt validate <technique>` ✅ — Valida detection\n"
+        " `/pt report` 📄 — Report completo\n\n"
+
+        "📦 *Totale comandi disponibili:* 355\n"
     )
 
 def build_campaigns_message(result):
@@ -4727,7 +4738,7 @@ def handle_command(text_input, m_obj=None):
             if response and isinstance(response, str):
                 send_message(response)
 
-            # EXIT: Proteggiamo gli altri 117 comandi
+            # EXIT: Proteggiamo gli altri 354 comandi
             return
 
         except Exception as e:
@@ -7409,6 +7420,20 @@ def handle_command(text_input, m_obj=None):
 
         # Fallback universale: comando non riconosciuto
     # --- SOAR COMMANDS (FASE 9.1) ---
+
+    # ============================================================
+    # PURPLE TEAM COMMANDS (FASE 33 - modulo separato)
+    # ============================================================
+    if cmd == "/pt" or cmd.startswith("/pt "):
+        try:
+            from modules.purple_team_telegram import handle_pt_command
+            args = cmd_text[3:].strip() if len(cmd_text) > 3 else ""
+            return handle_pt_command(cmd, args)
+        except Exception as e:
+            logger.error(f"PT command error: {e}")
+            return f"❌ Purple Team error: {e}"
+
+
     if cmd == "/soar_audit":
         try:
             import os
@@ -8164,7 +8189,7 @@ def get_help_fast():
         " • `/confirm TOKEN` ✅ — **Esegui azione pendente**\n"
         " • `/isolate IP` 🚧 — **Isolamento Host Totale**\n"
         " • `/kill IP PID` 💀 — Terminazione forzata processo\n\n"
-        "📦 `/help` — Manuale completo (**346 comandi**)"
+        "📦 `/help` — Manuale completo (**355 comandi**)"
     )
 
     # Tastiera ottimizzata: "Il Quadrante Investigativo"

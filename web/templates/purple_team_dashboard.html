@@ -1,0 +1,589 @@
+{% extends "base.html" %}
+
+{% block title %}🎯 Purple Team Automation{% endblock %}
+
+{% block content %}
+<div style="padding: 20px;">
+    
+    <!-- Header -->
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 30px;">
+        <div>
+            <h1 style="color: #a020f0; margin: 0; font-size: 28px;">🎯 PURPLE TEAM AUTOMATION</h1>
+            <p style="color: #8b949e; margin: 5px 0 0 0; font-size: 14px;">MITRE ATT&CK Simulation & Detection Validation</p>
+        </div>
+        <div style="display: flex; gap: 10px;">
+            <button onclick="refreshStats()" style="background: #00d4ff22; color: #00d4ff; border: 1px solid #00d4ff; padding: 10px 20px; border-radius: 8px; cursor: pointer; font-size: 13px;">
+                🔄 Refresh
+            </button>
+            <button onclick="runAllScenarios()" style="background: #a020f0; color: white; border: none; padding: 10px 24px; border-radius: 8px; font-weight: bold; cursor: pointer; font-size: 14px;">
+                🚀 Run All (Dry)
+            </button>
+        </div>
+    </div>
+
+    <!-- Stats Cards -->
+    <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px; margin-bottom: 30px;">
+        <div style="background: #161b22; border: 1px solid #30363d; border-radius: 12px; padding: 20px; border-left: 4px solid #a020f0;">
+            <div style="font-size: 12px; color: #8b949e; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 8px;">SCENARIOS</div>
+            <div style="font-size: 42px; font-weight: bold; color: #fff; font-family: 'JetBrains Mono', monospace;" id="stat-scenarios">0</div>
+        </div>
+        <div style="background: #161b22; border: 1px solid #30363d; border-radius: 12px; padding: 20px; border-left: 4px solid #00d4ff;">
+            <div style="font-size: 12px; color: #8b949e; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 8px;">EXECUTIONS</div>
+            <div style="font-size: 42px; font-weight: bold; color: #fff; font-family: 'JetBrains Mono', monospace;" id="stat-executions">0</div>
+        </div>
+        <div style="background: #161b22; border: 1px solid #30363d; border-radius: 12px; padding: 20px; border-left: 4px solid #00cc66;">
+            <div style="font-size: 12px; color: #8b949e; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 8px;">DETECTED</div>
+            <div style="font-size: 42px; font-weight: bold; color: #fff; font-family: 'JetBrains Mono', monospace;" id="stat-detected">0</div>
+        </div>
+        <div style="background: #161b22; border: 1px solid #30363d; border-radius: 12px; padding: 20px; border-left: 4px solid #ffaa00;">
+            <div style="font-size: 12px; color: #8b949e; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 8px;">DETECTION RATE</div>
+            <div style="font-size: 42px; font-weight: bold; color: #fff; font-family: 'JetBrains Mono', monospace;" id="stat-rate">0%</div>
+        </div>
+    </div>
+
+    <!-- Scenarios Grid -->
+    <div style="display: grid; grid-template-columns: 2fr 1fr; gap: 20px;">
+        
+        <!-- Scenarios List -->
+        <div style="background: #161b22; border: 1px solid #30363d; border-radius: 12px; overflow: hidden;">
+            <div style="background: #0d1115; padding: 15px 20px; border-bottom: 1px solid #30363d;">
+                <h5 style="color: #a020f0; margin: 0; font-size: 16px;">🎯 MITRE ATT&CK Scenarios</h5>
+            </div>
+            <div id="scenarios-list" style="padding: 15px; overflow-y: auto; max-height: 600px;">
+                <div style="text-align: center; color: #8b949e;">Loading scenarios...</div>
+            </div>
+        </div>
+
+        <!-- Execution History -->
+        <div style="background: #161b22; border: 1px solid #30363d; border-radius: 12px; overflow: hidden; max-height: 660px; display: flex; flex-direction: column;">
+            <div style="background: #0d1115; padding: 15px 20px; border-bottom: 1px solid #30363d;">
+                <h5 style="color: #00d4ff; margin: 0; font-size: 16px;">📜 Execution History</h5>
+            </div>
+            <div id="history-list" style="padding: 15px; overflow-y: auto; flex: 1;">
+                <div style="text-align: center; color: #8b949e;">Loading history...</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Execution Modal -->
+    <div id="exec-modal" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.7); z-index: 1000; justify-content: center; align-items: center;">
+        <div style="background: #161b22; border: 1px solid #30363d; border-radius: 12px; width: 700px; max-height: 80vh; overflow-y: auto;">
+            <div style="background: #0d1115; padding: 15px 20px; border-bottom: 1px solid #30363d; display: flex; justify-content: space-between; align-items: center;">
+                <h5 style="color: #a020f0; margin: 0;" id="modal-title">Execution Details</h5>
+                <button onclick="closeModal()" style="background: none; border: none; color: #8b949e; cursor: pointer; font-size: 20px;">✕</button>
+            </div>
+            <div id="modal-body" style="padding: 20px;"></div>
+        </div>
+    </div>
+
+    <!-- Coverage Matrix Section -->
+    <div style="margin-top: 30px;">
+        <div style="background: #161b22; border: 1px solid #30363d; border-radius: 12px; overflow: hidden;">
+            <div style="background: #0d1115; padding: 15px 20px; border-bottom: 1px solid #30363d; display: flex; justify-content: space-between; align-items: center;">
+                <h5 style="color: #00cc66; margin: 0; font-size: 16px;">📊 MITRE ATT&CK Coverage Matrix</h5>
+                <div style="display: flex; gap: 10px;">
+                    <button onclick="loadCoverage()" style="background: #00cc6622; color: #00cc66; border: 1px solid #00cc66; padding: 6px 14px; border-radius: 6px; cursor: pointer; font-size: 12px;">🔄 Refresh</button>
+                    <button onclick="exportCoverageJSON()" style="background: #00d4ff22; color: #00d4ff; border: 1px solid #00d4ff; padding: 6px 14px; border-radius: 6px; cursor: pointer; font-size: 12px;">📤 Export JSON</button>
+                    <button onclick="exportCoverageMD()" style="background: #a020f022; color: #a020f0; border: 1px solid #a020f0; padding: 6px 14px; border-radius: 6px; cursor: pointer; font-size: 12px;">📄 Export MD</button>
+                </div>
+            </div>
+            
+            <!-- Overall Coverage -->
+            <div id="coverage-overall" style="padding: 20px; border-bottom: 1px solid #30363d;">
+                <div style="text-align: center; color: #8b949e;">Loading coverage...</div>
+            </div>
+            
+            <!-- Coverage Matrix Grid -->
+            <div id="coverage-matrix" style="padding: 20px; display: grid; grid-template-columns: repeat(7, 1fr); gap: 10px;">
+                <div style="grid-column: 1 / -1; text-align: center; color: #8b949e;">Loading matrix...</div>
+            </div>
+        </div>
+    </div>
+
+</div>
+
+<style>
+.scenario-card {
+    background: #0d1117;
+    border: 1px solid #30363d;
+    border-radius: 8px;
+    padding: 15px;
+    margin-bottom: 10px;
+    transition: all 0.2s;
+}
+.scenario-card:hover {
+    border-color: #a020f0;
+    transform: translateX(3px);
+}
+.scenario-card.critical { border-left: 4px solid #ff0055; }
+.scenario-card.high { border-left: 4px solid #ff6600; }
+.scenario-card.medium { border-left: 4px solid #ffaa00; }
+.scenario-card.low { border-left: 4px solid #00cc66; }
+
+.severity-badge {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 4px;
+    font-size: 10px;
+    font-weight: bold;
+    text-transform: uppercase;
+}
+.severity-critical { background: #ff0055; color: white; }
+.severity-high { background: #ff6600; color: white; }
+.severity-medium { background: #ffaa00; color: black; }
+.severity-low { background: #00cc66; color: white; }
+
+.detection-badge {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 4px;
+    font-size: 10px;
+    font-weight: bold;
+}
+.detection-detected { background: #00cc66; color: white; }
+.detection-partial { background: #ffaa00; color: black; }
+.detection-not_detected { background: #ff3300; color: white; }
+
+.run-btn {
+    background: #a020f022;
+    color: #a020f0;
+    border: 1px solid #a020f0;
+    padding: 4px 12px;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 11px;
+    transition: all 0.2s;
+}
+.run-btn:hover {
+    background: #a020f0;
+    color: white;
+}
+.run-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.history-item {
+    background: #0d1117;
+    border: 1px solid #30363d;
+    border-radius: 6px;
+    padding: 10px;
+    margin-bottom: 8px;
+    font-size: 12px;
+    cursor: pointer;
+    transition: all 0.2s;
+}
+.history-item:hover {
+    border-color: #00d4ff;
+}
+</style>
+
+<script>
+let scenarios = [];
+let history = [];
+
+document.addEventListener('DOMContentLoaded', () => {
+    loadStats();
+    loadScenarios();
+    loadHistory();
+});
+
+async function loadStats() {
+    try {
+        const res = await fetch('/api/purple-team/stats');
+        const data = await res.json();
+        
+        document.getElementById('stat-scenarios').textContent = data.total_scenarios || 0;
+        document.getElementById('stat-executions').textContent = data.total_executions || 0;
+        document.getElementById('stat-detected').textContent = data.detected || 0;
+        document.getElementById('stat-rate').textContent = (data.detection_rate || 0) + '%';
+    } catch (e) {
+        console.error('Stats error:', e);
+    }
+}
+
+async function loadScenarios() {
+    try {
+        const res = await fetch('/api/purple-team/scenarios');
+        const data = await res.json();
+        scenarios = data.scenarios || [];
+        
+        const list = document.getElementById('scenarios-list');
+        
+        if (scenarios.length === 0) {
+            list.innerHTML = '<div style="text-align: center; color: #8b949e;">No scenarios available</div>';
+            return;
+        }
+        
+        list.innerHTML = scenarios.map(s => `
+            <div class="scenario-card ${s.severity}">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+                    <div>
+                        <span style="color: #00d4ff; font-weight: bold;">${s.mitre_technique}</span>
+                        <span style="color: #8b949e; margin-left: 8px;">${s.mitre_tactic}</span>
+                    </div>
+                    <span class="severity-badge severity-${s.severity}">${s.severity}</span>
+                </div>
+                <div style="font-size: 14px; color: #fff; font-weight: 600; margin-bottom: 5px;">${s.name}</div>
+                <div style="font-size: 12px; color: #8b949e; margin-bottom: 10px;">${s.description}</div>
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                    <div style="font-size: 11px; color: #8b949e;">⏱️ ${s.estimated_duration}s</div>
+                    <div style="display: flex; gap: 5px; flex-wrap: wrap;">
+                        <button class="run-btn" onclick="executeScenario('${s.id}', true)">🧪 Dry Run</button>
+                        <button class="run-btn" onclick="executeScenario('${s.id}', false)" style="background: #ff330022; color: #ff3300; border-color: #ff3300;">🔥 Execute</button>
+                        <button class="run-btn" onclick="quickAutopilotTest('${s.id}')" style="background: #a020f022; color: #a020f0; border-color: #a020f0;">🤖 Quick Test</button>
+                    </div>
+                </div>
+            </div>
+        `).join('');
+    } catch (e) {
+        console.error('Scenarios error:', e);
+    }
+}
+
+async function loadHistory() {
+    try {
+        const res = await fetch('/api/purple-team/history');
+        const data = await res.json();
+        history = data.history || [];
+        
+        const list = document.getElementById('history-list');
+        
+        if (history.length === 0) {
+            list.innerHTML = '<div style="text-align: center; color: #8b949e;">No executions yet</div>';
+            return;
+        }
+        
+        list.innerHTML = history.map(h => `
+            <div class="history-item" onclick="showExecution('${h.execution_id}')">
+                <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
+                    <span style="color: #00d4ff; font-weight: bold;">${h.scenario_id}</span>
+                    <span class="detection-badge detection-${h.detection_result}">${h.detection_result}</span>
+                </div>
+                <div style="color: #8b949e; font-size: 11px;">
+                    ${new Date(h.started_at).toLocaleString()} | ${h.duration_seconds?.toFixed(1) || '?'}s
+                </div>
+            </div>
+        `).join('');
+    } catch (e) {
+        console.error('History error:', e);
+    }
+}
+
+async function executeScenario(scenarioId, dryRun) {
+    const mode = dryRun ? 'dry run' : 'execute';
+    if (!dryRun && !confirm(`⚠️ This will EXECUTE the scenario (not dry run). Continue?`)) {
+        return;
+    }
+    
+    showToast(`🚀 Starting ${mode}: ${scenarioId}...`, 'info');
+    
+    try {
+        const res = await fetch('/api/purple-team/execute', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ scenario_id: scenarioId, dry_run: dryRun })
+        });
+        const data = await res.json();
+        
+        if (data.success) {
+            showToast(`✅ ${scenarioId} completed: ${data.result.detection_result}`, 'success');
+            setTimeout(() => {
+                loadStats();
+                loadHistory();
+            }, 1000);
+        } else {
+            showToast(`❌ Error: ${data.error}`, 'error');
+        }
+    } catch (e) {
+        showToast(`❌ Error: ${e.message}`, 'error');
+    }
+}
+
+async function runAllScenarios() {
+    if (!confirm('🚀 Run ALL scenarios in dry-run mode?')) return;
+    
+    showToast('🚀 Running all scenarios...', 'info');
+    
+    for (const s of scenarios) {
+        await executeScenario(s.id, true);
+        await new Promise(r => setTimeout(r, 1000));
+    }
+    
+    showToast('✅ All scenarios completed', 'success');
+}
+
+async function showExecution(executionId) {
+    try {
+        const res = await fetch(`/api/purple-team/results/${executionId}`);
+        const data = await res.json();
+        
+        if (!data.result) {
+            showToast('❌ Execution not found', 'error');
+            return;
+        }
+        
+        const r = data.result;
+        const modal = document.getElementById('exec-modal');
+        const title = document.getElementById('modal-title');
+        const body = document.getElementById('modal-body');
+        
+        title.textContent = `🔍 ${r.scenario_id}`;
+        
+        body.innerHTML = `
+            <table style="width: 100%; border-collapse: collapse; margin-bottom: 20px;">
+                <tr style="border-bottom: 1px solid #30363d;">
+                    <td style="padding: 8px; color: #8b949e;">Status</td>
+                    <td style="padding: 8px; color: #00cc66;">${r.status}</td>
+                </tr>
+                <tr style="border-bottom: 1px solid #30363d;">
+                    <td style="padding: 8px; color: #8b949e;">Detection</td>
+                    <td style="padding: 8px;"><span class="detection-badge detection-${r.detection_result}">${r.detection_result}</span></td>
+                </tr>
+                <tr style="border-bottom: 1px solid #30363d;">
+                    <td style="padding: 8px; color: #8b949e;">Duration</td>
+                    <td style="padding: 8px; color: #fff;">${r.duration_seconds?.toFixed(1) || '?'}s</td>
+                </tr>
+                <tr style="border-bottom: 1px solid #30363d;">
+                    <td style="padding: 8px; color: #8b949e;">Alerts Triggered</td>
+                    <td style="padding: 8px; color: #fff;">${r.alerts_triggered || 0}</td>
+                </tr>
+                <tr style="border-bottom: 1px solid #30363d;">
+                    <td style="padding: 8px; color: #8b949e;">Cleanup</td>
+                    <td style="padding: 8px; color: #fff;">${r.cleanup_performed ? '✅' : '❌'}</td>
+                </tr>
+            </table>
+            
+            <h6 style="color: #00d4ff; margin-bottom: 10px;">📋 Output Log</h6>
+            <pre style="background: #0d1117; padding: 15px; border-radius: 6px; font-size: 11px; max-height: 300px; overflow-y: auto; color: #c9d1d9;">${r.output_log || 'No output'}</pre>
+            
+            ${r.error_log ? `
+                <h6 style="color: #ff3300; margin: 15px 0 10px 0;">❌ Error Log</h6>
+                <pre style="background: #0d1117; padding: 15px; border-radius: 6px; font-size: 11px; max-height: 200px; overflow-y: auto; color: #ff3300;">${r.error_log}</pre>
+            ` : ''}
+            
+            <h6 style="color: #a020f0; margin: 20px 0 10px 0;">🤖 Autopilot v2 Integration</h6>
+            <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 15px;">
+                <button class="run-btn" onclick="autopilotDecide('${r.execution_id}')" style="background: #a020f022; color: #a020f0; border-color: #a020f0; padding: 6px 14px;">
+                    🤖 Autopilot Decide
+                </button>
+                <button class="run-btn" onclick="autopilotRisk('${r.execution_id}')" style="background: #ffaa0022; color: #ffaa00; border-color: #ffaa00; padding: 6px 14px;">
+                    📊 Risk Analysis
+                </button>
+                <button class="run-btn" onclick="viewInAutopilot()" style="background: #00cc6622; color: #00cc66; border-color: #00cc66; padding: 6px 14px;">
+                    🔗 View in Autopilot
+                </button>
+            </div>
+            <div id="autopilot-result-${r.execution_id}" style="display: none; background: #0d1117; padding: 15px; border-radius: 6px; margin-bottom: 15px; border-left: 3px solid #a020f0;">
+                <div id="autopilot-result-content"></div>
+            </div>
+            
+            <h6 style="color: #00d4ff; margin: 15px 0 10px 0;">🔗 External Links</h6>
+            <div style="display: flex; gap: 10px;">
+                <button class="run-btn" onclick="viewInDetectionGraph()" style="background: #00d4ff22; color: #00d4ff; border-color: #00d4ff;">🕸️ View in Detection Graph</button>
+                <button class="run-btn" onclick="exportExecutionJSON('${r.execution_id}')">📤 Export JSON</button>
+            </div>
+        `;
+        
+        modal.style.display = 'flex';
+    } catch (e) {
+        console.error('Show execution error:', e);
+    }
+}
+
+function closeModal() {
+    document.getElementById('exec-modal').style.display = 'none';
+}
+
+function viewInDetectionGraph() {
+    window.open('/detection-graph', '_blank');
+}
+
+function exportExecutionJSON(executionId) {
+    showToast('📤 Export not implemented yet', 'info');
+}
+
+function refreshStats() {
+    loadStats();
+    loadHistory();
+    showToast('🔄 Refreshed', 'success');
+}
+
+function showToast(message, type) {
+    const toast = document.createElement('div');
+    toast.style.cssText = `
+        position: fixed; top: 20px; right: 20px; padding: 15px 25px;
+        background: ${type === 'success' ? '#00cc66' : type === 'error' ? '#ff3300' : '#00d4ff'};
+        color: white; border-radius: 8px; z-index: 9999; font-weight: bold;
+    `;
+    toast.textContent = message;
+    document.body.appendChild(toast);
+    setTimeout(() => toast.remove(), 3000);
+}
+
+async function autopilotDecide(executionId) {
+    const resultDiv = document.getElementById(`autopilot-result-${executionId}`);
+    const contentDiv = document.getElementById('autopilot-result-content');
+    
+    resultDiv.style.display = 'block';
+    contentDiv.innerHTML = '<span style="color: #a020f0;">🤖 Asking Autopilot...</span>';
+    
+    try {
+        const res = await fetch(`/api/purple-team/autopilot-decide/${executionId}`, {
+            method: 'POST'
+        });
+        const data = await res.json();
+        
+        if (data.success) {
+            const d = data.decision;
+            contentDiv.innerHTML = `
+                <div style="margin-bottom: 10px;">
+                    <span style="color: #8b949e;">Target:</span>
+                    <code style="color: #00d4ff;">${data.target}</code>
+                    <span style="color: #8b949e; margin-left: 10px;">(${data.target_type})</span>
+                </div>
+                <div style="margin-bottom: 10px;">
+                    <span style="color: #8b949e;">Action:</span>
+                    <span class="severity-badge severity-${d.risk_level === 'critical' ? 'critical' : d.risk_level === 'high' ? 'high' : d.risk_level === 'medium' ? 'medium' : 'low'}">${d.action_type}</span>
+                    <span style="color: #8b949e; margin-left: 10px;">Risk: ${d.risk_score}/100</span>
+                </div>
+                <div style="margin-bottom: 10px;">
+                    <span style="color: #8b949e;">Confidence:</span>
+                    <strong style="color: #fff;">${(d.confidence * 100).toFixed(0)}%</strong>
+                    <span style="color: #8b949e; margin-left: 10px;">Level: ${d.risk_level}</span>
+                </div>
+                <div style="margin-bottom: 10px; font-size: 12px; color: #c9d1d9;">
+                    <strong>Reason:</strong> ${d.reason || 'N/A'}
+                </div>
+                ${d.playbook_generated ? '<div style="color: #00cc66; font-size: 12px;">📋 Playbook generated</div>' : ''}
+            `;
+            showToast(`✅ Autopilot decided: ${d.action_type}`, 'success');
+        } else {
+            contentDiv.innerHTML = `<span style="color: #ff3300;">❌ ${data.error}</span>`;
+            showToast(`❌ ${data.error}`, 'error');
+        }
+    } catch (e) {
+        contentDiv.innerHTML = `<span style="color: #ff3300;">❌ Error: ${e.message}</span>`;
+        showToast(`❌ ${e.message}`, 'error');
+    }
+}
+
+async function autopilotRisk(executionId) {
+    const resultDiv = document.getElementById(`autopilot-result-${executionId}`);
+    const contentDiv = document.getElementById('autopilot-result-content');
+    
+    resultDiv.style.display = 'block';
+    contentDiv.innerHTML = '<span style="color: #ffaa00;">📊 Analyzing risk...</span>';
+    
+    try {
+        const res = await fetch(`/api/purple-team/autopilot-risk/${executionId}`, {
+            method: 'POST'
+        });
+        const data = await res.json();
+        
+        if (data.success) {
+            const r = data.risk_data || {};
+            contentDiv.innerHTML = `
+                <div style="margin-bottom: 10px;">
+                    <span style="color: #8b949e;">Target:</span>
+                    <code style="color: #00d4ff;">${data.target}</code>
+                </div>
+                <div style="margin-bottom: 10px;">
+                    <span style="color: #8b949e;">Unified Risk:</span>
+                    <strong style="color: #ffaa00;">${(r.unified || 0).toFixed(1)}/100</strong>
+                    <span style="color: #8b949e; margin-left: 10px;">Level: ${r.level || 'unknown'}</span>
+                </div>
+                <div style="font-size: 11px; color: #8b949e;">
+                    <strong>Individual scores:</strong>
+                    ${Object.entries(r.individual || {}).map(([k, v]) => `${k}: ${v.toFixed(1)}`).join(' | ')}
+                </div>
+            `;
+            showToast('✅ Risk analysis completed', 'success');
+        } else {
+            contentDiv.innerHTML = `<span style="color: #ff3300;">❌ ${data.error}</span>`;
+        }
+    } catch (e) {
+        contentDiv.innerHTML = `<span style="color: #ff3300;">❌ Error: ${e.message}</span>`;
+    }
+}
+
+function viewInAutopilot() {
+    window.open('/autopilot', '_blank');
+}
+
+
+
+// Coverage Matrix Functions
+async function loadCoverage() {
+    try {
+        const res = await fetch('/api/mitre-coverage/matrix');
+        const data = await res.json();
+        
+        if (data.error) {
+            document.getElementById('coverage-overall').innerHTML = `<span style="color: #ff3300;">❌ ${data.error}</span>`;
+            return;
+        }
+        
+        // Overall coverage
+        const overall = data.overall_coverage_pct;
+        const color = overall >= 70 ? '#00cc66' : overall >= 40 ? '#ffaa00' : '#ff3300';
+        
+        document.getElementById('coverage-overall').innerHTML = `
+            <div style="text-align: center;">
+                <div style="font-size: 48px; font-weight: bold; color: ${color}; font-family: 'JetBrains Mono', monospace;">${overall}%</div>
+                <div style="color: #8b949e; font-size: 14px; margin-top: 5px;">Overall MITRE ATT&CK Coverage</div>
+                <div style="color: #8b949e; font-size: 12px; margin-top: 5px;">
+                    ${data.total_covered}/${data.total_techniques} techniques covered
+                </div>
+            </div>
+        `;
+        
+        // Matrix grid
+        let matrixHtml = '';
+        for (const [tacticId, tacticData] of Object.entries(data.matrix)) {
+            const pct = tacticData.coverage_pct;
+            const bgColor = pct >= 70 ? '#00cc6633' : pct >= 40 ? '#ffaa0033' : '#ff330033';
+            const borderColor = pct >= 70 ? '#00cc66' : pct >= 40 ? '#ffaa00' : '#ff3300';
+            
+            matrixHtml += `
+                <div style="background: ${bgColor}; border: 1px solid ${borderColor}; border-radius: 8px; padding: 12px; text-align: center; cursor: pointer; transition: all 0.2s;"
+                     onmouseover="this.style.transform='scale(1.05)'"
+                     onmouseout="this.style.transform='scale(1)'"
+                     onclick="showTacticDetails('${tacticId}')">
+                    <div style="font-size: 10px; color: #8b949e; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 5px;">
+                        ${tacticData.tactic_name}
+                    </div>
+                    <div style="font-size: 24px; font-weight: bold; color: #fff;">${pct}%</div>
+                    <div style="font-size: 11px; color: #8b949e; margin-top: 3px;">
+                        ${tacticData.covered_count}/${tacticData.total_count}
+                    </div>
+                </div>
+            `;
+        }
+        
+        document.getElementById('coverage-matrix').innerHTML = matrixHtml;
+        
+    } catch (e) {
+        console.error('Coverage error:', e);
+    }
+}
+
+function showTacticDetails(tacticId) {
+    showToast(`🔍 Tactic details for ${tacticId} - coming soon`, 'info');
+}
+
+function exportCoverageJSON() {
+    window.open('/api/mitre-coverage/export/json', '_blank');
+}
+
+function exportCoverageMD() {
+    window.open('/api/mitre-coverage/export/markdown', '_blank');
+}
+
+// Load coverage on page load
+document.addEventListener('DOMContentLoaded', () => {
+    loadCoverage();
+});
+
+</script>
+{% endblock %}
