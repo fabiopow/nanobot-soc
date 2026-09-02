@@ -577,6 +577,55 @@ COPILOT_TOOLS = [
     }
 ]
 
+
+
+# ============================================================
+# AUTO-WARMUP CACHE (evita primi request lenti)
+# ============================================================
+
+@app.on_event("startup")
+async def startup_warmup():
+    """Warmup cache all'avvio del server"""
+    import asyncio
+    import os
+    
+    async def warmup():
+        try:
+            # Attendi 5 secondi per lasciare che il server sia pronto
+            await asyncio.sleep(5)
+            
+            # Warmup ART cache
+            if os.path.exists("data/atomic-red-team"):
+                from modules.purple_team_art_importer import (
+                    get_art_status, 
+                    get_art_techniques,
+                    get_art_coverage
+                )
+                print("🔥 Warming up ART cache...")
+                get_art_status()
+                get_art_techniques()
+                get_art_coverage()
+                print("✅ ART cache ready")
+            
+            # Warmup Purple Team stats
+            from modules.purple_team_engine import get_purple_team_engine
+            pt_engine = get_purple_team_engine()
+            pt_engine.get_stats()
+            
+            # Warmup Campaign Manager stats
+            from modules.campaign_manager import get_campaign_manager
+            mgr = get_campaign_manager()
+            mgr.get_stats()
+            
+            print("✅ All caches warmed up")
+            
+        except Exception as e:
+            print(f"⚠️ Warmup error (non-critical): {e}")
+    
+    # Lancia warmup in background (non blocca startup)
+    asyncio.create_task(warmup())
+
+
 @app.post("/api/copilot")
 async def api_copilot(req: CopilotRequest):
     # 🔥 CONTENUTO REALE DAL DB
