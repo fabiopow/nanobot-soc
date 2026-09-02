@@ -1,5 +1,9 @@
 {% extends "base.html" %}
-{% block title %}Automated Threat Hunting{% endblock %}
+{% block title %}Automated Threat Hunting
+
+
+
+{% endblock %}
 
 {% block content %}
 <div class="container" style="max-width: 1200px; margin: 0 auto; padding: 20px; color: #c9d1d9;">
@@ -53,98 +57,111 @@
             <p style="font-size: 0.9em; color: #8b949e;">Identifica accessi sospetti a web shell (PHP/ASP/JSP) con parametri cmd/exec/shell.</p>
             <button class="btn-hunt" onclick="runHunt('web_shells')" style="width: 100%; padding: 10px; background: #238636; color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; margin-top: 10px;">Avvia Caccia</button>
         </div>
-        
-    <!-- ═══════════════════════════════════════════════════════ -->
-    <!-- FASE 34.2: Rules Engine (YARA + Sigma + IOC) -->
-    <!-- ═══════════════════════════════════════════════════════ -->
-    <div style="background: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 20px; margin-bottom: 30px;">
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
-            <h3 style="color: #00d4ff; margin: 0;">🔬 Rules Engine (YARA + Sigma + IOC)</h3>
-            <div style="display: flex; gap: 8px;">
-                <span id="re-yara-count" style="background: #a020f022; color: #a020f0; padding: 4px 10px; border-radius: 4px; font-size: 11px;">YARA: —</span>
-                <span id="re-sigma-count" style="background: #ffaa0022; color: #ffaa00; padding: 4px 10px; border-radius: 4px; font-size: 11px;">Sigma: —</span>
-                <span id="re-ioc-count" style="background: #00cc6622; color: #00cc66; padding: 4px 10px; border-radius: 4px; font-size: 11px;">IOCs: —</span>
-            </div>
-        </div>
-
-        <div style="display: flex; gap: 3px; margin-bottom: 20px; border-bottom: 1px solid #30363d; padding-bottom: 5px;">
-            <button class="re-tab active" data-tab="re-scan" onclick="reTabSwitch('re-scan')" style="background: #00d4ff; color: black; border: none; padding: 8px 16px; cursor: pointer; font-weight: bold; border-radius: 6px 6px 0 0; font-size: 12px;">🚀 Scan</button>
-            <button class="re-tab" data-tab="re-yara" onclick="reTabSwitch('re-yara')" style="background: #21262d; color: #8b949e; border: none; padding: 8px 16px; cursor: pointer; border-radius: 6px 6px 0 0; font-size: 12px;">🔬 YARA</button>
-            <button class="re-tab" data-tab="re-sigma" onclick="reTabSwitch('re-sigma')" style="background: #21262d; color: #8b949e; border: none; padding: 8px 16px; cursor: pointer; border-radius: 6px 6px 0 0; font-size: 12px;">📊 Sigma</button>
-            <button class="re-tab" data-tab="re-iocs" onclick="reTabSwitch('re-iocs')" style="background: #21262d; color: #8b949e; border: none; padding: 8px 16px; cursor: pointer; border-radius: 6px 6px 0 0; font-size: 12px;">🎯 IOCs</button>
-            <button class="re-tab" data-tab="re-history" onclick="reTabSwitch('re-history')" style="background: #21262d; color: #8b949e; border: none; padding: 8px 16px; cursor: pointer; border-radius: 6px 6px 0 0; font-size: 12px;">📜 History</button>
-        </div>
-
-        <div id="re-tab-re-scan" class="re-tab-content">
-            <div style="display: grid; grid-template-columns: 1fr 2fr; gap: 20px;">
-                <div>
-                    <div style="margin-bottom: 12px;"><label style="color: #8b949e; font-size: 11px;">Scan Type</label>
-                        <select id="re-scan-type" style="width: 100%; background: #0d1117; color: #c9d1d9; border: 1px solid #30363d; border-radius: 6px; padding: 8px; margin-top: 4px;">
-                            <option value="full">🚀 Full (YARA+Sigma+IOC)</option>
-                            <option value="yara_file">🔬 YARA File</option>
-                            <option value="yara_dir">📁 YARA Directory</option>
-                            <option value="yara_text">📝 YARA Text</option>
-                            <option value="sigma">📊 Sigma Events</option>
-                            <option value="ioc">🎯 IOC Events</option>
-                            <option value="ioc_text">📝 IOC Text</option>
-                        </select>
-                    </div>
-                    <div style="margin-bottom: 12px;"><label style="color: #8b949e; font-size: 11px;">Target (file/dir)</label>
-                        <input type="text" id="re-scan-target" value="/etc" placeholder="/path" style="width: 100%; background: #0d1117; color: #c9d1d9; border: 1px solid #30363d; border-radius: 6px; padding: 8px; margin-top: 4px;">
-                    </div>
-                    <div style="margin-bottom: 12px;"><label style="color: #8b949e; font-size: 11px;">Text (for text scans)</label>
-                        <textarea id="re-scan-text" rows="3" placeholder="Paste text..." style="width: 100%; background: #0d1117; color: #c9d1d9; border: 1px solid #30363d; border-radius: 6px; padding: 8px; margin-top: 4px; font-family: monospace; font-size: 11px;"></textarea>
-                    </div>
-                    <div style="margin-bottom: 12px;"><label style="color: #8b949e; font-size: 11px;">Time Range</label>
-                        <select id="re-scan-hours" style="width: 100%; background: #0d1117; color: #c9d1d9; border: 1px solid #30363d; border-radius: 6px; padding: 8px; margin-top: 4px;">
-                            <option value="1">1h</option><option value="6">6h</option><option value="24" selected>24h</option><option value="168">7d</option>
-                        </select>
-                    </div>
-                    <button onclick="reRunScan()" style="width: 100%; padding: 10px; background: #238636; color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: bold;">🚀 Execute Scan</button>
-                </div>
-                <div id="re-scan-results" style="background: #0d1117; border-radius: 8px; padding: 15px; min-height: 250px; color: #8b949e; font-size: 12px;">Configure and execute a scan</div>
-            </div>
-        </div>
-        <div id="re-tab-re-yara" class="re-tab-content" style="display: none;"><div id="re-yara-list">Loading...</div></div>
-        <div id="re-tab-re-sigma" class="re-tab-content" style="display: none;"><div id="re-sigma-list">Loading...</div></div>
-        <div id="re-tab-re-iocs" class="re-tab-content" style="display: none;">
-            <div style="display: flex; justify-content: flex-end; margin-bottom: 10px;"><button onclick="reShowAddIoc()" style="padding: 6px 14px; background: #238636; color: white; border: none; border-radius: 6px; cursor: pointer; font-size: 12px;">➕ Add IOC</button></div>
-            <div id="re-add-ioc-form" style="display: none; background: #0d1117; padding: 15px; border-radius: 8px; margin-bottom: 15px;">
-                <div style="display: grid; grid-template-columns: repeat(4, 1fr) auto; gap: 8px; align-items: end;">
-                    <div><label style="color: #8b949e; font-size: 10px;">Type</label><select id="re-ioc-type" style="width: 100%; background: #161b22; color: #c9d1d9; border: 1px solid #30363d; border-radius: 4px; padding: 6px; font-size: 11px;"><option value="ip">IP</option><option value="domain">Domain</option><option value="hash">Hash</option><option value="url">URL</option></select></div>
-                    <div><label style="color: #8b949e; font-size: 10px;">Value</label><input id="re-ioc-value" placeholder="185.220.101.1" style="width: 100%; background: #161b22; color: #c9d1d9; border: 1px solid #30363d; border-radius: 4px; padding: 6px; font-size: 11px;"></div>
-                    <div><label style="color: #8b949e; font-size: 10px;">Severity</label><select id="re-ioc-sev" style="width: 100%; background: #161b22; color: #c9d1d9; border: 1px solid #30363d; border-radius: 4px; padding: 6px; font-size: 11px;"><option value="low">Low</option><option value="medium">Medium</option><option value="high" selected>High</option><option value="critical">Critical</option></select></div>
-                    <div><label style="color: #8b949e; font-size: 10px;">Source</label><input id="re-ioc-source" placeholder="Manual" style="width: 100%; background: #161b22; color: #c9d1d9; border: 1px solid #30363d; border-radius: 4px; padding: 6px; font-size: 11px;"></div>
-                    <button onclick="reAddIoc()" style="padding: 6px 12px; background: #238636; color: white; border: none; border-radius: 4px; cursor: pointer;">Add</button>
-                </div>
-            </div>
-            <div id="re-iocs-list">Loading...</div>
-        </div>
-        <div id="re-tab-re-history" class="re-tab-content" style="display: none;"><div id="re-history-list">Loading...</div></div>
-    </div>
-
-    <style>.re-sev{display:inline-block;padding:1px 6px;border-radius:3px;font-size:10px;font-weight:bold;text-transform:uppercase}.re-sev-low{background:#238636;color:white}.re-sev-medium{background:#d29922;color:black}.re-sev-high{background:#da3633;color:white}.re-sev-critical{background:#f85149;color:white}</style>
-
-    <script>
-    function reTabSwitch(t){document.querySelectorAll('.re-tab').forEach(function(b){b.style.background='#21262d';b.style.color='#8b949e'});var btn=document.querySelector('[data-tab="'+t+'"]');if(btn){btn.style.background='#00d4ff';btn.style.color='black'}document.querySelectorAll('.re-tab-content').forEach(function(c){c.style.display='none'});var el=document.getElementById('re-tab-'+t);if(el){el.style.display='block'}}
-    function reLoadStats(){fetch('/api/rules-engine/stats').then(function(r){return r.json()}).then(function(d){document.getElementById('re-yara-count').textContent='YARA: '+(d.yara_rules_count||0);document.getElementById('re-sigma-count').textContent='Sigma: '+(d.sigma_rules_count||0);document.getElementById('re-ioc-count').textContent='IOCs: '+(d.iocs_count||0)}).catch(function(e){console.error('[RE] Stats:',e)})}
-    function reRunScan(){var type=document.getElementById('re-scan-type').value;var target=document.getElementById('re-scan-target').value;var text=document.getElementById('re-scan-text').value;var hours=parseInt(document.getElementById('re-scan-hours').value);var results=document.getElementById('re-scan-results');results.innerHTML='<div style="text-align:center;padding:30px;color:#58a6ff">🔄 Scanning...</div>';fetch('/api/rules-engine/scan',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:type,target:target,text:text,hours:hours})}).then(function(r){return r.json()}).then(function(d){if(d.error){results.innerHTML='<div style="color:#f85149">'+d.error+'</div>';return}var sc='#238636';if(d.severity==='critical'){sc='#f85149'}else if(d.severity==='high'){sc='#da3633'}else if(d.severity==='medium'){sc='#d29922'}var h='<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:15px">';h+='<div style="background:#161b22;padding:10px;border-radius:6px;text-align:center"><div style="font-size:18px;font-weight:bold;color:'+(d.matched?'#f85149':'#238636')+'">'+(d.matched?'🚨 MATCH':'✅ CLEAN')+'</div><div style="font-size:9px;color:#8b949e">STATUS</div></div>';h+='<div style="background:#161b22;padding:10px;border-radius:6px;text-align:center"><div style="font-size:18px;font-weight:bold;color:white">'+d.matches_count+'</div><div style="font-size:9px;color:#8b949e">MATCHES</div></div>';h+='<div style="background:#161b22;padding:10px;border-radius:6px;text-align:center"><div style="font-size:18px;font-weight:bold;color:'+sc+'">'+d.severity.toUpperCase()+'</div><div style="font-size:9px;color:#8b949e">SEVERITY</div></div>';h+='<div style="background:#161b22;padding:10px;border-radius:6px;text-align:center"><div style="font-size:18px;font-weight:bold;color:white">'+d.execution_time_ms.toFixed(0)+'ms</div><div style="font-size:9px;color:#8b949e">TIME</div></div></div>';h+='<div style="font-size:11px;color:#8b949e;margin-bottom:10px">'+d.description+'</div>';if(d.mitre_techniques&&d.mitre_techniques.length){h+='<div style="margin-bottom:10px">';d.mitre_techniques.forEach(function(t){h+='<span style="background:#a371f722;color:#a371f7;padding:2px 6px;border-radius:3px;font-size:10px;margin-right:4px">'+t+'</span>'});h+='</div>'}if(d.matches&&d.matches.length){h+='<div style="max-height:200px;overflow-y:auto">';d.matches.slice(0,10).forEach(function(m){var n=m.rule||m.title||(m.ioc?m.ioc.type+': '+m.ioc.value:'match');var s=m.severity||m.level||(m.ioc?m.ioc.severity:'low');h+='<div style="background:#161b22;border-left:3px solid '+(s==='critical'||s==='high'?'#da3633':'#d29922')+';padding:8px;border-radius:4px;margin-bottom:5px;font-size:11px"><strong style="color:#c9d1d9">'+n+'</strong> <span class="re-sev re-sev-'+s+'">'+s+'</span>';if(m.description){h+='<div style="color:#8b949e;font-size:10px">'+m.description+'</div>'}h+='</div>'});h+='</div>'}results.innerHTML=h;reLoadStats()}).catch(function(e){results.innerHTML='<div style="color:#f85149">Error: '+e.message+'</div>'})}
-    function reLoadYara(){fetch('/api/rules-engine/yara/rules').then(function(r){return r.json()}).then(function(d){var rules=d.rules||[];var el=document.getElementById('re-yara-list');if(!rules.length){el.innerHTML='<div style="text-align:center;color:#8b949e">No YARA rules</div>';return}var h='';rules.forEach(function(r){h+='<div style="background:#0d1117;border:1px solid #30363d;border-radius:6px;padding:10px;margin-bottom:8px"><div style="display:flex;justify-content:space-between"><span style="color:#a371f7;font-weight:bold;font-size:12px">'+r.name+'</span><span class="re-sev re-sev-'+r.severity+'">'+r.severity+'</span></div><div style="font-size:11px;color:#c9d1d9;margin-top:4px">'+r.description+'</div><div style="font-size:10px;color:#8b949e;margin-top:3px">MITRE: '+(r.mitre_techniques||[]).join(', ')+'</div></div>'});el.innerHTML=h}).catch(function(e){})}
-    function reLoadSigma(){fetch('/api/rules-engine/sigma/rules').then(function(r){return r.json()}).then(function(d){var rules=d.rules||[];var el=document.getElementById('re-sigma-list');if(!rules.length){el.innerHTML='<div style="text-align:center;color:#8b949e">No Sigma rules</div>';return}var h='';rules.forEach(function(r){h+='<div style="background:#0d1117;border:1px solid #30363d;border-radius:6px;padding:10px;margin-bottom:8px"><div style="display:flex;justify-content:space-between"><span style="color:#d29922;font-weight:bold;font-size:12px">'+r.title+'</span><span class="re-sev re-sev-'+r.level+'">'+r.level+'</span></div><div style="font-size:11px;color:#c9d1d9;margin-top:4px">'+r.description+'</div></div>'});el.innerHTML=h}).catch(function(e){})}
-    function reLoadIocs(){fetch('/api/rules-engine/iocs').then(function(r){return r.json()}).then(function(d){var iocs=d.iocs||[];var el=document.getElementById('re-iocs-list');if(!iocs.length){el.innerHTML='<div style="text-align:center;color:#8b949e">No IOCs</div>';return}var h='';iocs.forEach(function(i){h+='<div style="background:#0d1117;border:1px solid #30363d;border-radius:6px;padding:8px;margin-bottom:6px;display:grid;grid-template-columns:70px 1fr 80px 120px 30px;gap:8px;align-items:center;font-size:11px"><span style="color:#3fb950;font-weight:bold;text-transform:uppercase">'+i.type+'</span><code style="color:#c9d1d9">'+i.value+'</code><span class="re-sev re-sev-'+i.severity+'">'+i.severity+'</span><span style="color:#8b949e">'+i.source+'</span><button onclick="reDeleteIoc(''+i.ioc_id+'')" style="background:none;border:none;color:#f85149;cursor:pointer">x</button></div>'});el.innerHTML=h}).catch(function(e){})}
-    function reLoadHistory(){fetch('/api/rules-engine/history?limit=10').then(function(r){return r.json()}).then(function(d){var hist=d.history||[];var el=document.getElementById('re-history-list');if(!hist.length){el.innerHTML='<div style="text-align:center;color:#8b949e">No history</div>';return}var h='';hist.forEach(function(hi){h+='<div style="background:#0d1117;border-left:3px solid '+(hi.matched?'#da3633':'#238636')+';border-radius:4px;padding:8px;margin-bottom:6px;font-size:11px;display:grid;grid-template-columns:1fr 80px 60px 80px;gap:8px;align-items:center"><span style="color:#c9d1d9">'+hi.description+'</span><span style="color:'+(hi.matched?'#f85149':'#238636')+'">'+(hi.matched?'🚨':'✅')+'</span><span style="color:#8b949e">'+hi.matches_count+'</span><span style="color:#8b949e;font-size:10px">'+new Date(hi.timestamp).toLocaleTimeString()+'</span></div>'});el.innerHTML=h}).catch(function(e){})}
-    function reShowAddIoc(){var f=document.getElementById('re-add-ioc-form');f.style.display=f.style.display==='none'?'block':'none'}
-    function reAddIoc(){var t=document.getElementById('re-ioc-type').value;var v=document.getElementById('re-ioc-value').value.trim();var s=document.getElementById('re-ioc-sev').value;var src=document.getElementById('re-ioc-source').value.trim()||'manual';if(!v)return;fetch('/api/rules-engine/iocs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:t,value:v,severity:s,source:src})}).then(function(r){return r.json()}).then(function(d){if(d.success){document.getElementById('re-ioc-value').value='';document.getElementById('re-add-ioc-form').style.display='none';reLoadIocs();reLoadStats()}}).catch(function(e){})}
-    function reDeleteIoc(id){if(!confirm('Delete?'))return;fetch('/api/rules-engine/iocs/'+id,{method:'DELETE'}).then(function(){reLoadIocs();reLoadStats()}).catch(function(e){})}
-    window.addEventListener('DOMContentLoaded',function(){reLoadStats();reLoadYara();reLoadSigma();reLoadIocs();reLoadHistory()});
-    </script>
-
-
-    <div style="background: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 20px;">
+        <div style="background: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 20px;">
             <h4 style="color: #58a6ff; margin-top: 0;">⏰ Scheduled Tasks</h4>
             <p style="font-size: 0.9em; color: #8b949e;">Rileva abuso di scheduled tasks (schtasks, cron) per persistenza.</p>
             <button class="btn-hunt" onclick="runHunt('scheduled_task_abuse')" style="width: 100%; padding: 10px; background: #238636; color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; margin-top: 10px;">Avvia Caccia</button>
         </div>
+        <div style="background: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 20px; grid-column: 1 / -1;">
+            <h4 style="color: #00d4ff; margin-top: 0;">🔬 Rules Engine (YARA + Sigma + IOC)</h4>
+            <p style="font-size: 0.9em; color: #8b949e;">Scansiona file, testo e eventi con regole YARA, Sigma e database IOC per rilevare malware, webshell e indicatori di compromissione.</p>
+            
+            <div style="display: flex; gap: 8px; margin: 15px 0;">
+                <span id="re-yara-count" style="background: #a020f022; color: #a020f0; padding: 4px 10px; border-radius: 4px; font-size: 11px;">YARA: —</span>
+                <span id="re-sigma-count" style="background: #ffaa0022; color: #ffaa00; padding: 4px 10px; border-radius: 4px; font-size: 11px;">Sigma: —</span>
+                <span id="re-ioc-count" style="background: #00cc6622; color: #00cc66; padding: 4px 10px; border-radius: 4px; font-size: 11px;">IOCs: —</span>
+            </div>
+
+            <div style="display: flex; gap: 3px; margin-bottom: 15px; border-bottom: 1px solid #30363d; padding-bottom: 5px;">
+                <button class="re-tab active re-tab-btn" data-tab="re-scan" style="background: #00d4ff; color: black; border: none; padding: 8px 16px; cursor: pointer; font-weight: bold; border-radius: 6px 6px 0 0; font-size: 12px;">🚀 Scan</button>
+                <button class="re-tab re-tab-btn" data-tab="re-yara" style="background: #21262d; color: #8b949e; border: none; padding: 8px 16px; cursor: pointer; border-radius: 6px 6px 0 0; font-size: 12px;">🔬 YARA</button>
+                <button class="re-tab re-tab-btn" data-tab="re-sigma" style="background: #21262d; color: #8b949e; border: none; padding: 8px 16px; cursor: pointer; border-radius: 6px 6px 0 0; font-size: 12px;">📊 Sigma</button>
+                <button class="re-tab re-tab-btn" data-tab="re-iocs" style="background: #21262d; color: #8b949e; border: none; padding: 8px 16px; cursor: pointer; border-radius: 6px 6px 0 0; font-size: 12px;">🎯 IOCs</button>
+                <button class="re-tab re-tab-btn" data-tab="re-history" style="background: #21262d; color: #8b949e; border: none; padding: 8px 16px; cursor: pointer; border-radius: 6px 6px 0 0; font-size: 12px;">📜 History</button>
+            </div>
+
+            <div id="re-tab-re-scan" class="re-tab-content">
+                <div style="display: grid; grid-template-columns: 350px 1fr; gap: 20px;">
+                    <div>
+                        <div style="margin-bottom: 12px;">
+                            <label style="color: #8b949e; font-size: 11px; display: block; margin-bottom: 4px;">Scan Type</label>
+                            <select id="re-scan-type" style="width: 100%; background: #0d1117; color: #c9d1d9; border: 1px solid #30363d; border-radius: 6px; padding: 8px;">
+                                <option value="full">🚀 Full (YARA+Sigma+IOC)</option>
+                                <option value="yara_file">🔬 YARA File</option>
+                                <option value="yara_dir">📁 YARA Directory</option>
+                                <option value="yara_text" selected>📝 YARA Text</option>
+                                <option value="sigma">📊 Sigma Events</option>
+                                <option value="ioc">🎯 IOC Events</option>
+                                <option value="ioc_text">📝 IOC Text</option>
+                            </select>
+                        </div>
+                        <div style="margin-bottom: 12px;">
+                            <label style="color: #8b949e; font-size: 11px; display: block; margin-bottom: 4px;">Target (file/dir)</label>
+                            <input type="text" id="re-scan-target" value="/etc" placeholder="/path" style="width: 100%; background: #0d1117; color: #c9d1d9; border: 1px solid #30363d; border-radius: 6px; padding: 8px; box-sizing: border-box;">
+                        </div>
+                        <div style="margin-bottom: 12px;">
+                            <label style="color: #8b949e; font-size: 11px; display: block; margin-bottom: 4px;">Text (for text scans)</label>
+                            <textarea id="re-scan-text" rows="3" placeholder="Paste text..." style="width: 100%; background: #0d1117; color: #c9d1d9; border: 1px solid #30363d; border-radius: 6px; padding: 8px; font-family: monospace; font-size: 11px; box-sizing: border-box;"></textarea>
+                        </div>
+                        <div style="margin-bottom: 12px;">
+                            <label style="color: #8b949e; font-size: 11px; display: block; margin-bottom: 4px;">Time Range</label>
+                            <select id="re-scan-hours" style="width: 100%; background: #0d1117; color: #c9d1d9; border: 1px solid #30363d; border-radius: 6px; padding: 8px;">
+                                <option value="1">1h</option>
+                                <option value="6">6h</option>
+                                <option value="24" selected>24h</option>
+                                <option value="168">7d</option>
+                            </select>
+                        </div>
+                        <button id="re-execute-scan-btn" style="width: 100%; padding: 10px; background: #238636; color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: bold;">🚀 Execute Scan</button>
+                    </div>
+                    <div id="re-scan-results" style="background: #0d1117; border-radius: 8px; padding: 15px; min-height: 250px; color: #8b949e; font-size: 12px;">
+                        Configure and execute a scan
+                    </div>
+                </div>
+            </div>
+            <div id="re-tab-re-yara" class="re-tab-content" style="display: none;"><div id="re-yara-list">Loading...</div></div>
+            <div id="re-tab-re-sigma" class="re-tab-content" style="display: none;"><div id="re-sigma-list">Loading...</div></div>
+            <div id="re-tab-re-iocs" class="re-tab-content" style="display: none;">
+                <div style="display: flex; justify-content: flex-end; margin-bottom: 10px;">
+                    <button id="re-show-add-ioc-btn" style="padding: 6px 14px; background: #238636; color: white; border: none; border-radius: 6px; cursor: pointer; font-size: 12px;">➕ Add IOC</button>
+                </div>
+                <div id="re-add-ioc-form" style="display: none; background: #0d1117; padding: 15px; border-radius: 8px; margin-bottom: 15px;">
+                    <div style="display: grid; grid-template-columns: repeat(4, 1fr) auto; gap: 8px; align-items: end;">
+                        <div>
+                            <label style="color: #8b949e; font-size: 10px; display: block; margin-bottom: 4px;">Type</label>
+                            <select id="re-ioc-type" style="width: 100%; background: #161b22; color: #c9d1d9; border: 1px solid #30363d; border-radius: 4px; padding: 6px; font-size: 11px;">
+                                <option value="ip">IP</option>
+                                <option value="domain">Domain</option>
+                                <option value="hash">Hash</option>
+                                <option value="url">URL</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label style="color: #8b949e; font-size: 10px; display: block; margin-bottom: 4px;">Value</label>
+                            <input id="re-ioc-value" placeholder="185.220.101.1" style="width: 100%; background: #161b22; color: #c9d1d9; border: 1px solid #30363d; border-radius: 4px; padding: 6px; font-size: 11px; box-sizing: border-box;">
+                        </div>
+                        <div>
+                            <label style="color: #8b949e; font-size: 10px; display: block; margin-bottom: 4px;">Severity</label>
+                            <select id="re-ioc-sev" style="width: 100%; background: #161b22; color: #c9d1d9; border: 1px solid #30363d; border-radius: 4px; padding: 6px; font-size: 11px;">
+                                <option value="low">Low</option>
+                                <option value="medium">Medium</option>
+                                <option value="high" selected>High</option>
+                                <option value="critical">Critical</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label style="color: #8b949e; font-size: 10px; display: block; margin-bottom: 4px;">Source</label>
+                            <input id="re-ioc-source" placeholder="Manual" style="width: 100%; background: #161b22; color: #c9d1d9; border: 1px solid #30363d; border-radius: 4px; padding: 6px; font-size: 11px; box-sizing: border-box;">
+                        </div>
+                        <button id="re-add-ioc-submit-btn" style="padding: 6px 12px; background: #238636; color: white; border: none; border-radius: 4px; cursor: pointer;">Add</button>
+                    </div>
+                </div>
+                <div id="re-iocs-list">Loading...</div>
+            </div>
+            <div id="re-tab-re-history" class="re-tab-content" style="display: none;"><div id="re-history-list">Loading...</div></div>
+        </div>
+
+
     </div>
 
     
@@ -863,4 +880,242 @@
     .btn-hunt:hover { opacity: 0.9; }
     .btn-hunt:disabled { background: #30363d !important; color: #8b949e !important; cursor: not-allowed; }
 </style>
+
+<style>
+.re-sev { display: inline-block; padding: 1px 6px; border-radius: 3px; font-size: 10px; font-weight: bold; text-transform: uppercase; }
+.re-sev-low { background: #238636; color: white; }
+.re-sev-medium { background: #d29922; color: black; }
+.re-sev-high { background: #da3633; color: white; }
+.re-sev-critical { background: #f85149; color: white; }
+</style>
+
+<script>
+console.log('[RE] Script loaded, setting up event listeners...');
+
+// Funzione per switch tab
+function reTabSwitch(t) {
+    console.log('[RE] reTabSwitch called with:', t);
+    document.querySelectorAll('.re-tab').forEach(function(b) {
+        b.style.background = '#21262d';
+        b.style.color = '#8b949e';
+    });
+    var btn = document.querySelector('.re-tab-btn[data-tab="' + t + '"]');
+    if (btn) { 
+        btn.style.background = '#00d4ff'; 
+        btn.style.color = 'black'; 
+        console.log('[RE] Button found and styled');
+    } else {
+        console.error('[RE] Button not found for tab:', t);
+    }
+    document.querySelectorAll('.re-tab-content').forEach(function(c) { 
+        c.style.display = 'none'; 
+    });
+    var el = document.getElementById('re-tab-' + t);
+    if (el) { 
+        el.style.display = 'block'; 
+        console.log('[RE] Tab content shown:', t);
+    } else {
+        console.error('[RE] Tab content not found:', t);
+    }
+}
+
+function reLoadStats() {
+    fetch('/api/rules-engine/stats')
+        .then(function(r) { return r.json(); })
+        .then(function(d) {
+            document.getElementById('re-yara-count').textContent = 'YARA: ' + (d.yara_rules_count || 0);
+            document.getElementById('re-sigma-count').textContent = 'Sigma: ' + (d.sigma_rules_count || 0);
+            document.getElementById('re-ioc-count').textContent = 'IOCs: ' + (d.iocs_count || 0);
+        })
+        .catch(function(e) { console.error('[RE] Stats:', e); });
+}
+
+function reRunScan() {
+    console.log('[RE] reRunScan called');
+    var type = document.getElementById('re-scan-type').value;
+    var target = document.getElementById('re-scan-target').value;
+    var text = document.getElementById('re-scan-text').value;
+    var hours = parseInt(document.getElementById('re-scan-hours').value);
+    var results = document.getElementById('re-scan-results');
+    
+    console.log('[RE] Scan params:', {type, target: target.substring(0, 30), textLen: text.length, hours});
+    
+    results.innerHTML = '<div style="text-align:center;padding:30px;color:#58a6ff">🔄 Scanning...</div>';
+    
+    fetch('/api/rules-engine/scan', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({type:type, target:target, text:text, hours:hours})
+    })
+    .then(function(r) { 
+        console.log('[RE] Response status:', r.status);
+        return r.json(); 
+    })
+    .then(function(d) {
+        console.log('[RE] Response:', d);
+        if (d.error) { 
+            results.innerHTML = '<div style="color:#f85149">' + d.error + '</div>'; 
+            return; 
+        }
+        
+        var sc = '#238636';
+        if (d.severity === 'critical') sc = '#f85149';
+        else if (d.severity === 'high') sc = '#da3633';
+        else if (d.severity === 'medium') sc = '#d29922';
+        
+        var h = '<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:15px">';
+        h += '<div style="background:#161b22;padding:10px;border-radius:6px;text-align:center"><div style="font-size:18px;font-weight:bold;color:' + (d.matched ? '#f85149' : '#238636') + '">' + (d.matched ? '🚨 MATCH' : '✅ CLEAN') + '</div><div style="font-size:9px;color:#8b949e">STATUS</div></div>';
+        h += '<div style="background:#161b22;padding:10px;border-radius:6px;text-align:center"><div style="font-size:18px;font-weight:bold;color:white">' + d.matches_count + '</div><div style="font-size:9px;color:#8b949e">MATCHES</div></div>';
+        h += '<div style="background:#161b22;padding:10px;border-radius:6px;text-align:center"><div style="font-size:18px;font-weight:bold;color:' + sc + '">' + (d.severity||'low').toUpperCase() + '</div><div style="font-size:9px;color:#8b949e">SEVERITY</div></div>';
+        h += '<div style="background:#161b22;padding:10px;border-radius:6px;text-align:center"><div style="font-size:18px;font-weight:bold;color:white">' + (d.execution_time_ms||0).toFixed(0) + 'ms</div><div style="font-size:9px;color:#8b949e">TIME</div></div></div>';
+        h += '<div style="font-size:11px;color:#8b949e;margin-bottom:10px">' + (d.description||'') + '</div>';
+        
+        if (d.matches && d.matches.length) {
+            h += '<div style="max-height:200px;overflow-y:auto">';
+            d.matches.slice(0,10).forEach(function(m) {
+                var n = m.rule || m.title || 'match';
+                var s = m.severity || m.level || 'low';
+                h += '<div style="background:#161b22;border-left:3px solid ' + (s==='critical'||s==='high'?'#da3633':'#d29922') + ';padding:8px;border-radius:4px;margin-bottom:5px;font-size:11px">';
+                h += '<strong style="color:#c9d1d9">' + n + '</strong> <span class="re-sev re-sev-' + s + '">' + s + '</span>';
+                if (m.description) h += '<div style="color:#8b949e;font-size:10px">' + m.description + '</div>';
+                h += '</div>';
+            });
+            h += '</div>';
+        }
+        results.innerHTML = h;
+        reLoadStats();
+    })
+    .catch(function(e) { 
+        console.error('[RE] Error:', e);
+        results.innerHTML = '<div style="color:#f85149">Error: ' + e.message + '</div>'; 
+    });
+}
+
+function reLoadYara() {
+    fetch('/api/rules-engine/yara/rules').then(function(r){return r.json()}).then(function(d){
+        var el = document.getElementById('re-yara-list');
+        if (!d.rules || !d.rules.length) { el.innerHTML = '<div style="text-align:center;color:#8b949e">No YARA rules</div>'; return; }
+        el.innerHTML = d.rules.map(function(r) {
+            return '<div style="background:#0d1117;border:1px solid #30363d;border-radius:6px;padding:10px;margin-bottom:8px"><div style="display:flex;justify-content:space-between"><span style="color:#a371f7;font-weight:bold">' + r.name + '</span><span class="re-sev re-sev-' + r.severity + '">' + r.severity + '</span></div><div style="font-size:11px;color:#c9d1d9;margin-top:4px">' + r.description + '</div></div>';
+        }).join('');
+    });
+}
+
+function reLoadSigma() {
+    fetch('/api/rules-engine/sigma/rules').then(function(r){return r.json()}).then(function(d){
+        var el = document.getElementById('re-sigma-list');
+        if (!d.rules || !d.rules.length) { el.innerHTML = '<div style="text-align:center;color:#8b949e">No Sigma rules</div>'; return; }
+        el.innerHTML = d.rules.map(function(r) {
+            return '<div style="background:#0d1117;border:1px solid #30363d;border-radius:6px;padding:10px;margin-bottom:8px"><div style="display:flex;justify-content:space-between"><span style="color:#d29922;font-weight:bold">' + r.title + '</span><span class="re-sev re-sev-' + r.level + '">' + r.level + '</span></div><div style="font-size:11px;color:#c9d1d9;margin-top:4px">' + r.description + '</div></div>';
+        }).join('');
+    });
+}
+
+function reLoadIocs() {
+    fetch('/api/rules-engine/iocs').then(function(r){return r.json()}).then(function(d){
+        var el = document.getElementById('re-iocs-list');
+        if (!d.iocs || !d.iocs.length) { el.innerHTML = '<div style="text-align:center;color:#8b949e">No IOCs</div>'; return; }
+        el.innerHTML = d.iocs.map(function(i) {
+            return '<div style="background:#0d1117;border:1px solid #30363d;border-radius:6px;padding:8px;margin-bottom:6px;font-size:11px;display:flex;justify-content:space-between;align-items:center"><span style="color:#3fb950;font-weight:bold">' + i.type.toUpperCase() + '</span><code style="color:#c9d1d9">' + i.value + '</code><span class="re-sev re-sev-' + i.severity + '">' + i.severity + '</span></div>';
+        }).join('');
+    });
+}
+
+function reLoadHistory() {
+    fetch('/api/rules-engine/history?limit=10').then(function(r){return r.json()}).then(function(d){
+        var el = document.getElementById('re-history-list');
+        if (!d.history || !d.history.length) { el.innerHTML = '<div style="text-align:center;color:#8b949e">No history</div>'; return; }
+        el.innerHTML = d.history.map(function(h) {
+            return '<div style="background:#0d1117;border-left:3px solid ' + (h.matched ? '#da3633' : '#238636') + ';border-radius:4px;padding:8px;margin-bottom:6px;font-size:11px"><strong style="color:#c9d1d9">' + h.description + '</strong> <span style="color:' + (h.matched ? '#f85149' : '#238636') + '">' + (h.matched ? '🚨' : '✅') + '</span></div>';
+        }).join('');
+    });
+}
+
+function reShowAddIoc() {
+    var f = document.getElementById('re-add-ioc-form');
+    f.style.display = f.style.display === 'none' ? 'block' : 'none';
+}
+
+function reAddIoc() {
+    var t = document.getElementById('re-ioc-type').value;
+    var v = document.getElementById('re-ioc-value').value.trim();
+    var s = document.getElementById('re-ioc-sev').value;
+    var src = document.getElementById('re-ioc-source').value.trim() || 'manual';
+    if (!v) return;
+    fetch('/api/rules-engine/iocs', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({type:t,value:v,severity:s,source:src})})
+        .then(function(r){return r.json()}).then(function(d){
+            if (d.success) { 
+                document.getElementById('re-ioc-value').value = ''; 
+                document.getElementById('re-add-ioc-form').style.display = 'none'; 
+                reLoadIocs(); 
+                reLoadStats(); 
+            }
+        });
+}
+
+function reDeleteIoc(id) {
+    if (!confirm('Delete?')) return;
+    fetch('/api/rules-engine/iocs/' + id, {method:'DELETE'}).then(function(){ reLoadIocs(); reLoadStats(); });
+}
+
+// Setup event listeners quando il DOM è pronto
+document.addEventListener('DOMContentLoaded', function() {
+    console.log('[RE] DOM loaded, setting up event listeners...');
+    
+    // Tab buttons
+    document.querySelectorAll('.re-tab-btn').forEach(function(btn) {
+        btn.addEventListener('click', function(e) {
+            e.preventDefault();
+            var tab = this.getAttribute('data-tab');
+            console.log('[RE] Tab clicked:', tab);
+            reTabSwitch(tab);
+        });
+    });
+    console.log('[RE] Tab buttons: event listeners added');
+    
+    // Execute Scan button
+    var scanBtn = document.getElementById('re-execute-scan-btn');
+    if (scanBtn) {
+        scanBtn.addEventListener('click', function(e) {
+            e.preventDefault();
+            console.log('[RE] Execute Scan clicked');
+            reRunScan();
+        });
+        console.log('[RE] Execute Scan button: event listener added');
+    } else {
+        console.error('[RE] Execute Scan button NOT found!');
+    }
+    
+    // Show Add IOC button
+    var showAddBtn = document.getElementById('re-show-add-ioc-btn');
+    if (showAddBtn) {
+        showAddBtn.addEventListener('click', function(e) {
+            e.preventDefault();
+            reShowAddIoc();
+        });
+        console.log('[RE] Show Add IOC button: event listener added');
+    }
+    
+    // Add IOC submit button
+    var addSubmitBtn = document.getElementById('re-add-ioc-submit-btn');
+    if (addSubmitBtn) {
+        addSubmitBtn.addEventListener('click', function(e) {
+            e.preventDefault();
+            reAddIoc();
+        });
+        console.log('[RE] Add IOC submit button: event listener added');
+    }
+    
+    // Carica dati iniziali
+    console.log('[RE] Loading initial data...');
+    reLoadStats();
+    reLoadYara();
+    reLoadSigma();
+    reLoadIocs();
+    reLoadHistory();
+    
+    console.log('[RE] Initialization complete');
+});
+</script>
+
 {% endblock %}
