@@ -6525,6 +6525,94 @@ Dashboard: http://localhost:8000/autopilot
     )
 
 
+
+
+# ============================================================
+# DETECTION GRAPH API (FASE 32)
+# ============================================================
+
+@app.get("/detection-graph")
+async def detection_graph_dashboard(request: Request):
+    """Dashboard Extended Detection Graph"""
+    return templates.TemplateResponse("detection_graph_dashboard.html", {"request": request})
+
+
+@app.get("/api/detection-graph/stats")
+async def api_detection_graph_stats():
+    """Statistiche grafo"""
+    try:
+        from modules.detection_graph import get_detection_graph_engine
+        engine = get_detection_graph_engine()
+        
+        # Se il grafo è vuoto, costruiscilo
+        if len(engine.nodes) == 0:
+            engine.build_graph(hours=24)
+        
+        return {
+            "nodes": len(engine.nodes),
+            "edges": len(engine.edges),
+            "threats": len(engine.threats),
+            "events_processed": len(engine.edges)
+        }
+    except Exception as e:
+        return {"nodes": 0, "edges": 0, "threats": 0, "events_processed": 0, "error": str(e)}
+
+
+@app.get("/api/detection-graph/data")
+async def api_detection_graph_data():
+    """Dati grafo (nodi + archi) per visualizzazione"""
+    try:
+        from modules.detection_graph import get_detection_graph_engine
+        engine = get_detection_graph_engine()
+        
+        # Se il grafo è vuoto, costruiscilo
+        if len(engine.nodes) == 0:
+            engine.build_graph(hours=24)
+        
+        data = engine.get_graph_data()
+        return data
+    except Exception as e:
+        return {"nodes": [], "edges": [], "error": str(e)}
+
+
+@app.get("/api/detection-graph/threats")
+async def api_detection_graph_threats(min_severity: float = 0.0):
+    """Threats rilevati"""
+    try:
+        from modules.detection_graph import get_detection_graph_engine
+        engine = get_detection_graph_engine()
+        return {"threats": engine.get_threats(min_severity=min_severity)}
+    except Exception as e:
+        return {"threats": [], "error": str(e)}
+
+
+@app.get("/api/detection-graph/node/{node_id}")
+async def api_detection_graph_node(node_id: str):
+    """Dettagli di un nodo specifico"""
+    try:
+        from modules.detection_graph import get_detection_graph_engine
+        engine = get_detection_graph_engine()
+        details = engine.get_node_details(node_id)
+        if details:
+            return details
+        return {"error": "Node not found"}
+    except Exception as e:
+        return {"error": str(e)}
+
+
+@app.post("/api/detection-graph/rebuild")
+async def api_detection_graph_rebuild():
+    """Ricostruisci grafo da zero"""
+    try:
+        from modules.detection_graph import get_detection_graph_engine
+        engine = get_detection_graph_engine()
+        stats = engine.build_graph(hours=24)
+        return {"success": True, "stats": stats}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+
 if __name__ == "__main__":
     import uvicorn
     uvicorn.run(app, host="0.0.0.0", port=8000)

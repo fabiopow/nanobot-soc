@@ -1,0 +1,522 @@
+{% extends "base.html" %}
+
+{% block title %}🕸️ Extended Detection Graph{% endblock %}
+
+{% block content %}
+<div style="padding: 20px;">
+    
+    <!-- Header -->
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 30px;">
+        <div>
+            <h1 style="color: #00d4ff; margin: 0; font-size: 28px;">🕸️ EXTENDED DETECTION GRAPH</h1>
+            <p style="color: #8b949e; margin: 5px 0 0 0; font-size: 14px;">Multi-Source Correlation & Threat Detection</p>
+        </div>
+        <div style="display: flex; gap: 10px;">
+            <button onclick="exportGraphJSON()" style="background: #00cc6622; color: #00cc66; border: 1px solid #00cc66; padding: 10px 20px; border-radius: 8px; cursor: pointer; font-size: 13px;">
+                📤 Export JSON
+            </button>
+            <button onclick="rebuildGraph()" style="background: #00d4ff; color: black; border: none; padding: 10px 24px; border-radius: 8px; font-weight: bold; cursor: pointer; font-size: 14px;">
+                🔄 Rebuild
+            </button>
+        </div>
+    </div>
+
+    <!-- Stats Cards -->
+    <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px; margin-bottom: 30px;">
+        <div style="background: #161b22; border: 1px solid #30363d; border-radius: 12px; padding: 20px; border-left: 4px solid #00d4ff;">
+            <div style="font-size: 12px; color: #8b949e; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 8px;">NODES</div>
+            <div style="font-size: 42px; font-weight: bold; color: #fff; font-family: 'JetBrains Mono', monospace;" id="stat-nodes">0</div>
+        </div>
+        <div style="background: #161b22; border: 1px solid #30363d; border-radius: 12px; padding: 20px; border-left: 4px solid #a020f0;">
+            <div style="font-size: 12px; color: #8b949e; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 8px;">EDGES</div>
+            <div style="font-size: 42px; font-weight: bold; color: #fff; font-family: 'JetBrains Mono', monospace;" id="stat-edges">0</div>
+        </div>
+        <div style="background: #161b22; border: 1px solid #30363d; border-radius: 12px; padding: 20px; border-left: 4px solid #ff3300;">
+            <div style="font-size: 12px; color: #8b949e; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 8px;">THREATS</div>
+            <div style="font-size: 42px; font-weight: bold; color: #fff; font-family: 'JetBrains Mono', monospace;" id="stat-threats">0</div>
+        </div>
+        <div style="background: #161b22; border: 1px solid #30363d; border-radius: 12px; padding: 20px; border-left: 4px solid #00cc66;">
+            <div style="font-size: 12px; color: #8b949e; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 8px;">EVENTS</div>
+            <div style="font-size: 42px; font-weight: bold; color: #fff; font-family: 'JetBrains Mono', monospace;" id="stat-events">0</div>
+        </div>
+    </div>
+
+    <!-- Graph + Threat Explorer -->
+    <div style="display: grid; grid-template-columns: 2fr 1fr; gap: 20px;">
+        
+        <!-- Graph -->
+        <div style="background: #161b22; border: 1px solid #30363d; border-radius: 12px; overflow: hidden;">
+            <div style="background: #0d1115; padding: 15px 20px; border-bottom: 1px solid #30363d; display: flex; justify-content: space-between; align-items: center;">
+                <h5 style="color: #00d4ff; margin: 0; font-size: 16px;">🕸️ Detection Graph</h5>
+                <div style="display: flex; gap: 10px;">
+                    <button onclick="fitGraph()" style="background: #00d4ff22; color: #00d4ff; border: 1px solid #00d4ff; padding: 6px 16px; border-radius: 6px; cursor: pointer; font-size: 12px;">Fit</button>
+                    <button onclick="resetGraph()" style="background: #a020f022; color: #a020f0; border: 1px solid #a020f0; padding: 6px 16px; border-radius: 6px; cursor: pointer; font-size: 12px;">Reset</button>
+                </div>
+            </div>
+            <div id="graph-container" style="width: 100%; height: 600px; background: #0d1117;"></div>
+        </div>
+
+        <!-- Threat Explorer -->
+        <div style="background: #161b22; border: 1px solid #30363d; border-radius: 12px; display: flex; flex-direction: column; max-height: 660px;">
+            <div style="background: #0d1115; padding: 15px 20px; border-bottom: 1px solid #30363d;">
+                <h5 style="color: #ff3300; margin: 0; font-size: 16px;">🚨 Threat Explorer</h5>
+            </div>
+            <div id="threats-panel" style="padding: 15px; overflow-y: auto; flex: 1;">
+                <div style="text-align: center; color: #8b949e;">Loading threats...</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Node Details Modal -->
+    <div id="node-modal" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.7); z-index: 1000; justify-content: center; align-items: center;">
+        <div style="background: #161b22; border: 1px solid #30363d; border-radius: 12px; width: 600px; max-height: 80vh; overflow-y: auto;">
+            <div style="background: #0d1115; padding: 15px 20px; border-bottom: 1px solid #30363d; display: flex; justify-content: space-between; align-items: center;">
+                <h5 style="color: #00d4ff; margin: 0;" id="modal-title">Node Details</h5>
+                <button onclick="closeModal()" style="background: none; border: none; color: #8b949e; cursor: pointer; font-size: 20px;">✕</button>
+            </div>
+            <div id="modal-body" style="padding: 20px;"></div>
+        </div>
+    </div>
+</div>
+
+<style>
+.threat-item {
+    background: #0d1117;
+    border: 1px solid #30363d;
+    border-left: 4px solid #ff3300;
+    border-radius: 8px;
+    padding: 12px;
+    margin-bottom: 10px;
+    cursor: pointer;
+    transition: all 0.2s;
+}
+.threat-item:hover {
+    border-left-color: #ffaa00;
+    transform: translateX(3px);
+}
+.threat-item.critical { border-left-color: #ff0055; }
+.threat-item.high { border-left-color: #ff6600; }
+.threat-item.medium { border-left-color: #ffaa00; }
+.threat-item.low { border-left-color: #00cc66; }
+
+.severity-badge {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 4px;
+    font-size: 10px;
+    font-weight: bold;
+    text-transform: uppercase;
+}
+.severity-critical { background: #ff0055; color: white; }
+.severity-high { background: #ff6600; color: white; }
+.severity-medium { background: #ffaa00; color: black; }
+.severity-low { background: #00cc66; color: white; }
+
+.autopilot-btn {
+    background: #a020f022;
+    color: #a020f0;
+    border: 1px solid #a020f0;
+    padding: 4px 10px;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 11px;
+    margin-right: 5px;
+}
+.autopilot-btn:hover {
+    background: #a020f0;
+    color: white;
+}
+</style>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/cytoscape/3.28.1/cytoscape.min.js"></script>
+
+<script>
+let cy = null;
+let graphData = null;
+let threatsData = [];
+
+document.addEventListener('DOMContentLoaded', () => {
+    loadStats();
+    loadGraph();
+    loadThreats();
+});
+
+async function loadStats() {
+    try {
+        const res = await fetch('/api/detection-graph/stats');
+        const data = await res.json();
+        
+        document.getElementById('stat-nodes').textContent = data.nodes || 0;
+        document.getElementById('stat-edges').textContent = data.edges || 0;
+        document.getElementById('stat-threats').textContent = data.threats || 0;
+        document.getElementById('stat-events').textContent = data.events_processed || 0;
+    } catch (e) {
+        console.error('Stats error:', e);
+    }
+}
+
+async function loadGraph() {
+    try {
+        const res = await fetch('/api/detection-graph/data');
+        graphData = await res.json();
+        renderGraph(graphData);
+    } catch (e) {
+        console.error('Graph error:', e);
+    }
+}
+
+function renderGraph(data) {
+    const container = document.getElementById('graph-container');
+    
+    if (cy) {
+        cy.destroy();
+    }
+    
+    const elements = [];
+    
+    // Nodi con severity coloring
+    (data.nodes || []).forEach(node => {
+        const severity = node.severity || 0;
+        elements.push({
+            data: {
+                id: node.id,
+                label: node.label,
+                type: node.type,
+                severity: severity,
+                event_count: node.event_count || 0,
+                properties: node.properties
+            }
+        });
+    });
+    
+    // Archi con thickness basato su event_count
+    (data.edges || []).forEach(edge => {
+        elements.push({
+            data: {
+                id: `e_${edge.source}_${edge.target}`,
+                source: edge.source,
+                target: edge.target,
+                type: edge.type,
+                weight: edge.weight || 1
+            }
+        });
+    });
+    
+    cy = cytoscape({
+        container: container,
+        elements: elements,
+        style: [
+            {
+                selector: 'node',
+                style: {
+                    'background-color': function(ele) {
+                        const sev = ele.data('severity');
+                        if (sev >= 9) return '#ff0055';
+                        if (sev >= 7) return '#ff6600';
+                        if (sev >= 5) return '#ffaa00';
+                        return '#00d4ff';
+                    },
+                    'label': 'data(label)',
+                    'color': '#c9d1d9',
+                    'font-size': '10px',
+                    'text-valign': 'bottom',
+                    'text-margin-y': '5px',
+                    'width': function(ele) {
+                        return Math.max(15, Math.min(40, 15 + (ele.data('event_count') || 0) / 10));
+                    },
+                    'height': function(ele) {
+                        return Math.max(15, Math.min(40, 15 + (ele.data('event_count') || 0) / 10));
+                    },
+                    'border-width': '2px',
+                    'border-color': '#30363d'
+                }
+            },
+            {
+                selector: 'node[type="ip"]',
+                style: { 'shape': 'ellipse' }
+            },
+            {
+                selector: 'node[type="host"]',
+                style: { 'shape': 'rectangle' }
+            },
+            {
+                selector: 'node[type="user"]',
+                style: { 'shape': 'diamond' }
+            },
+            {
+                selector: 'node[type="process"]',
+                style: { 'shape': 'hexagon' }
+            },
+            {
+                selector: 'edge',
+                style: {
+                    'width': function(ele) {
+                        return Math.max(1, Math.min(5, ele.data('weight') / 2));
+                    },
+                    'line-color': '#30363d',
+                    'target-arrow-color': '#30363d',
+                    'target-arrow-shape': 'triangle',
+                    'curve-style': 'bezier',
+                    'opacity': '0.6'
+                }
+            },
+            {
+                selector: 'edge[type="communication"]',
+                style: { 'line-color': '#00d4ff', 'target-arrow-color': '#00d4ff' }
+            },
+            {
+                selector: 'edge[type="authentication"]',
+                style: { 'line-color': '#00cc66', 'target-arrow-color': '#00cc66' }
+            },
+            {
+                selector: 'node.highlighted',
+                style: {
+                    'border-width': '4px',
+                    'border-color': '#ffaa00',
+                    'background-color': '#ffaa00'
+                }
+            },
+            {
+                selector: 'edge.highlighted',
+                style: {
+                    'line-color': '#ffaa00',
+                    'target-arrow-color': '#ffaa00',
+                    'width': '3px',
+                    'opacity': '1'
+                }
+            }
+        ],
+        layout: {
+            name: 'cose',
+            padding: 50,
+            nodeRepulsion: 8000,
+            idealEdgeLength: 100,
+            gravity: 0.25
+        },
+        wheelSensitivity: 0.3
+    });
+    
+    // Click su nodo → dettagli
+    cy.on('tap', 'node', function(evt) {
+        const node = evt.target;
+        showNodeDetails(node);
+    });
+}
+
+async function loadThreats() {
+    try {
+        const res = await fetch('/api/detection-graph/threats?min_severity=0');
+        const data = await res.json();
+        threatsData = data.threats || [];
+        
+        const panel = document.getElementById('threats-panel');
+        
+        if (threatsData.length === 0) {
+            panel.innerHTML = '<div style="text-align: center; color: #8b949e;">No threats detected</div>';
+            return;
+        }
+        
+        panel.innerHTML = threatsData.map((t, idx) => {
+            const severityClass = getSeverityClass(t.severity);
+            return `
+                <div class="threat-item ${severityClass}" onclick="highlightThreat(${idx})">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+                        <span style="font-size: 11px; font-weight: bold; text-transform: uppercase; letter-spacing: 1px; color: ${getSeverityColor(t.severity)};">
+                            ${t.pattern.replace('_', ' ')}
+                        </span>
+                        <span class="severity-badge severity-${severityClass}">
+                            ${t.severity.toFixed(1)}
+                        </span>
+                    </div>
+                    <div style="font-size: 12px; color: #c9d1d9; line-height: 1.4; margin-bottom: 8px;">${t.description}</div>
+                    <div style="font-size: 10px; color: #8b949e; margin-bottom: 8px;">
+                        MITRE: ${t.mitre} | Confidence: ${(t.confidence * 100).toFixed(0)}%
+                    </div>
+                    <div style="display: flex; gap: 5px; flex-wrap: wrap;">
+                        <button class="autopilot-btn" onclick="autopilotDecide('${t.nodes[0]}'); event.stopPropagation();">🤖 Decide</button>
+                        <button class="autopilot-btn" onclick="autopilotRisk('${t.nodes[0]}'); event.stopPropagation();">📊 Risk</button>
+                        <button class="autopilot-btn" onclick="exportThreatJSON(${idx}); event.stopPropagation();">📤 Export</button>
+                    </div>
+                </div>
+            `;
+        }).join('');
+    } catch (e) {
+        console.error('Threats error:', e);
+    }
+}
+
+function highlightThreat(idx) {
+    const threat = threatsData[idx];
+    if (!threat || !cy) return;
+    
+    // Clear previous highlights
+    cy.elements().removeClass('highlighted');
+    
+    // Highlight involved nodes
+    threat.nodes.forEach(nodeId => {
+        const node = cy.getElementById(nodeId);
+        if (node.length > 0) {
+            node.addClass('highlighted');
+            // Highlight connected edges
+            node.connectedEdges().addClass('highlighted');
+        }
+    });
+    
+    // Fit to highlighted elements
+    const highlighted = cy.elements('.highlighted');
+    if (highlighted.length > 0) {
+        cy.fit(highlighted, 50);
+    }
+}
+
+function showNodeDetails(node) {
+    const data = node.data();
+    const modal = document.getElementById('node-modal');
+    const title = document.getElementById('modal-title');
+    const body = document.getElementById('modal-body');
+    
+    title.textContent = `🔍 ${data.label}`;
+    
+    body.innerHTML = `
+        <table style="width: 100%; border-collapse: collapse;">
+            <tr style="border-bottom: 1px solid #30363d;">
+                <td style="padding: 8px; color: #8b949e;">Type</td>
+                <td style="padding: 8px; color: #00d4ff;">${data.type}</td>
+            </tr>
+            <tr style="border-bottom: 1px solid #30363d;">
+                <td style="padding: 8px; color: #8b949e;">Severity</td>
+                <td style="padding: 8px; color: ${getSeverityColor(data.severity)};">${data.severity.toFixed(1)}</td>
+            </tr>
+            <tr style="border-bottom: 1px solid #30363d;">
+                <td style="padding: 8px; color: #8b949e;">Event Count</td>
+                <td style="padding: 8px; color: #fff;">${data.event_count}</td>
+            </tr>
+        </table>
+        <div style="margin-top: 20px; display: flex; gap: 10px;">
+            <button class="autopilot-btn" onclick="autopilotDecide('${data.label}')">🤖 Autopilot Decide</button>
+            <button class="autopilot-btn" onclick="autopilotRisk('${data.label}')">📊 Risk Analysis</button>
+            <button class="autopilot-btn" onclick="autopilotSimulate('${data.label}')">🧪 Simulate</button>
+        </div>
+    `;
+    
+    modal.style.display = 'flex';
+}
+
+function closeModal() {
+    document.getElementById('node-modal').style.display = 'none';
+}
+
+async function rebuildGraph() {
+    const btn = event.target;
+    const originalText = btn.textContent;
+    
+    // Mostra loading
+    btn.textContent = '⏳ Rebuilding...';
+    btn.disabled = true;
+    btn.style.opacity = '0.6';
+    
+    try {
+        const res = await fetch('/api/detection-graph/rebuild', { method: 'POST' });
+        const data = await res.json();
+        
+        if (data.success) {
+            btn.textContent = '✅ Done!';
+            setTimeout(() => {
+                location.reload();
+            }, 800);
+        } else {
+            btn.textContent = '❌ Failed';
+            console.error('Rebuild failed:', data);
+            setTimeout(() => {
+                btn.textContent = originalText;
+                btn.disabled = false;
+                btn.style.opacity = '1';
+            }, 2000);
+        }
+    } catch (e) {
+        console.error('Rebuild error:', e);
+        btn.textContent = '❌ Error';
+        setTimeout(() => {
+            btn.textContent = originalText;
+            btn.disabled = false;
+            btn.style.opacity = '1';
+        }, 2000);
+    }
+}
+
+function fitGraph() {
+    if (cy) cy.fit();
+}
+
+function resetGraph() {
+    if (cy) {
+        cy.elements().removeClass('highlighted');
+        cy.layout({ name: 'cose', animate: true }).run();
+    }
+}
+
+function exportGraphJSON() {
+    if (!graphData) return;
+    
+    const blob = new Blob([JSON.stringify(graphData, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'detection_graph_export.json';
+    a.click();
+    URL.revokeObjectURL(url);
+}
+
+function exportThreatJSON(idx) {
+    const threat = threatsData[idx];
+    if (!threat) return;
+    
+    const blob = new Blob([JSON.stringify(threat, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `threat_${threat.pattern}_${Date.now()}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+}
+
+async function autopilotDecide(target) {
+    try {
+        const res = await fetch('/api/autopilot/decide', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ target: target, target_type: 'ip' })
+        });
+        const data = await res.json();
+        
+        if (data.action_type) {
+            alert(`🤖 Autopilot Decision:\n\nTarget: ${target}\nAction: ${data.action_type}\nRisk: ${data.risk_score}/100\nConfidence: ${(data.confidence * 100).toFixed(0)}%`);
+        }
+    } catch (e) {
+        console.error('Autopilot decide error:', e);
+    }
+}
+
+async function autopilotRisk(target) {
+    autopilotDecide(target);
+}
+
+async function autopilotSimulate(target) {
+    alert(`🧪 Simulation for ${target} - Coming soon`);
+}
+
+function getSeverityClass(severity) {
+    if (severity >= 9) return 'critical';
+    if (severity >= 7) return 'high';
+    if (severity >= 5) return 'medium';
+    return 'low';
+}
+
+function getSeverityColor(severity) {
+    if (severity >= 9) return '#ff0055';
+    if (severity >= 7) return '#ff6600';
+    if (severity >= 5) return '#ffaa00';
+    return '#00cc66';
+}
+</script>
+{% endblock %}
