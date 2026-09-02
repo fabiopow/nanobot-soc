@@ -7271,3 +7271,157 @@ async def api_art_coverage():
     except Exception as e:
         return {"error": str(e)}
 
+
+
+# ============================================================
+# ART EVOLVED API (ricerca avanzata, batch, cron, report)
+# ============================================================
+
+@app.get("/api/art/tests")
+async def api_art_tests_filtered(
+    technique: str = "",
+    platforms: str = "",
+    search: str = ""
+):
+    """Lista test filtrati per piattaforma/search"""
+    try:
+        from modules.purple_team_art_importer import filter_tests_by_platform
+        
+        platform_list = [p.strip() for p in platforms.split(",") if p.strip()] if platforms else None
+        tests = filter_tests_by_platform(technique if technique else None, platform_list)
+        
+        # Fuzzy search
+        if search:
+            search_lower = search.lower()
+            tests = [
+                t for t in tests
+                if search_lower in t["test_name"].lower()
+                or search_lower in t["technique_id"].lower()
+                or search_lower in t.get("technique_name", "").lower()
+            ]
+        
+        return {"count": len(tests), "tests": tests[:200]}  # Max 200
+    except Exception as e:
+        return {"tests": [], "error": str(e)}
+
+
+@app.post("/api/art/batch-import")
+async def api_art_batch_import(request: Request):
+    """Import multiplo test"""
+    try:
+        body = await request.json()
+        files = body.get("files", [])
+        
+        from modules.purple_team_art_importer import batch_import_tests
+        result = batch_import_tests(files)
+        return result
+    except Exception as e:
+        return {"error": str(e)}
+
+
+@app.post("/api/art/batch-run")
+async def api_art_batch_run(request: Request):
+    """Esecuzione batch test"""
+    try:
+        body = await request.json()
+        tests = body.get("tests", [])
+        mode = body.get("mode", "dry")
+        cleanup = body.get("cleanup", True)
+        
+        from modules.purple_team_art_importer import batch_run_tests
+        result = batch_run_tests(tests, mode=mode, cleanup=cleanup)
+        return result
+    except Exception as e:
+        return {"error": str(e)}
+
+
+@app.get("/api/art/coverage-by-tactic")
+async def api_art_coverage_by_tactic():
+    """Coverage per tactic (per grafico)"""
+    try:
+        from modules.purple_team_art_importer import get_art_coverage_by_tactic
+        return {"tactics": get_art_coverage_by_tactic()}
+    except Exception as e:
+        return {"tactics": {}, "error": str(e)}
+
+
+@app.get("/api/art/report")
+async def api_art_report():
+    """Report completo ART"""
+    try:
+        from modules.purple_team_art_importer import generate_art_report
+        return generate_art_report()
+    except Exception as e:
+        return {"error": str(e)}
+
+
+@app.post("/api/art/report/send-telegram")
+async def api_art_report_send():
+    """Invia report via Telegram"""
+    try:
+        from modules.purple_team_art_importer import send_art_report_telegram
+        success = send_art_report_telegram()
+        return {"success": success}
+    except Exception as e:
+        return {"error": str(e)}
+
+
+@app.get("/api/art/cron/status")
+async def api_art_cron_status():
+    """Stato cron ART"""
+    try:
+        from modules.purple_team_art_importer import get_art_cron_status
+        return get_art_cron_status()
+    except Exception as e:
+        return {"error": str(e)}
+
+
+@app.post("/api/art/cron/toggle")
+async def api_art_cron_toggle(request: Request):
+    """Attiva/disattiva cron ART"""
+    try:
+        body = await request.json()
+        enabled = body.get("enabled", True)
+        from modules.purple_team_art_importer import toggle_art_cron
+        return {"success": toggle_art_cron(enabled)}
+    except Exception as e:
+        return {"error": str(e)}
+
+
+@app.post("/api/art/cron/add")
+async def api_art_cron_add(request: Request):
+    """Aggiungi test a cron ART"""
+    try:
+        body = await request.json()
+        from modules.purple_team_art_importer import add_art_schedule
+        success = add_art_schedule(
+            body.get("file", ""),
+            body.get("test_name", ""),
+            body.get("frequency", "daily"),
+            body.get("hour", "04:00"),
+            body.get("mode", "dry")
+        )
+        return {"success": success}
+    except Exception as e:
+        return {"error": str(e)}
+
+
+@app.post("/api/art/cron/run")
+async def api_art_cron_run():
+    """Esegui cron ART manualmente"""
+    try:
+        from modules.purple_team_art_importer import run_art_scheduled_tests
+        return run_art_scheduled_tests()
+    except Exception as e:
+        return {"error": str(e)}
+
+
+@app.get("/api/art/campaign-tests")
+async def api_art_campaign_tests(technique: str = ""):
+    """Test pronti per Campaign Manager (FASE 34)"""
+    try:
+        from modules.purple_team_art_importer import get_test_for_campaign
+        return {"tests": get_test_for_campaign(technique)}
+    except Exception as e:
+        return {"tests": [], "error": str(e)}
+

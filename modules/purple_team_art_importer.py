@@ -617,6 +617,457 @@ def get_art_coverage() -> dict:
 
 
 
+
+
+# ============================================================
+# ART EVOLUTION — Batch operations, Cron, Report, Campaigns
+# ============================================================
+
+ART_CRON_DB = "data/art_cron.json"
+
+
+def filter_tests_by_platform(technique: str = None, platforms: list = None) -> list:
+    """
+    Filtra test per piattaforma.
+    
+    Args:
+        technique: filtro opzionale per tecnica (T1059)
+        platforms: lista piattaforme ["linux", "windows", "macos"]
+    """
+    importer = get_art_importer()
+    all_tests = importer.list_available_tests(technique)
+    
+    if not platforms:
+        return all_tests
+    
+    platforms_lower = [p.lower() for p in platforms]
+    return [
+        t for t in all_tests
+        if any(p in platforms_lower for p in (t.get("platforms") or []))
+    ]
+
+
+def batch_import_tests(files: list) -> dict:
+    """
+    Importa multipli test nel Purple Team Engine.
+    
+    Args:
+        files: lista di path YAML
+    
+    Returns:
+        Dict con risultati import
+    """
+    importer = get_art_importer()
+    results = []
+    success = 0
+    failed = 0
+    
+    for file_path in files:
+        try:
+            scenario = importer.import_test(file_path)
+            if scenario:
+                results.append({
+                    "file": file_path,
+                    "scenario_id": scenario["id"],
+                    "name": scenario["name"],
+                    "status": "imported"
+                })
+                success += 1
+            else:
+                results.append({
+                    "file": file_path,
+                    "status": "failed",
+                    "error": "Import returned None"
+                })
+                failed += 1
+        except Exception as e:
+            results.append({
+                "file": file_path,
+                "status": "failed",
+                "error": str(e)
+            })
+            failed += 1
+    
+    return {
+        "total": len(files),
+        "success": success,
+        "failed": failed,
+        "results": results
+    }
+
+
+def batch_run_tests(tests: list, mode: str = "dry", cleanup: bool = True) -> dict:
+    """
+    Esegue multipli test in batch.
+    
+    Args:
+        tests: lista di dict {"file": ..., "index": ...}
+        mode: "dry" o "real"
+        cleanup: esegui cleanup
+    """
+    results = []
+    detected = 0
+    not_detected = 0
+    
+    for test in tests:
+        file_path = test.get("file")
+        index = test.get("index", 0)
+        
+        result = run_art_test(file_path, index, mode=mode, run_cleanup=cleanup)
+        results.append(result)
+        
+        if result.get("success"):
+            # Simple detection: se cleanup è stato eseguito, il test è passato
+            if result.get("cleanup_performed"):
+                detected += 1
+            else:
+                not_detected += 1
+    
+    return {
+        "total": len(tests),
+        "success": sum(1 for r in results if r.get("success")),
+        "failed": sum(1 for r in results if not r.get("success")),
+        "results": results
+    }
+
+
+def get_art_coverage_by_tactic() -> dict:
+    """
+    Coverage ART dettagliata per tactic (per grafico).
+    
+    Returns:
+        Dict con coverage per tactic
+    """
+    from collections import defaultdict
+    
+    _init_art_db()
+    conn = sqlite3.connect(ART_DB_PATH)
+    cursor = conn.cursor()
+    cursor.execute("SELECT DISTINCT technique_id FROM art_executions")
+    tested_techs = set(r[0] for r in cursor.fetchall())
+    conn.close()
+    
+    importer = get_art_importer()
+    all_tests = importer.list_available_tests()
+    
+    # Raggruppa per tactic
+    tactic_stats = defaultdict(lambda: {"total": 0, "tested": 0, "tests": []})
+    
+    for test in all_tests:
+        tech_id = test["technique_id"]
+        tactic_name = test.get("technique_name", "Unknown")
+        
+        tactic_stats[tactic_name]["total"] += 1
+        if tech_id in tested_techs:
+            tactic_stats[tactic_name]["tested"] += 1
+    
+    # Calcola percentuali
+    result = {}
+    for tactic, stats in tactic_stats.items():
+        pct = round((stats["tested"] / stats["total"]) * 100, 1) if stats["total"] > 0 else 0
+        result[tactic] = {
+            "total": stats["total"],
+            "tested": stats["tested"],
+            "coverage_pct": pct
+        }
+    
+    return result
+
+
+def generate_art_report() -> dict:
+    """
+    Report completo ART (esecuzioni + coverage + statistiche).
+    """
+    from datetime import datetime, timedelta
+    
+    history = get_art_history(limit=500)
+    coverage = get_art_coverage()
+    coverage_by_tactic = get_art_coverage_by_tactic()
+    status = get_art_status()
+    
+    # Filtra ultime 7 giorni
+    week_ago = datetime.now() - timedelta(days=7)
+    recent_execs = []
+    for exec_data in history:
+        try:
+            exec_time = datetime.fromisoformat(exec_data["started_at"])
+            if exec_time >= week_ago:
+                recent_execs.append(exec_data)
+        except:
+            continue
+    
+    # Statistiche per mode
+    dry_count = sum(1 for e in history if e.get("mode") == "dry")
+    real_count = sum(1 for e in history if e.get("mode") == "real")
+    
+    # Statistiche per tecnica
+    from collections import Counter
+    tech_counter = Counter(e["technique_id"] for e in history)
+    
+    return {
+        "generated_at": datetime.now().isoformat(),
+        "repository": {
+            "cloned": status["cloned"],
+            "yaml_count": status["yaml_count"],
+            "size_mb": status["size_mb"],
+            "available_tests": status["test_count"]
+        },
+        "coverage": {
+            "overall_pct": coverage["coverage_pct"],
+            "tested_techniques": coverage["total_tested"],
+            "total_techniques": coverage["total_available"],
+            "by_tactic": coverage_by_tactic
+        },
+        "executions": {
+            "total": len(history),
+            "recent_7days": len(recent_execs),
+            "dry_run": dry_count,
+            "real_run": real_count,
+            "by_technique": dict(tech_counter.most_common(10))
+        },
+        "recent_history": recent_execs[:20]
+    }
+
+
+def format_art_report_telegram(report: dict) -> str:
+    """Formatta report ART per Telegram"""
+    cov = report["coverage"]
+    execs = report["executions"]
+    repo = report["repository"]
+    
+    msg = f"🟥 *Atomic Red Team Weekly Report*\n"
+    msg += f"_{datetime.fromisoformat(report['generated_at']).strftime('%d/%m/%Y %H:%M')}_\n\n"
+    
+    msg += f"*📦 Repository:*\n"
+    msg += f"• YAML: {repo['yaml_count']} | Tests: {repo['available_tests']}\n"
+    msg += f"• Size: {repo['size_mb']} MB\n\n"
+    
+    msg += f"*📊 Coverage:*\n"
+    msg += f"• Overall: *{cov['overall_pct']}%*\n"
+    msg += f"• Tested: {cov['tested_techniques']}/{cov['total_techniques']} techniques\n\n"
+    
+    msg += f"*🔥 Executions (total):*\n"
+    msg += f"• Totale: {execs['total']}\n"
+    msg += f"• Ultime 7gg: {execs['recent_7days']}\n"
+    msg += f"• Dry run: {execs['dry_run']} | Real: {execs['real_run']}\n"
+    
+    if execs['by_technique']:
+        msg += f"\n*🎯 Top 5 tecniche testate:*\n"
+        for tech, count in list(execs['by_technique'].items())[:5]:
+            msg += f"• {tech}: {count}\n"
+    
+    # Top 3 tactic per coverage
+    if cov['by_tactic']:
+        sorted_tactics = sorted(
+            cov['by_tactic'].items(),
+            key=lambda x: x[1]['coverage_pct'],
+            reverse=True
+        )[:3]
+        msg += f"\n*🏆 Top 3 tactic coverage:*\n"
+        for tactic, stats in sorted_tactics:
+            msg += f"• {tactic}: {stats['coverage_pct']}%\n"
+    
+    return msg
+
+
+def send_art_report_telegram() -> bool:
+    """Invia report ART via Telegram"""
+    try:
+        report = generate_art_report()
+        message = format_art_report_telegram(report)
+        
+        try:
+            from modules.telegram_sender import send_telegram_message
+            send_telegram_message(message, parse_mode="Markdown")
+            return True
+        except ImportError:
+            path = Path("data/art_weekly_report.md")
+            path.parent.mkdir(exist_ok=True)
+            path.write_text(message)
+            return True
+    except Exception as e:
+        logger.error(f"[ART Report] Error: {e}")
+        return False
+
+
+# ============================================================
+# ART CRON SCHEDULER
+# ============================================================
+
+def _load_art_cron_config() -> dict:
+    """Carica config cron ART"""
+    try:
+        path = Path(ART_CRON_DB)
+        if path.exists():
+            with open(path) as f:
+                return json.load(f)
+    except:
+        pass
+    
+    return {
+        "enabled": True,
+        "last_run": None,
+        "scheduled_tests": [
+            {
+                "file": "data/atomic-red-team/atomics/T1059.004/T1059.004.yaml",
+                "test_name": "Unix Shell (T1059.004)",
+                "frequency": "daily",
+                "hour": "04:00",
+                "mode": "dry",
+                "enabled": True
+            },
+            {
+                "file": "data/atomic-red-team/atomics/T1046/T1046.yaml",
+                "test_name": "Port Scan Nmap (T1046)",
+                "frequency": "weekly",
+                "day_of_week": 1,
+                "hour": "03:00",
+                "mode": "dry",
+                "enabled": True
+            }
+        ]
+    }
+
+
+def _save_art_cron_config(config: dict):
+    """Salva config cron ART"""
+    try:
+        with open(ART_CRON_DB, 'w') as f:
+            json.dump(config, f, indent=2)
+    except Exception as e:
+        logger.error(f"[ART Cron] Save error: {e}")
+
+
+def get_art_cron_status() -> dict:
+    """Stato cron ART"""
+    config = _load_art_cron_config()
+    return {
+        "enabled": config.get("enabled", False),
+        "last_run": config.get("last_run"),
+        "scheduled_count": len(config.get("scheduled_tests", [])),
+        "enabled_count": sum(1 for s in config.get("scheduled_tests", []) if s.get("enabled")),
+        "schedules": config.get("scheduled_tests", [])
+    }
+
+
+def get_art_due_tests() -> list:
+    """Test ART dovuti per esecuzione"""
+    from datetime import datetime, timedelta
+    
+    config = _load_art_cron_config()
+    if not config.get("enabled"):
+        return []
+    
+    now = datetime.now()
+    last_run_str = config.get("last_run")
+    last_run = datetime.fromisoformat(last_run_str) if last_run_str else datetime.min
+    
+    due = []
+    for sched in config.get("scheduled_tests", []):
+        if not sched.get("enabled"):
+            continue
+        
+        freq = sched.get("frequency", "daily")
+        hour_str = sched.get("hour", "04:00")
+        try:
+            hour, minute = map(int, hour_str.split(':'))
+        except:
+            continue
+        
+        is_due = False
+        if freq == "daily":
+            scheduled_time = now.replace(hour=hour, minute=minute, second=0, microsecond=0)
+            if last_run < scheduled_time <= now:
+                is_due = True
+        elif freq == "weekly":
+            target_day = sched.get("day_of_week", 0)
+            if now.weekday() == target_day:
+                scheduled_time = now.replace(hour=hour, minute=minute, second=0, microsecond=0)
+                if last_run < scheduled_time <= now:
+                    is_due = True
+        
+        if is_due:
+            due.append(sched)
+    
+    return due
+
+
+def run_art_scheduled_tests() -> dict:
+    """Esegue test ART schedulati"""
+    due = get_art_due_tests()
+    if not due:
+        return {"executed": 0, "results": []}
+    
+    results = []
+    for sched in due:
+        file_path = sched.get("file")
+        mode = sched.get("mode", "dry")
+        
+        logger.info(f"[ART Cron] Running {sched.get('test_name')}")
+        result = run_art_test(file_path, 0, mode=mode, run_cleanup=True)
+        results.append({
+            "test_name": sched.get("test_name"),
+            "mode": mode,
+            "success": result.get("success", False)
+        })
+    
+    # Aggiorna last_run
+    config = _load_art_cron_config()
+    config["last_run"] = datetime.now().isoformat()
+    _save_art_cron_config(config)
+    
+    return {
+        "executed": len(results),
+        "results": results,
+        "timestamp": datetime.now().isoformat()
+    }
+
+
+def toggle_art_cron(enabled: bool) -> bool:
+    """Attiva/disattiva cron ART"""
+    config = _load_art_cron_config()
+    config["enabled"] = enabled
+    _save_art_cron_config(config)
+    return True
+
+
+def add_art_schedule(file: str, test_name: str, frequency: str = "daily",
+                     hour: str = "04:00", mode: str = "dry") -> bool:
+    """Aggiungi test allo scheduler ART"""
+    config = _load_art_cron_config()
+    config["scheduled_tests"].append({
+        "file": file,
+        "test_name": test_name,
+        "frequency": frequency,
+        "hour": hour,
+        "mode": mode,
+        "enabled": True
+    })
+    _save_art_cron_config(config)
+    return True
+
+
+# ============================================================
+# CAMPAIGN MANAGER HOOK (FASE 34 integration)
+# ============================================================
+
+def get_test_for_campaign(technique: str) -> list:
+    """
+    Ritorna test disponibili per integrazione Campaign Manager.
+    Placeholder per FASE 34.
+    """
+    importer = get_art_importer()
+    tests = importer.list_available_tests(technique)
+    
+    return [{
+        "technique_id": t["technique_id"],
+        "test_name": t["test_name"],
+        "platforms": t["platforms"],
+        "file": t["file"],
+        "campaign_ready": "linux" in (t.get("platforms") or [])
+    } for t in tests]
+
+
 # ============================================================
 # SINGLETON
 # ============================================================
