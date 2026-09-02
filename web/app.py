@@ -7193,3 +7193,81 @@ async def api_purple_team_art_import(technique: str, max_tests: int = 3):
     except Exception as e:
         return {"error": str(e)}
 
+
+
+# ============================================================
+# ATOMIC RED TEAM PAGE API (FASE 33+ pagina dedicata)
+# ============================================================
+
+@app.get("/atomic-red-team")
+async def atomic_red_team_page(request: Request):
+    """Pagina dedicata Atomic Red Team"""
+    return templates.TemplateResponse("atomic_red_team_dashboard.html", {"request": request})
+
+
+@app.get("/api/art/status")
+async def api_art_status():
+    """Stato repository ART"""
+    try:
+        from modules.purple_team_art_importer import get_art_status
+        return get_art_status()
+    except Exception as e:
+        return {"error": str(e)}
+
+
+@app.get("/api/art/techniques")
+async def api_art_techniques():
+    """Lista tecniche MITRE con count"""
+    try:
+        from modules.purple_team_art_importer import get_art_techniques
+        return {"techniques": get_art_techniques()}
+    except Exception as e:
+        return {"techniques": [], "error": str(e)}
+
+
+@app.get("/api/art/test-details")
+async def api_art_test_details(file: str, index: int = 0):
+    """Dettagli YAML completi"""
+    try:
+        from modules.purple_team_art_importer import get_art_test_details
+        return get_art_test_details(file, index)
+    except Exception as e:
+        return {"error": str(e)}
+
+
+@app.post("/api/art/run-test")
+async def api_art_run_test(request: Request):
+    """Esegui test ART (dry/real)"""
+    try:
+        body = await request.json()
+        from modules.purple_team_art_importer import run_art_test
+        result = run_art_test(
+            body.get("file", ""),
+            body.get("index", 0),
+            body.get("mode", "dry"),
+            body.get("cleanup", True)
+        )
+        return result
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+@app.get("/api/art/history")
+async def api_art_history(limit: int = 20):
+    """Storico esecuzioni ART"""
+    try:
+        from modules.purple_team_art_importer import get_art_history
+        return {"history": get_art_history(limit)}
+    except Exception as e:
+        return {"history": [], "error": str(e)}
+
+
+@app.get("/api/art/coverage")
+async def api_art_coverage():
+    """Coverage matrix ART"""
+    try:
+        from modules.purple_team_art_importer import get_art_coverage
+        return get_art_coverage()
+    except Exception as e:
+        return {"error": str(e)}
+

@@ -12,6 +12,9 @@ Repository: https://github.com/redcanaryco/atomic-red-team
 
 import json
 import logging
+import sqlite3
+import subprocess
+import uuid
 import re
 from pathlib import Path
 from typing import Dict, List, Optional
@@ -19,6 +22,49 @@ from typing import Dict, List, Optional
 import yaml
 
 logger = logging.getLogger("nanobot.art_importer")
+
+
+# ============================================================
+# ART CACHING (FIX performance - evita blocco dashboard)
+# ============================================================
+
+import os
+import time
+
+ART_CACHE_PATH = "data/art_cache.json"
+ART_CACHE_TTL = 3600  # 1 ora
+
+
+def _load_art_cache() -> dict:
+    """Carica cache da disco"""
+    try:
+        if os.path.exists(ART_CACHE_PATH):
+            with open(ART_CACHE_PATH) as f:
+                return json.load(f)
+    except:
+        pass
+    return {}
+
+
+def _save_art_cache(data: dict):
+    """Salva cache su disco"""
+    try:
+        os.makedirs("data", exist_ok=True)
+        with open(ART_CACHE_PATH, 'w') as f:
+            json.dump(data, f)
+    except Exception as e:
+        logger.warning(f"[ART Cache] Save error: {e}")
+
+
+def _invalidate_art_cache():
+    """Invalida cache"""
+    try:
+        if os.path.exists(ART_CACHE_PATH):
+            os.remove(ART_CACHE_PATH)
+    except:
+        pass
+
+
 
 
 # ============================================================
@@ -37,6 +83,7 @@ class AtomicRedTeamImporter:
     def clone_repo(self) -> bool:
         """Clona repository Atomic Red Team"""
         import subprocess
+        _invalidate_art_cache()  # Invalida cache prima di clone
         
         if self.art_path.exists():
             logger.info("[ART] Repository già presente, pull updates...")
@@ -68,7 +115,14 @@ class AtomicRedTeamImporter:
             return False
     
     def list_available_tests(self, technique: Optional[str] = None) -> List[Dict]:
-        """Lista test disponibili"""
+        """Lista test disponibili (con caching)"""
+        # Usa cache se non c'è filtro specifico
+        if not technique:
+            cache = _load_art_cache()
+            cache_key = "all_tests"
+            if cache_key in cache and cache[cache_key].get("timestamp", 0) + ART_CACHE_TTL > time.time():
+                return cache[cache_key]["data"]
+        
         tests = []
         
         if not self.art_path.exists():
@@ -101,6 +155,12 @@ class AtomicRedTeamImporter:
                     })
             except Exception as e:
                 continue
+        
+        # Salva in cache se è richiesta completa
+        if not technique:
+            cache = _load_art_cache()
+            cache["all_tests"] = {"timestamp": time.time(), "data": tests}
+            _save_art_cache(cache)
         
         return tests
     
@@ -241,6 +301,320 @@ class AtomicRedTeamImporter:
                 imported.append(scenario)
         
         return imported
+
+
+
+
+# ============================================================
+# ART EXECUTION HISTORY + RUN + COVERAGE (FASE 33+ pagina ART)
+# ============================================================
+
+ART_DB_PATH = "data/art_executions.db"
+
+
+def _init_art_db():
+    """Inizializza DB esecuzioni ART"""
+    import os
+    os.makedirs("data", exist_ok=True)
+    conn = sqlite3.connect(ART_DB_PATH)
+    cursor = conn.cursor()
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS art_executions (
+            execution_id TEXT PRIMARY KEY,
+            technique_id TEXT NOT NULL,
+            test_name TEXT NOT NULL,
+            mode TEXT NOT NULL,
+            status TEXT,
+            started_at TEXT,
+            duration_seconds REAL,
+            output_log TEXT,
+            error_log TEXT,
+            cleanup_performed BOOLEAN DEFAULT 0
+        )
+    """)
+    conn.commit()
+    conn.close()
+
+
+def get_art_status() -> dict:
+    """Stato repository ART (con caching)"""
+    from pathlib import Path as P
+    
+    # Check cache
+    cache = _load_art_cache()
+    if "status" in cache and cache["status"].get("timestamp", 0) + ART_CACHE_TTL > time.time():
+        return cache["status"]["data"]
+    
+    art_path = P("data/atomic-red-team")
+    
+    if not art_path.exists():
+        return {
+            "cloned": False,
+            "yaml_count": 0,
+            "size_mb": 0,
+            "test_count": 0
+        }
+    
+    yaml_files = list(art_path.glob("atomics/**/*.yaml"))
+    
+    # Calcola dimensione (solo file in atomics, non tutto repo)
+    total_size = 0
+    for p in art_path.glob("atomics/**/*.yaml"):
+        try:
+            total_size += p.stat().st_size
+        except:
+            pass
+    
+    # Aggiungi ~20MB per file repo non-YAML
+    total_size += 20 * 1024 * 1024
+    
+    result = {
+        "cloned": True,
+        "yaml_count": len(yaml_files),
+        "size_mb": round(total_size / (1024*1024), 1),
+        "test_count": len(list(art_path.glob("atomics/*/*.yaml")))
+    }
+    
+    # Salva cache
+    cache = _load_art_cache()
+    cache["status"] = {"timestamp": time.time(), "data": result}
+    _save_art_cache(cache)
+    
+    return result
+
+
+def get_art_techniques() -> list:
+    """Lista tecniche con numero test (usa cache)"""
+    from collections import Counter
+    
+    # Check cache tecniche specifico
+    cache = _load_art_cache()
+    if "techniques" in cache and cache["techniques"].get("timestamp", 0) + ART_CACHE_TTL > time.time():
+        return cache["techniques"]["data"]
+    
+    importer = get_art_importer()
+    tests = importer.list_available_tests()
+    
+    tech_counter = Counter()
+    tech_names = {}
+    for t in tests:
+        tech_counter[t["technique_id"]] += 1
+        tech_names[t["technique_id"]] = t["technique_name"]
+    
+    techniques = []
+    for tech_id, count in tech_counter.most_common():
+        techniques.append({
+            "technique_id": tech_id,
+            "technique_name": tech_names[tech_id],
+            "test_count": count
+        })
+    
+    # Salva cache
+    cache = _load_art_cache()
+    cache["techniques"] = {"timestamp": time.time(), "data": techniques}
+    _save_art_cache(cache)
+    
+    return techniques
+
+
+def get_art_test_details(yaml_file: str, test_index: int = 0) -> dict:
+    """Dettagli YAML completi di un test"""
+    import yaml as yaml_lib
+    
+    try:
+        with open(yaml_file) as f:
+            data = yaml_lib.safe_load(f)
+        
+        test = data.get("atomic_tests", [])[test_index]
+        executor = test.get("executor", {})
+        
+        # Input arguments
+        input_args = test.get("input_arguments", {})
+        
+        # Prerequisiti
+        prereqs = []
+        deps = executor.get("dependencies", [])
+        for dep in deps:
+            prereqs.append({
+                "description": dep.get("description", ""),
+                "prereq_command": dep.get("prereq_command", ""),
+                "get_prereq_command": dep.get("get_prereq_command", "")
+            })
+        
+        return {
+            "technique_id": data.get("attack_technique", ""),
+            "technique_name": data.get("display_name", ""),
+            "test_name": test.get("name", ""),
+            "description": test.get("description", ""),
+            "platforms": test.get("supported_platforms", []),
+            "executor_name": executor.get("name", ""),
+            "command": executor.get("command", ""),
+            "cleanup_command": executor.get("cleanup_command", ""),
+            "input_arguments": input_args,
+            "prerequisites": prereqs,
+            "elevation_required": test.get("elevation_required", False),
+            "file": yaml_file,
+            "test_index": test_index
+        }
+    except Exception as e:
+        return {"error": str(e)}
+
+
+def run_art_test(yaml_file: str, test_index: int = 0, mode: str = "dry", 
+                 run_cleanup: bool = True) -> dict:
+    """
+    Esegue un test ART.
+    
+    Args:
+        yaml_file: path file YAML
+        test_index: indice test
+        mode: "dry" (mostra comandi) o "real" (esegue)
+        run_cleanup: esegui cleanup dopo
+    """
+    from datetime import datetime
+    
+    _init_art_db()
+    
+    details = get_art_test_details(yaml_file, test_index)
+    if "error" in details:
+        return {"success": False, "error": details["error"]}
+    
+    execution_id = f"art_{uuid.uuid4().hex[:12]}"
+    started_at = datetime.now()
+    
+    output_lines = []
+    error_lines = []
+    cleanup_done = False
+    
+    commands = []
+    if details["command"]:
+        commands = [c for c in details["command"].strip().split("\n") if c.strip() and not c.strip().startswith("#")]
+    
+    if mode == "dry":
+        output_lines.append("[DRY RUN] Comandi che verrebbero eseguiti:")
+        for i, cmd in enumerate(commands, 1):
+            output_lines.append(f"  {i}. {cmd}")
+        if details["cleanup_command"]:
+            output_lines.append("[DRY RUN] Cleanup:")
+            output_lines.append(f"  {details['cleanup_command']}")
+        status = "completed"
+    else:
+        # Esecuzione reale
+        for i, cmd in enumerate(commands, 1):
+            output_lines.append(f"--- Command {i}/{len(commands)} ---")
+            output_lines.append(f"$ {cmd}")
+            try:
+                proc = subprocess.run(
+                    cmd, shell=True, capture_output=True, text=True,
+                    timeout=30, cwd="/opt/nanobot"
+                )
+                if proc.stdout:
+                    output_lines.append(proc.stdout.strip()[:500])
+                if proc.stderr:
+                    error_lines.append(proc.stderr.strip()[:500])
+            except subprocess.TimeoutExpired:
+                error_lines.append(f"Timeout: {cmd[:50]}")
+                break
+            except Exception as e:
+                error_lines.append(str(e))
+                break
+        
+        # Cleanup
+        if run_cleanup and details["cleanup_command"]:
+            try:
+                subprocess.run(
+                    details["cleanup_command"], shell=True,
+                    capture_output=True, timeout=30
+                )
+                cleanup_done = True
+                output_lines.append("[CLEANUP] Eseguito")
+            except:
+                output_lines.append("[CLEANUP] Fallito")
+        
+        status = "completed"
+    
+    completed_at = datetime.now()
+    duration = (completed_at - started_at).total_seconds()
+    
+    # Salva su DB
+    conn = sqlite3.connect(ART_DB_PATH)
+    cursor = conn.cursor()
+    cursor.execute("""
+        INSERT OR REPLACE INTO art_executions 
+        (execution_id, technique_id, test_name, mode, status, started_at,
+         duration_seconds, output_log, error_log, cleanup_performed)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    """, (
+        execution_id,
+        details["technique_id"],
+        details["test_name"],
+        mode,
+        status,
+        started_at.isoformat(),
+        duration,
+        "\n".join(output_lines)[:5000],
+        "\n".join(error_lines)[:2000],
+        1 if cleanup_done else 0
+    ))
+    conn.commit()
+    conn.close()
+    
+    return {
+        "success": True,
+        "execution_id": execution_id,
+        "technique_id": details["technique_id"],
+        "test_name": details["test_name"],
+        "mode": mode,
+        "status": status,
+        "duration_seconds": duration,
+        "output": "\n".join(output_lines),
+        "errors": "\n".join(error_lines),
+        "cleanup_performed": cleanup_done
+    }
+
+
+def get_art_history(limit: int = 20) -> list:
+    """Storico esecuzioni ART"""
+    _init_art_db()
+    
+    conn = sqlite3.connect(ART_DB_PATH)
+    cursor = conn.cursor()
+    cursor.execute("""
+        SELECT * FROM art_executions ORDER BY started_at DESC LIMIT ?
+    """, (limit,))
+    rows = cursor.fetchall()
+    conn.close()
+    
+    columns = [d[0] for d in cursor.description]
+    return [dict(zip(columns, row)) for row in rows]
+
+
+def get_art_coverage() -> dict:
+    """Coverage matrix solo ART (tecniche testate)"""
+    _init_art_db()
+    
+    # Tecniche eseguite
+    conn = sqlite3.connect(ART_DB_PATH)
+    cursor = conn.cursor()
+    cursor.execute("SELECT DISTINCT technique_id FROM art_executions")
+    executed = set(r[0] for r in cursor.fetchall())
+    conn.close()
+    
+    # Tutte le tecniche disponibili
+    importer = get_art_importer()
+    tests = importer.list_available_tests()
+    available = set(t["technique_id"] for t in tests)
+    
+    tested = available & executed
+    
+    return {
+        "total_available": len(available),
+        "total_tested": len(tested),
+        "coverage_pct": round(len(tested) / len(available) * 100, 1) if available else 0,
+        "tested_techniques": sorted(tested),
+        "executed_count": len(executed)
+    }
+
 
 
 # ============================================================
