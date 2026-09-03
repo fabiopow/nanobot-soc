@@ -190,6 +190,10 @@ function commandNeedsParam(cmdName) {
         cmdName.includes("severity") ||
         cmdName.includes("time") ||
         cmdName.includes("pattern") ||
+        cmdName.includes("template") ||
+        cmdName.includes("campaign") ||
+        cmdName.includes("execution") ||
+        cmdName.includes("id") ||
         cmdName.includes("hunter") ||
         cmdName.includes("pid") ||
         cmdName.includes("process") ||
@@ -255,7 +259,7 @@ function renderCommands() {
     let html = '';
     commands.forEach(cmd => {
 
-        const needsParam = commandNeedsParam(cmd.command);
+        const needsParam = cmd.params && cmd.params.length > 0 ? true : commandNeedsParam(cmd.command);
 
         // Trova categoria del comando
         const categoryObj = allCommands.find(cat =>

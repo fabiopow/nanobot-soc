@@ -526,6 +526,7 @@ def escape_html(text):
 # ALERT SYSTEM — SOC-GRADE (NO SPAM) — VECCHIO SISTEMA
 # ---------------------------------------------------------
 from modules.telegram_alert import send_alert
+from modules.rt_commands import handle_rt_commands
 import time
 
 # Throttling memory (IP → timestamp)
@@ -1601,8 +1602,16 @@ def cmd_help():
         " `/pt simulate <technique>` 🎭 — Simula tecnica\n"
         " `/pt validate <technique>` ✅ — Valida detection\n"
         " `/pt report` 📄 — Report completo\n\n"
+        "🎯 *Red Team Automation (RT)*\n"
+        " `/rt list` 📋 — Panoramica: template, campagne attive/completate\n"
+        " `/rt start <template>` 🚀 — Avvia campagna in DRY-RUN\n"
+        " `/rt status <campaign_id>` 📊 — Status dettagliato campagna\n"
+        " `/rt templates` 📋 — Lista template disponibili\n"
+        " `/rt history` 📜 — Storico esecuzioni\n"
+        " `/rt report <execution_id>` 📄 — Report esecuzione\n"
+        " `/rt help` ❓ — Help comandi Red Team\n\n"
 
-        "📦 *Totale comandi disponibili:* 355\n"
+        "📦 *Totale comandi disponibili:* 362\n"
     )
 
 def build_campaigns_message(result):
@@ -2125,6 +2134,19 @@ def handle_command(text_input, m_obj=None):
             return f"❌ Errore: {str(e)}"
 
     # --- HANDLER SPECIALE: /pcapget (Download File) ---
+
+    # ═══════════════════════════════════════════════════════════
+    # RED TEAM COMMANDS (rt list, rt start, rt status, etc.)
+    # ═══════════════════════════════════════════════════════════
+    if cmd == "/rt":
+        try:
+            response = handle_rt_commands(cmd, parts)
+            return response
+        except Exception as e:
+            logger.error(f"rt command error: {e}")
+            return f"❌ Errore comando rt: {str(e)}"
+
+
     if cmd == "/pcapget":
         if len(parts) < 2:
             return "❌ Uso: `/pcapget <ID>`"

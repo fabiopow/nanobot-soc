@@ -2936,10 +2936,26 @@ def parse_help_commands(help_text: str):
         # 2. Comando
         m_cmd = cmd_re.match(line)
         if m_cmd:
+            full_cmd = m_cmd.group(1).strip()
+            emoji = m_cmd.group(2).strip()
+            description = m_cmd.group(3).strip()
+            
+            # Estrai parametri dal comando (es. "/rt start <template>" -> command="/rt start", params=["template"])
+            import re as re_param
+            param_pattern = r'<([^>]+)>'
+            params = re_param.findall(param_pattern, full_cmd)
+            
+            # Comando base senza parametri
+            base_command = re_param.sub(r'<[^>]+>', '', full_cmd).strip()
+            # Rimuovi spazi multipli
+            base_command = ' '.join(base_command.split())
+            
             current_commands.append({
-                "command": m_cmd.group(1).strip(),
-                "emoji": m_cmd.group(2).strip(),
-                "description": m_cmd.group(3).strip()
+                "command": base_command,
+                "full_command": full_cmd,
+                "emoji": emoji,
+                "description": description,
+                "params": params
             })
 
     # Ultima categoria
