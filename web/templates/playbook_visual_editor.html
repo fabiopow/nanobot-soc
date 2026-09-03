@@ -444,8 +444,217 @@ function deleteNode(nodeId) {
     updateStats();
 }
 
+
+// ═══════════════════════════════════════════════════════════════
+// FASE 35.2: RENDER CONFIG PANEL - Form dinamiche per nodi
+// ═══════════════════════════════════════════════════════════════
+function renderConfigPanel(nodeId) {
+    const panel = document.getElementById('config-panel');
+    const node = state.nodes.find(n => n.id === nodeId);
+    if (!node) return;
+
+    const lib = state.library[node.nodeId] || {};
+    const nodeType = lib.type || 'action';
+    
+    // DEBUG
+    console.log('🔍 renderConfigPanel:', {
+        nodeId: nodeId,
+        nodeNodeId: node.nodeId,
+        libExists: Object.keys(lib).length > 0,
+        nodeType: nodeType,
+        lib: lib
+    });
+    const nodeName = lib.name || node.nodeId;
+    const nodeIcon = lib.icon || '⚙️';
+    const isAdvanced = lib.phase35 === true;
+
+    // Header comune
+    let html = `
+        <div class="node-info">
+            <div class="name">${nodeIcon} ${nodeName}</div>
+            <div class="desc">${lib.description || 'Nodo ' + nodeType}</div>
+            ${isAdvanced ? '<div style="margin-top:8px;"><span style="background:rgba(245,158,11,0.2);color:#f59e0b;padding:2px 6px;border-radius:3px;font-size:0.7em;">🚀 FASE 35</span></div>' : ''}
+        </div>
+    `;
+
+    // Form specifiche per tipo nodo
+    if (nodeType === 'condition') {
+        html += renderConditionForm(node);
+    } else if (nodeType === 'loop') {
+        html += renderLoopForm(node);
+    } else if (nodeType === 'action') {
+        html += renderActionForm(node);
+    } else if (nodeType === 'trigger') {
+        html += renderTriggerForm(node);
+    }
+
+    // Pulsante delete
+    html += `
+        <div style="margin-top: 20px;">
+            <button class="btn-delete" onclick="deleteSelected()">🗑️ Elimina Nodo</button>
+        </div>
+    `;
+
+    panel.innerHTML = html;
+}
+
+// ═══════════════════════════════════════════════════════════════
+// FORM: CONDITION (IF/ELSE)
+// ═══════════════════════════════════════════════════════════════
+function renderConditionForm(node) {
+    const config = node.config || {};
+    const operators = ['eq', 'ne', 'gt', 'lt', 'gte', 'lte', 'contains', 'not_contains', 'in', 'not_in', 'regex', 'starts_with', 'ends_with', 'exists'];
+    
+    const operatorOptions = operators.map(op => 
+        `<option value="${op}" ${config.operator === op ? 'selected' : ''}>${op}</option>`
+    ).join('');
+
+    return `
+        <div style="margin-top: 15px;">
+            <label>Operatore</label>
+            <select id="cfg-operator" onchange="updateNodeConfig()">
+                <option value="">-- Seleziona --</option>
+                ${operatorOptions}
+            </select>
+            
+            <label>Left Value (variabile o valore)</label>
+            <input type="text" id="cfg-left" value="${config.left || ''}" 
+                   placeholder="es: {% raw %}{{ event.severity }}{% endraw %}" onchange="updateNodeConfig()">
+            
+            <label>Right Value</label>
+            <input type="text" id="cfg-right" value="${config.right || ''}" 
+                   placeholder="es: CRITICAL" onchange="updateNodeConfig()">
+        </div>
+    `;
+}
+
+// ═══════════════════════════════════════════════════════════════
+// FORM: LOOP (FOR/WHILE)
+// ═══════════════════════════════════════════════════════════════
+function renderLoopForm(node) {
+    const config = node.config || {};
+    
+    return `
+        <div style="margin-top: 15px;">
+            <label>Tipo Loop</label>
+            <select id="cfg-loop-type" onchange="updateNodeConfig()">
+                <option value="for" ${config.loop_type === 'for' ? 'selected' : ''}>FOR</option>
+                <option value="while" ${config.loop_type === 'while' ? 'selected' : ''}>WHILE</option>
+            </select>
+            
+            <label>Variabile Iteratore</label>
+            <input type="text" id="cfg-variable" value="${config.variable || ''}" 
+                   placeholder="es: item" onchange="updateNodeConfig()">
+            
+            <label>Lista / Condizione</label>
+            <input type="text" id="cfg-in" value="${config.in || ''}" 
+                   placeholder="es: {% raw %}{{ event.items }}{% endraw %} o {% raw %}{{ event.count < 10 }}{% endraw %}" onchange="updateNodeConfig()">
+            
+            <label>Max Iterazioni</label>
+            <input type="number" id="cfg-max-iterations" value="${config.max_iterations || 10}" 
+                   min="1" max="1000" onchange="updateNodeConfig()">
+        </div>
+    `;
+}
+
+// ═══════════════════════════════════════════════════════════════
+// FORM: ACTION
+// ═══════════════════════════════════════════════════════════════
+function renderActionForm(node) {
+    const config = node.config || {};
+    
+    return `
+        <div style="margin-top: 15px;">
+            <label>Action Name</label>
+            <input type="text" id="cfg-action-name" value="${config.action || ''}" 
+                   placeholder="es: ban_ip, send_telegram" onchange="updateNodeConfig()">
+            
+            <label>Parametri (JSON)</label>
+            <textarea id="cfg-params" rows="4" onchange="updateNodeConfig()">${JSON.stringify(config.params || {}, null, 2)}</textarea>
+        </div>
+    `;
+}
+
+// ═══════════════════════════════════════════════════════════════
+// FORM: TRIGGER
+// ═══════════════════════════════════════════════════════════════
+function renderTriggerForm(node) {
+    const config = node.config || {};
+    
+    return `
+        <div style="margin-top: 15px;">
+            <label>Tipo Trigger</label>
+            <select id="cfg-trigger-type" onchange="updateNodeConfig()">
+                <option value="alert" ${config.type === 'alert' ? 'selected' : ''}>Alert</option>
+                <option value="schedule" ${config.type === 'schedule' ? 'selected' : ''}>Schedule (cron)</option>
+                <option value="webhook" ${config.type === 'webhook' ? 'selected' : ''}>Webhook</option>
+                <option value="manual" ${config.type === 'manual' ? 'selected' : ''}>Manual</option>
+            </select>
+            
+            <label>Pattern / Cron / URL</label>
+            <input type="text" id="cfg-pattern" value="${config.pattern || ''}" 
+                   placeholder="es: severity:CRITICAL o 0 */6 * * *" onchange="updateNodeConfig()">
+        </div>
+    `;
+}
+
+// ═══════════════════════════════════════════════════════════════
+// UPDATE CONFIG: Salva cambiamenti nel nodo
+// ═══════════════════════════════════════════════════════════════
+function updateNodeConfig() {
+    if (!state.selectedNode) return;
+    const node = state.nodes.find(n => n.id === state.selectedNode);
+    if (!node) return;
+
+    node.config = node.config || {};
+
+    // Leggi tutti i campi possibili
+    const fields = {
+        'cfg-operator': 'operator',
+        'cfg-left': 'left',
+        'cfg-right': 'right',
+        'cfg-loop-type': 'loop_type',
+        'cfg-variable': 'variable',
+        'cfg-in': 'in',
+        'cfg-max-iterations': 'max_iterations',
+        'cfg-action-name': 'action',
+        'cfg-params': 'params',
+        'cfg-trigger-type': 'type',
+        'cfg-pattern': 'pattern'
+    };
+
+    for (const [elemId, configKey] of Object.entries(fields)) {
+        const elem = document.getElementById(elemId);
+        if (elem) {
+            let value = elem.value;
+            
+            // Parse JSON per params
+            if (configKey === 'params') {
+                try {
+                    value = JSON.parse(value);
+                } catch (e) {
+                    console.warn('JSON invalido per params:', e);
+                    value = {};
+                }
+            }
+            
+            // Parse number per max_iterations
+            if (configKey === 'max_iterations') {
+                value = parseInt(value) || 10;
+            }
+            
+            node.config[configKey] = value;
+        }
+    }
+
+    renderCanvas();
+    showToast('✅ Configurazione salvata');
+}
+
+
 function selectNode(nodeId) {
     state.selectedNode = nodeId;
+    renderConfigPanel(nodeId);
     state.selectedConnection = null;
     document.getElementById('btn-delete-selected').style.display = 'inline-block';
     renderNodes();
@@ -591,45 +800,6 @@ function selectConnection(connId) {
     renderConfigPanel();
 }
 
-function renderConfigPanel() {
-    const panel = document.getElementById('config-panel');
-    
-    if (state.selectedNode) {
-        const node = state.nodes.find(n => n.id === state.selectedNode);
-        const lib = state.library[node.nodeId];
-        
-        panel.innerHTML = `
-            <h3>⚙️ CONFIGURAZIONE</h3>
-            <div class="node-info" style="--node-color: ${lib.color};">
-                <div class="name">${lib.icon} ${lib.name}</div>
-                <div class="desc">${lib.description}</div>
-                <div style="color: #4b5563; font-size: 0.75em; margin-top: 5px;">ID: ${node.id}</div>
-            </div>
-            ${renderConfigFields(lib.config_schema, node.config, node.id)}
-            <button class="btn-delete" onclick="deleteNode('${node.id}')">🗑️ Elimina Nodo</button>
-        `;
-    } else if (state.selectedConnection) {
-        panel.innerHTML = `
-            <h3>🔗 CONNESSIONE</h3>
-            <div style="background: #161b22; padding: 15px; border-radius: 6px; margin-bottom: 15px;">
-                <div style="color: #00d4ff; font-weight: 700; margin-bottom: 8px;">Dettagli</div>
-                <div style="color: #8b949e; font-size: 0.85em;">ID: ${state.selectedConnection}</div>
-            </div>
-            <button class="btn-delete" onclick="deleteConnection('${state.selectedConnection}')">🗑️ Elimina Connessione</button>
-        `;
-    } else {
-        panel.innerHTML = `
-            <h3>⚙️ CONFIGURAZIONE</h3>
-            <div class="empty">
-                <div class="empty-icon">🎯</div>
-                <div>Clicca su un nodo per configurarlo</div>
-                <div style="margin-top: 10px; font-size: 0.85em;">
-                    Drag & drop i nodi dalla sidebar per iniziare
-                </div>
-            </div>
-        `;
-    }
-}
 
 function renderConfigFields(schema, config, nodeId) {
     if (!schema) return '<div style="color: #4b5563;">Nessuna configurazione</div>';
