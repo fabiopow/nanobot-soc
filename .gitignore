@@ -109,3 +109,6 @@ audit_system/legacy_report.txt
 
 # Aggiunti automaticamente
 *.json.bak
+
+# Runtime data - auto_investigate schedules
+modules/auto_investigate/data/schedules.json
