@@ -1473,6 +1473,29 @@ def compute_threat_level(bans):
         "bans": count,
     }
 
+def _is_public_ip(ip: str) -> bool:
+    """
+    FASE 35.2: Ritorna True se l'IP è pubblico e geolocalizzabile.
+    Filtra RFC 1918, loopback, link-local, multicast, reserved, e stringhe non valide.
+    Previene eccezioni AddressNotFoundError nei lookup GeoIP.
+    """
+    try:
+        if not ip or not isinstance(ip, str):
+            return False
+        addr = ipaddress.ip_address(ip.strip())
+        # Escludi IP privati, loopback, link-local, multicast, reserved
+        return not (
+            addr.is_private or
+            addr.is_loopback or
+            addr.is_link_local or
+            addr.is_multicast or
+            addr.is_reserved or
+            addr.is_unspecified
+        )
+    except (ValueError, AttributeError):
+        return False
+
+
 def geoip_enrich(bans):
     if not GEOIP_ENABLED: return []
     
@@ -1519,6 +1542,10 @@ def get_bans_for_ip(ip: str):
 def geoip_lookup_single(ip: str):
     """Usa i reader GeoIP già aperti per arricchire un singolo IP."""
     if not GEOIP_ENABLED or city_reader is None or asn_reader is None:
+        return None
+    
+    # FASE 35.2: Ritorna None per IP privati/non validi
+    if not _is_public_ip(ip):
         return None
 
     geo = {
@@ -1870,7 +1897,7 @@ async def api_geoip_bans(request: Request):
         if int(entry.get("score", 0)) >= min_score
     ]
 
-    print(f"DEBUG: Invio al frontend {len(filtered)} record con coordinate.")
+    logger.debug(f"Invio al frontend {len(filtered)} record con coordinate.")
     return JSONResponse(content=filtered)
 
 @app.get("/api/investigate/ip/{ip}")
@@ -3154,18 +3181,24 @@ async def tool_get_ip_details(ip: str) -> dict:
     try:
         import geoip2.database, sqlite3
         geo, asn_info = {}, {}
-        try:
-            city_reader = geoip2.database.Reader("/opt/nanobot/data/GeoLite2-City.mmdb")
-            city = city_reader.city(ip)
-            geo = {"country": city.country.iso_code, "city": city.city.name, "lat": city.location.latitude, "lon": city.location.longitude}
-            city_reader.close()
-        except: geo = {"error": "Non trovato"}
-        try:
-            asn_reader = geoip2.database.Reader("/opt/nanobot/data/GeoLite2-ASN.mmdb")
-            asn = asn_reader.asn(ip)
-            asn_info = {"asn": asn.autonomous_system_number, "org": asn.autonomous_system_organization}
-            asn_reader.close()
-        except: asn_info = {"error": "Non disponibile"}
+        
+        # FASE 35.2: Skip lookup per IP privati/non validi
+        if not _is_public_ip(ip):
+            geo = {"country": None, "city": "Private IP", "lat": None, "lon": None, "_private": True}
+            asn_info = {"asn": None, "org": "Private IP"}
+        else:
+            try:
+                city_reader = geoip2.database.Reader("/opt/nanobot/data/GeoLite2-City.mmdb")
+                city = city_reader.city(ip)
+                geo = {"country": city.country.iso_code, "city": city.city.name, "lat": city.location.latitude, "lon": city.location.longitude}
+                city_reader.close()
+            except: geo = {"error": "Non trovato"}
+            try:
+                asn_reader = geoip2.database.Reader("/opt/nanobot/data/GeoLite2-ASN.mmdb")
+                asn = asn_reader.asn(ip)
+                asn_info = {"asn": asn.autonomous_system_number, "org": asn.autonomous_system_organization}
+                asn_reader.close()
+            except: asn_info = {"error": "Non disponibile"}
         ban_count, last_ban = 0, None
         try:
             conn = sqlite3.connect(DATABASE_PATH)
