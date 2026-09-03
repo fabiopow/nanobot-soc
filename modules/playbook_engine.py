@@ -418,16 +418,22 @@ class PlaybookEngine:
     def list_playbooks(self) -> List[Dict]:
         """
         Ritorna lista di tutti i playbook caricati (metadata)
+        Include flag FASE 35 (phase35) e steps_count
         """
         result = []
         for pb_id, pb in self.playbooks.items():
+            actions_count = len(pb.get('actions', []))
+            steps_count = len(pb.get('steps', []))
+            
             result.append({
                 'id': pb_id,
                 'name': pb.get('name', 'N/A'),
                 'description': pb.get('description', ''),
                 'enabled': pb.get('enabled', True),
                 'trigger': pb.get('trigger', {}),
-                'actions_count': len(pb.get('actions', [])),
+                'actions_count': actions_count,
+                'steps_count': steps_count,
+                'phase35': pb.get('phase35', False),
                 'source_file': pb.get('_source_file', 'N/A')
             })
         return result
