@@ -304,7 +304,142 @@ NODE_LIBRARY = {
       timeout: {timeout}
       capture_output: {capture_output}
 """
-    }
+    },
+
+    # ═══════════════════════════════════════════════════════════
+    # FASE 35: ADVANCED BRANCHING (IF/ELSE)
+    # ═══════════════════════════════════════════════════════════
+    "branch_if_else": {
+        "id": "branch_if_else",
+        "type": "condition",
+        "name": "IF / ELSE Branch",
+        "icon": "🔀",
+        "description": "Branching condizionale IF/ELSE con operatori",
+        "category": "Advanced",
+        "phase35": True,
+        "config": {
+            "operator": {"type": "select", "options": ["eq", "ne", "gt", "lt", "gte", "lte", "contains", "startswith", "endswith", "regex", "exists", "not_exists"], "default": "eq"},
+            "left": {"type": "text", "placeholder": "{{ variable }}"},
+            "right": {"type": "text", "placeholder": "valore o {{ var }}"}
+        },
+        "outputs": ["then", "else"]
+    },
+
+    # ═══════════════════════════════════════════════════════════
+    # FASE 35: LOOPS (FOR / WHILE)
+    # ═══════════════════════════════════════════════════════════
+    "loop_for": {
+        "id": "loop_for",
+        "type": "loop",
+        "name": "FOR Loop",
+        "icon": "🔄",
+        "description": "Loop FOR su lista variabili",
+        "category": "Advanced",
+        "phase35": True,
+        "config": {
+            "variable": {"type": "text", "default": "item"},
+            "in": {"type": "text", "placeholder": "{{ list_var }}"},
+            "max_iterations": {"type": "number", "default": 100}
+        },
+        "outputs": ["do"]
+    },
+    "loop_while": {
+        "id": "loop_while",
+        "type": "loop",
+        "name": "WHILE Loop",
+        "icon": "🔁",
+        "description": "Loop WHILE con condizione",
+        "category": "Advanced",
+        "phase35": True,
+        "config": {
+            "operator": {"type": "select", "options": ["eq", "ne", "gt", "lt", "gte", "lte"], "default": "lt"},
+            "left": {"type": "text", "placeholder": "{{ counter }}"},
+            "right": {"type": "text", "placeholder": "10"},
+            "max_iterations": {"type": "number", "default": 100}
+        },
+        "outputs": ["do"]
+    },
+
+    # ═══════════════════════════════════════════════════════════
+    # FASE 35: VARIABILI
+    # ═══════════════════════════════════════════════════════════
+    "set_variable": {
+        "id": "set_variable",
+        "type": "action",
+        "name": "Set Variable",
+        "icon": "📦",
+        "description": "Imposta variabile nel contesto",
+        "category": "Advanced",
+        "phase35": True,
+        "config": {
+            "name": {"type": "text", "placeholder": "nome_variabile"},
+            "value": {"type": "text", "placeholder": "{{ template }}"}
+        }
+    },
+    "render_template": {
+        "id": "render_template",
+        "type": "action",
+        "name": "Render Template",
+        "icon": "📝",
+        "description": "Render Jinja2 template con variabili",
+        "category": "Advanced",
+        "phase35": True,
+        "config": {
+            "template": {"type": "textarea", "placeholder": "Alert su {{ ip }}"}
+        }
+    },
+
+    # ═══════════════════════════════════════════════════════════
+    # FASE 35: APPROVAL WORKFLOW
+    # ═══════════════════════════════════════════════════════════
+    "approval_request": {
+        "id": "approval_request",
+        "type": "action",
+        "name": "Request Approval",
+        "icon": "👥",
+        "description": "Richiedi approvazione umana (multi-level)",
+        "category": "Advanced",
+        "phase35": True,
+        "config": {
+            "approvers": {"type": "text", "placeholder": "soc_lead,admin"},
+            "timeout": {"type": "number", "default": 3600, "unit": "seconds"},
+            "description": {"type": "text", "placeholder": "Approvazione richiesta per..."}
+        }
+    },
+
+    # ═══════════════════════════════════════════════════════════
+    # FASE 35: RT COMMANDS INTEGRATION
+    # ═══════════════════════════════════════════════════════════
+    "rt_command": {
+        "id": "rt_command",
+        "type": "action",
+        "name": "RT Command",
+        "icon": "🎯",
+        "description": "Esegui comando Red Team (/rt list, start, status)",
+        "category": "Advanced",
+        "phase35": True,
+        "config": {
+            "subcommand": {"type": "select", "options": ["list", "start", "status", "templates", "history", "report"], "default": "list"},
+            "args": {"type": "text", "placeholder": "template o ID"}
+        }
+    },
+
+    # ═══════════════════════════════════════════════════════════
+    # FASE 35: CALL PLAYBOOK (RICORSIONE)
+    # ═══════════════════════════════════════════════════════════
+    "call_playbook": {
+        "id": "call_playbook",
+        "type": "action",
+        "name": "Call Playbook",
+        "icon": "📞",
+        "description": "Chiama un altro playbook (ricorsione controllata)",
+        "category": "Advanced",
+        "phase35": True,
+        "config": {
+            "playbook_id": {"type": "text", "placeholder": "id_playbook"},
+            "context": {"type": "json", "placeholder": "{}"}
+        }
+    },
 }
 
 

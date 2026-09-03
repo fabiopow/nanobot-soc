@@ -167,6 +167,9 @@
             
             <h3>⚡ ACTION (esecuzione)</h3>
             <div id="nodes-action"></div>
+
+            <h3 style="color: #f59e0b;">🚀 ADVANCED (FASE 35)</h3>
+            <div id="nodes-advanced"></div>
         </div>
         
         <!-- Canvas SVG -->
@@ -280,6 +283,9 @@ async function init() {
 }
 
 function renderSidebar() {
+    // FASE 35: Setup per nodi avanzati
+    const advTypes = {advanced: 'nodes-advanced'};
+    
     const types = {trigger: 'nodes-trigger', condition: 'nodes-condition', action: 'nodes-action'};
     for (const [type, containerId] of Object.entries(types)) {
         const container = document.getElementById(containerId);
@@ -293,6 +299,26 @@ function renderSidebar() {
                 <span class="name">${n.name}</span>
             </div>
         `).join('');
+    }
+
+    // FASE 35: Render nodi avanzati (phase35 = true)
+    const advContainer = document.getElementById('nodes-advanced');
+    if (advContainer) {
+        const advNodes = Object.values(state.library).filter(n => n.phase35 === true);
+        if (advNodes.length > 0) {
+            advContainer.innerHTML = advNodes.map(n => `
+                <div class="node-card" draggable="true"
+                     data-node-id="${n.id}"
+                     style="--node-color: #f59e0b;"
+                     ondragstart="onDragStart(event, '${n.id}')">
+                    <span class="icon">${n.icon}</span>
+                    <span class="name">${n.name}</span>
+                    <span class="badge">${n.type}</span>
+                </div>
+            `).join('');
+        } else {
+            advContainer.innerHTML = '<div style="color: #8b949e; font-size: 0.8em; padding: 8px;">Nessun nodo avanzato</div>';
+        }
     }
 }
 

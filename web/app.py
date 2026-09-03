@@ -4434,6 +4434,130 @@ async def get_playbooks_executions(limit: int = 50):
         return {"success": False, "error": str(e)}
 
 
+
+# ═══════════════════════════════════════════════════════════
+# FASE 35: ADVANCED PLAYBOOK ENGINE API
+# ═══════════════════════════════════════════════════════════
+
+@app.get("/api/playbooks/advanced/stats")
+async def get_advanced_playbook_stats():
+    """Statistiche motore playbook avanzato"""
+    from modules.playbook_engine_advanced import get_advanced_engine
+    try:
+        engine = get_advanced_engine()
+        return {"success": True, "stats": engine.get_stats()}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+@app.get("/api/playbooks/advanced/nodes")
+async def get_advanced_nodes():
+    """Ritorna solo nodi FASE 35 (phase35=True)"""
+    from modules.playbook_node_library import NODE_LIBRARY
+    try:
+        advanced_nodes = {k: v for k, v in NODE_LIBRARY.items() if v.get('phase35')}
+        return {"success": True, "nodes": advanced_nodes, "count": len(advanced_nodes)}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+@app.post("/api/playbooks/advanced/validate")
+async def validate_advanced_playbook(request: Request):
+    """Valida playbook avanzato"""
+    from modules.playbook_engine_advanced import get_advanced_engine
+    try:
+        data = await request.json()
+        engine = get_advanced_engine()
+        result = engine.validate_advanced_playbook(data)
+        return {"success": True, "validation": result}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+@app.post("/api/playbooks/advanced/execute")
+async def execute_advanced_playbook(request: Request):
+    """Esegue playbook avanzato con supporto branching/loop/variabili"""
+    from modules.playbook_engine_advanced import get_advanced_engine
+    try:
+        data = await request.json()
+        playbook_id = data.get("playbook_id")
+        context = data.get("context", {})
+        simulate = data.get("simulate", False)
+        
+        engine = get_advanced_engine()
+        
+        # Se playbook_id fornito, carica dal registry
+        if playbook_id:
+            if playbook_id not in engine.playbooks:
+                return {"success": False, "error": f"Playbook '{playbook_id}' non trovato"}
+            playbook = engine.playbooks[playbook_id]
+        else:
+            # Usa playbook inline (per testing)
+            playbook = data.get("playbook", {})
+        
+        result = engine.execute_advanced(playbook, initial_context=context, simulate=simulate)
+        return {"success": True, "execution": result}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+@app.get("/api/playbooks/advanced/history")
+async def get_advanced_history(limit: int = 50):
+    """Storico esecuzioni avanzate"""
+    from modules.playbook_engine_advanced import get_advanced_engine
+    try:
+        engine = get_advanced_engine()
+        history = engine.get_execution_history(limit=limit)
+        return {"success": True, "history": history}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+@app.get("/api/playbooks/advanced/approvals")
+async def get_pending_approvals():
+    """Approvazioni pendenti"""
+    from modules.playbook_engine_advanced import get_advanced_engine
+    try:
+        engine = get_advanced_engine()
+        pending = engine.get_pending_approvals()
+        return {"success": True, "approvals": pending, "count": len(pending)}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+@app.post("/api/playbooks/advanced/approve/{approval_id}")
+async def approve_playbook_step(approval_id: str, request: Request):
+    """Approva o rigetta step in attesa"""
+    from modules.playbook_engine_advanced import get_advanced_engine
+    try:
+        data = await request.json()
+        approver = data.get("approver", "unknown")
+        approved = data.get("approved", False)
+        reason = data.get("reason", "")
+        
+        engine = get_advanced_engine()
+        result = engine.approve(approval_id, approver, approved, reason)
+        return {"success": True, "result": result}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+@app.post("/api/playbooks/advanced/rt-command")
+async def execute_rt_from_playbook(request: Request):
+    """Esegue comando RT direttamente (integrazione /rt)"""
+    from modules.rt_commands import handle_rt_commands
+    try:
+        data = await request.json()
+        subcommand = data.get("subcommand", "list")
+        args = data.get("args", [])
+        
+        parts = ["/rt", subcommand] + (args if isinstance(args, list) else [args])
+        result = handle_rt_commands("/rt", parts)
+        return {"success": True, "result": result}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
 @app.get("/api/persona/risk_table")
 async def get_persona_risk_table():
     """
