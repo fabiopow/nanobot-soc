@@ -76,19 +76,35 @@ class PlaybookEngine:
     def validate_playbook(self, playbook: Dict) -> bool:
         """
         Valida la struttura base del playbook
+        Supporta sia 'actions' (legacy) che 'steps' (FASE 35)
         """
-        required_fields = ['id', 'name', 'trigger', 'actions']
+        # Campi obbligatori di base
+        required_fields = ['id', 'name', 'trigger']
         for field in required_fields:
             if field not in playbook:
                 logger.error(f"Campo mancante: {field}")
                 return False
+
+        # FASE 35: accetta sia 'actions' che 'steps'
+        has_actions = 'actions' in playbook
+        has_steps = 'steps' in playbook
         
-        if not isinstance(playbook['actions'], list):
+        if not has_actions and not has_steps:
+            logger.error("Playbook deve avere 'actions' o 'steps'")
+            return False
+
+        # Valida actions se presente
+        if has_actions and not isinstance(playbook['actions'], list):
             logger.error("'actions' deve essere una lista")
             return False
-        
+
+        # Valida steps se presente
+        if has_steps and not isinstance(playbook['steps'], list):
+            logger.error("'steps' deve essere una lista")
+            return False
+
         return True
-    
+
     def evaluate_trigger(self, playbook: Dict, event: Dict) -> bool:
         """
         Valuta se l'evento soddisfa le condizioni del trigger

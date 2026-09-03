@@ -1,0 +1,60 @@
+# FASE 35.1 - Playbook Avanzato
+id: advanced_escalation
+name: "📱 Auto-Escalation Multi-Livello"
+description: "Escalation automatica basata su severity e tempo"
+enabled: true
+phase35: true
+
+trigger:
+  type: alert
+  pattern: "severity:HIGH|CRITICAL"
+
+steps:
+  - type: set_variable
+    name: alert_id
+    value: "{{ event.alert_id }}"
+
+  - type: set_variable
+    name: severity
+    value: "{{ event.severity }}"
+
+  - type: set_variable
+    name: escalation_level
+    value: "1"
+
+  - type: condition
+    if:
+      operator: eq
+      left: "{{ severity }}"
+      right: "CRITICAL"
+    then:
+      - type: set_variable
+        name: escalation_level
+        value: "3"
+      - type: telegram_alert
+        config:
+          message: |
+            🚨 ESCALATION LIVELLO 3 (CRITICAL)
+            Alert ID: {{ alert_id }}
+            
+            Notifica inviata a:
+            - SOC Manager
+            - CISO
+            - Response Team Lead
+    else:
+      - type: set_variable
+        name: escalation_level
+        value: "2"
+      - type: telegram_alert
+        config:
+          message: |
+            ⚠️ ESCALATION LIVELLO 2 (HIGH)
+            Alert ID: {{ alert_id }}
+            
+            Notifica inviata a:
+            - SOC Analyst Senior
+            - Response Team
+
+  - type: set_variable
+    name: escalation_completed
+    value: "true"

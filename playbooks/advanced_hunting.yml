@@ -1,0 +1,48 @@
+# FASE 35.1 - Playbook Avanzato
+id: advanced_hunting
+name: "🔍 Auto-Hunting YARA/Sigma"
+description: "Esegue hunting automatico con regole YARA e Sigma"
+enabled: true
+phase35: true
+
+trigger:
+  type: schedule
+  cron: "0 */6 * * *"
+
+steps:
+  - type: set_variable
+    name: hunt_scope
+    value: "network_wide"
+
+  - type: set_variable
+    name: rules_count
+    value: "0"
+
+  - type: loop
+    loop_type: for
+    variable: rule
+    in: "{{ yara_rules }}"
+    max_iterations: 50
+    do:
+      - type: action
+        action: run_yara_rule
+        params:
+          rule: "{{ rule }}"
+          scope: "{{ hunt_scope }}"
+      - type: set_variable
+        name: rules_count
+        value: "{{ rules_count + 1 }}"
+
+  - type: condition
+    if:
+      operator: gt
+      left: "{{ rules_count }}"
+      right: "0"
+    then:
+      - type: telegram_alert
+        config:
+          message: "🔍 Hunting completato: {{ rules_count }} regole YARA eseguite"
+    else:
+      - type: telegram_alert
+        config:
+          message: "ℹ️ Nessuna regola YARA da eseguire"

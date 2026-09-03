@@ -861,7 +861,8 @@ async function testPlaybook() {
 
 async function showLoadModal() {
     const res = await fetch('/api/playbooks');
-    const playbooks = await res.json();
+    const data = await res.json();
+    const playbooks = Array.isArray(data) ? data : (data.playbooks || []);
     const list = document.getElementById('load-list');
     list.innerHTML = (Array.isArray(playbooks) ? playbooks : []).map(p => `
         <div style="background: #161b22; padding: 12px; border-radius: 6px; margin-bottom: 8px; 

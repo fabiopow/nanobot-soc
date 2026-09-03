@@ -1,0 +1,38 @@
+# FASE 35.1 - Playbook Avanzato
+id: advanced_remediation
+name: "🛠️ Auto-Remediation con Script"
+description: "Esegue script di remediation automatica"
+enabled: true
+phase35: true
+
+trigger:
+  type: alert
+  pattern: "remediation_required:true"
+
+steps:
+  - type: set_variable
+    name: target_host
+    value: "{{ event.host_ip }}"
+
+  - type: set_variable
+    name: remediation_script
+    value: "{{ event.script_name }}"
+
+  - type: condition
+    if:
+      operator: exists
+      left: "{{ remediation_script }}"
+    then:
+      - type: action
+        action: execute_script
+        params:
+          script: "{{ remediation_script }}"
+          target: "{{ target_host }}"
+          timeout: 300
+      - type: telegram_alert
+        config:
+          message: "🛠️ Script {{ remediation_script }} eseguito su {{ target_host }}"
+    else:
+      - type: telegram_alert
+        config:
+          message: "⚠️ Nessuno script di remediation specificato per {{ target_host }}"
