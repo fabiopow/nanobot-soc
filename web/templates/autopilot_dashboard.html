@@ -413,7 +413,49 @@
         </div>
     </div>
     
-    <!-- Tabella Decisioni -->
+    
+    <!-- Export Audit Trail -->
+    <div style="margin-top: 25px; padding: 20px; background: #0d1117; border-radius: 8px; border: 1px solid #30363d;">
+        <h4 style="color: #10b981; margin: 0 0 15px 0; display: flex; align-items: center; gap: 10px;">
+            📤 Export Audit Trail
+            <span style="font-size: 0.6em; background: #10b981; color: #000; padding: 3px 8px; border-radius: 4px; font-weight: bold;">FASE 36.6</span>
+        </h4>
+        
+        <p style="color: #8b949e; font-size: 0.9em; margin-bottom: 15px;">
+            Esporta tutte le decisioni AI con feedback per audit e compliance
+        </p>
+        
+        <div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 15px;">
+            <select id="export-date" style="padding: 8px 12px; background: #161b22; border: 1px solid #30363d; border-radius: 6px; color: #cbd5e1;">
+                <option value="all">📅 Tutte le date</option>
+                <option value="24h">Ultime 24h</option>
+                <option value="7d">Ultimi 7 giorni</option>
+                <option value="30d">Ultimi 30 giorni</option>
+            </select>
+            
+            <select id="export-feedback" style="padding: 8px 12px; background: #161b22; border: 1px solid #30363d; border-radius: 6px; color: #cbd5e1;">
+                <option value="">Tutti gli status</option>
+                <option value="pending">⏳ Pending</option>
+                <option value="confirmed">✅ Confirmed</option>
+                <option value="rejected">❌ Rejected</option>
+                <option value="modified">🔧 Modified</option>
+            </select>
+            
+            <input type="text" id="export-search" placeholder="🔍 Cerca target..." 
+                   style="flex: 1; min-width: 200px; padding: 8px 12px; background: #161b22; border: 1px solid #30363d; border-radius: 6px; color: #cbd5e1;">
+        </div>
+        
+        <div style="display: flex; gap: 10px;">
+            <button onclick="exportCSV()" style="padding: 10px 20px; background: #10b981; color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; flex: 1;">
+                📊 Export CSV (Excel/Splunk)
+            </button>
+            <button onclick="exportJSON()" style="padding: 10px 20px; background: #58a6ff; color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; flex: 1;">
+                📋 Export JSON (SIEM/ELK)
+            </button>
+        </div>
+    </div>
+
+<!-- Tabella Decisioni -->
     <div style="background: #0d1117; border-radius: 8px; overflow: hidden;">
         <div style="padding: 15px; border-bottom: 1px solid #30363d;">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
@@ -507,6 +549,96 @@
 </div>
 
 <script>
+
+
+// ═══════════════════════════════════════════════════════════════
+// FASE 36.6: AUDIT TRAIL EXPORT FUNCTIONS (GLOBAL SCOPE)
+// ═══════════════════════════════════════════════════════════════
+
+function buildExportURL(baseURL) {
+    const dateRange = document.getElementById('export-date').value;
+    const feedbackFilter = document.getElementById('export-feedback').value;
+    const search = document.getElementById('export-search').value;
+    
+    let url = baseURL + '?';
+    if (dateRange && dateRange !== 'all') url += 'date_range=' + dateRange + '&';
+    if (feedbackFilter) url += 'feedback_filter=' + feedbackFilter + '&';
+    if (search) url += 'search=' + encodeURIComponent(search) + '&';
+    
+    return url.slice(0, -1); // Rimuovi & finale
+}
+
+function exportCSV() {
+    const url = buildExportURL('/api/ai/export/decisions/csv');
+    console.log('📊 [EXPORT] CSV:', url);
+    
+    fetch(url)
+        .then(response => {
+            if (!response.ok) throw new Error('Export failed');
+            return response.blob();
+        })
+        .then(blob => {
+            const downloadUrl = window.URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = downloadUrl;
+            a.download = 'ai_decisions_' + new Date().toISOString().slice(0,19).replace(/:/g,'-') + '.csv';
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            window.URL.revokeObjectURL(downloadUrl);
+            
+            if (typeof showToast === 'function') {
+                showToast('✅ CSV export completato', 'success');
+            } else {
+                alert('✅ CSV export completato');
+            }
+        })
+        .catch(e => {
+            console.error('❌ [EXPORT] CSV error:', e);
+            if (typeof showToast === 'function') {
+                showToast('❌ Export fallito: ' + e.message, 'error');
+            } else {
+                alert('❌ Export fallito: ' + e.message);
+            }
+        });
+}
+
+function exportJSON() {
+    const url = buildExportURL('/api/ai/export/decisions/json');
+    console.log('📋 [EXPORT] JSON:', url);
+    
+    fetch(url)
+        .then(response => {
+            if (!response.ok) throw new Error('Export failed');
+            return response.blob();
+        })
+        .then(blob => {
+            const downloadUrl = window.URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = downloadUrl;
+            a.download = 'ai_decisions_' + new Date().toISOString().slice(0,19).replace(/:/g,'-') + '.json';
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            window.URL.revokeObjectURL(downloadUrl);
+            
+            if (typeof showToast === 'function') {
+                showToast('✅ JSON export completato', 'success');
+            } else {
+                alert('✅ JSON export completato');
+            }
+        })
+        .catch(e => {
+            console.error('❌ [EXPORT] JSON error:', e);
+            if (typeof showToast === 'function') {
+                showToast('❌ Export fallito: ' + e.message, 'error');
+            } else {
+                alert('❌ Export fallito: ' + e.message);
+            }
+        });
+}
+
+
 // ═══════════════════════════════════════════════════════════
 // FASE 36: AI FEEDBACK LOOP FUNCTIONS
 // ═══════════════════════════════════════════════════════════

@@ -8290,6 +8290,293 @@ async def api_ai_timeline(days: int = 7):
         return JSONResponse({"success": False, "error": str(e)}, status_code=500)
 
 
+
+
+# ═══════════════════════════════════════════════════════════════
+# FASE 36.6: AUDIT TRAIL EXPORT API
+# ═══════════════════════════════════════════════════════════════
+
+@app.get("/api/ai/export/decisions/csv")
+async def api_export_decisions_csv(
+    date_range: str = "all",
+    feedback_filter: str = None,
+    search: str = None
+):
+    """
+    Export decisioni + feedback in formato CSV.
+    
+    Query params:
+        date_range: '24h' | '7d' | '30d' | 'all' (default 'all')
+        feedback_filter: 'confirmed' | 'rejected' | 'modified' | 'pending' (opzionale)
+        search: cerca per target IP/domain (opzionale)
+    
+    Returns:
+        CSV file download
+    """
+    try:
+        import sqlite3
+        import csv
+        from fastapi.responses import StreamingResponse
+        from io import StringIO
+        from datetime import datetime
+        
+        db_path = os.path.join('/opt/nanobot/data', 'autopilot.db')
+        
+        with sqlite3.connect(db_path) as conn:
+            conn.row_factory = sqlite3.Row
+            cursor = conn.cursor()
+            
+            # Query con LEFT JOIN feedback
+            query = """
+                SELECT 
+                    d.timestamp,
+                    d.decision_id,
+                    d.target,
+                    d.target_type,
+                    d.action_type,
+                    d.risk_score,
+                    d.risk_level,
+                    d.confidence,
+                    d.reason,
+                    d.executed,
+                    f.feedback_type,
+                    f.feedback_reason,
+                    f.correct_action,
+                    f.analyst_id,
+                    f.timestamp as feedback_timestamp
+                FROM autopilot_decisions d
+                LEFT JOIN autopilot_feedback f ON d.decision_id = f.decision_id
+                WHERE 1=1
+            """
+            
+            params = []
+            
+            # Filtro feedback_type
+            if feedback_filter:
+                if feedback_filter == "pending":
+                    query += " AND f.feedback_type IS NULL"
+                else:
+                    query += " AND f.feedback_type = ?"
+                    params.append(feedback_filter)
+            
+            # Filtro date_range
+            if date_range and date_range != "all":
+                if date_range == "24h":
+                    query += " AND d.timestamp > datetime('now', '-24 hours')"
+                elif date_range == "7d":
+                    query += " AND d.timestamp > datetime('now', '-7 days')"
+                elif date_range == "30d":
+                    query += " AND d.timestamp > datetime('now', '-30 days')"
+            
+            # Filtro search (target)
+            if search and search.strip():
+                query += " AND (d.target LIKE ? OR d.reason LIKE ?)"
+                search_param = f"%{search.strip()}%"
+                params.extend([search_param, search_param])
+            
+            query += " ORDER BY d.timestamp DESC"
+            
+            cursor.execute(query, params)
+            rows = cursor.fetchall()
+            
+            # Genera CSV
+            output = StringIO()
+            writer = csv.writer(output)
+            
+            # Header
+            writer.writerow([
+                'Timestamp', 'Decision ID', 'Target', 'Target Type', 'Action',
+                'Risk Score', 'Risk Level', 'Confidence', 'Reason', 'Executed',
+                'Feedback Type', 'Feedback Reason', 'Correct Action', 'Analyst', 'Feedback Timestamp'
+            ])
+            
+            # Dati
+            for row in rows:
+                writer.writerow([
+                    row['timestamp'],
+                    row['decision_id'],
+                    row['target'],
+                    row['target_type'],
+                    row['action_type'],
+                    round(row['risk_score'], 2) if row['risk_score'] else '',
+                    row['risk_level'] or '',
+                    round(row['confidence'], 3) if row['confidence'] else '',
+                    row['reason'] or '',
+                    'Yes' if row['executed'] else 'No',
+                    row['feedback_type'] or 'pending',
+                    row['feedback_reason'] or '',
+                    row['correct_action'] or '',
+                    row['analyst_id'] or '',
+                    row['feedback_timestamp'] or ''
+                ])
+            
+            # Preparo response
+            csv_content = output.getvalue()
+            output.close()
+            
+            # Filename con timestamp
+            timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
+            filename = f"ai_decisions_{timestamp}.csv"
+            
+            logger.info(f"[AUDIT_EXPORT] CSV export: {len(rows)} decisioni")
+            
+            return StreamingResponse(
+                iter([csv_content]),
+                media_type="text/csv",
+                headers={"Content-Disposition": f"attachment; filename={filename}"}
+            )
+            
+    except Exception as e:
+        logger.error(f"[AUDIT_EXPORT_CSV] Error: {e}", exc_info=True)
+        return JSONResponse({"success": False, "error": str(e)}, status_code=500)
+
+
+@app.get("/api/ai/export/decisions/json")
+async def api_export_decisions_json(
+    date_range: str = "all",
+    feedback_filter: str = None,
+    search: str = None
+):
+    """
+    Export decisioni + feedback in formato JSON (machine-readable per SIEM).
+    
+    Query params:
+        date_range: '24h' | '7d' | '30d' | 'all' (default 'all')
+        feedback_filter: 'confirmed' | 'rejected' | 'modified' | 'pending' (opzionale)
+        search: cerca per target IP/domain (opzionale)
+    
+    Returns:
+        JSON file download
+    """
+    try:
+        import sqlite3
+        import json
+        from fastapi.responses import StreamingResponse
+        from datetime import datetime
+        
+        db_path = os.path.join('/opt/nanobot/data', 'autopilot.db')
+        
+        with sqlite3.connect(db_path) as conn:
+            conn.row_factory = sqlite3.Row
+            cursor = conn.cursor()
+            
+            # Query con LEFT JOIN feedback
+            query = """
+                SELECT 
+                    d.timestamp,
+                    d.decision_id,
+                    d.target,
+                    d.target_type,
+                    d.action_type,
+                    d.risk_score,
+                    d.risk_level,
+                    d.confidence,
+                    d.reason,
+                    d.executed,
+                    f.feedback_type,
+                    f.feedback_reason,
+                    f.correct_action,
+                    f.analyst_id,
+                    f.timestamp as feedback_timestamp
+                FROM autopilot_decisions d
+                LEFT JOIN autopilot_feedback f ON d.decision_id = f.decision_id
+                WHERE 1=1
+            """
+            
+            params = []
+            
+            # Filtro feedback_type
+            if feedback_filter:
+                if feedback_filter == "pending":
+                    query += " AND f.feedback_type IS NULL"
+                else:
+                    query += " AND f.feedback_type = ?"
+                    params.append(feedback_filter)
+            
+            # Filtro date_range
+            if date_range and date_range != "all":
+                if date_range == "24h":
+                    query += " AND d.timestamp > datetime('now', '-24 hours')"
+                elif date_range == "7d":
+                    query += " AND d.timestamp > datetime('now', '-7 days')"
+                elif date_range == "30d":
+                    query += " AND d.timestamp > datetime('now', '-30 days')"
+            
+            # Filtro search (target)
+            if search and search.strip():
+                query += " AND (d.target LIKE ? OR d.reason LIKE ?)"
+                search_param = f"%{search.strip()}%"
+                params.extend([search_param, search_param])
+            
+            query += " ORDER BY d.timestamp DESC"
+            
+            cursor.execute(query, params)
+            rows = cursor.fetchall()
+            
+            # Costruisci JSON
+            decisions = []
+            for row in rows:
+                decisions.append({
+                    "timestamp": row['timestamp'],
+                    "decision_id": row['decision_id'],
+                    "target": row['target'],
+                    "target_type": row['target_type'],
+                    "action": {
+                        "type": row['action_type'],
+                        "executed": bool(row['executed'])
+                    },
+                    "risk": {
+                        "score": round(row['risk_score'], 2) if row['risk_score'] else None,
+                        "level": row['risk_level'] or 'unknown'
+                    },
+                    "confidence": round(row['confidence'], 3) if row['confidence'] else None,
+                    "reason": row['reason'] or '',
+                    "feedback": {
+                        "type": row['feedback_type'] or 'pending',
+                        "reason": row['feedback_reason'] or '',
+                        "correct_action": row['correct_action'] or '',
+                        "analyst_id": row['analyst_id'] or '',
+                        "timestamp": row['feedback_timestamp'] or ''
+                    } if row['feedback_type'] else None
+                })
+            
+            # Metadata
+            metadata = {
+                "export_timestamp": datetime.now().isoformat(),
+                "total_decisions": len(decisions),
+                "filters": {
+                    "date_range": date_range,
+                    "feedback_filter": feedback_filter,
+                    "search": search
+                },
+                "source": "nanobot_ai_autopilot",
+                "version": "1.0"
+            }
+            
+            export_data = {
+                "metadata": metadata,
+                "decisions": decisions
+            }
+            
+            json_content = json.dumps(export_data, indent=2, ensure_ascii=False)
+            
+            # Filename con timestamp
+            timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
+            filename = f"ai_decisions_{timestamp}.json"
+            
+            logger.info(f"[AUDIT_EXPORT] JSON export: {len(decisions)} decisioni")
+            
+            return StreamingResponse(
+                iter([json_content]),
+                media_type="application/json",
+                headers={"Content-Disposition": f"attachment; filename={filename}"}
+            )
+            
+    except Exception as e:
+        logger.error(f"[AUDIT_EXPORT_JSON] Error: {e}", exc_info=True)
+        return JSONResponse({"success": False, "error": str(e)}, status_code=500)
+
+
 @app.get("/api/ai/explainability/decision/{decision_id}")
 async def api_ai_decision_detail(decision_id: str):
     """
