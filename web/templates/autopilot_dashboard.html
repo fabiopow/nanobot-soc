@@ -362,7 +362,9 @@
                 🎯 Top Fattori Decisionali
                 <span style="font-size: 0.7em; color: #8b949e;">(SHAP-like)</span>
             </h4>
-            <canvas id="topFactorsChart" height="220"></canvas>
+            <div style="position: relative; height: 220px; width: 100%;">
+                <canvas id="topFactorsChart"></canvas>
+            </div>
         </div>
     </div>
     
@@ -370,13 +372,15 @@
     <div style="background: #0d1117; padding: 20px; border-radius: 10px; border: 1px solid #30363d;">
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
             <h4 style="color: #10b981; margin: 0;">📈 Timeline Decisioni (ultimi 7 giorni)</h4>
-            <select id="timeline-days" style="padding: 6px 12px; background: #161b22; border: 1px solid #30363d; border-radius: 6px; color: #cbd5e1;">
+            <select id="timeline-days" onchange="timelineChartInstance=null;loadTimelineChart();" style="padding: 6px 12px; background: #161b22; border: 1px solid #30363d; border-radius: 6px; color: #cbd5e1;">
                 <option value="7">Ultimi 7 giorni</option>
                 <option value="14">Ultimi 14 giorni</option>
                 <option value="30">Ultimi 30 giorni</option>
             </select>
         </div>
-        <canvas id="timelineChart" height="120"></canvas>
+        <div style="position: relative; height: 180px; width: 100%;">
+            <canvas id="timelineChart"></canvas>
+        </div>
     </div>
 </section>
 
@@ -860,6 +864,182 @@ async function loadHistogramChart() {
 // Wrapper per caricare tutti i grafici explainability
 let explainabilityChartsLoaded = false;
 
+
+let factorsChart = null;
+
+async function loadTopFactorsChart() {
+    if (factorsChart) {
+        console.log('🎯 [FACTORS] Already exists, skip');
+        return;
+    }
+    console.log('🎯 [FACTORS] Loading...');
+    try {
+        const res = await fetch('/api/ai/explainability/top-factors?limit=6');
+        const data = await res.json();
+        
+        const ctx = document.getElementById('topFactorsChart');
+        if (!ctx || !data.factors || data.factors.length === 0) {
+            console.warn('🎯 [FACTORS] No data');
+            return;
+        }
+        
+        ctx.width = ctx.parentElement.offsetWidth;
+        ctx.height = 220;
+        
+        const factorNames = {
+            'cooldown_avoiding_spam': '🔇 Cooldown (anti-spam)',
+            'high_TI_confidence': '🎯 Threat Intelligence',
+            'critical_risk_level': '🚨 Risk Level CRITICAL',
+            'special_rule_applied': '⚡ Special Rule',
+            'low_confidence_monitor': '👁️ Low Confidence',
+            'target_whitelisted': '✅ Whitelisted',
+            'high_risk_score': '🔥 High Risk Score'
+        };
+        
+        const labels = data.factors.map(f => factorNames[f.name] || f.name);
+        const counts = data.factors.map(f => f.count);
+        const percentages = data.factors.map(f => f.percentage);
+        const colors = ['#a855f7', '#8b5cf6', '#7c3aed', '#6d28d9', '#5b21b6', '#4c1d95'];
+        
+        factorsChart = new Chart(ctx.getContext('2d'), {
+            type: 'bar',
+            data: {
+                labels: labels,
+                datasets: [{
+                    label: 'Occorrenze',
+                    data: counts,
+                    backgroundColor: colors.slice(0, data.factors.length),
+                    borderRadius: 4
+                }]
+            },
+            options: {
+                indexAxis: 'y',
+                responsive: false,
+                maintainAspectRatio: false,
+                animation: false,
+                plugins: {
+                    legend: { display: false },
+                    tooltip: {
+                        callbacks: {
+                            label: function(ctx) {
+                                const perc = percentages[ctx.dataIndex];
+                                return ctx.raw + ' decisioni (' + perc + '%)';
+                            }
+                        }
+                    }
+                },
+                scales: {
+                    x: {
+                        beginAtZero: true,
+                        grid: { color: '#30363d44' },
+                        ticks: { color: '#8b949e' }
+                    },
+                    y: {
+                        grid: { display: false },
+                        ticks: { color: '#cbd5e1', font: { size: 11 } }
+                    }
+                }
+            }
+        });
+        
+        console.log('✅ [FACTORS] Chart rendered');
+    } catch (e) {
+        console.error('❌ [FACTORS] Error:', e);
+    }
+}
+
+
+let timelineChartInstance = null;
+
+async function loadTimelineChart() {
+    if (timelineChartInstance) {
+        console.log('📈 [TIMELINE] Already exists, skip');
+        return;
+    }
+    console.log('📈 [TIMELINE] Loading...');
+    const days = document.getElementById('timeline-days') ? document.getElementById('timeline-days').value : 7;
+    
+    try {
+        const res = await fetch('/api/ai/explainability/timeline?days=' + days);
+        const data = await res.json();
+        
+        const ctx = document.getElementById('timelineChart');
+        if (!ctx) return;
+        
+        ctx.width = ctx.parentElement.offsetWidth;
+        ctx.height = 180;
+        
+        const labels = data.dates.map(function(d) {
+            const parts = d.split('-');
+            return parts[2] + '/' + parts[1];
+        });
+        
+        timelineChartInstance = new Chart(ctx.getContext('2d'), {
+            type: 'line',
+            data: {
+                labels: labels,
+                datasets: [
+                    {
+                        label: 'Decisioni',
+                        data: data.counts,
+                        borderColor: '#58a6ff',
+                        backgroundColor: '#58a6ff22',
+                        borderWidth: 3,
+                        fill: true,
+                        tension: 0.4,
+                        yAxisID: 'y'
+                    },
+                    {
+                        label: 'Confidence %',
+                        data: data.avg_confidence.map(function(c) { return (c * 100).toFixed(1); }),
+                        borderColor: '#f59e0b',
+                        borderWidth: 2,
+                        borderDash: [5, 5],
+                        fill: false,
+                        tension: 0.4,
+                        yAxisID: 'y1'
+                    }
+                ]
+            },
+            options: {
+                responsive: false,
+                maintainAspectRatio: false,
+                animation: false,
+                interaction: { mode: 'index', intersect: false },
+                plugins: {
+                    legend: { labels: { color: '#cbd5e1' } }
+                },
+                scales: {
+                    y: {
+                        type: 'linear',
+                        position: 'left',
+                        grid: { color: '#30363d44' },
+                        ticks: { color: '#58a6ff' },
+                        title: { display: true, text: 'Decisioni', color: '#58a6ff' }
+                    },
+                    y1: {
+                        type: 'linear',
+                        position: 'right',
+                        grid: { drawOnChartArea: false },
+                        ticks: { color: '#f59e0b' },
+                        title: { display: true, text: 'Confidence %', color: '#f59e0b' },
+                        min: 0,
+                        max: 100
+                    },
+                    x: {
+                        grid: { color: '#30363d22' },
+                        ticks: { color: '#8b949e' }
+                    }
+                }
+            }
+        });
+        
+        console.log('✅ [TIMELINE] Chart rendered');
+    } catch (e) {
+        console.error('❌ [TIMELINE] Error:', e);
+    }
+}
+
 function loadExplainabilityCharts() {
     if (explainabilityChartsLoaded || histogramChart) {
         console.log('🧠 [EXPLAIN] Charts already loaded, skip');
@@ -873,6 +1053,8 @@ function loadExplainabilityCharts() {
     }
     
     loadHistogramChart();
+    loadTopFactorsChart();
+    loadTimelineChart();
     explainabilityChartsLoaded = true;
     window.explainabilityChartsLoaded = true;
     console.log('✅ [EXPLAIN] Charts loaded successfully');
