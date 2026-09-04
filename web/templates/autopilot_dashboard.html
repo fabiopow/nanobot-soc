@@ -410,7 +410,7 @@
                     </tr>
                 </thead>
                 <tbody id="ai-decisions-table">
-                    <tr><td colspan="7" style="padding: 20px; text-align: center; color: #8b949e;">Caricamento...</td></tr>
+                    <tr><td colspan="7" style="padding: 30px; text-align: center; color: #58a6ff; font-size: 1.1em;">⏳ Caricamento decisioni...</td></tr>
                 </tbody>
             </table>
         </div>
@@ -484,12 +484,10 @@ async function loadAIDecisions() {
     tbody.innerHTML = '<tr><td colspan="7" style="padding: 30px; text-align: center; color: #58a6ff; font-size: 1.1em;">⏳ Caricamento decisioni...</td></tr>';
     
     try {
-        // Leggi filtri dalla UI
         const feedbackFilter = document.getElementById('filter-feedback').value;
         const dateRange = document.getElementById('filter-date').value;
         const search = document.getElementById('filter-search').value;
         
-        // Costruisci URL con filtri
         let url = '/api/ai/decisions?limit=50';
         if (feedbackFilter) url += '&feedback_filter=' + feedbackFilter;
         if (dateRange && dateRange !== 'all') url += '&date_range=' + dateRange;
@@ -498,7 +496,6 @@ async function loadAIDecisions() {
         const res = await fetch(url);
         const data = await res.json();
         
-        const tbody = document.getElementById('ai-decisions-table');
         if (data.decisions.length === 0) {
             tbody.innerHTML = '<tr><td colspan="7" style="padding: 20px; text-align: center; color: #8b949e;">Nessuna decisione trovata con i filtri applicati</td></tr>';
             return;
@@ -513,7 +510,6 @@ async function loadAIDecisions() {
             };
             const status = statusColors[d.feedback_status] || statusColors.pending;
             
-            // Feedback details
             let feedbackDetails = '';
             if (d.feedback_status !== 'pending') {
                 feedbackDetails = `
@@ -526,7 +522,6 @@ async function loadAIDecisions() {
                 feedbackDetails = '<span style="color: #8b949e;">—</span>';
             }
             
-            // Actions
             let actions = '';
             if (d.feedback_status === 'pending') {
                 actions = `
@@ -629,14 +624,56 @@ async function submitFeedback() {
 
 
 
-// Debounce per search (aspetta 500ms prima di cercare)
+// ═══════════════════════════════════════════════════════════
+// FASE 36: REFRESH DATA WITH VISUAL FEEDBACK
+// ═══════════════════════════════════════════════════════════
+async function refreshFeedbackData() {
+    const btn = document.getElementById('refresh-btn');
+    const originalText = btn.innerHTML;
+    
+    btn.disabled = true;
+    btn.style.background = '#6b7280';
+    btn.style.cursor = 'not-allowed';
+    btn.innerHTML = '⏳ Caricamento...';
+    
+    try {
+        await Promise.all([
+            loadAIFeedbackStats(),
+            loadAIDecisions()
+        ]);
+        
+        btn.style.background = '#10b981';
+        btn.innerHTML = '✅ Aggiornato!';
+        
+        showToast('✅ Dati aggiornati', 'success');
+        
+        setTimeout(() => {
+            btn.disabled = false;
+            btn.style.background = '#58a6ff';
+            btn.style.cursor = 'pointer';
+            btn.innerHTML = originalText;
+        }, 1500);
+        
+    } catch (e) {
+        btn.style.background = '#ef4444';
+        btn.innerHTML = '❌ Errore';
+        showToast('❌ Errore aggiornamento: ' + e.message, 'error');
+        
+        setTimeout(() => {
+            btn.disabled = false;
+            btn.style.background = '#58a6ff';
+            btn.style.cursor = 'pointer';
+            btn.innerHTML = originalText;
+        }, 2000);
+    }
+}
+
 let searchTimeout;
 function debounceSearch() {
     clearTimeout(searchTimeout);
     searchTimeout = setTimeout(() => loadAIDecisions(), 500);
 }
 
-// Reset filtri
 function clearFilters() {
     document.getElementById('filter-feedback').value = '';
     document.getElementById('filter-date').value = 'all';
@@ -644,7 +681,6 @@ function clearFilters() {
     loadAIDecisions();
 }
 
-// Elimina feedback
 async function deleteFeedback(decisionId) {
     if (!confirm("Sei sicuro di voler eliminare questo feedback?\nLa decisione tornerà a status 'pending'.")) {
         return;
@@ -667,58 +703,6 @@ async function deleteFeedback(decisionId) {
         
     } catch (e) {
         showToast('❌ Errore di rete: ' + e.message, 'error');
-    }
-}
-
-
-
-// ═══════════════════════════════════════════════════════════
-// FASE 36: REFRESH DATA WITH VISUAL FEEDBACK
-// ═══════════════════════════════════════════════════════════
-async function refreshFeedbackData() {
-    const btn = document.getElementById('refresh-btn');
-    const originalText = btn.innerHTML;
-    
-    // Disabilita pulsante e mostra stato caricamento
-    btn.disabled = true;
-    btn.style.background = '#6b7280';
-    btn.style.cursor = 'not-allowed';
-    btn.innerHTML = '⏳ Caricamento...';
-    
-    try {
-        // Carica entrambe le funzioni in parallelo
-        await Promise.all([
-            loadAIFeedbackStats(),
-            loadAIDecisions()
-        ]);
-        
-        // Feedback successo
-        btn.style.background = '#10b981';
-        btn.innerHTML = '✅ Aggiornato!';
-        
-        // Mostra toast
-        showToast('✅ Dati aggiornati', 'success');
-        
-        // Ripristina pulsante dopo 1.5s
-        setTimeout(() => {
-            btn.disabled = false;
-            btn.style.background = '#58a6ff';
-            btn.style.cursor = 'pointer';
-            btn.innerHTML = originalText;
-        }, 1500);
-        
-    } catch (e) {
-        // Feedback errore
-        btn.style.background = '#ef4444';
-        btn.innerHTML = '❌ Errore';
-        showToast('❌ Errore aggiornamento: ' + e.message, 'error');
-        
-        setTimeout(() => {
-            btn.disabled = false;
-            btn.style.background = '#58a6ff';
-            btn.style.cursor = 'pointer';
-            btn.innerHTML = originalText;
-        }, 2000);
     }
 }
 
