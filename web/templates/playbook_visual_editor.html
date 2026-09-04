@@ -514,11 +514,40 @@ function renderConfigPanel(nodeId) {
 // ═══════════════════════════════════════════════════════════════
 function renderConditionForm(node) {
     const config = node.config || {};
-    const operators = ['eq', 'ne', 'gt', 'lt', 'gte', 'lte', 'contains', 'not_contains', 'in', 'not_in', 'regex', 'startswith', 'endswith', 'exists'];
+    const operators = [
+        // ═══ CONFRONTO ═══
+        {value: 'eq',       label: '==  Uguale a',              group: 'Confronto'},
+        {value: 'ne',       label: '!=  Diverso da',            group: 'Confronto'},
+        {value: 'gt',       label: '>   Maggiore di',           group: 'Confronto'},
+        {value: 'lt',       label: '<   Minore di',             group: 'Confronto'},
+        {value: 'gte',      label: '>=  Maggiore o uguale',     group: 'Confronto'},
+        {value: 'lte',      label: '<=  Minore o uguale',       group: 'Confronto'},
+        // ═══ STRINGHE ═══
+        {value: 'contains',      label: '🔍 Contiene (substring)', group: 'Stringhe'},
+        {value: 'not_contains',  label: '🚫 Non contiene',         group: 'Stringhe'},
+        {value: 'startswith',    label: '▶️  Inizia con (prefix)',  group: 'Stringhe'},
+        {value: 'endswith',      label: '◀️  Finisce con (suffix)', group: 'Stringhe'},
+        {value: 'regex',         label: '🎯 Regex match',          group: 'Stringhe'},
+        // ═══ LISTE ═══
+        {value: 'in',       label: '📋 Appartiene a lista',      group: 'Liste'},
+        {value: 'not_in',   label: '🚷 Non in lista',            group: 'Liste'},
+        // ═══ ESISTENZA ═══
+        {value: 'exists',      label: '✅ Campo esiste',         group: 'Esistenza'},
+        {value: 'not_exists',  label: '❌ Campo non esiste',     group: 'Esistenza'},
+        // ═══ LOGICI ═══
+        {value: 'and',   label: '∧  AND logico',    group: 'Logici'},
+        {value: 'or',    label: '∨  OR logico',     group: 'Logici'},
+        {value: 'not',   label: '¬  NOT logico',    group: 'Logici'},
+    ];
     
-    const operatorOptions = operators.map(op => 
-        `<option value="${op}" ${config.operator === op ? 'selected' : ''}>${op}</option>`
-    ).join('');
+    const groups = [...new Set(operators.map(o => o.group))];
+    const operatorOptions = groups.map(group => {
+        const opts = operators
+            .filter(o => o.group === group)
+            .map(o => `<option value="${o.value}" ${config.operator === o.value ? 'selected' : ''}>${o.label}</option>`)
+            .join('');
+        return `<optgroup label="── ${group} ──">${opts}</optgroup>`;
+    }).join('');
 
     return `
         <div style="margin-top: 15px;">
