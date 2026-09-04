@@ -362,11 +362,39 @@
     
     <!-- Tabella Decisioni -->
     <div style="background: #0d1117; border-radius: 8px; overflow: hidden;">
-        <div style="padding: 15px; border-bottom: 1px solid #30363d; display: flex; justify-content: space-between; align-items: center;">
-            <h3 style="color: #cbd5e1; margin: 0;">Decisioni Recenti (per Feedback)</h3>
-            <button onclick="loadAIFeedbackStats(); loadAIDecisions();" style="background: #30363d; color: #cbd5e1; border: none; padding: 8px 15px; border-radius: 6px; cursor: pointer; font-size: 0.9em;">
-                🔄 Aggiorna
-            </button>
+        <div style="padding: 15px; border-bottom: 1px solid #30363d;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
+                <h3 style="color: #cbd5e1; margin: 0;">Decisioni Recenti (per Feedback)</h3>
+                <button onclick="loadAIFeedbackStats(); loadAIDecisions();" style="background: #30363d; color: #cbd5e1; border: none; padding: 8px 15px; border-radius: 6px; cursor: pointer; font-size: 0.9em;">
+                    🔄 Aggiorna
+                </button>
+            </div>
+            
+            <!-- Filtri toolbar -->
+            <div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center;">
+                <select id="filter-feedback" onchange="loadAIDecisions()" style="padding: 8px 12px; background: #0d1117; border: 1px solid #30363d; border-radius: 6px; color: #cbd5e1; font-size: 0.9em;">
+                    <option value="">Tutti gli status</option>
+                    <option value="pending">⏳ Pending</option>
+                    <option value="confirmed">✅ Confirmed</option>
+                    <option value="rejected">❌ Rejected</option>
+                    <option value="modified">🔧 Modified</option>
+                </select>
+                
+                <select id="filter-date" onchange="loadAIDecisions()" style="padding: 8px 12px; background: #0d1117; border: 1px solid #30363d; border-radius: 6px; color: #cbd5e1; font-size: 0.9em;">
+                    <option value="all">Tutte le date</option>
+                    <option value="24h">Ultime 24h</option>
+                    <option value="7d">Ultimi 7 giorni</option>
+                    <option value="30d">Ultimi 30 giorni</option>
+                </select>
+                
+                <input type="text" id="filter-search" placeholder="🔍 Cerca IP/domain..." 
+                       onkeyup="debounceSearch()"
+                       style="flex: 1; min-width: 200px; padding: 8px 12px; background: #0d1117; border: 1px solid #30363d; border-radius: 6px; color: #cbd5e1; font-size: 0.9em;">
+                
+                <button onclick="clearFilters()" style="padding: 8px 15px; background: #30363d; color: #cbd5e1; border: none; border-radius: 6px; cursor: pointer; font-size: 0.9em;">
+                    ✖️ Reset
+                </button>
+            </div>
         </div>
         <div style="overflow-x: auto;">
             <table style="width: 100%; border-collapse: collapse; color: #cbd5e1;">
@@ -377,11 +405,12 @@
                         <th style="padding: 12px; text-align: left; border-bottom: 1px solid #30363d;">Action</th>
                         <th style="padding: 12px; text-align: left; border-bottom: 1px solid #30363d;">Confidence</th>
                         <th style="padding: 12px; text-align: left; border-bottom: 1px solid #30363d;">Status</th>
-                        <th style="padding: 12px; text-align: left; border-bottom: 1px solid #30363d;">Azioni</th>
+                        <th style="padding: 12px; text-align: left; border-bottom: 1px solid #30363d;">Feedback</th>
+                        <th style="padding: 12px; text-align: center; border-bottom: 1px solid #30363d;">Azioni</th>
                     </tr>
                 </thead>
                 <tbody id="ai-decisions-table">
-                    <tr><td colspan="6" style="padding: 20px; text-align: center; color: #8b949e;">Caricamento...</td></tr>
+                    <tr><td colspan="7" style="padding: 20px; text-align: center; color: #8b949e;">Caricamento...</td></tr>
                 </tbody>
             </table>
         </div>
@@ -452,12 +481,23 @@ async function loadAIFeedbackStats() {
 
 async function loadAIDecisions() {
     try {
-        const res = await fetch('/api/ai/decisions?limit=20');
+        // Leggi filtri dalla UI
+        const feedbackFilter = document.getElementById('filter-feedback').value;
+        const dateRange = document.getElementById('filter-date').value;
+        const search = document.getElementById('filter-search').value;
+        
+        // Costruisci URL con filtri
+        let url = '/api/ai/decisions?limit=50';
+        if (feedbackFilter) url += '&feedback_filter=' + feedbackFilter;
+        if (dateRange && dateRange !== 'all') url += '&date_range=' + dateRange;
+        if (search) url += '&search=' + encodeURIComponent(search);
+        
+        const res = await fetch(url);
         const data = await res.json();
         
         const tbody = document.getElementById('ai-decisions-table');
         if (data.decisions.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="6" style="padding: 20px; text-align: center; color: #8b949e;">Nessuna decisione trovata</td></tr>';
+            tbody.innerHTML = '<tr><td colspan="7" style="padding: 20px; text-align: center; color: #8b949e;">Nessuna decisione trovata con i filtri applicati</td></tr>';
             return;
         }
         
@@ -470,11 +510,34 @@ async function loadAIDecisions() {
             };
             const status = statusColors[d.feedback_status] || statusColors.pending;
             
-            const actions = d.feedback_status === 'pending' ? `
-                <button onclick="openFeedbackModal('${d.decision_id}')" style="padding: 6px 12px; background: #58a6ff; color: white; border: none; border-radius: 4px; cursor: pointer; font-size: 0.85em;">
-                    💬 Feedback
-                </button>
-            ` : '<span style="color: #8b949e;">—</span>';
+            // Feedback details
+            let feedbackDetails = '';
+            if (d.feedback_status !== 'pending') {
+                feedbackDetails = `
+                    <div style="font-size: 0.8em; color: #8b949e;">
+                        ${d.feedback_reason ? '💬 ' + d.feedback_reason.substring(0, 50) : '—'}
+                        ${d.correct_action ? '<br>→ ' + d.correct_action : ''}
+                    </div>
+                `;
+            } else {
+                feedbackDetails = '<span style="color: #8b949e;">—</span>';
+            }
+            
+            // Actions
+            let actions = '';
+            if (d.feedback_status === 'pending') {
+                actions = `
+                    <button onclick="openFeedbackModal('${d.decision_id}')" style="padding: 6px 12px; background: #58a6ff; color: white; border: none; border-radius: 4px; cursor: pointer; font-size: 0.85em;">
+                        💬 Feedback
+                    </button>
+                `;
+            } else {
+                actions = `
+                    <button onclick="deleteFeedback('${d.decision_id}')" style="padding: 6px 12px; background: #ef4444; color: white; border: none; border-radius: 4px; cursor: pointer; font-size: 0.85em;">
+                        🗑️ Elimina
+                    </button>
+                `;
+            }
             
             return `
                 <tr style="border-bottom: 1px solid #30363d;">
@@ -487,7 +550,8 @@ async function loadAIDecisions() {
                             ${status.icon} ${d.feedback_status}
                         </span>
                     </td>
-                    <td style="padding: 12px;">${actions}</td>
+                    <td style="padding: 12px;">${feedbackDetails}</td>
+                    <td style="padding: 12px; text-align: center;">${actions}</td>
                 </tr>
             `;
         }).join('');
@@ -557,6 +621,49 @@ async function submitFeedback() {
         
     } catch (e) {
         alert('❌ Errore di rete: ' + e.message);
+    }
+}
+
+
+
+// Debounce per search (aspetta 500ms prima di cercare)
+let searchTimeout;
+function debounceSearch() {
+    clearTimeout(searchTimeout);
+    searchTimeout = setTimeout(() => loadAIDecisions(), 500);
+}
+
+// Reset filtri
+function clearFilters() {
+    document.getElementById('filter-feedback').value = '';
+    document.getElementById('filter-date').value = 'all';
+    document.getElementById('filter-search').value = '';
+    loadAIDecisions();
+}
+
+// Elimina feedback
+async function deleteFeedback(decisionId) {
+    if (!confirm("Sei sicuro di voler eliminare questo feedback?\nLa decisione tornerà a status 'pending'.")) {
+        return;
+    }
+    
+    try {
+        const res = await fetch('/api/ai/feedback/' + decisionId, {
+            method: 'DELETE'
+        });
+        
+        const data = await res.json();
+        
+        if (data.success) {
+            showToast('✅ Feedback eliminato', 'success');
+            loadAIFeedbackStats();
+            loadAIDecisions();
+        } else {
+            showToast('❌ Errore: ' + data.error, 'error');
+        }
+        
+    } catch (e) {
+        showToast('❌ Errore di rete: ' + e.message, 'error');
     }
 }
 

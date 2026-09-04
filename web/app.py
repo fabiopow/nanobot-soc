@@ -7987,16 +7987,18 @@ async def api_ai_feedback(payload: dict = Body(...)):
 
 
 @app.get("/api/ai/decisions")
-async def api_ai_decisions(limit: int = 50, feedback_filter: str = None):
+async def api_ai_decisions(limit: int = 50, feedback_filter: str = None, date_range: str = None, search: str = None):
     """
     Lista decisioni AI con feedback.
     
     Query params:
         limit: int - Numero massimo di risultati (default 50)
         feedback_filter: str - 'confirmed' | 'rejected' | 'modified' | 'pending' (opzionale)
+        date_range: str - '24h' | '7d' | '30d' | 'all' (default 'all')
+        search: str - Cerca per target IP/domain (opzionale)
     
     Returns:
-        {"decisions": [...], "total": int}
+        {"decisions": [...], "total": int, "filters": {...}}
     """
     try:
         import sqlite3
@@ -8020,6 +8022,7 @@ async def api_ai_decisions(limit: int = 50, feedback_filter: str = None):
                     d.reason,
                     d.executed,
                     d.timestamp,
+                    f.id as feedback_id,
                     f.feedback_type,
                     f.feedback_reason,
                     f.correct_action,
@@ -8027,16 +8030,33 @@ async def api_ai_decisions(limit: int = 50, feedback_filter: str = None):
                     f.timestamp as feedback_timestamp
                 FROM autopilot_decisions d
                 LEFT JOIN autopilot_feedback f ON d.decision_id = f.decision_id
+                WHERE 1=1
             """
             
             params = []
             
+            # Filtro feedback_type
             if feedback_filter:
                 if feedback_filter == "pending":
-                    query += " WHERE f.feedback_type IS NULL"
+                    query += " AND f.feedback_type IS NULL"
                 else:
-                    query += " WHERE f.feedback_type = ?"
+                    query += " AND f.feedback_type = ?"
                     params.append(feedback_filter)
+            
+            # Filtro date_range
+            if date_range and date_range != "all":
+                if date_range == "24h":
+                    query += " AND d.timestamp > datetime('now', '-24 hours')"
+                elif date_range == "7d":
+                    query += " AND d.timestamp > datetime('now', '-7 days')"
+                elif date_range == "30d":
+                    query += " AND d.timestamp > datetime('now', '-30 days')"
+            
+            # Filtro search (target)
+            if search and search.strip():
+                query += " AND (d.target LIKE ? OR d.reason LIKE ?)"
+                search_param = f"%{search.strip()}%"
+                params.extend([search_param, search_param])
             
             query += " ORDER BY d.timestamp DESC LIMIT ?"
             params.append(limit)
@@ -8050,12 +8070,57 @@ async def api_ai_decisions(limit: int = 50, feedback_filter: str = None):
             for d in decisions:
                 d["feedback_status"] = d.get("feedback_type") or "pending"
             
-            return {"decisions": decisions, "total": len(decisions)}
+            return {
+                "decisions": decisions,
+                "total": len(decisions),
+                "filters": {
+                    "feedback_filter": feedback_filter,
+                    "date_range": date_range or "all",
+                    "search": search
+                }
+            }
             
     except Exception as e:
         logger.error(f"[AI_DECISIONS] Error: {e}", exc_info=True)
         return JSONResponse({"success": False, "error": str(e)}, status_code=500)
 
+
+
+
+@app.delete("/api/ai/feedback/{decision_id}")
+async def api_ai_feedback_delete(decision_id: str):
+    """
+    Elimina feedback per una decisione (per correggere errori).
+    
+    Returns:
+        {"success": True, "deleted": int}
+    """
+    try:
+        import sqlite3
+        db_path = os.path.join('/opt/nanobot/data', 'autopilot.db')
+        
+        with sqlite3.connect(db_path) as conn:
+            cursor = conn.cursor()
+            
+            # Verifica che il feedback esista
+            cursor.execute("SELECT id FROM autopilot_feedback WHERE decision_id = ?", (decision_id,))
+            feedback = cursor.fetchone()
+            
+            if not feedback:
+                return JSONResponse({"success": False, "error": "Feedback not found"}, status_code=404)
+            
+            # Elimina feedback
+            cursor.execute("DELETE FROM autopilot_feedback WHERE decision_id = ?", (decision_id,))
+            deleted = cursor.rowcount
+            conn.commit()
+            
+        logger.info(f"[AI_FEEDBACK] Deleted feedback for decision {decision_id}")
+        
+        return {"success": True, "deleted": deleted}
+        
+    except Exception as e:
+        logger.error(f"[AI_FEEDBACK_DELETE] Error: {e}", exc_info=True)
+        return JSONResponse({"success": False, "error": str(e)}, status_code=500)
 
 @app.get("/api/ai/feedback/stats")
 async def api_ai_feedback_stats():
