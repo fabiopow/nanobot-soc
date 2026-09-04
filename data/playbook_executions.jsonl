@@ -23,3 +23,5 @@
 {"timestamp": "2026-09-04T03:10:45.689598", "playbook_id": "test_if_else_final", "playbook_name": "Test IF/ELSE Finale", "target_ip": "N/A", "simulated": false, "actions": []}
 {"timestamp": "2026-09-04T03:15:39.604894", "playbook_id": "test_final", "playbook_name": "Test Final", "target_ip": "N/A", "simulated": false, "actions": []}
 {"timestamp": "2026-09-04T03:15:39.606042", "playbook_id": "test_final", "playbook_name": "Test Final", "target_ip": "N/A", "simulated": false, "actions": []}
+{"timestamp": "2026-09-04T04:14:38.130294", "playbook_id": "test_ai_decision", "playbook_name": "Test AI Decision", "target_ip": "N/A", "simulated": false, "actions": [{"action": "ai_decision", "status": "success"}]}
+{"timestamp": "2026-09-04T04:14:38.133031", "playbook_id": "test_ai_decision", "playbook_name": "Test AI Decision", "target_ip": "N/A", "simulated": false, "actions": [{"action": "ai_decision", "status": "success"}]}

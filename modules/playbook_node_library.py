@@ -427,6 +427,22 @@ NODE_LIBRARY = {
     # ═══════════════════════════════════════════════════════════
     # FASE 35: CALL PLAYBOOK (RICORSIONE)
     # ═══════════════════════════════════════════════════════════
+    "ai_decision": {
+        "id": "ai_decision",
+        "type": "action",
+        "name": "AI Decision",
+        "icon": "🤖",
+        "description": "Decisione autonoma AI con explainability e confidence scoring",
+        "category": "Advanced",
+        "phase35": True,
+        "phase36": True,
+        "config": {
+            "target": {"type": "text", "placeholder": "{{ event.src_ip }}"},
+            "target_type": {"type": "select", "options": ["ip", "domain", "email"], "default": "ip"},
+            "confidence_threshold": {"type": "number", "default": 0.7, "min": 0.1, "max": 1.0},
+            "auto_execute_high": {"type": "boolean", "default": True, "label": "Auto-esegui se confidence > 0.85"}
+        }
+    },
     "call_playbook": {
         "id": "call_playbook",
         "type": "action",

@@ -25,6 +25,9 @@ import re
 import json
 import uuid
 import logging
+
+# FASE 36: AI Decision Engine integration
+from modules.autopilot_decision_engine import EnhancedDecisionEngine, get_decision_engine
 import threading
 import time
 from datetime import datetime, timedelta
@@ -291,6 +294,8 @@ class AdvancedPlaybookEngine(PlaybookEngine):
                 result = self._step_call_playbook(step, simulate)
             elif step_type == "rt_command":
                 result = self._step_rt_command(step, simulate)
+            elif step_type == "ai_decision":
+                result = self._step_ai_decision(step, simulate)
             elif step_type == "action":
                 result = self._step_action(step, simulate)
             else:
@@ -479,6 +484,128 @@ class AdvancedPlaybookEngine(PlaybookEngine):
             }
         except Exception as e:
             return {"status": "error", "error": f"RT command failed: {e}"}
+
+
+    # ============================================================
+    # FASE 36: AI DECISION NODE
+    # ============================================================
+    def _step_ai_decision(self, step: Dict, simulate: bool) -> Dict:
+        """
+        Esegue decisione AI autonoma usando EnhancedDecisionEngine.
+        
+        Config:
+            - target: str (IP/domain/email, supporta Jinja2)
+            - target_type: str (ip, domain, email)
+            - confidence_threshold: float (0.1-1.0)
+            - auto_execute_high: bool (auto-esegui se confidence > 0.85)
+        
+        Returns:
+            Dict con action_type, confidence, reasons, context
+        """
+        config = step.get("config", {})
+        
+        # Risolvo target con Jinja2
+        target_raw = config.get("target", "{{ event.src_ip }}")
+        target = self.render_template(target_raw) if "{{" in target_raw else target_raw
+        target_type = config.get("target_type", "ip")
+        confidence_threshold = float(config.get("confidence_threshold", 0.7))
+        auto_execute = config.get("auto_execute_high", True)
+        
+        if not target or target.strip() == "":
+            return {
+                "type": "ai_decision",
+                "status": "error",
+                "error": "Target vuoto o non risolto",
+                "output": {}
+            }
+        
+        try:
+            # Costruisco un assessment mock con dati dal contesto
+            # EnhancedDecisionEngine.make_decision() richiede un assessment object
+            class AssessmentMock:
+                pass
+            
+            assessment = AssessmentMock()
+            assessment.target = target
+            assessment.target_type = target_type
+            
+            # Calcolo score da contesto variabili
+            ctx_data = self.variable_context.get_all()
+            event = ctx_data.get("event", {})
+            
+            # Mappatura severity → score base
+            severity_scores = {"CRITICAL": 95, "HIGH": 75, "MEDIUM": 50, "LOW": 25, "INFO": 10}
+            event_severity = event.get("severity", "INFO") if isinstance(event, dict) else "INFO"
+            base_score = severity_scores.get(event_severity, 10)
+            
+            # Score individuali basati sul contesto
+            assessment.unified_risk_score = float(base_score)
+            assessment.risk_level = type("RiskLevel", (), {"value": event_severity.lower()})()
+            assessment.devsecops_score = 0.0
+            assessment.zero_trust_score = 0.0
+            assessment.correlation_score = 0.0
+            assessment.ti_score = float(ctx_data.get("ti_score", 0))
+            assessment.autoban_score = 0.0
+            assessment.xdr_score = float(ctx_data.get("behavioral_score", 0))
+            assessment.factors = ctx_data.get("threat_factors", [])
+            
+            # Uso il decision engine singleton
+            engine = get_decision_engine()
+            
+            if simulate:
+                return {
+                    "type": "ai_decision",
+                    "status": "simulated",
+                    "output": {
+                        "target": target,
+                        "action_type": "simulated",
+                        "confidence": 0.5,
+                        "reason": "Simulated AI decision",
+                        "simulated": True
+                    }
+                }
+            
+            # Esegue la decisione reale
+            decision = engine.make_decision(assessment)
+            
+            # Determina status basato su confidence
+            confidence = decision.get("confidence", 0)
+            action_type = decision.get("action_type", "monitor")
+            reason = decision.get("reason", "")
+            
+            status = "success"
+            
+            # Salva decisione nel contesto per nodi successivi
+            self.variable_context.update({
+                "ai_decision": decision,
+                "ai_action_type": action_type,
+                "ai_confidence": confidence
+            })
+            
+            return {
+                "type": "ai_decision",
+                "status": status,
+                "output": {
+                    "target": target,
+                    "target_type": target_type,
+                    "action_type": action_type,
+                    "confidence": confidence,
+                    "reason": reason,
+                    "actions": decision.get("actions", []),
+                    "context": decision.get("context", {}),
+                    "above_threshold": confidence >= confidence_threshold,
+                    "special_rule": decision.get("special_rule", False)
+                }
+            }
+            
+        except Exception as e:
+            logger.error(f"[AI_DECISION] Error: {e}", exc_info=True)
+            return {
+                "type": "ai_decision",
+                "status": "error",
+                "error": str(e),
+                "output": {}
+            }
 
     def _step_action(self, step: Dict, simulate: bool) -> Dict:
         """Esegui action legacy (riusa logica SOAR esistente)"""

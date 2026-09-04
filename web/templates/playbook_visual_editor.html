@@ -478,8 +478,10 @@ function renderConfigPanel(nodeId) {
     `;
 
     // Form specifiche per tipo nodo
-    // FASE 35: Call Playbook
-    if (node.nodeId === 'call_playbook') {
+    // FASE 36: AI Decision
+    if (node.nodeId === 'ai_decision') {
+        html += renderAIDecisionForm(node);
+    } else if (node.nodeId === 'call_playbook') {
         html += renderCallPlaybookForm(node);
     } else if (node.nodeId === 'rt_command') {
         html += renderRTCommandForm(node);
@@ -790,6 +792,51 @@ function renderCallPlaybookForm(node) {
     `;
 }
 
+
+// ═══════════════════════════════════════════════════════════════
+// FORM: AI DECISION (FASE 36 - Explainable AI)
+// ═══════════════════════════════════════════════════════════════
+function renderAIDecisionForm(node) {
+    const config = node.config || {};
+    const targetTypes = ['ip', 'domain', 'email'];
+    
+    const targetTypesHtml = targetTypes.map(t => 
+        `<option value="${t}" ${config.target_type === t ? 'selected' : ''}>${t.toUpperCase()}</option>`
+    ).join('');
+    
+    return `
+        <div style="margin-top: 15px;">
+            <label>🎯 Target (variabile Jinja2)</label>
+            <input type="text" id="cfg-ai-target" value="${config.target || ''}" 
+                   placeholder="es: {% raw %}{{ event.src_ip }}{% endraw %}" onchange="updateNodeConfig()">
+            
+            <label>📛 Tipo Target</label>
+            <select id="cfg-ai-target-type" onchange="updateNodeConfig()">
+                ${targetTypesHtml}
+            </select>
+            
+            <label>📊 Confidence Threshold (0.1 - 1.0)</label>
+            <input type="number" id="cfg-ai-threshold" value="${config.confidence_threshold || 0.7}" 
+                   min="0.1" max="1.0" step="0.05" onchange="updateNodeConfig()">
+            
+            <label>
+                <input type="checkbox" id="cfg-ai-auto-execute" ${config.auto_execute_high !== false ? 'checked' : ''} 
+                       onchange="updateNodeConfig()" style="margin-right:8px;">
+                ⚡ Auto-esegui se confidence > 0.85
+            </label>
+            
+            <div style="margin-top:15px; padding:12px; background:rgba(139,92,246,0.05); border-left:3px solid #8b5cf6; border-radius:6px;">
+                <div style="color:#cbd5e1; font-size:0.8em; line-height:1.6;">
+                    🤖 <strong>AI Decision Engine:</strong><br>
+                    • Confidence > 0.85 → <span style="color:#10b981">Auto-esecuzione</span><br>
+                    • Confidence 0.60-0.85 → <span style="color:#f59e0b">Richiede approval</span><br>
+                    • Confidence < 0.60 → <span style="color:#6b7280">Monitor only</span>
+                </div>
+            </div>
+        </div>
+    `;
+}
+
 function updateNodeConfig() {
     if (!state.selectedNode) return;
     const node = state.nodes.find(n => n.id === state.selectedNode);
@@ -821,7 +868,10 @@ function updateNodeConfig() {
         'cfg-rt-campaign': 'campaign',
         'cfg-rt-target': 'target',
         'cfg-call-playbook': 'playbook_id',
-        'cfg-call-context': 'context'
+        'cfg-call-context': 'context',
+        'cfg-ai-target': 'target',
+        'cfg-ai-target-type': 'target_type',
+        'cfg-ai-threshold': 'confidence_threshold'
     };
 
     for (const [elemId, configKey] of Object.entries(fields)) {
@@ -846,6 +896,13 @@ function updateNodeConfig() {
             
             node.config[configKey] = value;
         }
+    }
+
+
+    // FASE 36: Gestione checkbox ai_decision
+    const aiCheckbox = document.getElementById('cfg-ai-auto-execute');
+    if (aiCheckbox) {
+        node.config.auto_execute_high = aiCheckbox.checked;
     }
 
     renderCanvas();
