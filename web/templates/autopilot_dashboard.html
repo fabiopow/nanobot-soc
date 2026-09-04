@@ -331,6 +331,55 @@
     </div>
 </div>
 
+
+<!-- ═══════════════════════════════════════════════════════════ -->
+<!-- FASE 36.5: EXPLAINABILITY DASHBOARD (Placeholder)         -->
+<!-- ═══════════════════════════════════════════════════════════ -->
+<section class="explainability-section" style="margin: 30px 0; padding: 25px; background: linear-gradient(135deg, #161b22 0%, #1a1f2e 100%); border-radius: 12px; border: 1px solid #30363d;">
+    <h2 style="color: #f59e0b; margin-bottom: 20px;">
+        🧠 Explainability Dashboard
+        <span style="font-size: 0.5em; background: #f59e0b; color: #000; padding: 4px 10px; border-radius: 6px; margin-left: 10px;">FASE 36.5</span>
+    </h2>
+    
+    <!-- Row 1: Histogram + Top Factors -->
+    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 25px;">
+        
+        <!-- 📊 Histogram Confidence -->
+        <div style="background: #0d1117; padding: 20px; border-radius: 10px; border: 1px solid #30363d;">
+            <h4 style="color: #58a6ff; margin: 0 0 15px 0;">
+                📊 Distribuzione Confidence Score
+                <span id="histogram-total" style="font-size: 0.7em; color: #8b949e;"></span>
+            </h4>
+            <div style="position: relative; height: 220px; width: 100%;">
+                <canvas id="confidenceHistogramChart"></canvas>
+            </div>
+            <div id="histogram-avg" style="text-align: center; margin-top: 10px; color: #8b949e;"></div>
+        </div>
+        
+        <!-- 🎯 Top Factors -->
+        <div style="background: #0d1117; padding: 20px; border-radius: 10px; border: 1px solid #30363d;">
+            <h4 style="color: #a855f7; margin: 0 0 15px 0;">
+                🎯 Top Fattori Decisionali
+                <span style="font-size: 0.7em; color: #8b949e;">(SHAP-like)</span>
+            </h4>
+            <canvas id="topFactorsChart" height="220"></canvas>
+        </div>
+    </div>
+    
+    <!-- Row 2: Timeline -->
+    <div style="background: #0d1117; padding: 20px; border-radius: 10px; border: 1px solid #30363d;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
+            <h4 style="color: #10b981; margin: 0;">📈 Timeline Decisioni (ultimi 7 giorni)</h4>
+            <select id="timeline-days" style="padding: 6px 12px; background: #161b22; border: 1px solid #30363d; border-radius: 6px; color: #cbd5e1;">
+                <option value="7">Ultimi 7 giorni</option>
+                <option value="14">Ultimi 14 giorni</option>
+                <option value="30">Ultimi 30 giorni</option>
+            </select>
+        </div>
+        <canvas id="timelineChart" height="120"></canvas>
+    </div>
+</section>
+
 <!-- ═══════════════════════════════════════════════════════════ -->
 <!-- FASE 36: AI FEEDBACK LOOP SECTION                          -->
 <!-- ═══════════════════════════════════════════════════════════ -->
@@ -706,10 +755,135 @@ async function deleteFeedback(decisionId) {
     }
 }
 
+
+
+// ═══════════════════════════════════════════════════════════
+// FASE 36.5: EXPLAINABILITY CHARTS
+// ═══════════════════════════════════════════════════════════
+
+let histogramChart = null;
+
+// 📊 Histogram Confidence Distribution
+async function loadHistogramChart() {
+    // Previeni ricreazione: se il grafico esiste già, non fare nulla
+    if (histogramChart) {
+        console.log('📊 [HISTOGRAM] Already exists, skip');
+        return;
+    }
+    console.log('📊 [HISTOGRAM] Loading (first time)...');
+    try {
+        const res = await fetch('/api/ai/explainability/confidence-distribution');
+        const data = await res.json();
+        console.log('📊 [HISTOGRAM] Data received:', data);
+        
+        const ctx = document.getElementById('confidenceHistogramChart');
+        if (!ctx) {
+            console.warn('📊 [HISTOGRAM] Canvas not found');
+            return;
+        }
+        
+        // Colori dinamici basati su bin
+        const colors = data.bins.map((bin, i) => {
+            if (i < 6) return '#ef4444';      // 0-60% rosso
+            else if (i < 8) return '#f59e0b'; // 60-80% giallo
+            else return '#10b981';            // 80-100% verde
+        });
+        
+        // Destroy precedente istanza se esiste
+        if (histogramChart) {
+            console.log('📊 [HISTOGRAM] Already exists, skip');
+            return;
+        }
+        
+        // Imposta dimensioni esplicite sul canvas
+        ctx.width = ctx.parentElement.offsetWidth;
+        ctx.height = 220;
+        
+        console.log('📊 [HISTOGRAM] Creating new chart');
+        histogramChart = new Chart(ctx.getContext('2d'), {
+            type: 'bar',
+            data: {
+                labels: data.bins,
+                datasets: [{
+                    label: 'Decisioni',
+                    data: data.counts,
+                    backgroundColor: colors,
+                    borderColor: colors.map(c => c + 'cc'),
+                    borderWidth: 1,
+                    borderRadius: 4
+                }]
+            },
+            options: {
+                responsive: false,
+                maintainAspectRatio: false,
+                animation: false,
+                plugins: {
+                    legend: { display: false },
+                    tooltip: {
+                        callbacks: {
+                            label: function(ctx) {
+                                const total = data.total;
+                                const percentage = total > 0 ? ((ctx.raw / total) * 100).toFixed(1) : 0;
+                                return `${ctx.raw} decisioni (${percentage}%)`;
+                            }
+                        }
+                    }
+                },
+                scales: {
+                    y: {
+                        beginAtZero: true,
+                        grid: { color: '#30363d44' },
+                        ticks: { color: '#8b949e' }
+                    },
+                    x: {
+                        grid: { display: false },
+                        ticks: { color: '#8b949e', font: { size: 10 } }
+                    }
+                }
+            }
+        });
+        
+        // Aggiorna total e avg
+        document.getElementById('histogram-total').textContent = `(${data.total} decisioni)`;
+        const avgEl = document.getElementById('histogram-avg');
+        const avgPercent = (data.avg_confidence * 100).toFixed(1);
+        const avgColor = data.avg_confidence >= 0.85 ? '#10b981' : data.avg_confidence >= 0.6 ? '#f59e0b' : '#ef4444';
+        avgEl.innerHTML = `Media confidence: <strong style="color: ${avgColor}">${avgPercent}%</strong>`;
+        
+        console.log('✅ [HISTOGRAM] Chart rendered');
+        
+    } catch (e) {
+        console.error('❌ [HISTOGRAM] Error:', e);
+    }
+}
+
+// Wrapper per caricare tutti i grafici explainability
+let explainabilityChartsLoaded = false;
+
+function loadExplainabilityCharts() {
+    if (explainabilityChartsLoaded || histogramChart) {
+        console.log('🧠 [EXPLAIN] Charts already loaded, skip');
+        return;
+    }
+    
+    console.log('🧠 [EXPLAIN] Loading charts...');
+    if (typeof Chart === 'undefined') {
+        console.error('❌ [EXPLAIN] Chart.js NOT loaded');
+        return;
+    }
+    
+    loadHistogramChart();
+    explainabilityChartsLoaded = true;
+    window.explainabilityChartsLoaded = true;
+    console.log('✅ [EXPLAIN] Charts loaded successfully');
+}
+
+
 // Carica dati all'avvio
 document.addEventListener('DOMContentLoaded', function() {
     loadAIFeedbackStats();
     loadAIDecisions();
+    loadExplainabilityCharts();
 });
 </script>
 

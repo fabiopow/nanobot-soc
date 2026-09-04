@@ -8086,6 +8086,282 @@ async def api_ai_decisions(limit: int = 50, feedback_filter: str = None, date_ra
 
 
 
+
+
+# ═══════════════════════════════════════════════════════════════
+# FASE 36.5: EXPLAINABILITY DASHBOARD API
+# ═══════════════════════════════════════════════════════════════
+
+@app.get("/api/ai/explainability/confidence-distribution")
+async def api_ai_confidence_distribution():
+    """
+    Distribuzione confidence score in histogram (10 bin).
+    
+    Returns:
+        {
+            "bins": ["0-10%", "10-20%", ... "90-100%"],
+            "counts": [5, 12, 23, ...],
+            "total": 584,
+            "avg_confidence": 0.67
+        }
+    """
+    try:
+        import sqlite3
+        db_path = os.path.join('/opt/nanobot/data', 'autopilot.db')
+        
+        with sqlite3.connect(db_path) as conn:
+            cursor = conn.cursor()
+            
+            # Fetch tutte le confidence
+            cursor.execute("SELECT confidence FROM autopilot_decisions")
+            confidences = [row[0] for row in cursor.fetchall() if row[0] is not None]
+            
+            if not confidences:
+                return {
+                    "bins": [f"{i*10}-{(i+1)*10}%" for i in range(10)],
+                    "counts": [0] * 10,
+                    "total": 0,
+                    "avg_confidence": 0.0
+                }
+            
+            # Calcola bins (10 bin da 0-100%)
+            bins = [0] * 10
+            for conf in confidences:
+                bin_index = min(int(conf * 10), 9)  # 0-9
+                bins[bin_index] += 1
+            
+            # Media confidence
+            avg_conf = sum(confidences) / len(confidences)
+            
+            return {
+                "bins": [f"{i*10}-{(i+1)*10}%" for i in range(10)],
+                "counts": bins,
+                "total": len(confidences),
+                "avg_confidence": round(avg_conf, 3)
+            }
+            
+    except Exception as e:
+        logger.error(f"[AI_CONFIDENCE_DIST] Error: {e}", exc_info=True)
+        return JSONResponse({"success": False, "error": str(e)}, status_code=500)
+
+
+@app.get("/api/ai/explainability/top-factors")
+async def api_ai_top_factors(limit: int = 10):
+    """
+    Top fattori che influenzano decisioni (SHAP-like).
+    
+    Analizza reason field per estrarre fattori più comuni.
+    
+    Returns:
+        {
+            "factors": [
+                {"name": "high_TI_confidence", "count": 45, "percentage": 23.5},
+                {"name": "cooldown_avoiding_spam", "count": 38, "percentage": 19.8},
+                ...
+            ],
+            "total_decisions": 584
+        }
+    """
+    try:
+        import sqlite3
+        import re
+        from collections import Counter
+        
+        db_path = os.path.join('/opt/nanobot/data', 'autopilot.db')
+        
+        with sqlite3.connect(db_path) as conn:
+            cursor = conn.cursor()
+            
+            # Fetch tutte le reasons
+            cursor.execute("SELECT reason FROM autopilot_decisions WHERE reason IS NOT NULL")
+            reasons = [row[0] for row in cursor.fetchall()]
+            
+            if not reasons:
+                return {"factors": [], "total_decisions": 0}
+            
+            # Estrai fattori da reason (pattern matching)
+            factors = []
+            for reason in reasons:
+                # Pattern comuni
+                if "cooldown" in reason.lower():
+                    factors.append("cooldown_avoiding_spam")
+                if "TI confidence" in reason or "TI score" in reason:
+                    factors.append("high_TI_confidence")
+                if "CRITICAL risk" in reason:
+                    factors.append("critical_risk_level")
+                if "special rule" in reason.lower():
+                    factors.append("special_rule_applied")
+                if "low confidence" in reason.lower():
+                    factors.append("low_confidence_monitor")
+                if "whitelisted" in reason.lower():
+                    factors.append("target_whitelisted")
+                if "high risk" in reason.lower() or "high score" in reason.lower():
+                    factors.append("high_risk_score")
+            
+            # Conta occorrenze
+            factor_counts = Counter(factors)
+            total = len(reasons)
+            
+            # Top N fattori
+            top_factors = []
+            for factor, count in factor_counts.most_common(limit):
+                percentage = (count / total) * 100 if total > 0 else 0
+                top_factors.append({
+                    "name": factor,
+                    "count": count,
+                    "percentage": round(percentage, 1)
+                })
+            
+            return {
+                "factors": top_factors,
+                "total_decisions": total
+            }
+            
+    except Exception as e:
+        logger.error(f"[AI_TOP_FACTORS] Error: {e}", exc_info=True)
+        return JSONResponse({"success": False, "error": str(e)}, status_code=500)
+
+
+@app.get("/api/ai/explainability/timeline")
+async def api_ai_timeline(days: int = 7):
+    """
+    Timeline decisioni ultimi N giorni con confidence medio.
+    OTTIMIZZATO: usa una sola query invece di N query separate.
+    
+    Returns:
+        {
+            "dates": ["2026-08-29", "2026-08-30", ...],
+            "counts": [45, 52, 38, ...],
+            "avg_confidence": [0.65, 0.68, 0.72, ...],
+            "days": 7
+        }
+    """
+    try:
+        import sqlite3
+        from datetime import datetime, timedelta
+        
+        db_path = os.path.join('/opt/nanobot/data', 'autopilot.db')
+        
+        with sqlite3.connect(db_path) as conn:
+            cursor = conn.cursor()
+            
+            # Una sola query per tutti i giorni
+            cursor.execute("""
+                SELECT 
+                    DATE(timestamp) as date,
+                    COUNT(*) as count,
+                    AVG(confidence) as avg_conf
+                FROM autopilot_decisions
+                WHERE timestamp > datetime('now', ? || ' days')
+                GROUP BY DATE(timestamp)
+                ORDER BY date
+            """, (f"-{days}",))
+            
+            # Crea dizionario con risultati
+            results = {row[0]: (row[1], row[2] or 0.0) for row in cursor.fetchall()}
+            
+            # Genera date range completo (inclusi giorni con 0 decisioni)
+            dates = []
+            counts = []
+            avg_confidences = []
+            
+            for i in range(days):
+                date = datetime.now() - timedelta(days=i)
+                date_str = date.strftime('%Y-%m-%d')
+                dates.insert(0, date_str)
+                
+                if date_str in results:
+                    count, avg_conf = results[date_str]
+                else:
+                    count, avg_conf = 0, 0.0
+                
+                counts.insert(0, count)
+                avg_confidences.insert(0, round(avg_conf, 3))
+            
+            return {
+                "dates": dates,
+                "counts": counts,
+                "avg_confidence": avg_confidences,
+                "days": days
+            }
+            
+    except Exception as e:
+        logger.error(f"[AI_TIMELINE] Error: {e}", exc_info=True)
+        return JSONResponse({"success": False, "error": str(e)}, status_code=500)
+
+
+@app.get("/api/ai/explainability/decision/{decision_id}")
+async def api_ai_decision_detail(decision_id: str):
+    """
+    Dettaglio completo decisione con fattori explainability.
+    
+    Returns:
+        {
+            "decision": {...},
+            "factors": [...],
+            "context": {...}
+        }
+    """
+    try:
+        import sqlite3
+        import json
+        
+        db_path = os.path.join('/opt/nanobot/data', 'autopilot.db')
+        
+        with sqlite3.connect(db_path) as conn:
+            conn.row_factory = sqlite3.Row
+            cursor = conn.cursor()
+            
+            # Fetch decisione
+            cursor.execute("""
+                SELECT d.*, f.feedback_type, f.feedback_reason, f.correct_action
+                FROM autopilot_decisions d
+                LEFT JOIN autopilot_feedback f ON d.decision_id = f.decision_id
+                WHERE d.decision_id = ?
+            """, (decision_id,))
+            
+            row = cursor.fetchone()
+            
+            if not row:
+                return JSONResponse({"success": False, "error": "Decision not found"}, status_code=404)
+            
+            decision = dict(row)
+            
+            # Parsa actions JSON
+            try:
+                decision['actions'] = json.loads(decision['actions']) if decision['actions'] else []
+            except:
+                decision['actions'] = []
+            
+            # Estrai fattori da reason
+            factors = []
+            reason = decision.get('reason', '')
+            
+            if "cooldown" in reason.lower():
+                factors.append({"name": "Cooldown attivo", "description": "Decisione recente evitata per prevenire spam"})
+            if "TI confidence" in reason or "TI score" in reason:
+                factors.append({"name": "Threat Intelligence", "description": "Alta confidence da fonti TI"})
+            if "CRITICAL" in reason:
+                factors.append({"name": "Risk Level CRITICAL", "description": "Score > 90 richiede azione immediata"})
+            if "low confidence" in reason.lower():
+                factors.append({"name": "Bassa Confidence", "description": "Score < 0.7, solo monitoraggio passivo"})
+            
+            return {
+                "decision": decision,
+                "factors": factors,
+                "context": {
+                    "unified_score": decision.get('risk_score'),
+                    "risk_level": decision.get('risk_level'),
+                    "confidence": decision.get('confidence'),
+                    "executed": bool(decision.get('executed'))
+                }
+            }
+            
+    except Exception as e:
+        logger.error(f"[AI_DECISION_DETAIL] Error: {e}", exc_info=True)
+        return JSONResponse({"success": False, "error": str(e)}, status_code=500)
+
+
 @app.delete("/api/ai/feedback/{decision_id}")
 async def api_ai_feedback_delete(decision_id: str):
     """
