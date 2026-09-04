@@ -331,6 +331,242 @@
     </div>
 </div>
 
+<!-- ═══════════════════════════════════════════════════════════ -->
+<!-- FASE 36: AI FEEDBACK LOOP SECTION                          -->
+<!-- ═══════════════════════════════════════════════════════════ -->
+<section class="ai-feedback-section" style="margin-top: 30px; padding: 20px; background: #161b22; border-radius: 12px; border: 1px solid #30363d;">
+    <h2 style="color: #58a6ff; margin-bottom: 20px; display: flex; align-items: center; gap: 10px;">
+        🤖 AI Feedback Loop
+        <span style="font-size: 0.6em; background: #8b5cf6; padding: 4px 10px; border-radius: 6px;">FASE 36</span>
+    </h2>
+    
+    <!-- Stats Widgets -->
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px; margin-bottom: 25px;">
+        <div style="background: #0d1117; padding: 15px; border-radius: 8px; border-left: 4px solid #10b981;">
+            <div style="color: #8b949e; font-size: 0.8em; text-transform: uppercase;">Accuracy</div>
+            <div id="ai-accuracy" style="color: #10b981; font-size: 2em; font-weight: bold;">0%</div>
+        </div>
+        <div style="background: #0d1117; padding: 15px; border-radius: 8px; border-left: 4px solid #58a6ff;">
+            <div style="color: #8b949e; font-size: 0.8em; text-transform: uppercase;">Feedback Rate</div>
+            <div id="ai-feedback-rate" style="color: #58a6ff; font-size: 2em; font-weight: bold;">0%</div>
+        </div>
+        <div style="background: #0d1117; padding: 15px; border-radius: 8px; border-left: 4px solid #f59e0b;">
+            <div style="color: #8b949e; font-size: 0.8em; text-transform: uppercase;">Pending</div>
+            <div id="ai-pending" style="color: #f59e0b; font-size: 2em; font-weight: bold;">0</div>
+        </div>
+        <div style="background: #0d1117; padding: 15px; border-radius: 8px; border-left: 4px solid #8b949e;">
+            <div style="color: #8b949e; font-size: 0.8em; text-transform: uppercase;">Totale Decisioni</div>
+            <div id="ai-total" style="color: #cbd5e1; font-size: 2em; font-weight: bold;">0</div>
+        </div>
+    </div>
+    
+    <!-- Tabella Decisioni -->
+    <div style="background: #0d1117; border-radius: 8px; overflow: hidden;">
+        <div style="padding: 15px; border-bottom: 1px solid #30363d; display: flex; justify-content: space-between; align-items: center;">
+            <h3 style="color: #cbd5e1; margin: 0;">Decisioni Recenti (per Feedback)</h3>
+            <button onclick="loadAIFeedbackStats(); loadAIDecisions();" style="background: #30363d; color: #cbd5e1; border: none; padding: 8px 15px; border-radius: 6px; cursor: pointer; font-size: 0.9em;">
+                🔄 Aggiorna
+            </button>
+        </div>
+        <div style="overflow-x: auto;">
+            <table style="width: 100%; border-collapse: collapse; color: #cbd5e1;">
+                <thead style="background: #161b22;">
+                    <tr>
+                        <th style="padding: 12px; text-align: left; border-bottom: 1px solid #30363d;">Timestamp</th>
+                        <th style="padding: 12px; text-align: left; border-bottom: 1px solid #30363d;">Target</th>
+                        <th style="padding: 12px; text-align: left; border-bottom: 1px solid #30363d;">Action</th>
+                        <th style="padding: 12px; text-align: left; border-bottom: 1px solid #30363d;">Confidence</th>
+                        <th style="padding: 12px; text-align: left; border-bottom: 1px solid #30363d;">Status</th>
+                        <th style="padding: 12px; text-align: left; border-bottom: 1px solid #30363d;">Azioni</th>
+                    </tr>
+                </thead>
+                <tbody id="ai-decisions-table">
+                    <tr><td colspan="6" style="padding: 20px; text-align: center; color: #8b949e;">Caricamento...</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</section>
+
+<!-- Modal Feedback -->
+<div id="feedback-modal" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); z-index: 9999; align-items: center; justify-content: center;">
+    <div style="background: #161b22; padding: 30px; border-radius: 12px; max-width: 500px; width: 90%; border: 1px solid #30363d;">
+        <h3 style="color: #58a6ff; margin-top: 0;">💬 Feedback AI Decision</h3>
+        <input type="hidden" id="modal-decision-id">
+        
+        <div style="margin: 15px 0;">
+            <label style="color: #cbd5e1; display: block; margin-bottom: 5px;">Tipo Feedback</label>
+            <select id="modal-feedback-type" style="width: 100%; padding: 10px; background: #0d1117; border: 1px solid #30363d; border-radius: 6px; color: #cbd5e1;">
+                <option value="confirmed">✅ Confermato (decisione corretta)</option>
+                <option value="rejected">❌ Rifiutato (decisione sbagliata)</option>
+                <option value="modified">🔧 Modificato (azione diversa)</option>
+            </select>
+        </div>
+        
+        <div id="modal-correct-action-container" style="margin: 15px 0; display: none;">
+            <label style="color: #cbd5e1; display: block; margin-bottom: 5px;">Azione Corretta</label>
+            <input type="text" id="modal-correct-action" style="width: 100%; padding: 10px; background: #0d1117; border: 1px solid #30363d; border-radius: 6px; color: #cbd5e1;" placeholder="es: ban_ip, isolate">
+        </div>
+        
+        <div style="margin: 15px 0;">
+            <label style="color: #cbd5e1; display: block; margin-bottom: 5px;">Motivo</label>
+            <textarea id="modal-feedback-reason" rows="3" style="width: 100%; padding: 10px; background: #0d1117; border: 1px solid #30363d; border-radius: 6px; color: #cbd5e1; resize: vertical;" placeholder="Spiega perche la decisione e corretta/sbagliata..."></textarea>
+        </div>
+        
+        <div style="display: flex; gap: 10px; margin-top: 20px;">
+            <button onclick="submitFeedback()" style="flex: 1; padding: 12px; background: #10b981; color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: bold;">
+                💾 Salva Feedback
+            </button>
+            <button onclick="closeFeedbackModal()" style="flex: 1; padding: 12px; background: #30363d; color: #cbd5e1; border: none; border-radius: 6px; cursor: pointer;">
+                ❌ Annulla
+            </button>
+        </div>
+    </div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════════════
+// FASE 36: AI FEEDBACK LOOP FUNCTIONS
+// ═══════════════════════════════════════════════════════════
+
+async function loadAIFeedbackStats() {
+    try {
+        const res = await fetch('/api/ai/feedback/stats');
+        const data = await res.json();
+        
+        document.getElementById('ai-accuracy').textContent = data.accuracy + '%';
+        document.getElementById('ai-feedback-rate').textContent = data.feedback_rate + '%';
+        document.getElementById('ai-pending').textContent = data.pending;
+        document.getElementById('ai-total').textContent = data.total_decisions;
+        
+        // Colore accuracy basato su valore
+        const accEl = document.getElementById('ai-accuracy');
+        if (data.accuracy >= 80) accEl.style.color = '#10b981';
+        else if (data.accuracy >= 60) accEl.style.color = '#f59e0b';
+        else accEl.style.color = '#ef4444';
+        
+    } catch (e) {
+        console.error('Error loading AI stats:', e);
+    }
+}
+
+async function loadAIDecisions() {
+    try {
+        const res = await fetch('/api/ai/decisions?limit=20');
+        const data = await res.json();
+        
+        const tbody = document.getElementById('ai-decisions-table');
+        if (data.decisions.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="6" style="padding: 20px; text-align: center; color: #8b949e;">Nessuna decisione trovata</td></tr>';
+            return;
+        }
+        
+        tbody.innerHTML = data.decisions.map(d => {
+            const statusColors = {
+                'pending': {bg: '#30363d', color: '#8b949e', icon: '⏳'},
+                'confirmed': {bg: '#10b981', color: '#10b981', icon: '✅'},
+                'rejected': {bg: '#ef4444', color: '#ef4444', icon: '❌'},
+                'modified': {bg: '#f59e0b', color: '#f59e0b', icon: '🔧'}
+            };
+            const status = statusColors[d.feedback_status] || statusColors.pending;
+            
+            const actions = d.feedback_status === 'pending' ? `
+                <button onclick="openFeedbackModal('${d.decision_id}')" style="padding: 6px 12px; background: #58a6ff; color: white; border: none; border-radius: 4px; cursor: pointer; font-size: 0.85em;">
+                    💬 Feedback
+                </button>
+            ` : '<span style="color: #8b949e;">—</span>';
+            
+            return `
+                <tr style="border-bottom: 1px solid #30363d;">
+                    <td style="padding: 12px;">${new Date(d.timestamp).toLocaleString('it-IT')}</td>
+                    <td style="padding: 12px;"><code>${d.target}</code></td>
+                    <td style="padding: 12px;">${d.action_type}</td>
+                    <td style="padding: 12px;">${(d.confidence * 100).toFixed(0)}%</td>
+                    <td style="padding: 12px;">
+                        <span style="background: ${status.bg}20; color: ${status.color}; padding: 4px 10px; border-radius: 4px; font-size: 0.85em;">
+                            ${status.icon} ${d.feedback_status}
+                        </span>
+                    </td>
+                    <td style="padding: 12px;">${actions}</td>
+                </tr>
+            `;
+        }).join('');
+        
+    } catch (e) {
+        console.error('Error loading decisions:', e);
+    }
+}
+
+function openFeedbackModal(decisionId) {
+    document.getElementById('modal-decision-id').value = decisionId;
+    document.getElementById('modal-feedback-type').value = 'confirmed';
+    document.getElementById('modal-feedback-reason').value = '';
+    document.getElementById('modal-correct-action').value = '';
+    document.getElementById('modal-correct-action-container').style.display = 'none';
+    document.getElementById('feedback-modal').style.display = 'flex';
+}
+
+function closeFeedbackModal() {
+    document.getElementById('feedback-modal').style.display = 'none';
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+    const feedbackTypeSelect = document.getElementById('modal-feedback-type');
+    if (feedbackTypeSelect) {
+        feedbackTypeSelect.addEventListener('change', function() {
+            const container = document.getElementById('modal-correct-action-container');
+            container.style.display = this.value === 'modified' ? 'block' : 'none';
+        });
+    }
+});
+
+async function submitFeedback() {
+    const decisionId = document.getElementById('modal-decision-id').value;
+    const feedbackType = document.getElementById('modal-feedback-type').value;
+    const feedbackReason = document.getElementById('modal-feedback-reason').value;
+    const correctAction = document.getElementById('modal-correct-action').value;
+    
+    if (feedbackType === 'modified' && !correctAction) {
+        alert("Inserisci l'azione corretta");
+        return;
+    }
+    
+    try {
+        const res = await fetch('/api/ai/feedback', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({
+                decision_id: decisionId,
+                feedback_type: feedbackType,
+                feedback_reason: feedbackReason,
+                correct_action: correctAction,
+                analyst_id: 'soc_analyst'
+            })
+        });
+        
+        const data = await res.json();
+        
+        if (data.success) {
+            alert('✅ Feedback salvato con successo!');
+            closeFeedbackModal();
+            loadAIFeedbackStats();
+            loadAIDecisions();
+        } else {
+            alert('❌ Errore: ' + data.error);
+        }
+        
+    } catch (e) {
+        alert('❌ Errore di rete: ' + e.message);
+    }
+}
+
+// Carica dati all'avvio
+document.addEventListener('DOMContentLoaded', function() {
+    loadAIFeedbackStats();
+    loadAIDecisions();
+});
+</script>
+
 <style>
 .stat-card {
     background: #161b22;
