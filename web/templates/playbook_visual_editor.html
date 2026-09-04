@@ -478,7 +478,18 @@ function renderConfigPanel(nodeId) {
     `;
 
     // Form specifiche per tipo nodo
-    if (nodeType === 'condition') {
+    // FASE 35: Call Playbook
+    if (node.nodeId === 'call_playbook') {
+        html += renderCallPlaybookForm(node);
+    } else if (node.nodeId === 'rt_command') {
+        html += renderRTCommandForm(node);
+    } else if (node.nodeId === 'approval_request') {
+        html += renderApprovalForm(node);
+    } else if (node.nodeId === 'render_template') {
+        html += renderTemplateForm(node);
+    } else if (node.nodeId === 'set_variable') {
+        html += renderSetVariableForm(node);
+    } else if (nodeType === 'condition') {
         html += renderConditionForm(node);
     } else if (nodeType === 'loop') {
         html += renderLoopForm(node);
@@ -503,7 +514,7 @@ function renderConfigPanel(nodeId) {
 // ═══════════════════════════════════════════════════════════════
 function renderConditionForm(node) {
     const config = node.config || {};
-    const operators = ['eq', 'ne', 'gt', 'lt', 'gte', 'lte', 'contains', 'not_contains', 'in', 'not_in', 'regex', 'starts_with', 'ends_with', 'exists'];
+    const operators = ['eq', 'ne', 'gt', 'lt', 'gte', 'lte', 'contains', 'not_contains', 'in', 'not_in', 'regex', 'startswith', 'endswith', 'exists'];
     
     const operatorOptions = operators.map(op => 
         `<option value="${op}" ${config.operator === op ? 'selected' : ''}>${op}</option>`
@@ -601,6 +612,155 @@ function renderTriggerForm(node) {
 // ═══════════════════════════════════════════════════════════════
 // UPDATE CONFIG: Salva cambiamenti nel nodo
 // ═══════════════════════════════════════════════════════════════
+
+// ═══════════════════════════════════════════════════════════════
+// FORM: SET VARIABLE (FASE 35)
+// ═══════════════════════════════════════════════════════════════
+function renderSetVariableForm(node) {
+    const config = node.config || {};
+    
+    return `
+        <div style="margin-top: 15px;">
+            <label>📝 Nome Variabile</label>
+            <input type="text" id="cfg-var-name" value="${config.name || ''}" 
+                   placeholder="es: target_ip" onchange="updateNodeConfig()">
+            
+            <label>💰 Valore</label>
+            <input type="text" id="cfg-var-value" value="${config.value || ''}" 
+                   placeholder="es: 192.168.1.1 o {% raw %}{{ event.src_ip }}{% endraw %}" onchange="updateNodeConfig()">
+            
+            <label>🌍 Scope</label>
+            <select id="cfg-var-scope" onchange="updateNodeConfig()">
+                <option value="local" ${config.scope === 'local' ? 'selected' : ''}>Local</option>
+                <option value="global" ${config.scope === 'global' ? 'selected' : ''}>Global</option>
+            </select>
+        </div>
+    `;
+}
+
+
+// ═══════════════════════════════════════════════════════════════
+// FORM: RENDER TEMPLATE (Jinja2 - FASE 35)
+// ═══════════════════════════════════════════════════════════════
+function renderTemplateForm(node) {
+    const config = node.config || {};
+    const templateStr = config.template || '';
+    
+    return `
+        <div style="margin-top: 15px;">
+            <label>📄 Template Jinja2</label>
+            <textarea id="cfg-template" rows="6" style="font-family:'JetBrains Mono',monospace;"
+                      placeholder="🚨 Alert: {% raw %}{{ event.severity }}{% endraw %}" 
+                      onchange="updateNodeConfig()">${templateStr}</textarea>
+            
+            <label>📤 Output Variable</label>
+            <input type="text" id="cfg-template-output" value="${config.output_var || ''}" 
+                   placeholder="es: rendered_message" onchange="updateNodeConfig()">
+        </div>
+    `;
+}
+
+
+// ═══════════════════════════════════════════════════════════════
+// FORM: REQUEST APPROVAL (FASE 35)
+// ═══════════════════════════════════════════════════════════════
+function renderApprovalForm(node) {
+    const config = node.config || {};
+    const approvers = config.approvers || [];
+    const availableApprovers = ['soc_lead', 'security_manager', 'ciso', 'incident_commander'];
+    
+    const approverCheckboxes = availableApprovers.map(app => `
+        <label style="display:flex; align-items:center; gap:8px; margin:4px 0;">
+            <input type="checkbox" value="${app}" ${approvers.includes(app) ? 'checked' : ''} 
+                   onchange="updateApprovers()">
+            <span style="color:#cbd5e1; font-size:0.85em;">${app.replace(/_/g, ' ')}</span>
+        </label>
+    `).join('');
+    
+    return `
+        <div style="margin-top: 15px;">
+            <label>👥 Approvers</label>
+            <div id="cfg-approvers" style="background:#161b22; padding:10px; border-radius:6px;">
+                ${approverCheckboxes}
+            </div>
+            
+            <label>⏱️ Timeout (minuti)</label>
+            <input type="number" id="cfg-approval-timeout" value="${config.timeout || 60}" 
+                   min="1" onchange="updateNodeConfig()">
+            
+            <label>📝 Messaggio</label>
+            <textarea id="cfg-approval-message" rows="3" onchange="updateNodeConfig()">${config.message || ''}</textarea>
+        </div>
+    `;
+}
+
+function updateApprovers() {
+    if (!state.selectedNode) return;
+    const node = state.nodes.find(n => n.id === state.selectedNode);
+    if (!node) return;
+    
+    node.config = node.config || {};
+    const checkboxes = document.querySelectorAll('#cfg-approvers input[type="checkbox"]');
+    node.config.approvers = Array.from(checkboxes).filter(cb => cb.checked).map(cb => cb.value);
+    showToast('✅ Approvers aggiornati');
+}
+
+
+// ═══════════════════════════════════════════════════════════════
+// FORM: RT COMMAND (FASE 35)
+// ═══════════════════════════════════════════════════════════════
+function renderRTCommandForm(node) {
+    const config = node.config || {};
+    const rtCommands = ['list', 'start', 'status', 'stop', 'phish', 'scan', 'exploit'];
+    
+    const commandsHtml = rtCommands.map(cmd => 
+        `<option value="${cmd}" ${config.command === cmd ? 'selected' : ''}>${cmd}</option>`
+    ).join('');
+    
+    return `
+        <div style="margin-top: 15px;">
+            <label>🎯 Comando RT</label>
+            <select id="cfg-rt-command" onchange="updateNodeConfig()">
+                ${commandsHtml}
+            </select>
+            
+            <label>📛 Nome Campagna</label>
+            <input type="text" id="cfg-rt-campaign" value="${config.campaign || ''}" 
+                   placeholder="es: phishing_test" onchange="updateNodeConfig()">
+            
+            <label>🎯 Target</label>
+            <input type="text" id="cfg-rt-target" value="${config.target || ''}" 
+                   placeholder="es: 192.168.1.0/24" onchange="updateNodeConfig()">
+        </div>
+    `;
+}
+
+
+// ═══════════════════════════════════════════════════════════════
+// FORM: CALL PLAYBOOK (FASE 35)
+// ═══════════════════════════════════════════════════════════════
+function renderCallPlaybookForm(node) {
+    const config = node.config || {};
+    const availablePlaybooks = window.availablePlaybooks || [];
+    
+    const playbooksHtml = availablePlaybooks.map(pb => 
+        `<option value="${pb.id}" ${config.playbook_id === pb.id ? 'selected' : ''}>${pb.name}</option>`
+    ).join('');
+    
+    return `
+        <div style="margin-top: 15px;">
+            <label>📞 Playbook</label>
+            <select id="cfg-call-playbook" onchange="updateNodeConfig()">
+                <option value="">-- Seleziona --</option>
+                ${playbooksHtml}
+            </select>
+            
+            <label>📤 Context (JSON)</label>
+            <textarea id="cfg-call-context" rows="3" onchange="updateNodeConfig()">${JSON.stringify(config.context || {}, null, 2)}</textarea>
+        </div>
+    `;
+}
+
 function updateNodeConfig() {
     if (!state.selectedNode) return;
     const node = state.nodes.find(n => n.id === state.selectedNode);
@@ -620,7 +780,19 @@ function updateNodeConfig() {
         'cfg-action-name': 'action',
         'cfg-params': 'params',
         'cfg-trigger-type': 'type',
-        'cfg-pattern': 'pattern'
+        'cfg-pattern': 'pattern',
+        'cfg-var-name': 'name',
+        'cfg-var-value': 'value',
+        'cfg-var-scope': 'scope',
+        'cfg-template': 'template',
+        'cfg-template-output': 'output_var',
+        'cfg-approval-timeout': 'timeout',
+        'cfg-approval-message': 'message',
+        'cfg-rt-command': 'command',
+        'cfg-rt-campaign': 'campaign',
+        'cfg-rt-target': 'target',
+        'cfg-call-playbook': 'playbook_id',
+        'cfg-call-context': 'context'
     };
 
     for (const [elemId, configKey] of Object.entries(fields)) {

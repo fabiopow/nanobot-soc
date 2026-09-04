@@ -19,3 +19,7 @@
 {"timestamp": "2026-09-04T02:28:05.228355", "playbook_id": "test_if_else", "playbook_name": "\ud83e\uddea Test IF/ELSE Branching", "target_ip": "N/A", "simulated": false, "actions": [{"action": "log_event", "status": "skipped"}, {"action": "telegram_alert", "status": "skipped"}]}
 {"timestamp": "2026-09-04T02:30:56.768211", "playbook_id": "test_if_else", "playbook_name": "\ud83e\uddea Test IF/ELSE Branching", "target_ip": "N/A", "simulated": false, "actions": [{"action": "log_event", "status": "skipped"}, {"action": "telegram_alert", "status": "skipped"}]}
 {"timestamp": "2026-09-04T02:30:56.773163", "playbook_id": "test_if_else", "playbook_name": "\ud83e\uddea Test IF/ELSE Branching", "target_ip": "N/A", "simulated": false, "actions": [{"action": "log_event", "status": "skipped"}, {"action": "telegram_alert", "status": "skipped"}]}
+{"timestamp": "2026-09-04T03:10:45.687317", "playbook_id": "test_if_else_final", "playbook_name": "Test IF/ELSE Finale", "target_ip": "N/A", "simulated": false, "actions": []}
+{"timestamp": "2026-09-04T03:10:45.689598", "playbook_id": "test_if_else_final", "playbook_name": "Test IF/ELSE Finale", "target_ip": "N/A", "simulated": false, "actions": []}
+{"timestamp": "2026-09-04T03:15:39.604894", "playbook_id": "test_final", "playbook_name": "Test Final", "target_ip": "N/A", "simulated": false, "actions": []}
+{"timestamp": "2026-09-04T03:15:39.606042", "playbook_id": "test_final", "playbook_name": "Test Final", "target_ip": "N/A", "simulated": false, "actions": []}
