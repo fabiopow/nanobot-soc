@@ -6419,11 +6419,10 @@ async def api_autopilot_status():
             cursor = conn.execute("SELECT COUNT(*) FROM autopilot_playbooks")
             total_playbooks = cursor.fetchone()[0]
             
-            # Playbook scenarios breakdown (24h)
+            # Playbook scenarios breakdown (all time)
             playbook_dist = {}
             cursor = conn.execute("""
                 SELECT scenario, COUNT(*) FROM autopilot_playbooks
-                WHERE created_at > datetime('now', '-24 hours')
                 GROUP BY scenario
             """)
             for scenario, count in cursor.fetchall():
