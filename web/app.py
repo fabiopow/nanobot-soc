@@ -90,7 +90,7 @@ def api_store(cache_key: str, data: Any, ttl: int = CACHE_TTL_SECONDS) -> Any:
 import json
 import httpx
 import requests
-from fastapi import Request, FastAPI, Depends
+from fastapi import Request, FastAPI, Depends, Body
 from fastapi.templating import Jinja2Templates
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import JSONResponse, HTMLResponse, StreamingResponse
@@ -7918,4 +7918,209 @@ async def api_re_sigma_reload():
         return {"success": True, "count": len(get_rules_engine().sigma.rules)}
     except Exception as e:
         return {"success": False, "error": str(e)}
+
+
+
+# ═══════════════════════════════════════════════════════════════
+# FASE 36: AI FEEDBACK LOOP API
+# ═══════════════════════════════════════════════════════════════
+
+@app.post("/api/ai/feedback")
+async def api_ai_feedback(payload: dict = Body(...)):
+    """
+    Crea feedback per una decisione AI.
+    
+    Payload:
+        decision_id: str - ID della decisione originale
+        feedback_type: str - 'confirmed' | 'rejected' | 'modified'
+        feedback_reason: str - Motivo del feedback (opzionale)
+        correct_action: str - Azione corretta (se feedback_type='modified')
+        analyst_id: str - ID dell'analista (opzionale)
+    
+    Returns:
+        {"success": True, "feedback_id": int}
+    """
+    decision_id = payload.get("decision_id")
+    feedback_type = payload.get("feedback_type")
+    feedback_reason = payload.get("feedback_reason", "")
+    correct_action = payload.get("correct_action", "")
+    analyst_id = payload.get("analyst_id", "soc_analyst")
+    
+    if not decision_id:
+        return JSONResponse({"success": False, "error": "decision_id required"}, status_code=400)
+    
+    if feedback_type not in ["confirmed", "rejected", "modified"]:
+        return JSONResponse({"success": False, "error": "feedback_type must be confirmed/rejected/modified"}, status_code=400)
+    
+    if feedback_type == "modified" and not correct_action:
+        return JSONResponse({"success": False, "error": "correct_action required when feedback_type=modified"}, status_code=400)
+    
+    try:
+        import sqlite3
+        db_path = os.path.join('/opt/nanobot/data', 'autopilot.db')
+        
+        with sqlite3.connect(db_path) as conn:
+            cursor = conn.cursor()
+            
+            # Verifica che la decisione esista
+            cursor.execute("SELECT id FROM autopilot_decisions WHERE decision_id = ?", (decision_id,))
+            if not cursor.fetchone():
+                return JSONResponse({"success": False, "error": f"Decision {decision_id} not found"}, status_code=404)
+            
+            # Inserisci feedback
+            cursor.execute("""
+                INSERT INTO autopilot_feedback 
+                (decision_id, feedback_type, feedback_reason, correct_action, analyst_id)
+                VALUES (?, ?, ?, ?, ?)
+            """, (decision_id, feedback_type, feedback_reason, correct_action, analyst_id))
+            
+            feedback_id = cursor.lastrowid
+            conn.commit()
+            
+        logger.info(f"[AI_FEEDBACK] Decision {decision_id}: {feedback_type} by {analyst_id}")
+        
+        return {"success": True, "feedback_id": feedback_id}
+        
+    except Exception as e:
+        logger.error(f"[AI_FEEDBACK] Error: {e}", exc_info=True)
+        return JSONResponse({"success": False, "error": str(e)}, status_code=500)
+
+
+@app.get("/api/ai/decisions")
+async def api_ai_decisions(limit: int = 50, feedback_filter: str = None):
+    """
+    Lista decisioni AI con feedback.
+    
+    Query params:
+        limit: int - Numero massimo di risultati (default 50)
+        feedback_filter: str - 'confirmed' | 'rejected' | 'modified' | 'pending' (opzionale)
+    
+    Returns:
+        {"decisions": [...], "total": int}
+    """
+    try:
+        import sqlite3
+        db_path = os.path.join('/opt/nanobot/data', 'autopilot.db')
+        
+        with sqlite3.connect(db_path) as conn:
+            conn.row_factory = sqlite3.Row
+            cursor = conn.cursor()
+            
+            # Query base con LEFT JOIN feedback
+            query = """
+                SELECT 
+                    d.id,
+                    d.decision_id,
+                    d.target,
+                    d.target_type,
+                    d.action_type,
+                    d.risk_score,
+                    d.risk_level,
+                    d.confidence,
+                    d.reason,
+                    d.executed,
+                    d.timestamp,
+                    f.feedback_type,
+                    f.feedback_reason,
+                    f.correct_action,
+                    f.analyst_id as feedback_analyst,
+                    f.timestamp as feedback_timestamp
+                FROM autopilot_decisions d
+                LEFT JOIN autopilot_feedback f ON d.decision_id = f.decision_id
+            """
+            
+            params = []
+            
+            if feedback_filter:
+                if feedback_filter == "pending":
+                    query += " WHERE f.feedback_type IS NULL"
+                else:
+                    query += " WHERE f.feedback_type = ?"
+                    params.append(feedback_filter)
+            
+            query += " ORDER BY d.timestamp DESC LIMIT ?"
+            params.append(limit)
+            
+            cursor.execute(query, params)
+            rows = cursor.fetchall()
+            
+            decisions = [dict(row) for row in rows]
+            
+            # Aggiungi status feedback
+            for d in decisions:
+                d["feedback_status"] = d.get("feedback_type") or "pending"
+            
+            return {"decisions": decisions, "total": len(decisions)}
+            
+    except Exception as e:
+        logger.error(f"[AI_DECISIONS] Error: {e}", exc_info=True)
+        return JSONResponse({"success": False, "error": str(e)}, status_code=500)
+
+
+@app.get("/api/ai/feedback/stats")
+async def api_ai_feedback_stats():
+    """
+    Statistiche accuracy AI basate su feedback SOC.
+    
+    Returns:
+        {
+            "total_decisions": int,
+            "feedback_count": int,
+            "accuracy": float,
+            "confirmed": int,
+            "rejected": int,
+            "modified": int,
+            "pending": int,
+            "feedback_rate": float
+        }
+    """
+    try:
+        import sqlite3
+        db_path = os.path.join('/opt/nanobot/data', 'autopilot.db')
+        
+        with sqlite3.connect(db_path) as conn:
+            cursor = conn.cursor()
+            
+            # Totale decisioni
+            cursor.execute("SELECT COUNT(*) FROM autopilot_decisions")
+            total_decisions = cursor.fetchone()[0]
+            
+            # Totale feedback
+            cursor.execute("SELECT COUNT(*) FROM autopilot_feedback")
+            feedback_count = cursor.fetchone()[0]
+            
+            # Feedback per tipo
+            cursor.execute("""
+                SELECT feedback_type, COUNT(*) 
+                FROM autopilot_feedback 
+                GROUP BY feedback_type
+            """)
+            feedback_by_type = dict(cursor.fetchall())
+            
+            confirmed = feedback_by_type.get("confirmed", 0)
+            rejected = feedback_by_type.get("rejected", 0)
+            modified = feedback_by_type.get("modified", 0)
+            pending = total_decisions - feedback_count
+            
+            # Accuracy: confirmed / (confirmed + rejected + modified)
+            total_feedback = confirmed + rejected + modified
+            accuracy = (confirmed / total_feedback * 100) if total_feedback > 0 else 0.0
+            
+            # Feedback rate
+            feedback_rate = (feedback_count / total_decisions * 100) if total_decisions > 0 else 0.0
+            
+            return {
+                "total_decisions": total_decisions,
+                "feedback_count": feedback_count,
+                "accuracy": round(accuracy, 2),
+                "confirmed": confirmed,
+                "rejected": rejected,
+                "modified": modified,
+                "pending": pending,
+                "feedback_rate": round(feedback_rate, 2)
+            }
+            
+    except Exception as e:
+        logger.error(f"[AI_FEEDBACK_STATS] Error: {e}", exc_info=True)
+        return JSONResponse({"success": False, "error": str(e)}, status_code=500)
 
