@@ -365,8 +365,8 @@
         <div style="padding: 15px; border-bottom: 1px solid #30363d;">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
                 <h3 style="color: #cbd5e1; margin: 0;">Decisioni Recenti (per Feedback)</h3>
-                <button onclick="loadAIFeedbackStats(); loadAIDecisions();" style="background: #30363d; color: #cbd5e1; border: none; padding: 8px 15px; border-radius: 6px; cursor: pointer; font-size: 0.9em;">
-                    🔄 Aggiorna
+                <button id="refresh-btn" onclick="refreshFeedbackData()" style="background: #58a6ff; color: white; border: none; padding: 10px 20px; border-radius: 6px; cursor: pointer; font-size: 0.9em; font-weight: bold; transition: all 0.2s;">
+                    🔄 Aggiorna Dati
                 </button>
             </div>
             
@@ -480,6 +480,9 @@ async function loadAIFeedbackStats() {
 }
 
 async function loadAIDecisions() {
+    const tbody = document.getElementById('ai-decisions-table');
+    tbody.innerHTML = '<tr><td colspan="7" style="padding: 30px; text-align: center; color: #58a6ff; font-size: 1.1em;">⏳ Caricamento decisioni...</td></tr>';
+    
     try {
         // Leggi filtri dalla UI
         const feedbackFilter = document.getElementById('filter-feedback').value;
@@ -664,6 +667,58 @@ async function deleteFeedback(decisionId) {
         
     } catch (e) {
         showToast('❌ Errore di rete: ' + e.message, 'error');
+    }
+}
+
+
+
+// ═══════════════════════════════════════════════════════════
+// FASE 36: REFRESH DATA WITH VISUAL FEEDBACK
+// ═══════════════════════════════════════════════════════════
+async function refreshFeedbackData() {
+    const btn = document.getElementById('refresh-btn');
+    const originalText = btn.innerHTML;
+    
+    // Disabilita pulsante e mostra stato caricamento
+    btn.disabled = true;
+    btn.style.background = '#6b7280';
+    btn.style.cursor = 'not-allowed';
+    btn.innerHTML = '⏳ Caricamento...';
+    
+    try {
+        // Carica entrambe le funzioni in parallelo
+        await Promise.all([
+            loadAIFeedbackStats(),
+            loadAIDecisions()
+        ]);
+        
+        // Feedback successo
+        btn.style.background = '#10b981';
+        btn.innerHTML = '✅ Aggiornato!';
+        
+        // Mostra toast
+        showToast('✅ Dati aggiornati', 'success');
+        
+        // Ripristina pulsante dopo 1.5s
+        setTimeout(() => {
+            btn.disabled = false;
+            btn.style.background = '#58a6ff';
+            btn.style.cursor = 'pointer';
+            btn.innerHTML = originalText;
+        }, 1500);
+        
+    } catch (e) {
+        // Feedback errore
+        btn.style.background = '#ef4444';
+        btn.innerHTML = '❌ Errore';
+        showToast('❌ Errore aggiornamento: ' + e.message, 'error');
+        
+        setTimeout(() => {
+            btn.disabled = false;
+            btn.style.background = '#58a6ff';
+            btn.style.cursor = 'pointer';
+            btn.innerHTML = originalText;
+        }, 2000);
     }
 }
 
