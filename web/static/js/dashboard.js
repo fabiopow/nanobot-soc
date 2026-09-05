@@ -457,10 +457,11 @@ async function fetchData() {
     fetch("/api/health")
         .then(res => res.json())
         .then(data => {
-            if (Array.isArray(data)) {
+            if (Array.isArray(data) && data.length > 0) {
+                // data è già ordinato dal più recente (indice 0) al più vecchio
                 updateCharts(data);
                 updateTable(data);
-                updateTopStats(data[data.length - 1]);
+                updateTopStats(data[0]);  // FIX: usa il PRIMO elemento (più recente)
             }
         }).catch(err => console.error("Errore fetch Health:", err));
 
@@ -1767,6 +1768,8 @@ function applyMetricColors() {
     };
 
     function getColorClass(value, type, rule) {
+        if (!value) return '';
+        const val = value.toString().trim();
         if (type === 'ram') {
             let val = parseFloat(value.replace(/[^0-9.]/g, ''));
             if (value.toUpperCase().includes('GB')) val *= 1000;

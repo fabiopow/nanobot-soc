@@ -44,6 +44,17 @@
                 </table>
             </div>
         </div>
+    
+            <!-- PAGINATION CONTROLS -->
+            <div id="recentPagination" style="display: flex; justify-content: center; align-items: center; gap: 10px; margin-top: 20px; padding: 15px; background: #0d1117; border-radius: 8px; border: 1px solid #30363d;">
+                <button id="btnPrevRecent" onclick="changeRecentPage(-1)" style="padding: 8px 16px; background: #30363d; color: white; border: none; border-radius: 6px; cursor: pointer;">← Precedente</button>
+                <span style="color: #8b949e; font-size: 0.9em;">
+                    Pagina <strong id="currentPageRecent" style="color: #58a6ff;">1</strong> di <strong id="totalPagesRecent" style="color: #58a6ff;">1</strong>
+                    <span style="margin-left: 15px; color: #6e7681;">(<span id="totalItemsRecent">0</span> totali)</span>
+                </span>
+                <button id="btnNextRecent" onclick="changeRecentPage(1)" style="padding: 8px 16px; background: #30363d; color: white; border: none; border-radius: 6px; cursor: pointer;">Successiva →</button>
+            </div>
+
     </div>
 
     <!-- TAB 2: MAPPING -->
@@ -69,6 +80,17 @@
                 </table>
             </div>
         </div>
+    
+            <!-- PAGINATION CONTROLS MAPPING -->
+            <div id="mappingPagination" style="display: flex; justify-content: center; align-items: center; gap: 10px; margin-top: 20px; padding: 15px; background: #0d1117; border-radius: 8px; border: 1px solid #30363d;">
+                <button id="btnPrevMapping" onclick="changeMappingPage(-1)" style="padding: 8px 16px; background: #30363d; color: white; border: none; border-radius: 6px; cursor: pointer;">← Precedente</button>
+                <span style="color: #8b949e; font-size: 0.9em;">
+                    Pagina <strong id="currentPageMapping" style="color: #58a6ff;">1</strong> di <strong id="totalPagesMapping" style="color: #58a6ff;">1</strong>
+                    <span style="margin-left: 15px; color: #6e7681;">(<span id="totalItemsMapping">0</span> totali)</span>
+                </span>
+                <button id="btnNextMapping" onclick="changeMappingPage(1)" style="padding: 8px 16px; background: #30363d; color: white; border: none; border-radius: 6px; cursor: pointer;">Successiva →</button>
+            </div>
+
     </div>
 
     <!-- TAB 3: STATISTICHE -->
@@ -428,41 +450,122 @@ function showTab(tabName) {
 // ============================================================
 async function loadRecentAlerts() {
     try {
-        const response = await fetch('/auto-investigate/api/alerts/recent?limit=50');
-        const result = await response.json();
+        const res = await fetch(`/auto-investigate/api/alerts/recent?page=${recentPage}&limit=${PAGE_LIMIT}`);
+        const data = await res.json();
         
-        if (!result.success) throw new Error(result.error);
-        
-        const tbody = document.getElementById('alertsTableBody');
-        
-        if (result.data.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="6" class="loading">Nessun alert trovato</td></tr>';
+        if (!data.success) {
+            console.error('Error loading alerts:', data.error || 'Unknown error');
             return;
         }
         
-        tbody.innerHTML = result.data.map(alert => `
-            <tr data-severity="${alert.severity.toLowerCase()}" data-target="${alert.target.toLowerCase()}">
-                <td>${alert.timestamp}</td>
-                <td><span class="severity-badge ${alert.severity.toLowerCase()}">${alert.severity}</span></td>
-                <td>${alert.trigger_type}</td>
-                <td><strong>${alert.target}</strong></td>
-                <td>${alert.has_investigation ? '✅ Sì' : '❌ No'}</td>
-                <td>
-                    <button class="btn-view" onclick="viewAlertDetail('${alert.id}')">🔍 Dettaglio</button>
-                </td>
-            </tr>
-        `).join('');
+        // Il formato è {success: true, data: [...], pagination: {...}}
+        const alerts = Array.isArray(data.data) ? data.data : (data.alerts || []);
+        const pagination = data.pagination || {};
         
-    } catch (error) {
-        console.error('Error loading alerts:', error);
-        document.getElementById('alertsTableBody').innerHTML = 
-            '<tr><td colspan="6" class="loading">❌ Errore caricamento</td></tr>';
+        recentTotalPages = pagination.total_pages || data.total_pages || Math.ceil((pagination.total || data.total || alerts.length) / PAGE_LIMIT) || 1;
+        if (recentTotalPages < 1) recentTotalPages = 1;
+        
+        // Aggiorna total items
+        const totalEl = document.getElementById('totalItemsRecent');
+        if (totalEl) totalEl.textContent = pagination.total || data.total || alerts.length;
+        
+        // Render tabella
+        const tbody = document.getElementById('alertsTableBody');
+        if (!tbody) return;
+        
+        if (alerts.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; color: #8b949e; padding: 30px;">Nessun alert trovato</td></tr>';
+        } else {
+            tbody.innerHTML = alerts.map(a => {
+                // Gestisci diversi formati di severity
+                let severity = parseFloat(a.severity || 0);
+                let severityLabel = a.severity || 'LOW';
+                if (typeof severity === 'number' && !isNaN(severity)) {
+                    if (severity >= 8) severityLabel = 'CRITICAL';
+                    else if (severity >= 6) severityLabel = 'HIGH';
+                    else if (severity >= 4) severityLabel = 'MEDIUM';
+                    else severityLabel = 'LOW';
+                } else {
+                    severity = 0;
+                }
+                
+                const severityColor = severityLabel === 'CRITICAL' ? '#f85149' : severityLabel === 'HIGH' ? '#d29922' : severityLabel === 'MEDIUM' ? '#58a6ff' : '#8b949e';
+                
+                // Gestisci involved_nodes / target
+                let nodes = a.involved_nodes || a.target || [];
+                if (typeof nodes === 'string') {
+                    try { nodes = JSON.parse(nodes); } catch(e) { nodes = [nodes]; }
+                }
+                if (!Array.isArray(nodes)) nodes = [nodes];
+                const nodesPreview = nodes.slice(0, 3).join(', ') + (nodes.length > 3 ? ` +${nodes.length - 3}` : '');
+                
+                return `
+                    <tr>
+                        <td>${a.timestamp ? new Date(a.timestamp).toLocaleString('it-IT') : 'N/A'}</td>
+                        <td><code style="color: #a5d6ff;">${a.pattern_type || a.trigger_type || 'unknown'}</code></td>
+                        <td>
+                            <span style="background: ${severityColor}20; color: ${severityColor}; padding: 3px 10px; border-radius: 4px; font-size: 0.85em; font-weight: bold;">
+                                ${severityLabel}
+                            </span>
+                        </td>
+                        <td>${typeof severity === 'number' ? severity.toFixed(1) : severity}</td>
+                        <td style="font-size: 0.85em; max-width: 300px; overflow: hidden; text-overflow: ellipsis;">${nodesPreview || 'N/A'}</td>
+                        <td style="font-size: 0.85em; color: #8b949e;">${a.mitre_technique || a.description || 'N/A'}</td>
+                    </tr>
+                `;
+            }).join('');
+        }
+        
+        updateRecentPaginationUI();
+        
+    } catch (e) {
+        console.error('Error loading alerts:', e);
     }
 }
-
-// ============================================================
-// LOAD MAPPING
-// ============================================================
+        
+        const alerts = data.alerts || [];
+        recentTotalPages = data.total_pages || 1;
+        
+        // Aggiorna total items
+        const totalEl = document.getElementById('totalItemsRecent');
+        if (totalEl) totalEl.textContent = data.total || 0;
+        
+        // Render tabella
+        const tbody = document.getElementById('alertsTableBody');
+        if (!tbody) return;
+        
+        if (alerts.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; color: #8b949e; padding: 30px;">Nessun alert trovato</td></tr>';
+        } else {
+            tbody.innerHTML = alerts.map(a => {
+                const severityColor = a.severity >= 8 ? '#f85149' : a.severity >= 6 ? '#d29922' : a.severity >= 4 ? '#58a6ff' : '#8b949e';
+                const severityLabel = a.severity >= 8 ? 'CRITICAL' : a.severity >= 6 ? 'HIGH' : a.severity >= 4 ? 'MEDIUM' : 'LOW';
+                const nodes = Array.isArray(a.involved_nodes) ? a.involved_nodes : [];
+                const nodesPreview = nodes.slice(0, 3).join(', ') + (nodes.length > 3 ? ` +${nodes.length - 3}` : '');
+                
+                return `
+                    <tr>
+                        <td>${a.timestamp ? new Date(a.timestamp).toLocaleString('it-IT') : 'N/A'}</td>
+                        <td><code style="color: #a5d6ff;">${a.pattern_type || 'unknown'}</code></td>
+                        <td>
+                            <span style="background: ${severityColor}20; color: ${severityColor}; padding: 3px 10px; border-radius: 4px; font-size: 0.85em; font-weight: bold;">
+                                ${severityLabel}
+                            </span>
+                        </td>
+                        <td>${a.severity.toFixed(1)}</td>
+                        <td style="font-size: 0.85em; max-width: 300px; overflow: hidden; text-overflow: ellipsis;">${nodesPreview || 'N/A'}</td>
+                        <td style="font-size: 0.85em; color: #8b949e;">${a.mitre_technique || 'N/A'}</td>
+                    </tr>
+                `;
+            }).join('');
+        }
+        
+        updateRecentPaginationUI();
+        
+    } catch (e) {
+        console.error('Error loading alerts:', e);
+    }
+}
 async function loadMapping() {
     try {
         const response = await fetch('/auto-investigate/api/alerts/mapping');

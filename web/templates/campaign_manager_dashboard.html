@@ -244,8 +244,8 @@ async function loadStats() {
         document.getElementById('stat-campaigns').textContent = data.total_campaigns || 0;
         document.getElementById('stat-stages').textContent = data.total_stages || 0;
         document.getElementById('stat-executions').textContent = data.total_executions || 0;
-        document.getElementById('stat-detected').textContent = data.total_detected || 0;
-        document.getElementById('stat-rate').textContent = (data.overall_detection_rate || 0) + '%';
+        document.getElementById('stat-detected').textContent = data.total_detected || data.detected || 0;
+        document.getElementById('stat-rate').textContent = ((data.overall_detection_rate || data.detection_rate) || 0).toFixed(1) + '%';
     } catch (e) {
         console.error('Stats error:', e);
     }

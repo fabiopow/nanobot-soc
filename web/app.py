@@ -1719,35 +1719,111 @@ async def soar_dashboard(request: Request):
         import json
         import os
         import time
-        from modules.correlation_engine import detect_multi_vector
+        from datetime import datetime, timedelta
+        from collections import defaultdict
         
-        # 1. Multi-vettori e Correlazioni (ultime 24h)
-        multi_vectors = detect_multi_vector(hours=720)  # 30 giorni
+        def is_valid_ip(ip):
+            if not ip or not isinstance(ip, str): return False
+            parts = ip.strip().split('.')
+            if len(parts) != 4: return False
+            try:
+                nums = [int(p) for p in parts]
+            except: return False
+            if nums[0] == 10 or (nums[0] == 192 and nums[1] == 168) or nums[0] == 127: return False
+            return True
+        
+        # 1. Multi-vettori da bans (fallback robusto)
+        multi_vectors = []
+        try:
+            from modules.correlation_engine import detect_multi_vector
+            multi_vectors = detect_multi_vector(hours=720) or []
+        except:
+            pass
+        
+        if not multi_vectors:
+            ip_vectors = defaultdict(set)
+            try:
+                cutoff = (datetime.now() - timedelta(days=30)).strftime('%Y-%m-%d %H:%M:%S')
+                with sqlite3.connect('/opt/nanobot/data/nanobot_soc.db') as c:
+                    c.row_factory = sqlite3.Row
+                    cur = c.cursor()
+                    cur.execute("SELECT ip, reason FROM bans WHERE timestamp >= ?", (cutoff,))
+                    for row in cur.fetchall():
+                        ip = row['ip']
+                        if not is_valid_ip(ip): continue
+                        reason = (row['reason'] or '').upper()
+                        if 'BRUTE' in reason or 'SSH' in reason: ip_vectors[ip].add('BRUTE_FORCE')
+                        if 'PHISHING' in reason: ip_vectors[ip].add('PHISHING')
+                        if 'ZTNA' in reason: ip_vectors[ip].add('POLICY_VIOLATION')
+                        if 'C2' in reason or 'MALWARE' in reason or 'BOTNET' in reason: ip_vectors[ip].add('MALWARE')
+                        if 'SCAN' in reason: ip_vectors[ip].add('SCANNING')
+                        if 'TI' in reason or 'THREAT' in reason: ip_vectors[ip].add('TI_MATCH')
+                for ip, vecs in ip_vectors.items():
+                    if len(vecs) >= 2:
+                        multi_vectors.append({"ip": ip, "attack_types": sorted(vecs), "count": len(vecs), "severity": "HIGH"})
+            except:
+                pass
         
         # 2. Query DB
         conn = sqlite3.connect(DATABASE_PATH)
         conn.row_factory = sqlite3.Row
-        
+
         # Auto-ban recenti (ultime 24h, max 20)
         auto_bans = conn.execute(
-            "SELECT ip, reason, timestamp, duration_minutes FROM bans WHERE ip IS NOT NULL AND TRIM(ip) != '' AND ip GLOB '[0-9]*.[0-9]*.[0-9]*.[0-9]*' AND timestamp >= datetime('now', '-24 hours') ORDER BY timestamp DESC LIMIT 20"
+            "SELECT ip, reason, timestamp, duration_minutes FROM bans WHERE ip IS NOT NULL AND TRIM(ip) != '' AND timestamp >= datetime('now', '-24 hours') ORDER BY timestamp DESC LIMIT 20"
         ).fetchall()
+
+        # Top Attori - fallback robusto
+        actors = []
+        try:
+            from modules.threat_intelligence import cluster_threat_actors
+            actors_data = cluster_threat_actors(hours=720)
+            actors = [{"actor_name": aid, "count": adata.get("total_events", 0)}
+                      for aid, adata in actors_data.items()]
+            actors.sort(key=lambda x: x["count"], reverse=True)
+            actors = actors[:10]
+        except:
+            pass
         
-        # Top Attori (usa stessa logica dell'API /api/soar/threat_actors)
-        from modules.threat_intelligence import cluster_threat_actors
-        actors_data = cluster_threat_actors(hours=720)  # 30 giorni
-        
-        # Converti in formato per template (compatibile con actors | length)
-        actors = [{"actor_name": aid, "count": adata.get("total_events", 0)} 
-                  for aid, adata in actors_data.items()]
-        actors.sort(key=lambda x: x["count"], reverse=True)
-        actors = actors[:10]
-        
-        # Top Campagne (ultimi 30 giorni)
-        campaigns = conn.execute(
-            "SELECT campaign_id, COUNT(*) as count FROM bans WHERE campaign_id IS NOT NULL AND campaign_id != '' AND timestamp >= datetime('now', '-30 days') GROUP BY campaign_id ORDER BY count DESC LIMIT 10"
-        ).fetchall()
-        
+        if not actors:
+            try:
+                cutoff = (datetime.now() - timedelta(days=30)).strftime('%Y-%m-%d %H:%M:%S')
+                with sqlite3.connect('/opt/nanobot/data/threat_tracking.db') as c:
+                    c.row_factory = sqlite3.Row
+                    cur = c.cursor()
+                    cur.execute("""
+                        SELECT a.actor_id, a.classification, COUNT(DISTINCT s.session_id) as session_count
+                        FROM threat_actors a
+                        LEFT JOIN attack_sessions s ON a.actor_id = s.actor_id
+                        WHERE a.last_seen >= ? OR a.last_seen IS NULL
+                        GROUP BY a.actor_id
+                        ORDER BY session_count DESC
+                        LIMIT 10
+                    """, (cutoff,))
+                    for row in cur.fetchall():
+                        actors.append({"actor_name": row['actor_id'], "count": row['session_count'] or 0})
+            except:
+                pass
+
+        # Top Campagne
+        campaigns = []
+        try:
+            cutoff = (datetime.now() - timedelta(days=30)).strftime('%Y-%m-%d %H:%M:%S')
+            with sqlite3.connect('/opt/nanobot/data/threat_tracking.db') as c:
+                c.row_factory = sqlite3.Row
+                cur = c.cursor()
+                cur.execute("""
+                    SELECT campaign_id, name, risk_score, status
+                    FROM campaigns
+                    WHERE last_seen >= ? OR created_at >= ? OR last_seen IS NULL
+                    ORDER BY risk_score DESC
+                    LIMIT 10
+                """, (cutoff, cutoff))
+                for row in cur.fetchall():
+                    campaigns.append(dict(row))
+        except:
+            pass
+
         conn.close()
         
         # 3. Cooldown attivi
@@ -1763,12 +1839,8 @@ async def soar_dashboard(request: Request):
                     parts = key.rsplit('_', 1)
                     ip = parts[0] if len(parts) > 1 else key
                     action = parts[1] if len(parts) > 1 else 'unknown'
-                    active_cooldowns.append({
-                        "ip": ip,
-                        "action": action,
-                        "remaining_min": int(30 - elapsed_min)
-                    })
-        
+                    active_cooldowns.append({"ip": ip, "action": action, "remaining_min": int(30 - elapsed_min)})
+
         active_cooldowns.sort(key=lambda x: x['remaining_min'], reverse=True)
 
         return templates.TemplateResponse("soar_dashboard.html", {
@@ -1776,14 +1848,15 @@ async def soar_dashboard(request: Request):
             "multi_vectors": multi_vectors[:15],
             "unique_actors_count": len(actors),
             "auto_bans": [dict(row) for row in auto_bans],
-            "actors": [dict(row) for row in actors],
-            "campaigns": [dict(row) for row in campaigns],
+            "actors": actors,
+            "campaigns": campaigns,
             "active_cooldowns": active_cooldowns
         })
     except Exception as e:
         import traceback
         traceback.print_exc()
         return {"error": str(e)}
+
 
 
 
@@ -3265,105 +3338,153 @@ async def release_manager_page(request: Request):
 
 @app.get("/api/releases")
 async def api_get_releases():
-    """Ottieni lista release da Gitea con statistiche da git"""
-    try:
-        import requests as req_lib
-        from requests.auth import HTTPBasicAuth
-        import subprocess
-        import re
-        GITEA_URL = "http://192.168.1.195:3000"
-        GITEA_USER = "fabiopow"
-        GITEA_PASS = os.getenv("GITEA_PASS", "changeme")
-        GITEA_REPO = "fabiopow/nanobot"
-        
-        # Ottieni release da Gitea
-        response = req_lib.get(
-            f"{GITEA_URL}/api/v1/repos/{GITEA_REPO}/releases",
-            auth=HTTPBasicAuth(GITEA_USER, GITEA_PASS),
-            timeout=10
-        )
-        
-        if response.status_code != 200:
-            return {"error": f"Gitea API error: {response.status_code}"}
-        
-        releases = response.json()
-        
-        # Ottieni lista tag ordinati per calcolo statistiche
-        tags_result = subprocess.run(
-            ['git', 'tag', '-l', 'v*'],
-            cwd='/opt/nanobot',
-            capture_output=True,
-            text=True,
-            timeout=5
-        )
-        all_tags = sorted(tags_result.stdout.strip().split('\n'), reverse=True)
-        
-        # Arricchisci dati con statistiche da git
-        enriched_releases = []
-        for release in releases:
+    """
+    Ottieni lista release da Gitea con statistiche da git.
+    FALLBACK: Se Gitea non risponde, usa dati locali (audit + git).
+    """
+    import requests as req_lib
+    import subprocess
+    import sqlite3
+    
+    def get_git_tags():
+        """Ottieni lista tag git ordinati (piu recenti prima)"""
+        try:
+            result = subprocess.run(
+                ['git', 'tag', '-l', 'v*', '--sort=-version:refname'],
+                cwd='/opt/nanobot',
+                capture_output=True, text=True, timeout=5
+            )
+            if result.returncode == 0:
+                return [t for t in result.stdout.strip().split('\n') if t]
+        except Exception as e:
+            logger.warning(f"[RELEASES] git tag failed: {e}")
+        return []
+    
+    def get_git_stats_between(tag1, tag2):
+        """Calcola commits e files cambiati tra due tag"""
+        stats = {"commits": 0, "files_changed": 0}
+        try:
+            cr = subprocess.run(
+                ['git', 'log', f'{tag2}..{tag1}', '--oneline'],
+                cwd='/opt/nanobot',
+                capture_output=True, text=True, timeout=5
+            )
+            if cr.returncode == 0:
+                stats["commits"] = len([c for c in cr.stdout.strip().split('\n') if c])
+            
+            fr = subprocess.run(
+                ['git', 'diff', f'{tag2}..{tag1}', '--name-only'],
+                cwd='/opt/nanobot',
+                capture_output=True, text=True, timeout=5
+            )
+            if fr.returncode == 0:
+                stats["files_changed"] = len([f for f in fr.stdout.strip().split('\n') if f])
+        except Exception as e:
+            logger.debug(f"[RELEASES] git stats failed: {e}")
+        return stats
+    
+    # === TENTATIVO: Gitea API (URL corretti) ===
+    gitea_urls = [
+        "https://gitea.powerhouse.ddns.net:444",
+        "https://localhost:444",
+        "http://localhost:3000",
+    ]
+    
+    GITEA_USER = "fabiopow"
+    GITEA_TOKEN = os.getenv("GITEA_TOKEN", "")
+    GITEA_REPO = "fabiopow/nanobot"
+    
+    gitea_releases = None
+    
+    for gitea_url in gitea_urls:
+        try:
+            headers = {"Accept": "application/json"}
+            if GITEA_TOKEN:
+                headers["Authorization"] = f"token {GITEA_TOKEN}"
+            
+            response = req_lib.get(
+                f"{gitea_url}/api/v1/repos/{GITEA_REPO}/releases",
+                headers=headers,
+                auth=(GITEA_USER, os.getenv("GITEA_PASS", "")) if not GITEA_TOKEN else None,
+                timeout=5,
+                verify=False
+            )
+            
+            if response.status_code == 200:
+                gitea_releases = response.json()
+                logger.info(f"[RELEASES] Gitea OK: {gitea_url} ({len(gitea_releases)} releases)")
+                break
+        except Exception as e:
+            logger.debug(f"[RELEASES] Gitea {gitea_url} unreachable: {e}")
+    
+    # === Ottieni tag git locali (sempre disponibile) ===
+    all_tags = get_git_tags()
+    logger.info(f"[RELEASES] Git tags locali: {len(all_tags)}")
+    
+    # === PATH A: Gitea disponibile ===
+    if gitea_releases:
+        enriched = []
+        for release in gitea_releases:
             tag_name = release.get("tag_name", "")
-            enriched = {
+            item = {
                 "id": release.get("id"),
                 "tag_name": tag_name,
-                "name": release.get("name"),
+                "name": release.get("name") or tag_name,
                 "body": release.get("body"),
                 "created_at": release.get("created_at"),
                 "html_url": release.get("html_url"),
+                "source": "gitea",
                 "assets": []
             }
-            
-            # Processa asset
             for asset in release.get("assets", []):
-                enriched["assets"].append({
+                item["assets"].append({
                     "name": asset.get("name"),
                     "size": asset.get("size"),
                     "size_mb": round(asset.get("size", 0) / 1024 / 1024, 2),
                     "download_url": asset.get("browser_download_url")
                 })
             
-            # Calcola statistiche da git
-            stats = {"commits": 0, "files_changed": 0}
-            
             if tag_name in all_tags:
-                tag_index = all_tags.index(tag_name)
-                prev_tag = all_tags[tag_index + 1] if tag_index < len(all_tags) - 1 else None
-                
-                if prev_tag:
-                    try:
-                        # Conta commit
-                        commits_result = subprocess.run(
-                            ['git', 'log', f'{prev_tag}..{tag_name}', '--oneline'],
-                            cwd='/opt/nanobot',
-                            capture_output=True,
-                            text=True,
-                            timeout=5
-                        )
-                        if commits_result.returncode == 0:
-                            commits_list = [c for c in commits_result.stdout.strip().split('\n') if c]
-                            stats["commits"] = len(commits_list)
-                        
-                        # Conta file
-                        files_result = subprocess.run(
-                            ['git', 'diff', f'{prev_tag}..{tag_name}', '--name-only'],
-                            cwd='/opt/nanobot',
-                            capture_output=True,
-                            text=True,
-                            timeout=5
-                        )
-                        if files_result.returncode == 0:
-                            files_list = [f for f in files_result.stdout.strip().split('\n') if f]
-                            stats["files_changed"] = len(files_list)
-                    except Exception as e:
-
-                        logger.debug(f"Exception caught: {e}")
+                idx = all_tags.index(tag_name)
+                prev = all_tags[idx + 1] if idx < len(all_tags) - 1 else None
+                if prev:
+                    item["stats"] = get_git_stats_between(tag_name, prev)
+                else:
+                    item["stats"] = {"commits": 0, "files_changed": 0}
+            else:
+                item["stats"] = {"commits": 0, "files_changed": 0}
             
-            enriched["stats"] = stats
-            enriched_releases.append(enriched)
+            enriched.append(item)
         
-        return {"releases": enriched_releases}
+        return {"releases": enriched, "source": "gitea", "fallback": False}
     
-    except Exception as e:
-        return {"error": str(e)}
+    # === PATH B: FALLBACK - da git tags locali ===
+    logger.warning("[RELEASES] Gitea non raggiungibile, uso fallback locale")
+    
+    fallback_releases = []
+    for i, tag_name in enumerate(all_tags[:50]):
+        item = {
+            "id": i,
+            "tag_name": tag_name,
+            "name": tag_name,
+            "body": "Release locale (Gitea non disponibile)",
+            "created_at": None,
+            "html_url": None,
+            "source": "git_tags",
+            "assets": [],
+            "stats": {"commits": 0, "files_changed": 0}
+        }
+        
+        if i < len(all_tags) - 1:
+            prev = all_tags[i + 1]
+            item["stats"] = get_git_stats_between(tag_name, prev)
+        
+        fallback_releases.append(item)
+    
+    logger.info(f"[RELEASES] Fallback: {len(fallback_releases)} releases")
+    return {"releases": fallback_releases, "source": "local", "fallback": True}
+
+
 
 @app.get("/api/releases/audit")
 async def api_get_releases_audit():
@@ -4078,66 +4199,114 @@ async def get_soar_timeline():
 async def get_geo_heatmap():
     """Restituisce dati per la heatmap con tutti i campi richiesti dal JS."""
     import sqlite3
-    import urllib.request
-    import json as json_lib
+    from collections import defaultdict
+    
+    def is_valid_public_ip(ip):
+        if not ip or not isinstance(ip, str): return False
+        parts = ip.strip().split('.')
+        if len(parts) != 4: return False
+        try:
+            nums = [int(p) for p in parts]
+        except: return False
+        if nums[0] == 10 or (nums[0] == 192 and nums[1] == 168) or nums[0] == 127: return False
+        return True
     
     try:
-        conn = sqlite3.connect(f"file:{DATABASE_PATH}?mode=ro", uri=True)
-        conn.row_factory = sqlite3.Row
-        cur = conn.cursor()
+        # Raccogli IP + reason da bans
+        ip_events = defaultdict(lambda: {"reasons": [], "timestamps": [], "vectors": set()})
         
-        # Prendiamo gli ultimi 15 ban con IP valido, senza filtro temporale stringa problematico
-        cur.execute("""
-            SELECT ip, reason, timestamp
-            FROM bans
-            WHERE ip IS NOT NULL
-              AND TRIM(ip) != ''
-              AND ip GLOB '[0-9]*.[0-9]*.[0-9]*.[0-9]*'
-              AND ip NOT LIKE '192.168.%'
-              AND ip NOT LIKE '10.%'
-              AND timestamp >= datetime('now', '-30 days')
-            ORDER BY timestamp DESC
-            LIMIT 100
-        """)
+        # Fonte 1: bans
+        try:
+            with sqlite3.connect('/opt/nanobot/data/nanobot_soc.db') as conn:
+                conn.row_factory = sqlite3.Row
+                cur = conn.cursor()
+                cur.execute("""
+                    SELECT ip, reason, timestamp FROM bans
+                    WHERE ip IS NOT NULL AND TRIM(ip) != ''
+                    AND timestamp >= datetime('now', '-30 days')
+                    ORDER BY timestamp DESC
+                """)
+                for row in cur.fetchall():
+                    ip = row['ip']
+                    if is_valid_public_ip(ip):
+                        ip_events[ip]["reasons"].append(row['reason'] or '')
+                        ip_events[ip]["timestamps"].append(row['timestamp'])
+                        reason = (row['reason'] or '').upper()
+                        if 'BRUTE' in reason: ip_events[ip]["vectors"].add('BRUTE_FORCE')
+                        if 'ZTNA' in reason: ip_events[ip]["vectors"].add('ZTNA')
+                        if 'TI' in reason or 'TROJAN' in reason: ip_events[ip]["vectors"].add('TI_MATCH')
+        except:
+            pass
         
-        rows = cur.fetchall()
-        conn.close()
+        # Fonte 2: attack_sessions
+        try:
+            with sqlite3.connect('/opt/nanobot/data/threat_tracking.db') as conn:
+                conn.row_factory = sqlite3.Row
+                cur = conn.cursor()
+                cur.execute("""
+                    SELECT source_ip, source_country, latitude, longitude, severity_max, start_time
+                    FROM attack_sessions
+                    WHERE start_time >= datetime('now', '-30 days')
+                """)
+                for row in cur.fetchall():
+                    ip = row['source_ip']
+                    if is_valid_public_ip(ip) and row['latitude'] and row['longitude']:
+                        ip_events[ip]["reasons"].append(f"Attack: {row['severity_max']}")
+                        ip_events[ip]["timestamps"].append(row['start_time'])
+                        ip_events[ip]["geo"] = {
+                            "lat": row['latitude'], "lon": row['longitude'], "country": row['source_country']
+                        }
+        except:
+            pass
         
+        # Costruisci heatmap
         geo_data = []
-        for row in rows:
-            ip = row["ip"]
-            # Geo-lookup leggero
-            try:
-                data = get_local_geo(ip)
-                if data.get("lat") and data.get("lon") and data.get("lat") != 0.0:
-                        # Estraiamo informazioni dal reason per severity/vectors (mock intelligente)
-                        reason = (row["reason"] or "").upper()
-                        severity = "CRITICAL" if "CRITICAL" in reason or "RECIDIVO" in reason else "HIGH"
-                        vectors = 1
-                        if "SURICATA" in reason: vectors += 1
-                        if "JA3" in reason: vectors += 1
-                        if "DNS" in reason: vectors += 1
-                        
-                        geo_data.append({
-                            "ip": ip,
-                            "lat": float(data["lat"]),
-                            "lon": float(data["lon"]),
-                            "country": data.get("country", "Unknown"),
-                            "city": data.get("city", "Unknown"),
-                            "severity": severity,
-                            "risk": 85 if severity == "CRITICAL" else 65,
-                            "timestamp": row["timestamp"],
-                            "reason": row["reason"],
-                            "vectors": vectors
-                        })
-            except Exception:
-                # Fallback: se il lookup fallisce, saltiamo o mettiamo un default
-                pass
-                
-        return {"heatmap": geo_data}
+        for ip, data in ip_events.items():
+            geo = data.get("geo")
+            if not geo:
+                # Try get_local_geo
+                try:
+                    geo = get_local_geo(ip)
+                    if not geo or not geo.get("lat") or geo.get("lat") == 0.0:
+                        continue
+                except:
+                    continue
+            
+            lat = geo.get('lat')
+            lon = geo.get('lon')
+            if not lat or not lon or lat == 0.0: continue
+            
+            all_reasons = ' '.join(data['reasons']).upper()
+            if 'CRITICAL' in all_reasons or 'PHISHING' in all_reasons:
+                severity = 'CRITICAL'
+            elif 'HIGH' in all_reasons or 'ZTNA' in all_reasons:
+                severity = 'HIGH'
+            else:
+                severity = 'MEDIUM'
+            
+            risk = {'CRITICAL': 95, 'HIGH': 75, 'MEDIUM': 55}.get(severity, 55)
+            
+            geo_data.append({
+                "ip": ip,
+                "lat": float(lat),
+                "lon": float(lon),
+                "country": geo.get('country', 'Unknown'),
+                "city": geo.get('city', 'Unknown'),
+                "severity": severity,
+                "risk": risk,
+                "timestamp": max(data['timestamps']) if data['timestamps'] else None,
+                "reason": data['reasons'][0] if data['reasons'] else '',
+                "vectors": len(data['vectors']) if data['vectors'] else 1
+            })
+        
+        geo_data.sort(key=lambda x: x['risk'], reverse=True)
+        logger.info(f"[GEO_HEATMAP] {len(geo_data)} IP con geo")
+        return {"heatmap": geo_data[:200], "total_sources": len(ip_events)}
     except Exception as e:
-        print(f"Errore geo_heatmap: {e}")
+        logger.error(f"[GEO_HEATMAP] Error: {e}", exc_info=True)
         return {"heatmap": [], "error": str(e)}
+
+
 
 @app.get("/api/soar/vector_correlations")
 async def get_vector_correlations():
@@ -4147,15 +4316,72 @@ async def get_vector_correlations():
         mvs = detect_multi_vector(hours=72)
         correlations = {}
         for mv in mvs:
-            types = sorted(mv['attack_types'])
-            pair = " + ".join(types)
-            correlations[pair] = correlations.get(pair, 0) + 1
-        
-        # Ordina per frequenza
+            types = sorted(mv.get('attack_types', []))
+            if len(types) >= 2:
+                pair = " + ".join(types)
+                correlations[pair] = correlations.get(pair, 0) + 1
         sorted_corr = [{"pair": k, "count": v} for k, v in sorted(correlations.items(), key=lambda item: item[1], reverse=True)]
-        return {"correlations": sorted_corr[:10]} # Top 10
+        if sorted_corr:
+            return {"correlations": sorted_corr[:10], "source": "engine"}
     except Exception as e:
-        return {"error": str(e)}
+        logger.warning(f"[SOAR_VECTORS] engine failed: {e}, using fallback")
+    
+    # FALLBACK: costruisci correlazioni da bans + sessions
+    import sqlite3
+    from datetime import datetime, timedelta
+    from collections import defaultdict
+    
+    cutoff = (datetime.now() - timedelta(days=30)).strftime('%Y-%m-%d %H:%M:%S')
+    ip_vectors = defaultdict(set)
+    
+    # Bans
+    try:
+        with sqlite3.connect('/opt/nanobot/data/nanobot_soc.db') as conn:
+            cursor = conn.cursor()
+            cursor.execute("SELECT ip, reason FROM bans WHERE timestamp >= ?", (cutoff,))
+            for row in cursor.fetchall():
+                ip = row[0]
+                reason = (row[1] or '').upper()
+                if 'BRUTE' in reason or 'SSH' in reason: ip_vectors[ip].add('BRUTE_FORCE')
+                if 'PHISHING' in reason: ip_vectors[ip].add('PHISHING')
+                if 'ZTNA' in reason or 'POLICY' in reason: ip_vectors[ip].add('POLICY_VIOLATION')
+                if 'C2' in reason or 'MALWARE' in reason or 'BOTNET' in reason: ip_vectors[ip].add('MALWARE')
+                if 'SCAN' in reason: ip_vectors[ip].add('SCANNING')
+                if 'TI' in reason or 'THREAT' in reason: ip_vectors[ip].add('TI_MATCH')
+    except:
+        pass
+    
+    # Attack sessions
+    try:
+        with sqlite3.connect('/opt/nanobot/data/threat_tracking.db') as conn:
+            cursor = conn.cursor()
+            cursor.execute("SELECT source_ip, ttps_used, target_ports FROM attack_sessions WHERE start_time >= ?", (cutoff,))
+            for row in cursor.fetchall():
+                ip = row[0]
+                ttps = row[1] or ''
+                ports = str(row[2] or '')
+                if 'T1110' in ttps: ip_vectors[ip].add('BRUTE_FORCE')
+                if 'T1190' in ttps or 'T1595' in ttps: ip_vectors[ip].add('SCANNING')
+                if '22' in ports: ip_vectors[ip].add('SSH_ATTACK')
+                if '80' in ports or '443' in ports: ip_vectors[ip].add('WEB_ATTACK')
+    except:
+        pass
+    
+    # Correlazioni
+    correlations = defaultdict(int)
+    for ip, vectors in ip_vectors.items():
+        if len(vectors) >= 2:
+            sorted_v = sorted(vectors)
+            for i in range(len(sorted_v)):
+                for j in range(i+1, len(sorted_v)):
+                    pair = f"{sorted_v[i]} + {sorted_v[j]}"
+                    correlations[pair] += 1
+    
+    sorted_corr = [{"pair": k, "count": v} for k, v in sorted(correlations.items(), key=lambda item: item[1], reverse=True)]
+    logger.info(f"[SOAR_VECTORS] fallback: {len(sorted_corr)} correlazioni da {len(ip_vectors)} IP")
+    return {"correlations": sorted_corr[:10], "source": "fallback", "fallback": True, "ip_analyzed": len(ip_vectors)}
+
+
 
 @app.get("/api/soar/ip_details/{ip}")
 async def get_ip_details(ip: str):
@@ -6619,12 +6845,29 @@ async def export_decision_pdf(decision_id: str):
     try:
         from modules.autopilot_reports import generate_decision_pdf
         pdf_bytes = generate_decision_pdf(decision_id)
+        
+        # FIX: converti bytearray → bytes se necessario
+        if isinstance(pdf_bytes, bytearray):
+            pdf_bytes = bytes(pdf_bytes)
+        
+        # Verifica che sia un PDF valido (inizia con %PDF)
+        if not pdf_bytes or not pdf_bytes.startswith(b'%PDF'):
+            logger.error(f"[PDF_EXPORT] Invalid PDF for {decision_id}: {len(pdf_bytes) if pdf_bytes else 0} bytes")
+            return Response(
+                content=f"PDF generation failed - invalid output ({len(pdf_bytes) if pdf_bytes else 0} bytes)".encode('utf-8'),
+                media_type="text/plain",
+                status_code=500
+            )
+        
+        logger.info(f"[PDF_EXPORT] Generated PDF for {decision_id}: {len(pdf_bytes)} bytes")
+        
         return Response(
             content=pdf_bytes,
             media_type="application/pdf",
             headers={"Content-Disposition": f"attachment; filename=decision_{decision_id}.pdf"}
         )
     except Exception as e:
+        logger.error(f"[PDF_EXPORT] Error for {decision_id}: {e}", exc_info=True)
         return {"error": str(e)}
 
 
@@ -6634,12 +6877,26 @@ async def export_playbook_pdf(playbook_id: str):
     try:
         from modules.autopilot_reports import generate_playbook_pdf
         pdf_bytes = generate_playbook_pdf(playbook_id)
+        
+        # FIX: converti bytearray → bytes se necessario
+        if isinstance(pdf_bytes, bytearray):
+            pdf_bytes = bytes(pdf_bytes)
+        
+        if not pdf_bytes or not pdf_bytes.startswith(b'%PDF'):
+            logger.error(f"[PDF_EXPORT] Invalid playbook PDF for {playbook_id}")
+            return Response(
+                content=f"PDF generation failed - invalid output".encode('utf-8'),
+                media_type="text/plain",
+                status_code=500
+            )
+        
         return Response(
             content=pdf_bytes,
             media_type="application/pdf",
             headers={"Content-Disposition": f"attachment; filename=playbook_{playbook_id}.pdf"}
         )
     except Exception as e:
+        logger.error(f"[PDF_EXPORT] Error for playbook {playbook_id}: {e}", exc_info=True)
         return {"error": str(e)}
 
 
@@ -6649,12 +6906,26 @@ async def export_execution_pdf(decision_id: str):
     try:
         from modules.autopilot_reports import generate_execution_pdf
         pdf_bytes = generate_execution_pdf(decision_id)
+        
+        # FIX: converti bytearray → bytes se necessario
+        if isinstance(pdf_bytes, bytearray):
+            pdf_bytes = bytes(pdf_bytes)
+        
+        if not pdf_bytes or not pdf_bytes.startswith(b'%PDF'):
+            logger.error(f"[PDF_EXPORT] Invalid execution PDF for {decision_id}")
+            return Response(
+                content=f"PDF generation failed - invalid output".encode('utf-8'),
+                media_type="text/plain",
+                status_code=500
+            )
+        
         return Response(
             content=pdf_bytes,
             media_type="application/pdf",
             headers={"Content-Disposition": f"attachment; filename=execution_{decision_id}.pdf"}
         )
     except Exception as e:
+        logger.error(f"[PDF_EXPORT] Error for execution {decision_id}: {e}", exc_info=True)
         return {"error": str(e)}
 
 
@@ -6920,41 +7191,155 @@ async def get_threat_actors(hours: int = 72):
     try:
         from modules.threat_intelligence import cluster_threat_actors
         actors = cluster_threat_actors(hours)
-        
-        # Converti per JSON serialization
+
         result = []
         for actor_id, actor in actors.items():
             result.append({
                 'actor_id': actor_id,
-                'ips': actor['ips'],
-                'countries': actor['countries'],
-                'asns': actor['asns'],
-                'vectors': actor['vectors'],
-                'first_seen': actor['first_seen'],
-                'last_seen': actor['last_seen'],
-                'total_events': actor['total_events'],
-                'risk_avg': actor['risk_avg'],
-                'mitre_techniques': actor['mitre_techniques'],
-                'severity_counts': actor['severity_counts'],
-                'duration_hours': actor['duration_hours']
+                'ips': actor.get('ips', []),
+                'countries': actor.get('countries', []),
+                'asns': actor.get('asns', []),
+                'vectors': actor.get('vectors', []),
+                'first_seen': actor.get('first_seen'),
+                'last_seen': actor.get('last_seen'),
+                'total_events': actor.get('total_events', 0),
+                'risk_avg': actor.get('risk_avg', 0),
+                'mitre_techniques': actor.get('mitre_techniques', []),
+                'severity_counts': actor.get('severity_counts', {}),
+                'duration_hours': actor.get('duration_hours', 0)
             })
-        
-        # Ordina per risk_avg decrescente
         result.sort(key=lambda x: x['risk_avg'], reverse=True)
-        return {"actors": result, "total": len(result)}
+        if result:
+            return {"actors": result, "total": len(result), "source": "engine"}
     except Exception as e:
-        return {"error": str(e), "actors": []}
+        logger.warning(f"[SOAR_ACTORS] engine failed: {e}, using fallback")
+    
+    # FALLBACK: threat_tracking.db
+    import sqlite3
+    from datetime import datetime, timedelta
+    
+    result = []
+    db_path = '/opt/nanobot/data/threat_tracking.db'
+    
+    if os.path.exists(db_path):
+        try:
+            with sqlite3.connect(db_path) as conn:
+                conn.row_factory = sqlite3.Row
+                cursor = conn.cursor()
+                
+                cutoff = (datetime.now() - timedelta(hours=hours)).strftime('%Y-%m-%d %H:%M:%S')
+                
+                cursor.execute("""
+                    SELECT a.actor_id, a.total_sessions, a.confidence, a.classification, 
+                           a.reputation_score, a.first_seen, a.last_seen,
+                           COUNT(DISTINCT s.session_id) as session_count,
+                           GROUP_CONCAT(DISTINCT s.source_country) as countries,
+                           GROUP_CONCAT(DISTINCT s.source_asn) as asns,
+                           GROUP_CONCAT(DISTINCT s.source_ip) as ips
+                    FROM threat_actors a
+                    LEFT JOIN attack_sessions s ON a.actor_id = s.actor_id
+                    WHERE a.last_seen >= ? OR a.last_seen IS NULL
+                    GROUP BY a.actor_id
+                """, (cutoff,))
+                
+                for row in cursor.fetchall():
+                    ips = [i for i in (row['ips'] or '').split(',') if i][:10]
+                    countries = [c for c in (row['countries'] or '').split(',') if c]
+                    asns = [a for a in (row['asns'] or '').split(',') if a]
+                    risk_avg = float(row['reputation_score'] or 0) * float(row['confidence'] or 0.5)
+                    
+                    vectors = []
+                    classification = (row['classification'] or '').upper()
+                    if 'BRUTE' in classification: vectors.append('BRUTE_FORCE')
+                    if 'SCAN' in classification: vectors.append('SCANNING')
+                    if 'BOTNET' in classification: vectors.append('BOTNET')
+                    if not vectors: vectors.append('UNKNOWN')
+                    
+                    result.append({
+                        'actor_id': row['actor_id'],
+                        'ips': ips,
+                        'countries': countries,
+                        'asns': asns,
+                        'vectors': vectors,
+                        'first_seen': row['first_seen'],
+                        'last_seen': row['last_seen'],
+                        'total_events': row['session_count'] or row['total_sessions'] or 0,
+                        'risk_avg': round(risk_avg, 1),
+                        'mitre_techniques': [],
+                        'severity_counts': {},
+                        'duration_hours': 0
+                    })
+                
+                result.sort(key=lambda x: x['risk_avg'], reverse=True)
+                logger.info(f"[SOAR_ACTORS] fallback: {len(result)} attori")
+        except Exception as db_err:
+            logger.warning(f"[SOAR_ACTORS] DB fallback failed: {db_err}")
+    
+    return {"actors": result, "total": len(result), "source": "fallback", "fallback": True}
+
+
 
 @app.get("/api/soar/campaigns")
 async def get_campaigns(hours: int = 72):
-    """Lista campagne identificate"""
+    """Lista campagne identificate - multi-source fallback"""
     try:
         from modules.threat_intelligence import cluster_threat_actors, identify_campaigns
         actors = cluster_threat_actors(hours)
         campaigns = identify_campaigns(actors)
-        return {"campaigns": campaigns, "total": len(campaigns)}
+        if campaigns:
+            return {"campaigns": campaigns, "total": len(campaigns), "source": "engine"}
     except Exception as e:
-        return {"error": str(e), "campaigns": []}
+        logger.warning(f"[SOAR_CAMPAIGNS] engine failed: {e}, using fallback")
+    
+    # FALLBACK: leggi da threat_tracking.db
+    import sqlite3
+    from datetime import datetime, timedelta
+    
+    campaigns = []
+    db_path = '/opt/nanobot/data/threat_tracking.db'
+    
+    if os.path.exists(db_path):
+        try:
+            with sqlite3.connect(db_path) as conn:
+                conn.row_factory = sqlite3.Row
+                cursor = conn.cursor()
+                
+                cutoff = (datetime.now() - timedelta(hours=hours)).strftime('%Y-%m-%d %H:%M:%S')
+                
+                cursor.execute("""
+                    SELECT c.campaign_id, c.name, c.description, c.status,
+                           c.risk_score, c.cluster_type, c.ioc_count,
+                           c.start_date, c.end_date, c.last_seen,
+                           COUNT(DISTINCT cal.actor_id) as actor_count,
+                           COUNT(DISTINCT ci.ioc_id) as ioc_total
+                    FROM campaigns c
+                    LEFT JOIN campaign_actor_links cal ON c.campaign_id = cal.campaign_id
+                    LEFT JOIN campaign_iocs ci ON c.campaign_id = ci.campaign_id
+                    WHERE c.last_seen >= ? OR c.last_seen IS NULL OR c.created_at >= ?
+                    GROUP BY c.campaign_id
+                """, (cutoff, cutoff))
+                
+                for row in cursor.fetchall():
+                    campaigns.append({
+                        'campaign_id': row['campaign_id'],
+                        'name': row['name'],
+                        'description': row['description'],
+                        'status': row['status'] or 'ACTIVE',
+                        'risk_score': float(row['risk_score'] or 0),
+                        'cluster_type': row['cluster_type'] or 'UNKNOWN',
+                        'ioc_count': row['ioc_total'] or row['ioc_count'] or 0,
+                        'actor_count': row['actor_count'] or 0,
+                        'start_date': row['start_date'],
+                        'end_date': row['end_date'],
+                        'last_seen': row['last_seen']
+                    })
+                
+                campaigns.sort(key=lambda x: x['risk_score'], reverse=True)
+                logger.info(f"[SOAR_CAMPAIGNS] fallback: {len(campaigns)} campagne da threat_tracking.db")
+        except Exception as db_err:
+            logger.warning(f"[SOAR_CAMPAIGNS] DB fallback failed: {db_err}")
+    
+    return {"campaigns": campaigns, "total": len(campaigns), "source": "fallback", "fallback": True}
 
 @app.get("/api/soar/actor/{actor_id}")
 async def get_actor_details(actor_id: str, hours: int = 72):
@@ -6977,13 +7362,128 @@ async def get_actor_details(actor_id: str, hours: int = 72):
 
 @app.get("/api/soar/autonomous_defense")
 async def get_autonomous_defense(hours: int = 72):
-    """Riepilogo completo Autonomous Defense per la dashboard"""
+    """Riepilogo completo Autonomous Defense - multi-source fallback"""
     try:
         from modules.autonomous_defense import get_autonomous_defense_summary
         summary = get_autonomous_defense_summary(hours)
-        return summary
+        if summary and summary.get('total_actors_analyzed', 0) > 0:
+            summary['source'] = 'engine'
+            return summary
     except Exception as e:
-        return {"error": str(e), "total_actors_analyzed": 0, "actors": []}
+        logger.warning(f"[SOAR_AUTONOMOUS] engine failed: {e}, using fallback")
+    
+    # FALLBACK: costruisci summary aggregato
+    import sqlite3
+    from datetime import datetime, timedelta
+    
+    cutoff = (datetime.now() - timedelta(hours=hours)).strftime('%Y-%m-%d %H:%M:%S')
+    
+    actors_data = []
+    total_bans = 0
+    total_sessions = 0
+    total_campaigns = 0
+    
+    # Leggi attori da threat_tracking.db
+    db_path = '/opt/nanobot/data/threat_tracking.db'
+    if os.path.exists(db_path):
+        try:
+            with sqlite3.connect(db_path) as conn:
+                conn.row_factory = sqlite3.Row
+                cursor = conn.cursor()
+                
+                cursor.execute("""
+                    SELECT a.actor_id, a.classification, a.reputation_score, a.confidence,
+                           a.total_sessions, a.first_seen, a.last_seen,
+                           COUNT(DISTINCT s.session_id) as session_count,
+                           COUNT(DISTINCT s.source_ip) as unique_ips,
+                           MAX(s.severity_max) as max_severity
+                    FROM threat_actors a
+                    LEFT JOIN attack_sessions s ON a.actor_id = s.actor_id
+                    WHERE a.last_seen >= ? OR a.last_seen IS NULL
+                    GROUP BY a.actor_id
+                    ORDER BY a.reputation_score DESC
+                    LIMIT 20
+                """, (cutoff,))
+                
+                for row in cursor.fetchall():
+                    risk_score = float(row['reputation_score'] or 0)
+                    
+                    # Trend (semplice: basato su sessioni recenti)
+                    trend = 'stable'
+                    if row['session_count'] and row['session_count'] > 5:
+                        trend = 'increasing'
+                    elif row['session_count'] and row['session_count'] > 2:
+                        trend = 'increasing'
+                    
+                    # Evolution
+                    evolution = 'none'
+                    if row['unique_ips'] and row['unique_ips'] > 3:
+                        evolution = 'rotating_ips'
+                    
+                    # Autonomous actions (ban count da nanobot_soc.db)
+                    autonomous_actions = []
+                    if risk_score > 50:
+                        autonomous_actions.append('HIGH_RISK_FLAG')
+                    if row['session_count'] and row['session_count'] > 3:
+                        autonomous_actions.append('PATTERN_DETECTED')
+                    
+                    actors_data.append({
+                        'actor_id': row['actor_id'],
+                        'classification': row['classification'] or 'UNKNOWN',
+                        'risk_score': round(risk_score, 1),
+                        'risk_projection': {
+                            'current': round(risk_score, 1),
+                            'projected_24h': round(min(risk_score * 1.1, 100), 1),
+                            'trend': trend
+                        },
+                        'trend': trend,
+                        'evolution': evolution,
+                        'autonomous_actions': autonomous_actions,
+                        'session_count': row['session_count'] or 0,
+                        'unique_ips': row['unique_ips'] or 0,
+                        'first_seen': row['first_seen'],
+                        'last_seen': row['last_seen']
+                    })
+                
+                total_sessions = sum(a['session_count'] for a in actors_data)
+        except Exception as db_err:
+            logger.warning(f"[SOAR_AUTONOMOUS] threat_tracking failed: {db_err}")
+    
+    # Conta bans e campaigns
+    try:
+        with sqlite3.connect('/opt/nanobot/data/nanobot_soc.db') as conn:
+            cursor = conn.cursor()
+            cursor.execute("SELECT COUNT(*) FROM bans WHERE timestamp >= ?", (cutoff,))
+            total_bans = cursor.fetchone()[0] or 0
+    except:
+        pass
+    
+    try:
+        with sqlite3.connect('/opt/nanobot/data/threat_tracking.db') as conn:
+            cursor = conn.cursor()
+            cursor.execute("SELECT COUNT(*) FROM campaigns WHERE last_seen >= ? OR created_at >= ?", (cutoff, cutoff))
+            total_campaigns = cursor.fetchone()[0] or 0
+    except:
+        pass
+    
+    summary = {
+        'total_actors_analyzed': len(actors_data),
+        'actors': actors_data,
+        'summary': {
+            'total_bans_triggered': total_bans,
+            'total_sessions_analyzed': total_sessions,
+            'total_campaigns_detected': total_campaigns,
+            'high_risk_actors': len([a for a in actors_data if a['risk_score'] > 70]),
+            'medium_risk_actors': len([a for a in actors_data if 40 < a['risk_score'] <= 70]),
+            'low_risk_actors': len([a for a in actors_data if a['risk_score'] <= 40])
+        },
+        'generated_at': datetime.now().isoformat(),
+        'source': 'fallback',
+        'fallback': True
+    }
+    
+    logger.info(f"[SOAR_AUTONOMOUS] fallback: {len(actors_data)} attori, {total_bans} bans")
+    return summary
 
 @app.get("/api/soar/risk_projection/{actor_id}")
 async def get_risk_projection(actor_id: str, hours: int = 72):
@@ -7017,23 +7517,215 @@ async def get_actor_evolution(actor_id: str, hours: int = 72):
 @app.get("/api/timeline/heatmap")
 async def api_timeline_heatmap(days: int = 90, source: str = 'all'):
     """
-    Ritorna dati per heatmap temporale stile GitHub
+    Ritorna dati per heatmap temporale stile GitHub.
+    Aggrega eventi da MULTIPLE FONTI (bans, phishing, attack_sessions, etc.)
     """
-    from modules.timeline_engine import get_timeline_engine
-    engine = get_timeline_engine()
-    data = engine.get_heatmap_data(days=days, source=source)
-    return data
+    try:
+        from modules.timeline_engine import get_timeline_engine
+        engine = get_timeline_engine()
+        data = engine.get_heatmap_data(days=days, source=source)
+        return data
+    except Exception as e:
+        logger.warning(f"[TIMELINE_HEATMAP] timeline_engine failed: {e}, uso multi-source fallback")
+        
+        import sqlite3
+        from datetime import datetime, timedelta
+        from collections import defaultdict
+        
+        heatmap_dict = defaultdict(int)
+        start_date = datetime.now() - timedelta(days=days)
+        start_str = start_date.strftime('%Y-%m-%d')
+        
+        # ═══════════════════════════════════════════════════════
+        # MULTI-SOURCE AGGREGATION
+        # ═══════════════════════════════════════════════════════
+        
+        sources = [
+            # (db_path, table, timestamp_column, query_type)
+            ('/opt/nanobot/data/nanobot_soc.db', 'bans', 'timestamp', 'DATE'),
+            ('/opt/nanobot/data/nanobot_soc.db', 'ti_alerts', 'timestamp', 'DATE'),
+            ('/opt/nanobot/data/phishing_history.db', 'phishing_analyses', 'timestamp', 'DATE'),
+            ('/opt/nanobot/data/threat_tracking.db', 'attack_sessions', 'start_time', 'DATE'),
+            ('/opt/nanobot/data/threat_tracking.db', 'correlation_log', 'timestamp', 'DATE'),
+            ('/opt/nanobot/data/purple_team.db', 'purple_executions', 'started_at', 'DATE'),
+            ('/opt/nanobot/data/rules_engine.db', 'rule_scans', 'timestamp', 'DATE'),
+            ('/opt/nanobot/data/zero_trust.db', 'zt_alerts', 'created_at', 'DATE'),
+            ('/opt/nanobot/data/ti_feeds.db', 'ioc', 'created_at', 'DATE'),
+        ]
+        
+        total_events = 0
+        
+        for db_path, table, ts_col, query_type in sources:
+            try:
+                if not os.path.exists(db_path):
+                    continue
+                
+                with sqlite3.connect(db_path) as conn:
+                    cursor = conn.cursor()
+                    
+                    if query_type == 'DATE':
+                        cursor.execute(f"""
+                            SELECT DATE({ts_col}) as day, COUNT(*) as count
+                            FROM {table}
+                            WHERE {ts_col} >= ?
+                            GROUP BY DATE({ts_col})
+                        """, (start_str,))
+                        
+                        for row in cursor.fetchall():
+                            if row[0]:
+                                heatmap_dict[row[0]] += row[1]
+                                total_events += row[1]
+                                
+            except Exception as source_err:
+                logger.debug(f"[TIMELINE_HEATMAP] {table} failed: {source_err}")
+        
+        logger.info(f"[TIMELINE_HEATMAP] Multi-source: {total_events} eventi da {len(sources)} fonti")
+        
+        # Costruisci array ordinato per data
+        data_array = []
+        max_count = 0
+        
+        for i in range(days):
+            day = (datetime.now() - timedelta(days=days-1-i)).strftime('%Y-%m-%d')
+            count = heatmap_dict.get(day, 0)
+            data_array.append({"date": day, "count": count})
+            if count > max_count:
+                max_count = count
+        
+        return {
+            "data": data_array,
+            "max_count": max_count,
+            "total_events": total_events,
+            "source": "multi_source",
+            "fallback": True
+        }
 
 
 @app.get("/api/timeline/stats")
 async def api_timeline_stats(days: int = 30):
     """
-    Statistiche generali timeline
+    Statistiche generali timeline.
+    Aggrega eventi da MULTIPLE FONTI (bans, phishing, attack_sessions, etc.)
     """
-    from modules.timeline_engine import get_timeline_engine
-    engine = get_timeline_engine()
-    stats = engine.get_stats(days=days)
-    return stats
+    try:
+        from modules.timeline_engine import get_timeline_engine
+        engine = get_timeline_engine()
+        stats = engine.get_stats(days=days)
+        return stats
+    except Exception as e:
+        logger.warning(f"[TIMELINE_STATS] timeline_engine failed: {e}, uso multi-source fallback")
+        
+        import sqlite3
+        from datetime import datetime, timedelta
+        from collections import defaultdict
+        
+        start_date = datetime.now() - timedelta(days=days)
+        end_date = datetime.now()
+        start_str = start_date.strftime('%Y-%m-%d')
+        
+        # Struttura dati aggregati
+        all_timestamps = []
+        daily_counts = defaultdict(int)
+        hourly_counts = defaultdict(int)
+        weekly_counts = defaultdict(int)
+        
+        # ═══════════════════════════════════════════════════════
+        # MULTI-SOURCE AGGREGATION
+        # ═══════════════════════════════════════════════════════
+        
+        sources = [
+            ('/opt/nanobot/data/nanobot_soc.db', 'bans', 'timestamp'),
+            ('/opt/nanobot/data/nanobot_soc.db', 'ti_alerts', 'timestamp'),
+            ('/opt/nanobot/data/phishing_history.db', 'phishing_analyses', 'timestamp'),
+            ('/opt/nanobot/data/threat_tracking.db', 'attack_sessions', 'start_time'),
+            ('/opt/nanobot/data/threat_tracking.db', 'correlation_log', 'timestamp'),
+            ('/opt/nanobot/data/purple_team.db', 'purple_executions', 'started_at'),
+            ('/opt/nanobot/data/rules_engine.db', 'rule_scans', 'timestamp'),
+            ('/opt/nanobot/data/zero_trust.db', 'zt_alerts', 'created_at'),
+            ('/opt/nanobot/data/ti_feeds.db', 'ioc', 'created_at'),
+        ]
+        
+        for db_path, table, ts_col in sources:
+            try:
+                if not os.path.exists(db_path):
+                    continue
+                
+                with sqlite3.connect(db_path) as conn:
+                    cursor = conn.cursor()
+                    
+                    # Fetch tutti i timestamp nel range
+                    cursor.execute(f"""
+                        SELECT {ts_col} FROM {table}
+                        WHERE {ts_col} >= ?
+                    """, (start_str,))
+                    
+                    for row in cursor.fetchall():
+                        ts_str = row[0]
+                        if not ts_str:
+                            continue
+                        
+                        try:
+                            # Parse timestamp (various formats)
+                            if 'T' in ts_str:
+                                dt = datetime.fromisoformat(ts_str.replace('Z', '+00:00'))
+                            else:
+                                dt = datetime.strptime(ts_str[:19], '%Y-%m-%d %H:%M:%S')
+                            
+                            # Normalizza a timezone-naive
+                            if dt.tzinfo:
+                                dt = dt.replace(tzinfo=None)
+                            
+                            all_timestamps.append(dt)
+                            
+                            # Aggrega per giorno
+                            day_str = dt.strftime('%Y-%m-%d')
+                            daily_counts[day_str] += 1
+                            
+                            # Aggrega per ora
+                            hour = dt.hour
+                            hourly_counts[hour] += 1
+                            
+                            # Aggrega per giorno settimana
+                            dow = dt.weekday()  # 0=Lun, 6=Dom
+                            weekly_counts[dow] += 1
+                            
+                        except Exception as parse_err:
+                            continue
+                            
+            except Exception as source_err:
+                logger.debug(f"[TIMELINE_STATS] {table} failed: {source_err}")
+        
+        total_hits = len(all_timestamps)
+        logger.info(f"[TIMELINE_STATS] Multi-source: {total_hits} eventi")
+        
+        # Trova giorno con max eventi
+        max_day = {"date": None, "count": 0}
+        if daily_counts:
+            max_day_str = max(daily_counts, key=daily_counts.get)
+            max_day = {"date": max_day_str, "count": daily_counts[max_day_str]}
+        
+        # Pattern orario
+        hourly_pattern = [{"hour": h, "count": hourly_counts.get(h, 0)} for h in range(24)]
+        
+        # Pattern settimanale (Lun-Dom)
+        day_names = ["Lun", "Mar", "Mer", "Gio", "Ven", "Sab", "Dom"]
+        weekly_pattern = [{"day": day_names[i], "count": weekly_counts.get(i, 0)} for i in range(7)]
+        
+        # Media giornaliera
+        avg_per_day = total_hits / days if days > 0 else 0
+        
+        return {
+            "total_hits": total_hits,
+            "avg_per_day": round(avg_per_day, 2),
+            "max_day": max_day,
+            "days_analyzed": days,
+            "start_date": start_date.strftime('%Y-%m-%d'),
+            "end_date": end_date.strftime('%Y-%m-%d'),
+            "hourly_pattern": hourly_pattern,
+            "weekly_pattern": weekly_pattern,
+            "source": "multi_source",
+            "fallback": True
+        }
 
 
 
@@ -7715,6 +8407,66 @@ async def api_create_campaign(request: Request):
         return {"success": False, "error": str(e)}
 
 
+@app.get("/api/campaigns/stats")
+async def api_campaign_stats():
+    """Statistiche campagne - legge DIRETTAMENTE da campaigns.db (no engine)"""
+    import sqlite3
+    import os
+    
+    db_path = '/opt/nanobot/data/campaigns.db'
+    
+    if not os.path.exists(db_path):
+        logger.error("[CAMPAIGN_STATS] campaigns.db non esiste!")
+        return {"error": "DB non trovato", "total_campaigns": 0, "total_stages": 0, "total_executions": 0, "total_detected": 0, "overall_detection_rate": 0}
+    
+    try:
+        with sqlite3.connect(db_path) as conn:
+            conn.row_factory = sqlite3.Row
+            cur = conn.cursor()
+            
+            # CAMPAIGNS
+            cur.execute("SELECT COUNT(*) FROM campaigns")
+            total_campaigns = cur.fetchone()[0]
+            
+            # STAGES
+            cur.execute("SELECT COALESCE(SUM(total_stages), 0) FROM campaigns")
+            total_stages = cur.fetchone()[0]
+            
+            # EXECUTIONS
+            cur.execute("SELECT COUNT(*) FROM campaign_executions")
+            total_executions = cur.fetchone()[0]
+            
+            # DETECTED
+            cur.execute("SELECT COALESCE(SUM(stages_detected), 0) FROM campaign_executions")
+            total_detected = cur.fetchone()[0]
+            
+            # DETECTION RATE (già in percentuale nel DB, oppure calcolata)
+            cur.execute("SELECT AVG(detection_rate) FROM campaign_executions WHERE detection_rate IS NOT NULL AND detection_rate <= 100")
+            rate_row = cur.fetchone()[0]
+            overall_detection_rate = round(rate_row, 1) if rate_row else 0.0
+            
+            # Completed
+            cur.execute("SELECT COUNT(*) FROM campaign_executions WHERE status = 'completed'")
+            completed = cur.fetchone()[0]
+            
+            logger.info(f"[CAMPAIGN_STATS] DB: campaigns={total_campaigns}, stages={total_stages}, executions={total_executions}, detected={total_detected}, rate={overall_detection_rate}%")
+            
+            # Formato compatibile col template (total_detected + overall_detection_rate)
+            return {
+                "total_campaigns": total_campaigns,
+                "total_stages": total_stages,
+                "total_executions": total_executions,
+                "total_detected": total_detected,
+                "overall_detection_rate": overall_detection_rate,
+                "completed_executions": completed,
+                "source": "direct_db"
+            }
+    except Exception as e:
+        logger.error(f"[CAMPAIGN_STATS] DB error: {e}", exc_info=True)
+        return {"error": str(e), "total_campaigns": 0, "total_stages": 0, "total_executions": 0, "total_detected": 0, "overall_detection_rate": 0}
+
+
+
 @app.get("/api/campaigns/{campaign_id}")
 async def api_get_campaign(campaign_id: str):
     """Dettagli campagna"""
@@ -7783,30 +8535,64 @@ async def api_campaign_report(execution_id: str):
 
 @app.get("/api/campaigns/history")
 async def api_campaign_history(limit: int = 20):
-    """Storico esecuzioni campagne"""
+    """Storico esecuzioni campagne con fallback"""
     try:
         from modules.campaign_manager import get_campaign_manager
         mgr = get_campaign_manager()
-        return {"history": mgr.get_execution_history(limit=limit)}
+        history = mgr.get_execution_history(limit)
+        if history and len(history) > 0:
+            return {"history": history, "source": "engine"}
     except Exception as e:
-        return {"history": [], "error": str(e)}
-
-
-@app.get("/api/campaigns/stats")
-async def api_campaign_stats():
-    """Statistiche generali"""
+        logger.warning(f"[CAMPAIGN_HISTORY] engine failed: {e}, using fallback")
+    
+    # FALLBACK: leggi da campaigns.db
+    import sqlite3
+    
+    db_path = '/opt/nanobot/data/campaigns.db'
+    if not os.path.exists(db_path):
+        return {"history": [], "source": "fallback"}
+    
     try:
-        from modules.campaign_manager import get_campaign_manager
-        mgr = get_campaign_manager()
-        return mgr.get_stats()
-    except Exception as e:
-        return {"error": str(e)}
+        with sqlite3.connect(db_path) as conn:
+            conn.row_factory = sqlite3.Row
+            cursor = conn.cursor()
+            
+            cursor.execute("""
+                SELECT e.*, c.name as campaign_name, c.mitre_tactics, c.difficulty
+                FROM campaign_executions e
+                LEFT JOIN campaigns c ON e.campaign_id = c.campaign_id
+                ORDER BY e.started_at DESC
+                LIMIT ?
+            """, (limit,))
+            
+            history = []
+            for row in cursor.fetchall():
+                history.append({
+                    "execution_id": row['execution_id'],
+                    "campaign_id": row['campaign_id'],
+                    "campaign_name": row['campaign_name'] or 'Unknown',
+                    "status": row['status'],
+                    "started_at": row['started_at'],
+                    "completed_at": row['completed_at'],
+                    "duration_seconds": row['duration_seconds'],
+                    "stages_completed": row['stages_completed'],
+                    "stages_detected": row['stages_detected'],
+                    "stages_failed": row['stages_failed'],
+                    "total_stages": row['total_stages'],
+                    "detection_rate": row['detection_rate'],
+                    "mode": row['mode'] or 'dry',
+                    "mitre_tactics": row['mitre_tactics'],
+                    "difficulty": row['difficulty']
+                })
+            
+            logger.info(f"[CAMPAIGN_HISTORY] Fallback: {len(history)} esecuzioni")
+            return {"history": history, "source": "fallback", "fallback": True}
+    except Exception as db_err:
+        logger.error(f"[CAMPAIGN_HISTORY] DB fallback failed: {db_err}", exc_info=True)
+        return {"history": [], "error": str(db_err)}
 
 
 
-# ============================================================
-# RULES ENGINE API (FASE 34.2 — YARA/Sigma/IOC)
-# ============================================================
 
 @app.post("/api/rules-engine/scan")
 async def api_rules_scan(request: Request):

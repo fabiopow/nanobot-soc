@@ -6,7 +6,7 @@
 TOKEN="${TELEGRAM_BOT_TOKEN}"
 CHAT_ID="1672595624"
 LOG_FILE="/opt/nanobot/soc_health.log"
-DEBIAN_GW="192.168.1.195" # Sostituisci con l'IP locale corretto del server Debian
+DEBIAN_GW="192.168.1.254" # Sostituisci con l'IP locale corretto del server Debian
 
 # --- RACCOLTA DATI ---
 # 1. Verifica raggiungibilità Gateway Debian
