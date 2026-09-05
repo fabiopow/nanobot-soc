@@ -202,12 +202,12 @@ def is_whitelisted(ip):
     Controlla se un IP è nella whitelist.
     
     PROTEZIONE CHIRURGICA:
-    - Solo IP infrastruttura CRITICA (gateway, questo server)
-    - NO subnet protection (permette ban su IP compromessi per pivoting)
+    - Solo IP infrastruttura CRITICA (gateway, hypervisor, questo server)
+    - NO subnet protection (permette ban su VM compromesse per pivoting)
     - Legge whitelist.json per IP espliciti
     
-    NOTA: IP come 192.168.1.195, 192.168.1.54 NON sono protetti
-    perché potrebbero essere compromessi e usati per pivoting.
+    NOTA: IP come 192.168.1.195, 192.168.1.52 possono essere bannati
+    perché sono VM che potrebbero essere compromesse e usate per pivoting.
     """
     import ipaddress
     
@@ -216,6 +216,7 @@ def is_whitelisted(ip):
         "192.168.1.1",      # Gateway router
         "192.168.1.254",    # Gateway ISP
         "192.168.1.155",    # Questo server (Nanobot SOC)
+        "192.168.1.54",     # Windows Hypervisor (HOST di tutte le VM)
         "127.0.0.1",        # Localhost
     }
     
@@ -227,6 +228,16 @@ def is_whitelisted(ip):
     # Controllo 1: IP critici hardcoded
     if ip in CRITICAL_IPS:
         logger.warning(f"[WHITELIST] 🛡️ Bloccato ban su IP CRITICO: {ip}")
+        
+        # ALERT SPECIALE per hypervisor compromesso
+        if ip == "192.168.1.54":
+            logger.critical(f"[HYPERVISOR_ALERT] 🚨 Attività malevola rilevata dall'HYPERVISOR 192.168.1.54!")
+            logger.critical("[HYPERVISOR_ALERT] Attivare playbook 'HYPERVISOR_COMPROMISED' manualmente")
+            # TODO: Trigger playbook speciale per hypervisor compromesso
+            # - Alert CRITICO su Telegram
+            # - Shutdown VM sensibili
+            # - Isolamento rete
+            
         return True
     
     # Controllo 2: Subnet protette (solo loopback)

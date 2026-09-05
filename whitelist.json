@@ -1,8 +1,8 @@
 {
-    "version": "3.0",
-    "description": "Whitelist infrastruttura critica - NO subnet protection per pivoting",
-    "updated_at": "2026-09-05T06:00:00Z",
-    "note": "Solo gateway e questo server sono protetti. Altri IP interni possono essere bannati se compromessi.",
+    "version": "3.1",
+    "description": "Whitelist infrastruttura critica - Protezione hypervisor",
+    "updated_at": "2026-09-05T06:30:00Z",
+    "note": "Solo gateway, hypervisor e questo server sono protetti. VM possono essere bannate se compromesse.",
     "critical_infrastructure": {
         "192.168.1.1": {
             "name": "Gateway Router Principale",
@@ -21,6 +21,13 @@
             "role": "SECURITY_CORE",
             "reason": "È il SOC stesso - non può bannarsi",
             "permanent": true
+        },
+        "192.168.1.54": {
+            "name": "Windows Hypervisor (VirtualBox)",
+            "role": "HYPERVISOR",
+            "reason": "HOST di tutte le VM - bloccarlo = perdita controllo SOC",
+            "permanent": true,
+            "special_handling": "HYPERVISOR_COMPROMISED playbook"
         }
     },
     "protected_subnets": [
@@ -30,11 +37,11 @@
         "192.168.1.1",
         "192.168.1.254",
         "192.168.1.155",
+        "192.168.1.54",
         "127.0.0.1"
     ],
     "bannable_if_compromised": [
         "192.168.1.195",
-        "192.168.1.54",
         "192.168.1.52"
     ]
 }
