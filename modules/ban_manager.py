@@ -1,3 +1,4 @@
+from pathlib import Path
 import subprocess
 import json
 import os
@@ -251,7 +252,7 @@ def is_whitelisted(ip):
         pass
     
     # Controllo 3: whitelist.json (per IP espliciti aggiunti manualmente)
-    wl_path = _get_whitelist_path()
+    wl_path = "/opt/nanobot/data/whitelist.json" if Path("/opt/nanobot/data/whitelist.json").exists() else "/opt/nanobot/whitelist.json" if Path("/opt/nanobot/whitelist.json").exists() else None
     if wl_path and os.path.isfile(wl_path):
         try:
             with open(wl_path, 'r') as f:
