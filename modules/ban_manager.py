@@ -5,6 +5,10 @@ import logging
 from datetime import datetime
 from modules.persistence_mgr import db_get_violation_count
 
+import logging
+logger = logging.getLogger(__name__)
+
+
 # ============================================================
 # CODA PENDING AUTO-BAN (Risk-Adaptive Auto-Remediation)
 # ============================================================
