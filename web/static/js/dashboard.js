@@ -1114,16 +1114,10 @@ async function loadWhitelist() {
     console.log("Caricamento whitelist...");
 
     try {
-        const res = await fetch("/api/wl/list");
+        const res = await fetch("/api/whitelist/unified");
         const data = await res.json();
 
-        if (data.status === "ok") {
-            document.getElementById("wl_output").textContent =
-                JSON.stringify(data.data, null, 2);
-        } else {
-            document.getElementById("wl_output").textContent =
-                "Errore caricamento whitelist.";
-        }
+        document.getElementById("wl_output").textContent = JSON.stringify(data, null, 2);
     } catch (e) {
         document.getElementById("wl_output").textContent =
             "Errore connessione API.";
@@ -1178,62 +1172,159 @@ async function wlRemove() {
     const btn = document.getElementById("wl_remove_btn");
     const status = document.getElementById("wl_remove_status");
 
-    const entry = document.getElementById("wl_entry_rm").value;
-    const category = document.getElementById("wl_cat_rm").value;
+    const entryEl = document.getElementById("wl_entry_rm") || document.getElementById("wl_remove_entry");
+    const catEl = document.getElementById("wl_cat_rm") || document.getElementById("wl_remove_category");
 
-    btn.disabled = true;
-    status.textContent = "⏳ Rimozione...";
+    if (!entryEl || !catEl) {
+        console.error("[WL_REMOVE] Elementi HTML non trovati", {entryEl, catEl});
+        if (status) {
+            status.textContent = "❌ Errore HTML: input/categoria non trovati";
+            status.style.color = "#f85149";
+        }
+        return;
+    }
+
+    const entry = entryEl.value.trim();
+    const category = catEl.value;
+
+    if (!entry || !category) {
+        if (status) {
+            status.textContent = "❌ Inserisci entry e categoria";
+            status.style.color = "#f85149";
+        }
+        return;
+    }
+
+    if (btn) btn.disabled = true;
+    if (status) {
+        status.textContent = "⏳ Rimozione...";
+        status.style.color = "#8b949e";
+    }
 
     try {
-        const res = await fetch("/api/wl/remove", {
+        const res = await fetch("/api/whitelist/unified/remove", {
             method: "POST",
             headers: {"Content-Type": "application/json"},
-            body: JSON.stringify({entry, category})
+            body: JSON.stringify({
+                category: category,
+                value: entry
+            })
         });
 
         const data = await res.json();
+        console.log("[WL_REMOVE] Risposta API:", data);
 
-        if (data.status === "ok") {
-            status.textContent = "✔ Rimosso";
-            loadWhitelist();
+        if (data.success) {
+            if (status) {
+                status.textContent = "✅ " + (data.message || "Rimosso");
+                status.style.color = "#3fb950";
+            }
+
+            entryEl.value = "";
+
+            if (typeof loadWhitelist === "function") {
+                loadWhitelist();
+            }
         } else {
-            status.textContent = "❌ Errore";
+            if (status) {
+                status.textContent = "❌ " + (data.error || "Errore rimozione");
+                status.style.color = "#f85149";
+            }
         }
-    } catch (e) {
-        status.textContent = "❌ Errore connessione";
-    }
 
-    setTimeout(() => { status.textContent = ""; }, 2000);
-    btn.disabled = false;
+    } catch (e) {
+        console.error("[WL_REMOVE] Errore:", e);
+        if (status) {
+            status.textContent = "❌ Errore connessione: " + e.message;
+            status.style.color = "#f85149";
+        }
+    } finally {
+        if (btn) btn.disabled = false;
+        setTimeout(() => {
+            if (status) status.textContent = "";
+        }, 5000);
+    }
 }
+
+
 
 // ===============================
 // CERCA ENTRY
 // ===============================
 async function wlCheck() {
-    const btn = document.getElementById("wl_check_btn");
+    const entry = document.getElementById("wl_search").value.trim();
     const status = document.getElementById("wl_check_status");
-
-    const entry = document.getElementById("wl_search").value;
-
-    btn.disabled = true;
-    status.textContent = "⏳ Ricerca...";
-
-    try {
-        const res = await fetch("/api/wl/check?entry=" + encodeURIComponent(entry));
-        const data = await res.json();
-
-        document.getElementById("wl_search_out").textContent =
-            JSON.stringify(data, null, 2);
-
-        status.textContent = "✔ Fatto";
-    } catch (e) {
-        status.textContent = "❌ Errore connessione";
+    const output = document.getElementById("wl_search_out");
+    
+    if (!entry) {
+        if (status) {
+            status.textContent = "❌ Inserisci un valore da cercare";
+            status.style.color = "#f85149";
+        }
+        return;
     }
-
-    setTimeout(() => { status.textContent = ""; }, 2000);
-    btn.disabled = false;
+    
+    if (status) {
+        status.textContent = "⏳ Ricerca in corso...";
+        status.style.color = "#8b949e";
+    }
+    if (output) output.textContent = "";
+    
+    try {
+        const res = await fetch("/api/whitelist/unified");
+        const data = await res.json();
+        const found = [];
+        
+        if (Array.isArray(data.ban) && data.ban.includes(entry)) found.push("🚫 Ban");
+        if (Array.isArray(data.infrastructure) && data.infrastructure.includes(entry)) found.push("🏗️ Infrastructure");
+        if (Array.isArray(data.dns) && data.dns.includes(entry)) found.push("🌐 DNS");
+        if (Array.isArray(data.ja3) && data.ja3.includes(entry)) found.push("🔐 JA3");
+        if (Array.isArray(data.soar) && data.soar.includes(entry)) found.push("⚡ SOAR");
+        
+        if (data.soc) {
+            if (Array.isArray(data.soc.trusted_ips) && data.soc.trusted_ips.includes(entry)) found.push("🛡️ SOC Trusted IPs");
+            if (Array.isArray(data.soc.noise_signatures) && data.soc.noise_signatures.includes(entry)) found.push("🔇 SOC Noise Signatures");
+        }
+        
+        if (data.detection) {
+            if (Array.isArray(data.detection.ips)) {
+                for (const item of data.detection.ips) {
+                    const ip = (typeof item === "string") ? item : (item.ip || "");
+                    if (ip === entry) { found.push("🔍 Detection IP"); break; }
+                }
+            }
+            if (Array.isArray(data.detection.subnets)) {
+                for (const item of data.detection.subnets) {
+                    const subnet = (typeof item === "string") ? item : (item.subnet || "");
+                    if (subnet === entry) { found.push("🌐 Detection Subnet"); break; }
+                }
+            }
+            if (Array.isArray(data.detection.domains) && data.detection.domains.includes(entry)) found.push("🌍 Detection Domain");
+        }
+        
+        if (Array.isArray(data.threat_tracking)) {
+            for (const item of data.threat_tracking) {
+                const val = (typeof item === "string") ? item : (item.value || item.id || item.ioc_value || item.actor_id || "");
+                if (val === entry) { found.push("🎯 Threat Tracking"); break; }
+            }
+        }
+        
+        if (found.length > 0) {
+            const msg = "✅ Trovato in " + found.length + " whitelist:" + String.fromCharCode(10) + found.join(String.fromCharCode(10));
+            if (output) { output.textContent = msg; output.style.color = "#3fb950"; }
+            if (status) { status.textContent = "✅ Trovato in " + found.length + " whitelist"; status.style.color = "#3fb950"; }
+        } else {
+            if (output) { output.textContent = "❌ Non trovato in nessuna whitelist"; output.style.color = "#f85149"; }
+            if (status) { status.textContent = "❌ Non trovato"; status.style.color = "#f85149"; }
+        }
+        
+    } catch (e) {
+        console.error("[WL_CHECK] Errore:", e);
+        if (output) { output.textContent = "❌ Errore: " + e.message; output.style.color = "#f85149"; }
+        if (status) { status.textContent = "❌ Errore di rete"; status.style.color = "#f85149"; }
+    }
 }
+
 
 // ===============================
 // AUTOCOMPLETE CATEGORIE
@@ -1280,7 +1371,7 @@ function setupCategoryAutocomplete(inputId, suggestionBoxId) {
     });
 
     document.addEventListener("click", (e) => {
-        if (!box.contains(e.target) && e.target !== input) {
+        if (box && !box.contains(e.target) && e.target !== input) {
             box.style.display = "none";
         }
     });

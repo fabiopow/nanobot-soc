@@ -7175,6 +7175,484 @@ async def api_whitelist_remove(request: Request):
     except Exception as e:
         return {"success": False, "error": str(e)}
 
+
+
+# ═══════════════════════════════════════════════════════════════
+# WHITELIST COMMAND CENTER - API UNIFICATE
+# ═══════════════════════════════════════════════════════════════
+
+@app.get("/api/whitelist/unified")
+async def api_whitelist_unified():
+    """Ritorna tutte le whitelist del sistema in formato unificato"""
+    import json
+    import sqlite3
+    from pathlib import Path
+    
+    result = {
+        "ban": [],
+        "dns": [],
+        "soc": {"trusted_ips": [], "noise_signatures": []},
+        "ja3": [],
+        "threat_tracking": [],
+        "infrastructure": [],
+        "detection": {"ips": [], "subnets": [], "domains": []},
+        "soar": []
+    }
+    
+    # 1. Ban whitelist (data/whitelist.json)
+    try:
+        with open('/opt/nanobot/data/whitelist.json', 'r') as f:
+            data = json.load(f)
+            result["ban"] = data.get("ips", [])
+            result["infrastructure"] = list(data.get("critical_infrastructure", {}).keys())
+    except Exception as e:
+        logger.warning(f"[WHITELIST_UNIFIED] Error reading ban whitelist: {e}")
+    
+    # 2. DNS whitelist (config/domains_whitelist.json)
+    try:
+        with open('/opt/nanobot/config/domains_whitelist.json', 'r') as f:
+            data = json.load(f)
+            result["dns"] = data.get("safe_domains", [])
+    except Exception as e:
+        logger.warning(f"[WHITELIST_UNIFIED] Error reading dns whitelist: {e}")
+    
+    # 3. SOC whitelist (config/soc_whitelist.json)
+    try:
+        with open('/opt/nanobot/config/soc_whitelist.json', 'r') as f:
+            data = json.load(f)
+            result["soc"]["trusted_ips"] = data.get("trusted_ips", [])
+            result["soc"]["noise_signatures"] = data.get("noise_signatures", [])
+    except Exception as e:
+        logger.warning(f"[WHITELIST_UNIFIED] Error reading soc whitelist: {e}")
+    
+    # 4. Detection whitelist (config/detection_whitelist.json)
+    try:
+        with open('/opt/nanobot/config/detection_whitelist.json', 'r') as f:
+            data = json.load(f)
+            result["detection"]["ips"] = data.get("whitelisted_ips", [])
+            result["detection"]["subnets"] = data.get("whitelisted_subnets", [])
+            result["detection"]["domains"] = data.get("whitelisted_domains", [])
+    except Exception as e:
+        logger.warning(f"[WHITELIST_UNIFIED] Error reading detection whitelist: {e}")
+    
+    # 5. SOAR whitelist (data/soar_whitelist.json)
+    try:
+        with open('/opt/nanobot/data/soar_whitelist.json', 'r') as f:
+            data = json.load(f)
+            result["soar"] = data if isinstance(data, list) else []
+    except Exception as e:
+        logger.warning(f"[WHITELIST_UNIFIED] Error reading soar whitelist: {e}")
+    
+    # 6. JA3 - da ja3_blacklist.json (contiene fingerprint noti)
+    try:
+        ja3_path = '/opt/nanobot/data/ja3_blacklist.json'
+        if Path(ja3_path).exists():
+            with open(ja3_path, 'r') as f:
+                ja3_data = json.load(f)
+                if isinstance(ja3_data, list):
+                    result["ja3"] = ja3_data
+                elif isinstance(ja3_data, dict):
+                    # Estrai gli hash dalle chiavi o dal campo fingerprint
+                    if "fingerprints" in ja3_data:
+                        result["ja3"] = ja3_data["fingerprints"]
+                    else:
+                        result["ja3"] = list(ja3_data.keys())
+    except Exception as e:
+        logger.warning(f"[WHITELIST_UNIFIED] Error reading ja3: {e}")
+    
+    # 7. Threat tracking - da threat_tracking.db (tabella threat_actors o campaign_iocs)
+    try:
+        db_path = '/opt/nanobot/data/threat_tracking.db'
+        if Path(db_path).exists():
+            conn = sqlite3.connect(db_path)
+            conn.row_factory = sqlite3.Row
+            cursor = conn.cursor()
+            
+            # Prova a leggere threat_actors con whitelist
+            try:
+                cursor.execute("SELECT actor_id, attribution, reputation_score FROM threat_actors WHERE reputation_score >= 0.7 LIMIT 100")
+                rows = cursor.fetchall()
+                if rows:
+                    result["threat_tracking"] = [
+                        {
+                            "id": row[0],
+                            "attribution": row[1] or "Unknown",
+                            "reputation": row[2] or 0
+                        } for row in rows
+                    ]
+            except:
+                pass
+            
+            # Se ancora vuoto, prova campaign_iocs
+            if not result["threat_tracking"]:
+                try:
+                    cursor.execute("SELECT ioc_value, ioc_type FROM campaign_iocs LIMIT 100")
+                    rows = cursor.fetchall()
+                    result["threat_tracking"] = [
+                        {"value": row[0], "type": row[1]} for row in rows
+                    ]
+                except:
+                    pass
+            
+            conn.close()
+    except Exception as e:
+        logger.warning(f"[WHITELIST_UNIFIED] Error reading threat_tracking: {e}")
+    
+    return result
+
+
+@app.post("/api/whitelist/unified/add")
+async def api_whitelist_unified_add(request: Request):
+    """Aggiunge elemento a whitelist specifica e sincronizza"""
+    import json
+    import os
+    
+    try:
+        body = await request.json()
+        category = body.get("category", "").strip()
+        value = body.get("value", "").strip()
+        
+        if not category or not value:
+            return {"success": False, "error": "Categoria e valore obbligatori"}
+        
+        success = False
+        message = ""
+        
+        # Aggiungi alla categoria appropriata
+        if category == "ban" or category == "infrastructure":
+            # data/whitelist.json
+            path = '/opt/nanobot/data/whitelist.json'
+            try:
+                with open(path, 'r') as f:
+                    data = json.load(f)
+                
+                if category == "ban":
+                    if value not in data.get("ips", []):
+                        data.setdefault("ips", []).append(value)
+                        success = True
+                        message = f"IP {value} aggiunto a ban whitelist"
+                elif category == "infrastructure":
+                    if value not in data.get("critical_infrastructure", {}):
+                        data.setdefault("critical_infrastructure", {})[value] = {
+                            "name": f"Custom Infrastructure",
+                            "role": "CUSTOM",
+                            "reason": "Added via dashboard",
+                            "permanent": True
+                        }
+                        success = True
+                        message = f"IP {value} aggiunto a infrastructure whitelist"
+                
+                if success:
+                    with open(path, 'w') as f:
+                        json.dump(data, f, indent=2)
+                    
+                    # Sincronizza con root whitelist.json
+                    import shutil
+                    shutil.copy(path, '/opt/nanobot/whitelist.json')
+                    
+            except Exception as e:
+                return {"success": False, "error": f"Errore scrittura file: {e}"}
+        
+        elif category == "dns":
+            # config/domains_whitelist.json
+            path = '/opt/nanobot/config/domains_whitelist.json'
+            try:
+                with open(path, 'r') as f:
+                    data = json.load(f)
+                
+                if value not in data.get("safe_domains", []):
+                    data.setdefault("safe_domains", []).append(value)
+                    success = True
+                    message = f"Dominio {value} aggiunto a DNS whitelist"
+                
+                if success:
+                    with open(path, 'w') as f:
+                        json.dump(data, f, indent=2)
+            except Exception as e:
+                return {"success": False, "error": f"Errore scrittura file: {e}"}
+        
+        elif category == "soc_trusted_ips":
+            # config/soc_whitelist.json - trusted_ips
+            path = '/opt/nanobot/config/soc_whitelist.json'
+            try:
+                with open(path, 'r') as f:
+                    data = json.load(f)
+                
+                if value not in data.get("trusted_ips", []):
+                    data.setdefault("trusted_ips", []).append(value)
+                    success = True
+                    message = f"IP {value} aggiunto a SOC trusted_ips"
+                
+                if success:
+                    with open(path, 'w') as f:
+                        json.dump(data, f, indent=2)
+            except Exception as e:
+                return {"success": False, "error": f"Errore scrittura file: {e}"}
+        
+        elif category == "soc_noise_signatures":
+            # config/soc_whitelist.json - noise_signatures
+            path = '/opt/nanobot/config/soc_whitelist.json'
+            try:
+                with open(path, 'r') as f:
+                    data = json.load(f)
+                
+                if value not in data.get("noise_signatures", []):
+                    data.setdefault("noise_signatures", []).append(value)
+                    success = True
+                    message = f"Signature {value} aggiunta a SOC noise_signatures"
+                
+                if success:
+                    with open(path, 'w') as f:
+                        json.dump(data, f, indent=2)
+            except Exception as e:
+                return {"success": False, "error": f"Errore scrittura file: {e}"}
+        
+        elif category == "detection_ips":
+            # config/detection_whitelist.json - IPs
+            path = '/opt/nanobot/config/detection_whitelist.json'
+            try:
+                with open(path, 'r') as f:
+                    data = json.load(f)
+                
+                if value not in data.get("whitelisted_ips", []):
+                    data.setdefault("whitelisted_ips", []).append(value)
+                    success = True
+                    message = f"IP {value} aggiunto a detection whitelist"
+                
+                if success:
+                    with open(path, 'w') as f:
+                        json.dump(data, f, indent=2)
+            except Exception as e:
+                return {"success": False, "error": f"Errore scrittura file: {e}"}
+        
+        elif category == "detection_subnets":
+            # config/detection_whitelist.json - Subnets
+            path = '/opt/nanobot/config/detection_whitelist.json'
+            try:
+                with open(path, 'r') as f:
+                    data = json.load(f)
+                
+                if value not in data.get("whitelisted_subnets", []):
+                    data.setdefault("whitelisted_subnets", []).append(value)
+                    success = True
+                    message = f"Subnet {value} aggiunta a detection whitelist"
+                
+                if success:
+                    with open(path, 'w') as f:
+                        json.dump(data, f, indent=2)
+            except Exception as e:
+                return {"success": False, "error": f"Errore scrittura file: {e}"}
+        
+        elif category == "soar":
+            # data/soar_whitelist.json
+            path = '/opt/nanobot/data/soar_whitelist.json'
+            try:
+                with open(path, 'r') as f:
+                    data = json.load(f)
+                
+                if not isinstance(data, list):
+                    data = []
+                
+                if value not in data:
+                    data.append(value)
+                    success = True
+                    message = f"IP {value} aggiunto a SOAR whitelist"
+                
+                if success:
+                    with open(path, 'w') as f:
+                        json.dump(data, f, indent=2)
+            except Exception as e:
+                return {"success": False, "error": f"Errore scrittura file: {e}"}
+        
+        else:
+            return {"success": False, "error": f"Categoria non supportata: {category}"}
+        
+        if success:
+            logger.info(f"[WHITELIST] {message}")
+            return {"success": True, "message": message}
+        else:
+            return {"success": False, "error": "Elemento già presente"}
+    
+    except Exception as e:
+        logger.error(f"[WHITELIST] Error in unified add: {e}", exc_info=True)
+        return {"success": False, "error": str(e)}
+
+
+@app.post("/api/whitelist/unified/remove")
+async def api_whitelist_unified_remove(request: Request):
+    """Rimuove elemento da whitelist specifica e sincronizza"""
+    import json
+    import os
+    
+    try:
+        body = await request.json()
+        category = body.get("category", "").strip()
+        value = body.get("value", "").strip()
+        
+        if not category or not value:
+            return {"success": False, "error": "Categoria e valore obbligatori"}
+        
+        success = False
+        message = ""
+        
+        # Rimuovi dalla categoria appropriata
+        if category == "ban":
+            path = '/opt/nanobot/data/whitelist.json'
+            try:
+                with open(path, 'r') as f:
+                    data = json.load(f)
+                
+                if value in data.get("ips", []):
+                    data["ips"].remove(value)
+                    success = True
+                    message = f"IP {value} rimosso da ban whitelist"
+                
+                if success:
+                    with open(path, 'w') as f:
+                        json.dump(data, f, indent=2)
+                    import shutil
+                    shutil.copy(path, '/opt/nanobot/whitelist.json')
+            except Exception as e:
+                return {"success": False, "error": f"Errore scrittura file: {e}"}
+        
+        elif category == "infrastructure":
+            path = '/opt/nanobot/data/whitelist.json'
+            try:
+                with open(path, 'r') as f:
+                    data = json.load(f)
+                
+                if value in data.get("critical_infrastructure", {}):
+                    del data["critical_infrastructure"][value]
+                    success = True
+                    message = f"IP {value} rimosso da infrastructure whitelist"
+                
+                if success:
+                    with open(path, 'w') as f:
+                        json.dump(data, f, indent=2)
+                    import shutil
+                    shutil.copy(path, '/opt/nanobot/whitelist.json')
+            except Exception as e:
+                return {"success": False, "error": f"Errore scrittura file: {e}"}
+        
+        elif category == "dns":
+            path = '/opt/nanobot/config/domains_whitelist.json'
+            try:
+                with open(path, 'r') as f:
+                    data = json.load(f)
+                
+                if value in data.get("safe_domains", []):
+                    data["safe_domains"].remove(value)
+                    success = True
+                    message = f"Dominio {value} rimosso da DNS whitelist"
+                
+                if success:
+                    with open(path, 'w') as f:
+                        json.dump(data, f, indent=2)
+            except Exception as e:
+                return {"success": False, "error": f"Errore scrittura file: {e}"}
+        
+        elif category == "soc_trusted_ips":
+            path = '/opt/nanobot/config/soc_whitelist.json'
+            try:
+                with open(path, 'r') as f:
+                    data = json.load(f)
+                
+                if value in data.get("trusted_ips", []):
+                    data["trusted_ips"].remove(value)
+                    success = True
+                    message = f"IP {value} rimosso da SOC trusted_ips"
+                
+                if success:
+                    with open(path, 'w') as f:
+                        json.dump(data, f, indent=2)
+            except Exception as e:
+                return {"success": False, "error": f"Errore scrittura file: {e}"}
+        
+        elif category == "soc_noise_signatures":
+            path = '/opt/nanobot/config/soc_whitelist.json'
+            try:
+                with open(path, 'r') as f:
+                    data = json.load(f)
+                
+                if value in data.get("noise_signatures", []):
+                    data["noise_signatures"].remove(value)
+                    success = True
+                    message = f"Signature {value} rimossa da SOC noise_signatures"
+                
+                if success:
+                    with open(path, 'w') as f:
+                        json.dump(data, f, indent=2)
+            except Exception as e:
+                return {"success": False, "error": f"Errore scrittura file: {e}"}
+        
+        elif category == "detection_ips":
+            path = '/opt/nanobot/config/detection_whitelist.json'
+            try:
+                with open(path, 'r') as f:
+                    data = json.load(f)
+                
+                if value in data.get("whitelisted_ips", []):
+                    data["whitelisted_ips"].remove(value)
+                    success = True
+                    message = f"IP {value} rimosso da detection whitelist"
+                
+                if success:
+                    with open(path, 'w') as f:
+                        json.dump(data, f, indent=2)
+            except Exception as e:
+                return {"success": False, "error": f"Errore scrittura file: {e}"}
+        
+        elif category == "detection_subnets":
+            path = '/opt/nanobot/config/detection_whitelist.json'
+            try:
+                with open(path, 'r') as f:
+                    data = json.load(f)
+                
+                if value in data.get("whitelisted_subnets", []):
+                    data["whitelisted_subnets"].remove(value)
+                    success = True
+                    message = f"Subnet {value} rimossa da detection whitelist"
+                
+                if success:
+                    with open(path, 'w') as f:
+                        json.dump(data, f, indent=2)
+            except Exception as e:
+                return {"success": False, "error": f"Errore scrittura file: {e}"}
+        
+        elif category == "soar":
+            path = '/opt/nanobot/data/soar_whitelist.json'
+            try:
+                with open(path, 'r') as f:
+                    data = json.load(f)
+                
+                if not isinstance(data, list):
+                    data = []
+                
+                if value in data:
+                    data.remove(value)
+                    success = True
+                    message = f"IP {value} rimosso da SOAR whitelist"
+                
+                if success:
+                    with open(path, 'w') as f:
+                        json.dump(data, f, indent=2)
+            except Exception as e:
+                return {"success": False, "error": f"Errore scrittura file: {e}"}
+        
+        else:
+            return {"success": False, "error": f"Categoria non supportata: {category}"}
+        
+        if success:
+            logger.info(f"[WHITELIST] {message}")
+            return {"success": True, "message": message}
+        else:
+            return {"success": False, "error": "Elemento non trovato"}
+    
+    except Exception as e:
+        logger.error(f"[WHITELIST] Error in unified remove: {e}", exc_info=True)
+        return {"success": False, "error": str(e)}
+
+
 @app.get("/api/soar/threat_intelligence")
 async def get_threat_intelligence(hours: int = 72):
     """Riepilogo completo Threat Intelligence per la dashboard"""

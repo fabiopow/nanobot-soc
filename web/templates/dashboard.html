@@ -253,53 +253,56 @@
 <!-- ========================= -->
 <!-- WHITELIST MANAGER -->
 <!-- ========================= -->
-<h2 style="margin-top:40px;">Whitelist Manager (SOC)</h2>
+<h2 style="margin-top:40px;">🛡️ Whitelist Command Center</h2>
 
-<div style="background:#161b22;padding:15px;border-radius:8px;margin-bottom:20px;">
+<div style="background:#161b22;padding:20px;border-radius:8px;margin-bottom:20px;">
 
-    <h3 style="color:#58a6ff;font-size:16px;">Whitelist attuali</h3>
-    <pre id="wl_output" style="background:#0d1117;padding:10px;border-radius:6px;max-height:250px;overflow:auto;">
+    <h3 style="color:#58a6ff;font-size:16px;">📋 Tutte le Whitelist</h3>
+    <pre id="wl_output" style="background:#0d1117;padding:10px;border-radius:6px;max-height:300px;overflow:auto;font-size:12px;">
 Caricamento...
     </pre>
 
-    <h3 style="color:#58a6ff;font-size:16px;margin-top:20px;">Aggiungi</h3>
-    <input id="wl_entry" placeholder="entry (IP, dominio, firma)" style="width:200px;">
-    <select id="wl_cat" style="width:150px; position:relative; padding:5px; background:#0d1117; color:white; border:1px solid #30363d; border-radius:4px;">
+    <h3 style="color:#58a6ff;font-size:16px;margin-top:20px;">➕ Aggiungi</h3>
+    <input id="wl_entry" placeholder="entry (IP, dominio, subnet, signature)" style="width:300px;padding:8px;background:#0d1117;color:white;border:1px solid #30363d;border-radius:4px;">
+    <select id="wl_cat" style="width:250px;padding:8px;background:#0d1117;color:white;border:1px solid #30363d;border-radius:4px;margin-left:10px;">
         <option value="ban">🚫 Ban (IP protetti)</option>
+        <option value="infrastructure">🏗️ Infrastructure (IP critici mai bannabili)</option>
         <option value="dns">🌐 DNS (Domini sicuri)</option>
-        <option value="soc" selected>🛡️ SOC (Signature noise)</option>
-        <option value="ja3">🔐 JA3 (Fingerprint TLS)</option>
-        <option value="threat_tracking">🎯 Threat Tracking (IP trusted)</option>
+        <option value="soc_trusted_ips">🛡️ SOC Trusted IPs</option>
+        <option value="soc_noise_signatures">🔇 SOC Noise Signatures</option>
+        <option value="detection_ips">🔍 Detection Graph IPs</option>
+        <option value="detection_subnets">🌐 Detection Graph Subnets</option>
+        <option value="soar">⚡ SOAR Whitelist</option>
+        <option value="ja3">🔐 JA3 Fingerprint</option>
+        <option value="threat_tracking">🎯 Threat Tracking</option>
     </select>
-    <button onclick="wlAdd()" id="wl_add_btn">Aggiungi</button>
-    <span id="wl_add_status" style="margin-left:10px; font-size:12px;"></span>
-    <div id="wl_cat_suggestions"></div>
+    <button onclick="wlAdd()" id="wl_add_btn" style="margin-left:10px;padding:8px 16px;background:#238636;color:white;border:none;border-radius:4px;cursor:pointer;">Aggiungi</button>
+    <span id="wl_add_status" style="margin-left:10px;font-size:12px;color:#8b949e;"></span>
 
-    <h3 style="color:#58a6ff;font-size:16px;margin-top:20px;">Rimuovi</h3>
-    <input id="wl_entry_rm" placeholder="entry" style="width:200px;">
-    <select id="wl_cat_rm" style="width:150px; position:relative; padding:5px; background:#0d1117; color:white; border:1px solid #30363d; border-radius:4px;">
+    <h3 style="color:#58a6ff;font-size:16px;margin-top:20px;">➖ Rimuovi</h3>
+    <input id="wl_entry_rm" placeholder="entry" style="width:300px;padding:8px;background:#0d1117;color:white;border:1px solid #30363d;border-radius:4px;">
+    <select id="wl_cat_rm" style="width:250px;padding:8px;background:#0d1117;color:white;border:1px solid #30363d;border-radius:4px;margin-left:10px;">
         <option value="ban">🚫 Ban (IP protetti)</option>
+        <option value="infrastructure">🏗️ Infrastructure (IP critici mai bannabili)</option>
         <option value="dns">🌐 DNS (Domini sicuri)</option>
-        <option value="soc" selected>🛡️ SOC (Signature noise)</option>
-        <option value="ja3">🔐 JA3 (Fingerprint TLS)</option>
-        <option value="threat_tracking">🎯 Threat Tracking (IP trusted)</option>
+        <option value="soc_trusted_ips">🛡️ SOC Trusted IPs</option>
+        <option value="soc_noise_signatures">🔇 SOC Noise Signatures</option>
+        <option value="detection_ips">🔍 Detection Graph IPs</option>
+        <option value="detection_subnets">🌐 Detection Graph Subnets</option>
+        <option value="soar">⚡ SOAR Whitelist</option>
+        <option value="ja3">🔐 JA3 Fingerprint</option>
+        <option value="threat_tracking">🎯 Threat Tracking</option>
     </select>
-    <button onclick="wlRemove()" id="wl_remove_btn">Rimuovi</button>
-    <span id="wl_remove_status" style="margin-left:10px; font-size:12px;"></span>
-    <div id="wl_cat_rm_suggestions"></div>
+    <button onclick="wlRemove()" id="wl_remove_btn" style="margin-left:10px;padding:8px 16px;background:#da3633;color:white;border:none;border-radius:4px;cursor:pointer;">Rimuovi</button>
+    <span id="wl_remove_status" style="margin-left:10px;font-size:12px;color:#8b949e;"></span>
 
-    <h3 style="color:#58a6ff;font-size:16px;margin-top:20px;">Cerca</h3>
-    <input id="wl_search" placeholder="entry" style="width:200px;">
-    <button onclick="wlCheck()" id="wl_check_btn">Cerca</button>
-    <span id="wl_check_status" style="margin-left:10px; font-size:12px;"></span>
+    <h3 style="color:#58a6ff;font-size:16px;margin-top:20px;">🔍 Cerca</h3>
+    <input id="wl_search" placeholder="entry (IP, dominio, signature)" style="width:300px;padding:8px;background:#0d1117;color:white;border:1px solid #30363d;border-radius:4px;">
+    <button onclick="wlCheck()" id="wl_check_btn" style="margin-left:10px;padding:8px 16px;background:#1f6feb;color:white;border:none;border-radius:4px;cursor:pointer;">Cerca</button>
+    <span id="wl_check_status" style="margin-left:10px;font-size:12px;color:#8b949e;"></span>
 
-    <pre id="wl_search_out" style="background:#0d1117;padding:10px;border-radius:6px;max-height:150px;overflow:auto;"></pre>
+    <pre id="wl_search_out" style="background:#0d1117;padding:10px;border-radius:6px;max-height:150px;overflow:auto;margin-top:10px;font-size:12px;"></pre>
 
-</div>
-
-<!-- ========================= -->
-<!-- SOC COPILOT PANEL (NUOVO) -->
-<!-- ========================= -->
 <div class="card mt-4" style="margin-top:40px;background:#161b22;border-radius:8px;">
     <div class="card-header" style="padding:10px; border-bottom:1px solid #30363d; display:flex; align-items:center; gap:10px; background:#10141a;">
         <span style="font-size:20px;">🛡️</span>
@@ -387,7 +390,7 @@ Caricamento...
 <div id="sidebar-overlay"></div>
 
 
-<script src="/static/js/dashboard.js?v=1788577928"></script>
+<script src="/static/js/dashboard.js?v=1788584862"></script>
 
 
 
