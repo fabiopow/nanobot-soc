@@ -194,9 +194,82 @@ class WhitelistManager:
 wl_manager = WhitelistManager()
 
 def is_whitelisted(ip):
-    return wl_manager.is_protected(ip)
+    """
+    Controlla se un IP è nella whitelist.
+    PROTEZIONE RAFFORZATA:
+    - Legge whitelist.json (lista esplicita IP)
+    - Controlla subnet protette (RFC1918 locali)
+    - Blocca SEMPRE ban su infrastruttura critica
+    """
+    import ipaddress
+    
+    # Subnet MAI bannabili (infrastruttura locale)
+    PROTECTED_SUBNETS = [
+        "192.168.1.0/24",    # LAN principale
+        "192.168.0.0/24",    # LAN secondaria
+        "10.8.0.0/24",       # VPN WireGuard
+        "10.0.0.0/8",        # Private RFC1918
+        "172.16.0.0/12",     # Private RFC1918
+        "127.0.0.0/8",       # Loopback
+    ]
+    
+    # IP gateway MAI bannabili
+    CRITICAL_IPS = {
+        "192.168.1.1",      # Gateway router
+        "192.168.1.254",    # Gateway ISP
+        "192.168.1.195",    # Debian Docker
+        "192.168.1.155",    # Questo server (Nanobot SOC)
+        "192.168.1.54",     # Windows Hypervisor
+        "192.168.1.52",     # Wazuh SIEM
+        "127.0.0.1",        # Localhost
+    }
+    
+    # Controllo 1: IP critici hardcoded (protezione assoluta)
+    if ip in CRITICAL_IPS:
+        logger.warning(f"[WHITELIST] 🛡️ Bloccato ban su IP CRITICO: {ip}")
+        return True
+    
+    # Controllo 2: Subnet protette
+    try:
+        ip_obj = ipaddress.ip_address(ip)
+        for subnet in PROTECTED_SUBNETS:
+            if ip_obj in ipaddress.ip_network(subnet):
+                logger.warning(f"[WHITELIST] 🛡️ Bloccato ban su IP in subnet protetta: {ip} ({subnet})")
+                return True
+    except ValueError:
+        pass  # IP non valido, lascia procedere
+    
+    # Controllo 3: whitelist.json
+    wl_path = _get_whitelist_path()
+    if wl_path and os.path.isfile(wl_path):
+        try:
+            with open(wl_path, 'r') as f:
+                data = json.load(f)
+            
+            # Lista IP espliciti
+            if 'ips' in data and ip in data['ips']:
+                return True
+            
+            # IP in critical_infrastructure
+            if 'critical_infrastructure' in data and ip in data['critical_infrastructure']:
+                return True
+            
+            # Subnet in protected_subnets
+            if 'protected_subnets' in data:
+                try:
+                    ip_obj = ipaddress.ip_address(ip)
+                    for subnet in data['protected_subnets']:
+                        if ip_obj in ipaddress.ip_network(subnet):
+                            return True
+                except ValueError:
+                    pass
+                    
+        except Exception as e:
+            logger.warning(f"[WHITELIST] Errore lettura whitelist: {e}")
+    
+    return False
 
-# --- LOGICA RECIDIVI (REPEAT OFFENDERS) ---
+
 def _get_violation_count(ip):
     """Recupera quante volte un IP è stato bannato usando SQLite."""
     return db_get_violation_count(ip)
