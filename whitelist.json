@@ -1,106 +1,40 @@
 {
-    "version": "2.0",
-    "description": "Whitelist permanente infrastruttura Nanobot - MAI BANNARE",
-    "updated_at": "2026-09-05T05:30:00Z",
+    "version": "3.0",
+    "description": "Whitelist infrastruttura critica - NO subnet protection per pivoting",
+    "updated_at": "2026-09-05T06:00:00Z",
+    "note": "Solo gateway e questo server sono protetti. Altri IP interni possono essere bannati se compromessi.",
     "critical_infrastructure": {
         "192.168.1.1": {
             "name": "Gateway Router Principale",
             "role": "NETWORK_GATEWAY",
-            "reason": "Gateway principale - non bannare mai",
-            "added_by": "system_admin",
+            "reason": "Bloccarlo = morte della rete",
             "permanent": true
         },
         "192.168.1.254": {
-            "name": "Gateway Fastweb",
+            "name": "Gateway ISP Fastweb",
             "role": "NETWORK_GATEWAY",
-            "reason": "Gateway ISP - non bannare mai",
-            "added_by": "system_admin",
-            "permanent": true
-        },
-        "192.168.1.195": {
-            "name": "Debian Docker Server",
-            "role": "INFRASTRUCTURE",
-            "reason": "Server infrastruttura critico",
-            "added_by": "system_admin",
+            "reason": "Bloccarlo = morte della rete",
             "permanent": true
         },
         "192.168.1.155": {
-            "name": "Nanobot SOC Core",
+            "name": "Nanobot SOC Core (questo server)",
             "role": "SECURITY_CORE",
-            "reason": "Questo server stesso - non bannare mai",
-            "added_by": "system_admin",
-            "permanent": true
-        },
-        "192.168.1.54": {
-            "name": "Windows Hypervisor",
-            "role": "HYPERVISOR",
-            "reason": "Host virtuale principale",
-            "added_by": "system_admin",
-            "permanent": true
-        },
-        "192.168.1.52": {
-            "name": "Wazuh SIEM",
-            "role": "SECURITY_MONITOR",
-            "reason": "SIEM - non bannare mai",
-            "added_by": "system_admin",
-            "permanent": true
-        },
-        "10.8.0.4": {
-            "name": "Admin Laptop VPN",
-            "role": "ADMIN_ACCESS",
-            "reason": "Accesso amministratore",
-            "added_by": "system_admin",
-            "permanent": true
-        },
-        "8.8.8.8": {
-            "name": "Google DNS",
-            "role": "DNS_RESOLVER",
-            "reason": "DNS pubblico affidabile",
-            "added_by": "system_admin",
-            "permanent": true
-        },
-        "8.8.4.4": {
-            "name": "Google DNS Secondary",
-            "role": "DNS_RESOLVER",
-            "reason": "DNS pubblico affidabile",
-            "added_by": "system_admin",
-            "permanent": true
-        },
-        "1.1.1.1": {
-            "name": "Cloudflare DNS",
-            "role": "DNS_RESOLVER",
-            "reason": "DNS pubblico affidabile",
-            "added_by": "system_admin",
-            "permanent": true
-        },
-        "1.0.0.1": {
-            "name": "Cloudflare DNS Secondary",
-            "role": "DNS_RESOLVER",
-            "reason": "DNS pubblico affidabile",
-            "added_by": "system_admin",
+            "reason": "È il SOC stesso - non può bannarsi",
             "permanent": true
         }
     },
     "protected_subnets": [
-        "192.168.1.0/24",
-        "192.168.0.0/24",
-        "10.8.0.0/24",
-        "10.0.0.0/8",
-        "172.16.0.0/12",
         "127.0.0.0/8"
     ],
     "ips": [
         "192.168.1.1",
         "192.168.1.254",
-        "192.168.1.195",
         "192.168.1.155",
-        "192.168.1.54",
-        "192.168.1.52",
-        "10.8.0.4",
-        "8.8.8.8",
-        "8.8.4.4",
-        "1.1.1.1",
-        "1.0.0.1",
         "127.0.0.1"
+    ],
+    "bannable_if_compromised": [
+        "192.168.1.195",
+        "192.168.1.54",
+        "192.168.1.52"
     ]
 }
