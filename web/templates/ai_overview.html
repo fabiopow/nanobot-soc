@@ -1,0 +1,629 @@
+{% extends "base.html" %}
+
+{% block title %}AI/ML Overview - Nanobot SOC{% endblock %}
+
+{% block content %}
+<style>
+    .ai-page { max-width: 1700px; margin: 0 auto; padding: 30px 40px; }
+    
+    .ai-hero { 
+        text-align: center; padding: 40px 20px; margin-bottom: 30px;
+        background: linear-gradient(135deg, rgba(123,97,255,0.1), rgba(0,212,255,0.1));
+        border-radius: 20px; border: 1px solid rgba(123,97,255,0.2);
+    }
+    .ai-hero h1 { 
+        font-size: 3rem; font-weight: 900; letter-spacing: 3px; margin: 0 0 12px 0;
+        background: linear-gradient(135deg, #fff 0%, #7b61ff 50%, #00d4ff 100%);
+        -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    }
+    .ai-hero p { color: #8b949e; font-size: 1em; margin: 0; }
+    .ai-hero .status-pill {
+        display: inline-block; padding: 6px 16px; margin-top: 15px;
+        background: rgba(81,207,102,0.2); color: #51cf66;
+        border-radius: 20px; font-size: 0.85em; font-weight: 700;
+    }
+    
+    .stats-grid { 
+        display: grid; grid-template-columns: repeat(5, 1fr); gap: 16px; margin-bottom: 30px; 
+    }
+    .stat-card {
+        background: linear-gradient(145deg, rgba(22,27,34,0.8), rgba(13,17,23,0.9));
+        border: 1px solid rgba(255,255,255,0.08); border-radius: 12px; padding: 20px;
+        position: relative; overflow: hidden;
+    }
+    .stat-card::before { 
+        content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px;
+        background: var(--acc, #7b61ff);
+    }
+    .stat-card .label { color: #8b949e; font-size: 0.7em; font-weight: 700; 
+        text-transform: uppercase; letter-spacing: 2px; margin-bottom: 8px; }
+    .stat-card .value { font-size: 1.8em; font-weight: 900; color: var(--acc, #fff); line-height: 1; }
+    .stat-card .sub { color: #8b949e; font-size: 0.8em; margin-top: 6px; }
+    .stat-card.s1 { --acc: #00d4ff; }
+    .stat-card.s2 { --acc: #7b61ff; }
+    .stat-card.s3 { --acc: #51cf66; }
+    .stat-card.s4 { --acc: #f59e0b; }
+    .stat-card.s5 { --acc: #ff6b6b; }
+    
+    .section { 
+        background: rgba(22,27,34,0.7); border: 1px solid rgba(255,255,255,0.08);
+        border-radius: 16px; padding: 28px; margin-bottom: 24px; 
+    }
+    .section h2 { 
+        color: #e6edf3; font-size: 1.2rem; margin: 0 0 20px 0; padding-bottom: 12px;
+        border-bottom: 2px solid rgba(123,97,255,0.2); display: flex; align-items: center; gap: 10px;
+    }
+    .section h2 .icon { font-size: 1.3em; }
+    
+    .grid-2 { display: grid; grid-template-columns: 2fr 1fr; gap: 24px; margin-bottom: 24px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+    
+    .chart-container { height: 300px; position: relative; }
+    
+    .heatmap { 
+        display: grid; grid-template-columns: repeat(24, 1fr); gap: 3px;
+        padding: 10px 0;
+    }
+    .heatmap-cell { 
+        aspect-ratio: 1; border-radius: 4px; cursor: pointer;
+        background: rgba(255,255,255,0.05); transition: all 0.2s;
+        position: relative;
+    }
+    .heatmap-cell:hover { transform: scale(1.2); z-index: 10; }
+    .heatmap-cell.heat-1 { background: rgba(81,207,102,0.3); }
+    .heatmap-cell.heat-2 { background: rgba(81,207,102,0.6); }
+    .heatmap-cell.heat-3 { background: rgba(251,191,36,0.5); }
+    .heatmap-cell.heat-4 { background: rgba(245,158,11,0.7); }
+    .heatmap-cell.heat-5 { background: rgba(255,107,107,0.8); }
+    
+    .heatmap-labels { 
+        display: grid; grid-template-columns: repeat(24, 1fr); gap: 3px;
+        font-size: 0.65em; color: #8b949e; padding: 5px 0;
+    }
+    .heatmap-row-label { 
+        color: #8b949e; font-size: 0.75em; padding: 5px 10px 5px 0;
+        text-align: right; min-width: 40px;
+    }
+    
+    .widget { 
+        background: rgba(0,0,0,0.3); border: 1px solid rgba(255,255,255,0.05);
+        border-radius: 12px; padding: 20px;
+    }
+    .widget-title { color: #e6edf3; font-size: 0.9em; font-weight: 700; margin-bottom: 12px; }
+    .widget-value { font-size: 2em; font-weight: 900; color: #00d4ff; }
+    .widget-sub { color: #8b949e; font-size: 0.8em; margin-top: 4px; }
+    
+    .prediction-card {
+        background: rgba(123,97,255,0.1); border: 1px solid rgba(123,97,255,0.3);
+        border-radius: 10px; padding: 16px; margin-bottom: 10px;
+        transition: transform 0.2s;
+    }
+    .prediction-card:hover { transform: translateX(5px); }
+    .prediction-card .tactic { color: #fff; font-weight: 700; font-size: 1em; }
+    .prediction-card .prob { 
+        color: #7b61ff; font-weight: 900; font-size: 1.3em; float: right;
+    }
+    .prediction-card .watch { 
+        color: #8b949e; font-size: 0.8em; margin-top: 8px;
+        border-top: 1px solid rgba(255,255,255,0.05); padding-top: 8px;
+    }
+    
+    .beaconing-event {
+        background: rgba(255,107,107,0.1); border: 1px solid rgba(255,107,107,0.3);
+        border-radius: 8px; padding: 12px; margin-bottom: 8px;
+    }
+    .beaconing-event .ip { color: #ff6b6b; font-weight: 700; }
+    .beaconing-event .confidence { 
+        float: right; color: #f59e0b; font-weight: 700;
+    }
+    
+    .explain-bar {
+        display: flex; align-items: center; gap: 10px; margin-bottom: 12px;
+    }
+    .explain-bar .name { color: #8b949e; width: 120px; font-size: 0.85em; }
+    .explain-bar .bar { flex: 1; height: 20px; background: rgba(255,255,255,0.05); 
+        border-radius: 10px; overflow: hidden; position: relative; }
+    .explain-bar .fill { height: 100%; transition: width 1s ease-out;
+        background: linear-gradient(90deg, #51cf66, #fbbf24, #ff6b6b); }
+    .explain-bar .value { color: #fff; font-weight: 700; width: 50px; text-align: right; }
+    
+    .cluster-card {
+        background: rgba(0,0,0,0.3); border-radius: 10px; padding: 16px;
+        border-left: 4px solid var(--acc, #7b61ff);
+    }
+    .cluster-card.suspicious { --acc: #ff6b6b; }
+    .cluster-card.active { --acc: #51cf66; }
+    .cluster-card .id { color: #7b61ff; font-weight: 700; font-family: monospace; }
+    .cluster-card .stats { color: #8b949e; font-size: 0.85em; margin-top: 8px; }
+    
+    .empty { text-align: center; padding: 40px; color: #8b949e; font-style: italic; }
+    
+    .loading { text-align: center; padding: 40px; color: #8b949e; }
+    
+    @media (max-width: 1200px) { 
+        .stats-grid, .grid-2, .grid-3 { grid-template-columns: 1fr; } 
+    }
+</style>
+
+<div class="ai-page">
+    <!-- HERO -->
+    <div class="ai-hero">
+        <h1>🧠 AI/ML OVERVIEW</h1>
+        <p>Context-Aware Scoring • Adaptive Learning • Beaconing Detection • MITRE Predictor</p>
+        <div class="status-pill" id="status-pill">🟢 System Online</div>
+    </div>
+
+    <!-- HEADER STATS -->
+    <div class="stats-grid" id="header-stats">
+        <div class="stat-card s1">
+            <div class="label">Score Attuale</div>
+            <div class="value" id="current-score">--</div>
+            <div class="sub" id="current-level">Loading...</div>
+        </div>
+        <div class="stat-card s2">
+            <div class="label">Context Weight</div>
+            <div class="value" id="context-weight">--</div>
+            <div class="sub" id="context-desc">--</div>
+        </div>
+        <div class="stat-card s3">
+            <div class="label">FP Registrati</div>
+            <div class="value" id="fp-count">--</div>
+            <div class="sub" id="fp-ips">-- IPs</div>
+        </div>
+        <div class="stat-card s4">
+            <div class="label">Beaconing (24h)</div>
+            <div class="value" id="beaconing-count">--</div>
+            <div class="sub">C2 detections</div>
+        </div>
+        <div class="stat-card s5">
+            <div class="label">MITRE Prediction</div>
+            <div class="value" id="top-prediction">--</div>
+            <div class="sub" id="top-pred-prob">--</div>
+        </div>
+    </div>
+
+    <!-- CHART 24H + CONTEXT WIDGET -->
+    <div class="grid-2">
+        <div class="section">
+            <h2><span class="icon">📈</span> Anomaly Score Timeline (24h)</h2>
+            <div class="chart-container">
+                <canvas id="scoreChart"></canvas>
+            </div>
+        </div>
+        <div class="section">
+            <h2><span class="icon">🕐</span> Context Weight</h2>
+            <div class="widget" style="margin-bottom: 15px;">
+                <div class="widget-title">Peso Orario</div>
+                <div class="widget-value" id="time-weight">--</div>
+                <div class="widget-sub" id="time-desc">--</div>
+            </div>
+            <div class="widget" style="margin-bottom: 15px;">
+                <div class="widget-title">Peso Giorno</div>
+                <div class="widget-value" id="day-weight">--</div>
+                <div class="widget-sub" id="day-desc">--</div>
+            </div>
+            <div class="widget">
+                <div class="widget-title">Score Effettivo</div>
+                <div class="widget-value" id="effective-score">--</div>
+                <div class="widget-sub">dopo context × adaptive</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- HEATMAP -->
+    <div class="section">
+        <h2><span class="icon">🔥</span> Heatmap Oraria (7 giorni)</h2>
+        <div style="display: grid; grid-template-columns: 60px 1fr; gap: 5px;">
+            <div></div>
+            <div class="heatmap-labels" id="heatmap-hours"></div>
+        </div>
+        <div id="heatmap-container"></div>
+        <div style="display: flex; gap: 20px; margin-top: 15px; font-size: 0.8em; color: #8b949e;">
+            <div><span style="display: inline-block; width: 12px; height: 12px; background: rgba(81,207,102,0.3); border-radius: 2px;"></span> Basso</div>
+            <div><span style="display: inline-block; width: 12px; height: 12px; background: rgba(251,191,36,0.5); border-radius: 2px;"></span> Medio</div>
+            <div><span style="display: inline-block; width: 12px; height: 12px; background: rgba(245,158,11,0.7); border-radius: 2px;"></span> Alto</div>
+            <div><span style="display: inline-block; width: 12px; height: 12px; background: rgba(255,107,107,0.8); border-radius: 2px;"></span> Critico</div>
+        </div>
+    </div>
+
+    <!-- ADAPTIVE + BEACONING -->
+    <div class="grid-2">
+        <div class="section">
+            <h2><span class="icon">🎓</span> Adaptive Learning Stats</h2>
+            <div class="grid-3">
+                <div class="widget">
+                    <div class="widget-title">Feedback Totali</div>
+                    <div class="widget-value" id="adapt-total">--</div>
+                </div>
+                <div class="widget">
+                    <div class="widget-title">IP con Riduzione</div>
+                    <div class="widget-value" id="adapt-ips">--</div>
+                </div>
+                <div class="widget">
+                    <div class="widget-title">Riduzione Media</div>
+                    <div class="widget-value" id="adapt-avg">--</div>
+                </div>
+            </div>
+            <div style="margin-top: 20px; color: #8b949e; font-size: 0.9em;">
+                <p>💡 Il sistema impara dai tuoi feedback. Ogni FP segnalato riduce score simili fino al 40% per 30 giorni.</p>
+            </div>
+        </div>
+        <div class="section">
+            <h2><span class="icon">📡</span> Beaconing Timeline (C2)</h2>
+            <div id="beaconing-events" style="max-height: 300px; overflow-y: auto;">
+                <div class="empty">Caricamento...</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MITRE PREDICTOR -->
+    <div class="section">
+        <h2><span class="icon">🔮</span> MITRE ATT&CK Predictor</h2>
+        <div class="grid-2">
+            <div>
+                <h3 style="color: #e6edf3; font-size: 1em; margin: 0 0 15px 0;">Tattiche Osservate</h3>
+                <div id="observed-tactics" style="display: flex; flex-wrap: wrap; gap: 8px;"></div>
+                <h3 style="color: #e6edf3; font-size: 1em; margin: 20px 0 15px 0;">Attack Chain Progression</h3>
+                <div class="widget">
+                    <div class="widget-title">Fase Attuale</div>
+                    <div class="widget-value" id="current-phase">--</div>
+                    <div class="widget-sub" id="phase-info">--</div>
+                </div>
+            </div>
+            <div>
+                <h3 style="color: #e6edf3; font-size: 1em; margin: 0 0 15px 0;">Top 5 Predizioni</h3>
+                <div id="predictions-list"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- EXPLAINABILITY -->
+    <div class="section">
+        <h2><span class="icon">🔍</span> Explainability AI - Score Breakdown</h2>
+        <div id="explainability-bars"></div>
+    </div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════════════════
+// FASE 38 STEP 6: Dashboard JS Controller
+// ═══════════════════════════════════════════════════════════════
+
+let scoreChart = null;
+let refreshInterval = null;
+
+// ─── INIT ───────────────────────────────────────────────────
+async function init() {
+    await loadOverview();
+    await loadHistory();
+    await loadPredictions();
+    renderHeatmap();
+    
+    // Auto-refresh ogni 30 secondi
+    refreshInterval = setInterval(() => {
+        loadOverview();
+        loadHistory();
+    }, 30000);
+}
+
+// ─── OVERVIEW ───────────────────────────────────────────────
+async function loadOverview() {
+    try {
+        const response = await fetch('/api/ai/overview');
+        const data = await response.json();
+        
+        if (!data.success) {
+            console.error('API error:', data.error);
+            return;
+        }
+        
+        // Header stats
+        const score = data.score.score || 0;
+        const level = data.score.level || 'LOW';
+        const ctx = data.context || {};
+        const adapt = data.adaptive_stats || {};
+        
+        document.getElementById('current-score').textContent = score.toFixed(1);
+        document.getElementById('current-level').textContent = level;
+        document.getElementById('context-weight').textContent = (ctx.weight || 1.0).toFixed(2);
+        document.getElementById('context-desc').textContent = ctx.description || '--';
+        document.getElementById('fp-count').textContent = adapt.total_feedback || 0;
+        document.getElementById('fp-ips').textContent = (adapt.unique_ips || 0) + ' IPs';
+        document.getElementById('beaconing-count').textContent = (data.beaconing_events || []).length;
+        
+        // Context widget
+        document.getElementById('time-weight').textContent = ctx.weight || 1.0;
+        document.getElementById('time-desc').textContent = ctx.time_desc || '--';
+        document.getElementById('day-weight').textContent = ctx.is_weekend ? '0.8' : '1.0';
+        document.getElementById('day-desc').textContent = ctx.day_desc || '--';
+        document.getElementById('effective-score').textContent = score.toFixed(1);
+        
+        // Status pill
+        const pill = document.getElementById('status-pill');
+        if (score >= 75) {
+            pill.textContent = '🔴 Critical Activity';
+            pill.style.background = 'rgba(255,107,107,0.2)';
+            pill.style.color = '#ff6b6b';
+        } else if (score >= 50) {
+            pill.textContent = '🟠 Elevated Activity';
+            pill.style.background = 'rgba(245,158,11,0.2)';
+            pill.style.color = '#f59e0b';
+        } else {
+            pill.textContent = '🟢 System Online';
+        }
+        
+        // Explainability bars
+        renderExplainability(data.score);
+        
+        // Beaconing events
+        renderBeaconingEvents(data.beaconing_events || []);
+        
+    } catch (e) {
+        console.error('Load overview error:', e);
+    }
+}
+
+// ─── HISTORY CHART ──────────────────────────────────────────
+async function loadHistory() {
+    try {
+        const response = await fetch('/api/ai/history?hours=24&limit=500');
+        const data = await response.json();
+        
+        if (!data.success) return;
+        
+        const history = data.history || [];
+        
+        // Prepara dati per Chart.js
+        const labels = history.map(h => {
+            const d = new Date(h.timestamp);
+            return d.getHours() + ':' + String(d.getMinutes()).padStart(2, '0');
+        });
+        
+        const scores = history.map(h => h.score || 0);
+        const baseScores = history.map(h => h.base_score || h.score || 0);
+        const contextualScores = history.map(h => h.contextual_score || h.score || 0);
+        
+        // Crea/aggiorna chart
+        const ctx = document.getElementById('scoreChart').getContext('2d');
+        
+        if (scoreChart) {
+            scoreChart.data.labels = labels;
+            scoreChart.data.datasets[0].data = baseScores;
+            scoreChart.data.datasets[1].data = contextualScores;
+            scoreChart.data.datasets[2].data = scores;
+            scoreChart.update('none');
+        } else {
+            scoreChart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: labels,
+                    datasets: [
+                        {
+                            label: 'Base Score',
+                            data: baseScores,
+                            borderColor: '#8b949e',
+                            backgroundColor: 'rgba(139,148,158,0.1)',
+                            borderWidth: 1,
+                            fill: false,
+                            tension: 0.3
+                        },
+                        {
+                            label: 'Contextual Score',
+                            data: contextualScores,
+                            borderColor: '#7b61ff',
+                            backgroundColor: 'rgba(123,97,255,0.1)',
+                            borderWidth: 2,
+                            fill: true,
+                            tension: 0.3
+                        },
+                        {
+                            label: 'Final Score',
+                            data: scores,
+                            borderColor: '#00d4ff',
+                            backgroundColor: 'rgba(0,212,255,0.2)',
+                            borderWidth: 3,
+                            fill: true,
+                            tension: 0.3
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { 
+                            labels: { color: '#8b949e' }
+                        },
+                        tooltip: {
+                            mode: 'index',
+                            intersect: false
+                        }
+                    },
+                    scales: {
+                        y: { 
+                            beginAtZero: true,
+                            max: 100,
+                            ticks: { color: '#8b949e' },
+                            grid: { color: 'rgba(255,255,255,0.05)' }
+                        },
+                        x: {
+                            ticks: { 
+                                color: '#8b949e',
+                                maxTicksLimit: 12
+                            },
+                            grid: { color: 'rgba(255,255,255,0.05)' }
+                        }
+                    }
+                }
+            });
+        }
+        
+    } catch (e) {
+        console.error('Load history error:', e);
+    }
+}
+
+// ─── PREDICTIONS ────────────────────────────────────────────
+async function loadPredictions() {
+    try {
+        const response = await fetch('/api/ai/predictions');
+        const data = await response.json();
+        
+        if (!data.success) return;
+        
+        // Observed tactics
+        const obsContainer = document.getElementById('observed-tactics');
+        obsContainer.innerHTML = '';
+        (data.observed_tactics || []).forEach(tactic => {
+            const badge = document.createElement('span');
+            badge.style.cssText = 'background: rgba(0,212,255,0.2); color: #00d4ff; padding: 4px 10px; border-radius: 12px; font-size: 0.8em; font-weight: 700;';
+            badge.textContent = tactic;
+            obsContainer.appendChild(badge);
+        });
+        
+        // Current phase
+        const prog = data.progression || {};
+        document.getElementById('current-phase').textContent = (prog.current_phase || 0) + '/9';
+        document.getElementById('phase-info').textContent = 
+            `Observed: ${(prog.observed_phases || []).join(', ') || 'none'}` +
+            (prog.missing_phases && prog.missing_phases.length > 0 ? ` | Missing: ${prog.missing_phases.join(', ')}` : '');
+        
+        // Predictions
+        const predContainer = document.getElementById('predictions-list');
+        predContainer.innerHTML = '';
+        
+        const predictions = data.predictions || [];
+        if (predictions.length === 0) {
+            predContainer.innerHTML = '<div class="empty">Nessuna predizione disponibile</div>';
+        } else {
+            predictions.slice(0, 5).forEach(pred => {
+                const card = document.createElement('div');
+                card.className = 'prediction-card';
+                card.innerHTML = `
+                    <span class="prob">${pred.probability}%</span>
+                    <div class="tactic">${pred.name}</div>
+                    <div style="color: #8b949e; font-size: 0.8em;">${pred.tactic_id}</div>
+                    <div class="watch">👁️ Monitora: ${(pred.recommended_watch || []).slice(0, 2).join(', ') || '--'}</div>
+                `;
+                predContainer.appendChild(card);
+            });
+            
+            // Top prediction in header
+            const top = predictions[0];
+            document.getElementById('top-prediction').textContent = top.name.split(' ')[0];
+            document.getElementById('top-pred-prob').textContent = top.probability + '% prob';
+        }
+        
+    } catch (e) {
+        console.error('Load predictions error:', e);
+    }
+}
+
+// ─── HEATMAP ────────────────────────────────────────────────
+function renderHeatmap() {
+    const days = ['Dom', 'Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab'];
+    const container = document.getElementById('heatmap-container');
+    const hoursDiv = document.getElementById('heatmap-hours');
+    
+    // Hours labels
+    hoursDiv.innerHTML = '';
+    for (let h = 0; h < 24; h++) {
+        const span = document.createElement('span');
+        span.textContent = h % 3 === 0 ? h : '';
+        hoursDiv.appendChild(span);
+    }
+    
+    // Generate mock data (in futuro da API)
+    container.innerHTML = '';
+    days.forEach((day, di) => {
+        const row = document.createElement('div');
+        row.style.cssText = 'display: grid; grid-template-columns: 60px 1fr; gap: 5px; margin-bottom: 3px; align-items: center;';
+        
+        const label = document.createElement('div');
+        label.className = 'heatmap-row-label';
+        label.textContent = day;
+        row.appendChild(label);
+        
+        const cells = document.createElement('div');
+        cells.className = 'heatmap';
+        
+        for (let h = 0; h < 24; h++) {
+            const cell = document.createElement('div');
+            cell.className = 'heatmap-cell';
+            
+            // Mock intensity (in futuro da API)
+            const intensity = Math.random();
+            let heatLevel = 0;
+            if (intensity > 0.8) heatLevel = 5;
+            else if (intensity > 0.6) heatLevel = 4;
+            else if (intensity > 0.4) heatLevel = 3;
+            else if (intensity > 0.2) heatLevel = 2;
+            else if (intensity > 0.1) heatLevel = 1;
+            
+            if (heatLevel > 0) cell.classList.add('heat-' + heatLevel);
+            cell.title = `${day} ${h}:00 - Score ${Math.round(intensity * 100)}`;
+            cells.appendChild(cell);
+        }
+        
+        row.appendChild(cells);
+        container.appendChild(row);
+    });
+}
+
+// ─── EXPLAINABILITY ─────────────────────────────────────────
+function renderExplainability(scoreData) {
+    const container = document.getElementById('explainability-bars');
+    container.innerHTML = '';
+    
+    const components = scoreData.components || {};
+    const items = [
+        { name: 'Z-Score', value: components.zscore || 0, color: '#00d4ff' },
+        { name: 'Isolation Forest', value: components.isoforest || 0, color: '#7b61ff' },
+        { name: 'Shannon Entropy', value: components.entropy || 0, color: '#f59e0b' },
+        { name: 'Base Score', value: scoreData.base_score || scoreData.score || 0, color: '#8b949e' },
+        { name: 'Final Score', value: scoreData.score || 0, color: '#ff6b6b' }
+    ];
+    
+    items.forEach(item => {
+        const bar = document.createElement('div');
+        bar.className = 'explain-bar';
+        bar.innerHTML = `
+            <div class="name">${item.name}</div>
+            <div class="bar">
+                <div class="fill" style="width: ${item.value}%; background: ${item.color};"></div>
+            </div>
+            <div class="value">${item.value.toFixed(1)}</div>
+        `;
+        container.appendChild(bar);
+    });
+}
+
+// ─── BEACONING EVENTS ───────────────────────────────────────
+function renderBeaconingEvents(events) {
+    const container = document.getElementById('beaconing-events');
+    
+    if (!events || events.length === 0) {
+        container.innerHTML = '<div class="empty">Nessun evento beaconing nelle ultime 24h</div>';
+        return;
+    }
+    
+    container.innerHTML = '';
+    events.slice(-10).reverse().forEach(evt => {
+        const div = document.createElement('div');
+        div.className = 'beaconing-event';
+        const ts = new Date(evt.timestamp).toLocaleString();
+        div.innerHTML = `
+            <span class="confidence">${(evt.confidence || 0).toFixed(0)}%</span>
+            <div class="ip">${evt.source_ip || 'unknown'} → ${evt.destination || 'unknown'}</div>
+            <div style="color: #8b949e; font-size: 0.8em; margin-top: 4px;">
+                ${ts} | ${(evt.mitre_techniques || []).join(', ') || 'T1071'}
+            </div>
+        `;
+        container.appendChild(div);
+    });
+}
+
+// ─── START ──────────────────────────────────────────────────
+document.addEventListener('DOMContentLoaded', init);
+</script>
+{% endblock %}

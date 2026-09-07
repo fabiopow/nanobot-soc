@@ -10018,6 +10018,202 @@ async def api_ai_feedback_stats():
 
 # ═══════════════════════════════════════════════════════════════
 # FASE 37: Advanced Whitelist Management APIs
+
+# ═══════════════════════════════════════════════════════════════
+# FASE 38 STEP 6: AI/ML Overview API
+# ═══════════════════════════════════════════════════════════════
+
+@app.get("/api/ai/overview")
+async def api_ai_overview():
+    """Overview completo AI/ML per dashboard"""
+    try:
+        import json, os
+        from datetime import datetime, timedelta
+        from modules.ai_anomaly_engine import compute_anomaly_score, context_weight
+        from modules.adaptive_learning import get_feedback_for_ip
+        from modules.mitre_predictor import predict_from_techniques, _load_matrix
+        
+        # Score attuale
+        score_data = compute_anomaly_score()
+        
+        # Context attuale
+        ctx = context_weight()
+        
+        # Adaptive learning stats
+        try:
+            import sqlite3
+            conn = sqlite3.connect('/opt/nanobot/data/nanobot_soc.db')
+            cursor = conn.cursor()
+            cursor.execute("""
+                SELECT COUNT(*), COUNT(DISTINCT ip), 
+                       AVG(weight_reduction), 
+                       MIN(decay_days)
+                FROM feedback_learnings 
+                WHERE active = 1
+            """)
+            row = cursor.fetchone()
+            adaptive_stats = {
+                'total_feedback': row[0] or 0,
+                'unique_ips': row[1] or 0,
+                'avg_reduction': round(row[2] or 0, 2),
+                'min_decay_days': row[3] or 0
+            }
+            conn.close()
+        except:
+            adaptive_stats = {'total_feedback': 0, 'unique_ips': 0, 'avg_reduction': 0, 'min_decay_days': 0}
+        
+        # Beaconing events (ultimi 24h)
+        beaconing_events = []
+        try:
+            import glob
+            today = datetime.now().strftime('%Y_%m_%d')
+            yesterday = (datetime.now() - timedelta(days=1)).strftime('%Y_%m_%d')
+            
+            for log_file in glob.glob(f'/opt/nanobot/logs/beaconing_events/beaconing_*.json'):
+                if today in log_file or yesterday in log_file:
+                    with open(log_file, 'r') as f:
+                        for line in f:
+                            try:
+                                evt = json.loads(line)
+                                beaconing_events.append(evt)
+                            except:
+                                pass
+            beaconing_events = beaconing_events[-20:]  # Ultimi 20
+        except:
+            pass
+        
+        # Storico 24h
+        history_24h = []
+        try:
+            with open('/opt/nanobot/data/ai_anomaly_history.json', 'r') as f:
+                all_history = json.load(f)
+            cutoff = datetime.now() - timedelta(hours=24)
+            for rec in all_history:
+                try:
+                    ts = datetime.fromisoformat(rec['timestamp'])
+                    if ts >= cutoff:
+                        history_24h.append(rec)
+                except:
+                    pass
+        except:
+            pass
+        
+        return {
+            "success": True,
+            "score": score_data,
+            "context": ctx,
+            "adaptive_stats": adaptive_stats,
+            "beaconing_events": beaconing_events,
+            "history_24h_count": len(history_24h),
+            "timestamp": datetime.now().isoformat()
+        }
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+@app.get("/api/ai/history")
+async def api_ai_history(hours: int = 24, limit: int = 500):
+    """Storico anomaly score per grafici"""
+    try:
+        import json
+        from datetime import datetime, timedelta
+        
+        with open('/opt/nanobot/data/ai_anomaly_history.json', 'r') as f:
+            all_history = json.load(f)
+        
+        cutoff = datetime.now() - timedelta(hours=hours)
+        filtered = []
+        for rec in all_history:
+            try:
+                ts = datetime.fromisoformat(rec['timestamp'])
+                if ts >= cutoff:
+                    filtered.append({
+                        'timestamp': rec['timestamp'],
+                        'score': rec.get('score', 0),
+                        'level': rec.get('level', 'LOW'),
+                        'components': rec.get('components', {}),
+                        'context': rec.get('context', {}),
+                        'adaptive': rec.get('adaptive', {}),
+                        'base_score': rec.get('base_score', rec.get('score', 0)),
+                        'contextual_score': rec.get('contextual_score', rec.get('score', 0))
+                    })
+            except:
+                pass
+        
+        return {
+            "success": True,
+            "history": filtered[-limit:],
+            "total": len(filtered),
+            "hours": hours
+        }
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+@app.get("/api/ai/predictions")
+async def api_ai_predictions():
+    """Predizioni MITRE correnti basate su threat attivi"""
+    try:
+        from modules.mitre_predictor import predict_next_tactics, _load_matrix, analyze_attack_progression
+        
+        # Estrai tattiche osservate recenti da threat tracking
+        try:
+            import sqlite3
+            conn = sqlite3.connect('/opt/nanobot/data/nanobot_soc.db')
+            cursor = conn.cursor()
+            
+            # Cerca tattiche MITRE recenti
+            cursor.execute("""
+                SELECT mitre_techniques, detected_at 
+                FROM threat_indicators 
+                WHERE detected_at > datetime('now', '-24 hours')
+                ORDER BY detected_at DESC LIMIT 50
+            """)
+            rows = cursor.fetchall()
+            conn.close()
+            
+            observed_tactics = set()
+            for row in rows:
+                techniques = row[0] if row[0] else ""
+                if techniques:
+                    try:
+                        tech_list = json.loads(techniques) if isinstance(techniques, str) else techniques
+                        from modules.mitre_predictor import technique_to_tactic
+                        for tech in tech_list:
+                            tactic = technique_to_tactic(tech)
+                            if tactic:
+                                observed_tactics.add(tactic)
+                    except:
+                        pass
+        except:
+            observed_tactics = set()
+        
+        # Se non ci sono dati, usa predizioni demo
+        if not observed_tactics:
+            observed_tactics = {"TA0001", "TA0011"}  # Demo: Initial Access + C2
+        
+        predictions = predict_next_tactics(list(observed_tactics), top_n=5)
+        progression = analyze_attack_progression(list(observed_tactics))
+        
+        return {
+            "success": True,
+            "observed_tactics": list(observed_tactics),
+            "predictions": predictions,
+            "progression": progression
+        }
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+@app.get("/ai-overview")
+async def ai_overview_page(request: Request):
+    """Dashboard AI/ML Overview enterprise"""
+    try:
+        return templates.TemplateResponse("ai_overview.html", {"request": request})
+    except Exception as e:
+        return HTMLResponse(content=f"<h1>Errore</h1><p>{str(e)}</p>", status_code=500)
+
+
 # ═══════════════════════════════════════════════════════════════
 
 @app.get("/api/whitelist/export")

@@ -35,12 +35,20 @@ def run():
         if os.path.exists(history_path):
             with open(history_path, 'r') as fh:
                 history = json.load(fh)
+        # FASE 38 - Salva anche context e adaptive per dashboard
         history.append({
             'timestamp': result['computed_at'],
             'score': score,
             'level': level,
             'components': result['components'],
-            'features': result['current_features']
+            'features': result['current_features'],
+            # FASE 38 STEP 1 - Context
+            'context': result.get('context', {}),
+            'base_score': result.get('base_score', score),
+            'contextual_score': result.get('contextual_score', score),
+            # FASE 38 STEP 2 - Adaptive
+            'adaptive': result.get('adaptive', {}),
+            'adaptive_reduction_pct': result.get('adaptive', {}).get('reduction_pct', 0)
         })
         # Mantieni ultimi 1000 record
         history = history[-1000:]
