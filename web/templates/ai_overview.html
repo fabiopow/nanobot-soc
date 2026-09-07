@@ -297,13 +297,18 @@ async function init() {
     await loadOverview();
     await loadHistory();
     await loadPredictions();
-    renderHeatmap();
+    await renderHeatmap();  // Ora è async
     
     // Auto-refresh ogni 30 secondi
     refreshInterval = setInterval(() => {
         loadOverview();
         loadHistory();
     }, 30000);
+    
+    // Refresh heatmap ogni 5 minuti
+    setInterval(() => {
+        renderHeatmap();
+    }, 300000);
 }
 
 // ─── OVERVIEW ───────────────────────────────────────────────
@@ -329,6 +334,12 @@ async function loadOverview() {
         document.getElementById('context-desc').textContent = ctx.description || '--';
         document.getElementById('fp-count').textContent = adapt.total_feedback || 0;
         document.getElementById('fp-ips').textContent = (adapt.unique_ips || 0) + ' IPs';
+        
+        // FASE 38 FIX - Popola widget Adaptive Learning (sezione dedicata)
+        document.getElementById('adapt-total').textContent = adapt.total_feedback || 0;
+        document.getElementById('adapt-ips').textContent = adapt.unique_ips || 0;
+        const avgRed = adapt.avg_reduction || 0;
+        document.getElementById('adapt-avg').textContent = (avgRed * 100).toFixed(0) + '%';
         document.getElementById('beaconing-count').textContent = (data.beaconing_events || []).length;
         
         // Context widget
@@ -519,55 +530,68 @@ async function loadPredictions() {
     }
 }
 
-// ─── HEATMAP ────────────────────────────────────────────────
-function renderHeatmap() {
-    const days = ['Dom', 'Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab'];
-    const container = document.getElementById('heatmap-container');
-    const hoursDiv = document.getElementById('heatmap-hours');
-    
-    // Hours labels
-    hoursDiv.innerHTML = '';
-    for (let h = 0; h < 24; h++) {
-        const span = document.createElement('span');
-        span.textContent = h % 3 === 0 ? h : '';
-        hoursDiv.appendChild(span);
-    }
-    
-    // Generate mock data (in futuro da API)
-    container.innerHTML = '';
-    days.forEach((day, di) => {
-        const row = document.createElement('div');
-        row.style.cssText = 'display: grid; grid-template-columns: 60px 1fr; gap: 5px; margin-bottom: 3px; align-items: center;';
+// ─── HEATMAP (DATI REALI) ───────────────────────────────────
+async function renderHeatmap() {
+    try {
+        const response = await fetch('/api/ai/heatmap?days=7');
+        const data = await response.json();
         
-        const label = document.createElement('div');
-        label.className = 'heatmap-row-label';
-        label.textContent = day;
-        row.appendChild(label);
-        
-        const cells = document.createElement('div');
-        cells.className = 'heatmap';
-        
-        for (let h = 0; h < 24; h++) {
-            const cell = document.createElement('div');
-            cell.className = 'heatmap-cell';
-            
-            // Mock intensity (in futuro da API)
-            const intensity = Math.random();
-            let heatLevel = 0;
-            if (intensity > 0.8) heatLevel = 5;
-            else if (intensity > 0.6) heatLevel = 4;
-            else if (intensity > 0.4) heatLevel = 3;
-            else if (intensity > 0.2) heatLevel = 2;
-            else if (intensity > 0.1) heatLevel = 1;
-            
-            if (heatLevel > 0) cell.classList.add('heat-' + heatLevel);
-            cell.title = `${day} ${h}:00 - Score ${Math.round(intensity * 100)}`;
-            cells.appendChild(cell);
+        if (!data.success) {
+            console.error('Heatmap API error:', data.error);
+            return;
         }
         
-        row.appendChild(cells);
-        container.appendChild(row);
-    });
+        const grid = data.grid || [];
+        const container = document.getElementById('heatmap-container');
+        const hoursDiv = document.getElementById('heatmap-hours');
+        
+        // Hours labels
+        hoursDiv.innerHTML = '';
+        for (let h = 0; h < 24; h++) {
+            const span = document.createElement('span');
+            span.textContent = h % 3 === 0 ? h : '';
+            hoursDiv.appendChild(span);
+        }
+        
+        // Render rows
+        container.innerHTML = '';
+        grid.forEach(row => {
+            const rowDiv = document.createElement('div');
+            rowDiv.style.cssText = 'display: grid; grid-template-columns: 60px 1fr; gap: 5px; margin-bottom: 3px; align-items: center;';
+            
+            const label = document.createElement('div');
+            label.className = 'heatmap-row-label';
+            label.textContent = row.day;
+            rowDiv.appendChild(label);
+            
+            const cells = document.createElement('div');
+            cells.className = 'heatmap';
+            
+            row.hours.forEach(h => {
+                const cell = document.createElement('div');
+                cell.className = 'heatmap-cell';
+                
+                // Calcola livello basato su max_score
+                const score = h.max_score || 0;
+                let heatLevel = 0;
+                if (score >= 75) heatLevel = 5;
+                else if (score >= 50) heatLevel = 4;
+                else if (score >= 25) heatLevel = 3;
+                else if (score >= 10) heatLevel = 2;
+                else if (score > 0) heatLevel = 1;
+                
+                if (heatLevel > 0) cell.classList.add('heat-' + heatLevel);
+                cell.title = `${row.day} ${h.hour}:00 - Eventi: ${h.count}, Max score: ${score.toFixed(1)}, Media: ${h.avg_score.toFixed(1)}`;
+                cells.appendChild(cell);
+            });
+            
+            rowDiv.appendChild(cells);
+            container.appendChild(rowDiv);
+        });
+        
+    } catch (e) {
+        console.error('Heatmap render error:', e);
+    }
 }
 
 // ─── EXPLAINABILITY ─────────────────────────────────────────

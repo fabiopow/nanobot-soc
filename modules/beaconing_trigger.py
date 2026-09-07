@@ -195,53 +195,76 @@ def _log_beaconing_event(detection: Dict, source_ip: str):
 
 
 def _trigger_soar_playbook(detection: Dict, source_ip: str) -> Optional[str]:
-    """Trigger SOAR playbook per beaconing (se disponibile)."""
+    """
+    Trigger SOAR playbook per beaconing.
+    Usa playbook_engine esistente tramite trigger_soar_from_rasp pattern.
+    """
     try:
-        # Import opzionale - se non esiste, skip
+        # Costruisci evento SOAR compatibili con playbook esistenti
+        soar_event = {
+            'event_type': 'c2_beaconing',
+            'source_ip': source_ip,
+            'destination': detection['destination'],
+            'confidence': detection['confidence'],
+            'mitre_techniques': detection['mitre_techniques'],
+            'severity': 'high' if detection['confidence'] > 80 else 'medium',
+            'timestamp': datetime.now().isoformat()
+        }
+        
+        # Prova a usare playbook engine se esiste
         try:
-            from modules.soar_event_engine import trigger_soar_event
+            from modules.playbook_engine import PlaybookEngine
+            engine = PlaybookEngine()
             
-            soar_event = {
-                'event_type': 'c2_beaconing',
-                'source_ip': source_ip,
-                'destination': detection['destination'],
-                'confidence': detection['confidence'],
-                'mitre_techniques': detection['mitre_techniques'],
-                'severity': 'high' if detection['confidence'] > 80 else 'medium',
-                'timestamp': datetime.now().isoformat()
-            }
+            # Cerca playbook che match c2_beaconing
+            executed = []
+            for pb in engine.get_playbooks():
+                trigger = pb.get('trigger', {})
+                if trigger.get('event_type') == 'c2_beaconing':
+                    if engine.evaluate_trigger(pb, soar_event):
+                        try:
+                            engine.execute_playbook(pb, soar_event)
+                            executed.append(pb.get('id', 'unknown'))
+                        except Exception as e:
+                            logger.error(f"[BeaconingTrigger] Playbook {pb.get('id')} fallito: {e}")
             
-            result = trigger_soar_event(soar_event)
-            return str(result) if result else None
+            if executed:
+                return f"Eseguiti: {', '.join(executed)}"
             
         except ImportError:
-            logger.debug("[BeaconingTrigger] SOAR engine non disponibile, skip playbook")
-            return None
-            
+            pass
+        
+        # Fallback: logga evento per analisi manuale
+        logger.info(
+            f"[BeaconingTrigger] Beaconing rilevato ma nessun playbook specifico: "
+            f"{source_ip} → {detection['destination']} (confidence: {detection['confidence']}%)"
+        )
+        return f"logged:{source_ip}"
+        
     except Exception as e:
         logger.error(f"[BeaconingTrigger] Errore SOAR trigger: {e}")
         return None
 
 
 def _update_threat_tracking(detection: Dict, source_ip: str):
-    """Aggiorna threat tracking con beaconing rilevato."""
+    """Aggiorna threat tracking con beaconing rilevato usando helper."""
     try:
-        try:
-            from modules.threat_tracking.tracker import add_threat_indicator
-            
-            indicator = {
-                'ip': source_ip,
-                'type': 'c2_beaconing',
-                'confidence': detection['confidence'],
-                'mitre_techniques': detection['mitre_techniques'],
-                'detected_at': datetime.now().isoformat()
+        from modules.threat_tracking_helper import add_threat_indicator
+        
+        indicator = {
+            'ip': source_ip,
+            'type': 'c2_beaconing',
+            'confidence': detection['confidence'],
+            'mitre_techniques': detection['mitre_techniques'],
+            'detected_at': datetime.now().isoformat(),
+            'metadata': {
+                'destination': detection['destination'],
+                'reason': detection['reason']
             }
-            
-            add_threat_indicator(indicator)
-            
-        except ImportError:
-            logger.debug("[BeaconingTrigger] Threat tracking non disponibile")
-            
+        }
+        
+        add_threat_indicator(indicator)
+        
     except Exception as e:
         logger.error(f"[BeaconingTrigger] Errore threat tracking: {e}")
 

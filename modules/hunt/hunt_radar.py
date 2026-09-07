@@ -1035,8 +1035,63 @@ def get_live_top_talkers(limit=10, scope="all", lookback=10, *args, **kwargs):
         if is_auth_threat:
             icon = "💀 "
             narrative = "⚠️ Rilevato invio di credenziali in CHIARO (Plaintext)"
-            if "🔮 NEXT: CREDENTIAL-THEFT" not in tags_list: 
+            if "🔮 NEXT: CREDENTIAL-THEFT" not in tags_list:
+
                 tags_list.append("🔮 NEXT: CREDENTIAL-THEFT")
+
+            
+
+            # FASE 38 STEP 5 - MITRE Predictor integration
+
+            try:
+
+                from modules.mitre_predictor import predict_next_tactics, get_tactic_name
+
+                from modules.mitre import map_signature_to_mitre
+
+                
+
+                # Estrai tattiche MITRE rilevate per questo IP
+
+                current_mitre_tactics = set()
+
+                for threat in (threats_only or []):
+
+                    sig = str(threat.get('_flat_sig', ''))
+
+                    if sig:
+
+                        try:
+
+                            tactic, tech = map_signature_to_mitre(sig)
+
+                            if tactic and tech != "UNKNOWN":
+
+                                current_mitre_tactics.add(tactic)
+
+                        except:
+
+                            pass
+
+                
+
+                if current_mitre_tactics:
+
+                    predictions = predict_next_tactics(list(current_mitre_tactics), top_n=2)
+
+                    for pred in predictions:
+
+                        tag = f"🔮 NEXT: {pred['name'].upper().replace(' ', '-')}"
+
+                        if tag not in tags_list:
+
+                            tags_list.append(tag)
+
+            except Exception as e:
+
+                # Silent fallback - predizioni non sono critiche
+
+                pass
         elif threats_only:
             icon = "🚩 "
             narrative = f"Host esterno ({isp_name}) rilevato via IDS"

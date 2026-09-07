@@ -10150,56 +10150,94 @@ async def api_ai_history(hours: int = 24, limit: int = 500):
         return {"success": False, "error": str(e)}
 
 
+
+
+@app.get("/api/ai/heatmap")
+async def api_ai_heatmap(days: int = 7):
+    """Heatmap oraria anomalie - dati reali da history"""
+    try:
+        import json
+        from datetime import datetime, timedelta
+        from collections import defaultdict
+        
+        with open('/opt/nanobot/data/ai_anomaly_history.json', 'r') as f:
+            all_history = json.load(f)
+        
+        cutoff = datetime.now() - timedelta(days=days)
+        
+        # Matrice 7 giorni × 24 ore
+        heatmap = defaultdict(lambda: defaultdict(lambda: {"count": 0, "avg_score": 0, "max_score": 0}))
+        
+        for rec in all_history:
+            try:
+                ts = datetime.fromisoformat(rec['timestamp'])
+                if ts >= cutoff:
+                    day_idx = ts.weekday()  # 0=Lun, 6=Dom
+                    hour_idx = ts.hour
+                    score = rec.get('score', 0)
+                    
+                    cell = heatmap[day_idx][hour_idx]
+                    cell['count'] += 1
+                    cell['avg_score'] = ((cell['avg_score'] * (cell['count'] - 1)) + score) / cell['count']
+                    cell['max_score'] = max(cell['max_score'], score)
+            except:
+                pass
+        
+        # Converti in formato grid
+        grid = []
+        day_names = ['Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab', 'Dom']
+        for day_idx in range(7):
+            row = {"day": day_names[day_idx], "hours": []}
+            for hour_idx in range(24):
+                cell = heatmap[day_idx][hour_idx]
+                row["hours"].append({
+                    "hour": hour_idx,
+                    "count": cell['count'],
+                    "avg_score": round(cell['avg_score'], 1),
+                    "max_score": cell['max_score']
+                })
+            grid.append(row)
+        
+        return {
+            "success": True,
+            "grid": grid,
+            "days": days,
+            "total_records": len([r for r in all_history if datetime.fromisoformat(r['timestamp']) >= cutoff])
+        }
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
 @app.get("/api/ai/predictions")
 async def api_ai_predictions():
     """Predizioni MITRE correnti basate su threat attivi"""
     try:
-        from modules.mitre_predictor import predict_next_tactics, _load_matrix, analyze_attack_progression
+        from modules.mitre_predictor import predict_next_tactics, analyze_attack_progression
+        from modules.threat_tracking_helper import get_observed_mitre_techniques, get_recent_indicators
+        import json
         
-        # Estrai tattiche osservate recenti da threat tracking
-        try:
-            import sqlite3
-            conn = sqlite3.connect('/opt/nanobot/data/nanobot_soc.db')
-            cursor = conn.cursor()
-            
-            # Cerca tattiche MITRE recenti
-            cursor.execute("""
-                SELECT mitre_techniques, detected_at 
-                FROM threat_indicators 
-                WHERE detected_at > datetime('now', '-24 hours')
-                ORDER BY detected_at DESC LIMIT 50
-            """)
-            rows = cursor.fetchall()
-            conn.close()
-            
-            observed_tactics = set()
-            for row in rows:
-                techniques = row[0] if row[0] else ""
-                if techniques:
-                    try:
-                        tech_list = json.loads(techniques) if isinstance(techniques, str) else techniques
-                        from modules.mitre_predictor import technique_to_tactic
-                        for tech in tech_list:
-                            tactic = technique_to_tactic(tech)
-                            if tactic:
-                                observed_tactics.add(tactic)
-                    except:
-                        pass
-        except:
-            observed_tactics = set()
+        # Usa helper per estrarre tecniche MITRE osservate
+        observed_techniques = get_observed_mitre_techniques(hours=24)
+        recent_indicators = get_recent_indicators(hours=24)
         
         # Se non ci sono dati, usa predizioni demo
-        if not observed_tactics:
-            observed_tactics = {"TA0001", "TA0011"}  # Demo: Initial Access + C2
-        
-        predictions = predict_next_tactics(list(observed_tactics), top_n=5)
-        progression = analyze_attack_progression(list(observed_tactics))
+        if not observed_techniques:
+            # Usa tattiche comuni come demo
+            from modules.mitre_predictor import predict_next_tactics
+            predictions = predict_next_tactics(["TA0001", "TA0011"], top_n=5)
+            progression = analyze_attack_progression(["TA0001", "TA0011"])
+            data_source = "demo"
+        else:
+            predictions = predict_next_tactics(observed_techniques, top_n=5)
+            progression = analyze_attack_progression(observed_techniques)
+            data_source = "live"
         
         return {
             "success": True,
-            "observed_tactics": list(observed_tactics),
+            "observed_techniques": observed_techniques,
             "predictions": predictions,
-            "progression": progression
+            "progression": progression,
+            "recent_indicators_count": len(recent_indicators),
+            "data_source": data_source
         }
     except Exception as e:
         return {"success": False, "error": str(e)}
