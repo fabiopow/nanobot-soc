@@ -114,7 +114,7 @@ def _try_auto_investigate(message: str):
         log_debug(f"[AutoInvestigate] Hook skipped: {e}")
 
 
-def send_alert(message, silent=False):
+def send_alert(message, silent=False, reply_markup=None):
     url = f"https://api.telegram.org/bot{TOKEN}/sendMessage"
 
     # Prepariamo il payload standard
@@ -124,6 +124,10 @@ def send_alert(message, silent=False):
         "parse_mode": "HTML",
         "disable_notification": silent
     }
+    
+    # FASE 38: supporto reply_markup per bottoni inline
+    if reply_markup:
+        payload["reply_markup"] = reply_markup
 
     try:
         # Usiamo json= invece di data= per maggiore compatibilità

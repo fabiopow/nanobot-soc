@@ -8012,6 +8012,59 @@ def telegram_loop():
                             except Exception as e: logger.debug(f"Exception caught: {e}")
                             continue
 
+                        # --- FASE 38: FEEDBACK FALSE POSITIVE AI-ANOMALY ---
+                        elif data.startswith("fp_anomaly|"):
+                            try:
+                                # Format: fp_anomaly|timestamp|score|level
+                                parts = data.split("|")
+                                ts = parts[1] if len(parts) > 1 else "unknown"
+                                score = parts[2] if len(parts) > 2 else "unknown"
+                                level = parts[3] if len(parts) > 3 else "unknown"
+                                
+                                from modules.adaptive_learning import record_false_positive
+                                import json
+                                
+                                # Registra FP nel sistema adaptive learning
+                                success = record_false_positive(
+                                    ip="SYSTEM_WIDE",
+                                    reason=f"AI-ANOMALY FP marked by operator (score={score}, level={level})",
+                                    vectors=json.dumps(["AI_ANOMALY", f"score_{score}", f"level_{level}"]),
+                                    severity=level.upper() if level != "unknown" else "MEDIUM",
+                                    actor_name="AI-ANOMALY-ENGINE",
+                                    campaign_id=f"ai_anomaly_{ts}",
+                                    cancelled_by="operator_telegram",
+                                    weight_reduction=0.4,
+                                    decay_days=30
+                                )
+                                
+                                if success:
+                                    # Aggiorna il messaggio con conferma
+                                    original_text = cb["message"].get("text", "")
+                                    new_text = original_text + "\n\n👎 <b>SEGNALATO COME FALSE POSITIVE</b>\n🎓 Il sistema imparerà e ridurrà score simili nei prossimi 30 giorni."
+                                    edit_message(chat_id=chat_id, message_id=msg_id, text=new_text, reply_markup=None)
+                                    answer_callback_query(cb_id, text="✅ FP registrato! Adaptive learning aggiornato.")
+                                    log_info(f"[FASE38] AI-ANOMALY FP segnato: score={score}, level={level}")
+                                else:
+                                    answer_callback_query(cb_id, text="⚠️ Errore registrazione FP")
+                            except Exception as ex:
+                                log_error(f"[FASE38] Errore callback fp_anomaly: {ex}")
+                                try:
+                                    answer_callback_query(cb_id, text=f"❌ Errore: {str(ex)[:50]}")
+                                except:
+                                    pass
+                            continue
+                        
+                        # --- FASE 38: INVESTIGATE ANOMALY ---
+                        elif data.startswith("investigate_anomaly|"):
+                            try:
+                                target = data.split("|")[1] if "|" in data else "all"
+                                # Invia messaggio con comando hunt
+                                send_message(chat_id, f"🔍 Avvio investigazione anomaly per target: `{target}`\n\nUsa `/hunt {target}` per analisi dettagliata.", reply_markup=None)
+                                answer_callback_query(cb_id, text="🔍 Investigazione avviata")
+                            except Exception as ex:
+                                log_error(f"[FASE38] Errore investigate_anomaly: {ex}")
+                            continue
+
                         # --- REFRESH BAN REPORT (v3.1 SQL) ---
                         if data == "refresh_soc_report":
                             try:

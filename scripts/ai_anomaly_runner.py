@@ -19,9 +19,13 @@ def run():
     score = result['score']
     level = get_anomaly_level(score)
     
-    print(f"[AI-ANOMALY] Score={score} Livello={level}")
-    print(f"  Componenti: {result['components']}")
-    print(f"  Features: {result['current_features']}")
+    print(f"[AI-ANOMALY] Score finale: {score} ({level})")
+    print(f"  📊 Base score: {result.get('base_score', score)}")
+    print(f"  🕐 Context ({result.get('context', {}).get('description', 'N/A')}): peso {result.get('context', {}).get('weight', 1.0)}")
+    print(f"     → Contextual score: {result.get('contextual_score', score)}")
+    print(f"  🎓 Adaptive: -{result.get('adaptive', {}).get('reduction_pct', 0)}% (IP con feedback: {len(result.get('adaptive', {}).get('affected_ips', []))})")
+    print(f"  🔧 Componenti ML: {result['components']}")
+    print(f"  📈 Features: {result['current_features']}")
     
     # Salva storico per dashboard
     try:
@@ -64,7 +68,16 @@ def run():
             
             msg += "\n🔗 Dashboard: https://nanobot/anomaly"
             
-            send_alert(msg, silent=False)
+            # FASE 38 - Aggiungo bottoni inline per feedback FP
+            import time
+            fp_id = f"fp_anomaly|{int(time.time())}|{score}|{level}"
+            keyboard = {
+                "inline_keyboard": [[
+                    {"text": "👎 False Positive", "callback_data": fp_id},
+                    {"text": "🔍 Investigate", "callback_data": "investigate_anomaly|all"}
+                ]]
+            }
+            send_alert(msg, silent=False, reply_markup=keyboard)
             print(f"[AI-ANOMALY] ✅ Alert Telegram inviato")
         except Exception as e:
             print(f"[AI-ANOMALY] ❌ Errore alert: {e}")

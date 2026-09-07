@@ -26,6 +26,59 @@ import numpy as np
 
 logger = logging.getLogger(__name__)
 
+# ============================================================
+# FASE 38 - Context-Aware Scoring
+# ============================================================
+def context_weight() -> dict:
+    """
+    Calcola peso contestuale basato su ora/giorno.
+    
+    Logica:
+    - Business hours (8-18): peso 1.0 (normale)
+    - Sera (18-23): peso 1.1 (leggermente più sospetto)
+    - Notte (23-6): peso 0.7 (meno traffico atteso → più tolleranti)
+    - Weekend: peso 0.8 (meno traffico atteso)
+    
+    Returns:
+        dict con 'weight' (moltiplicatore), 'hour', 'day', 'description'
+    """
+    from datetime import datetime
+    
+    now = datetime.now()
+    hour = now.hour
+    weekday = now.weekday()  # 0=Lun, 6=Dom
+    
+    is_weekend = weekday >= 5
+    
+    # Peso orario
+    if 8 <= hour < 18:
+        time_weight = 1.0
+        time_desc = "business hours"
+    elif 18 <= hour < 23:
+        time_weight = 1.1
+        time_desc = "evening"
+    else:  # 23-7
+        time_weight = 0.7
+        time_desc = "night"
+    
+    # Peso weekend
+    weekend_weight = 0.8 if is_weekend else 1.0
+    day_desc = "weekend" if is_weekend else "weekday"
+    
+    final_weight = time_weight * weekend_weight
+    
+    return {
+        'weight': round(final_weight, 2),
+        'hour': hour,
+        'weekday': weekday,
+        'is_weekend': is_weekend,
+        'time_desc': time_desc,
+        'day_desc': day_desc,
+        'description': f"{time_desc} + {day_desc}"
+    }
+
+
+
 BASELINE_PATH = "/opt/nanobot/data/anomaly_baseline.json"
 EVE_PATH = "/var/log/suricata/eve.json"
 
@@ -54,6 +107,68 @@ def _read_recent_events(max_lines: int = 20000) -> List[Dict]:
     except Exception as e:
         logger.error(f"[AI-ANOMALY] Errore lettura eve.json: {e}")
     return events
+
+
+def apply_adaptive_adjustment(events: List[Dict]) -> dict:
+    """
+    Consulta feedback_learnings per top IP contributors.
+    Riduce score proporzionalmente ai FP registrati.
+    
+    Args:
+        events: Lista eventi recenti
+        
+    Returns:
+        dict con 'reduction_pct', 'affected_ips', 'details'
+    """
+    try:
+        from modules.adaptive_learning import get_feedback_for_ip
+    except ImportError:
+        return {'reduction_pct': 0.0, 'affected_ips': [], 'details': 'adaptive_learning non disponibile'}
+    
+    # Estrai top-10 IP sorgente per volume
+    ip_counts = Counter()
+    for ev in events:
+        src = ev.get('src_ip')
+        if src:
+            ip_counts[src] += 1
+    
+    top_ips = [ip for ip, _ in ip_counts.most_common(10)]
+    
+    if not top_ips:
+        return {'reduction_pct': 0.0, 'affected_ips': [], 'details': 'nessun IP contributor'}
+    
+    # Consulta feedback per ciascuno
+    max_reduction = 0.0
+    affected_ips = []
+    details = []
+    
+    for ip in top_ips:
+        feedbacks = get_feedback_for_ip(ip)
+        if feedbacks:
+            # Prendi il feedback con peso effettivo più alto
+            best_weight = max(f['effective_weight'] for f in feedbacks)
+            
+            # Quanto questo IP contribuisce al traffico totale?
+            ip_volume = ip_counts[ip]
+            total_volume = sum(ip_counts.values())
+            contribution_ratio = ip_volume / total_volume if total_volume > 0 else 0
+            
+            # Riduzione = peso feedback × contributo IP × max 40%
+            ip_reduction = min(best_weight * contribution_ratio * 2, 0.4)
+            
+            if ip_reduction > max_reduction:
+                max_reduction = ip_reduction
+            
+            affected_ips.append(ip)
+            details.append(f"{ip}: weight={best_weight:.2f}, contrib={contribution_ratio:.2f}, red={ip_reduction:.2f}")
+    
+    return {
+        'reduction_pct': round(max_reduction * 100, 1),
+        'affected_ips': affected_ips,
+        'details': details,
+        'total_ips_checked': len(top_ips)
+    }
+
 
 
 def _extract_features(events: List[Dict]) -> Dict:
@@ -262,14 +377,28 @@ def compute_anomaly_score(window_minutes: int = 60) -> Dict:
     iso = isoforest_component(current, baseline)
     ent = entropy_component(current)
 
-    score = (WEIGHTS['zscore'] * z +
-             WEIGHTS['isoforest'] * iso +
-             WEIGHTS['entropy'] * ent)
-
-    level = get_anomaly_level(score)
+    # Score base ML
+    base_score = (WEIGHTS['zscore'] * z +
+                  WEIGHTS['isoforest'] * iso +
+                  WEIGHTS['entropy'] * ent)
+    
+    # FASE 38 - Context-Aware: applico peso orario/giorno
+    ctx = context_weight()
+    contextual_score = base_score * ctx['weight']
+    
+    # FASE 38 - Adaptive Learning: riduco se IP con feedback FP
+    adaptive = apply_adaptive_adjustment(recent)
+    adaptive_reduction = adaptive['reduction_pct'] / 100.0
+    final_score = contextual_score * (1.0 - adaptive_reduction)
+    
+    level = get_anomaly_level(final_score)
     return {
-        'score': round(min(100.0, score), 1),
+        'score': round(min(100.0, final_score), 1),
+        'base_score': round(min(100.0, base_score), 1),
+        'contextual_score': round(min(100.0, contextual_score), 1),
         'level': level,
+        'context': ctx,
+        'adaptive': adaptive,
         'components': {
             'zscore': round(z, 1),
             'isoforest': round(iso, 1),
