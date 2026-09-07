@@ -88,9 +88,9 @@
     </div>
 
     <div class="period-selector">
-        <button class="period-btn active" onclick="loadReport('daily')">📅 Daily Report</button>
-        <button class="period-btn" onclick="loadReport('weekly')">📊 Weekly Report</button>
-        <button class="period-btn" onclick="loadReport('monthly')">📈 Monthly Report</button>
+        <button class="period-btn active" onclick="loadReport('daily', this)">📅 Daily Report</button>
+        <button class="period-btn" onclick="loadReport('weekly', this)">📊 Weekly Report</button>
+        <button class="period-btn" onclick="loadReport('monthly', this)">📈 Monthly Report</button>
     </div>
 
     <div id="report-container">
@@ -101,12 +101,23 @@
 <script>
 let currentPeriod = 'daily';
 
-async function loadReport(period) {
+async function loadReport(period, clickedBtn = null) {
     currentPeriod = period;
     
-    // Update buttons
+    // Update buttons - robusto (non usa event.target implicito)
     document.querySelectorAll('.period-btn').forEach(btn => btn.classList.remove('active'));
-    event.target.classList.add('active');
+    
+    // Attiva il bottone corretto
+    if (clickedBtn) {
+        clickedBtn.classList.add('active');
+    } else {
+        // Chiamata da DOMContentLoaded o altro contesto: cerca bottone per period
+        const btnMap = { 'daily': 0, 'weekly': 1, 'monthly': 2 };
+        const btns = document.querySelectorAll('.period-btn');
+        if (btns[btnMap[period]]) {
+            btns[btnMap[period]].classList.add('active');
+        }
+    }
     
     const container = document.getElementById('report-container');
     container.innerHTML = '<div class="loading">Generazione report ' + period + '...</div>';
@@ -122,7 +133,7 @@ async function loadReport(period) {
         
         renderReport(data.report);
     } catch (e) {
-        container.innerHTML = '<div class="loading">❌ Errore: ' + e.message + '</div>';
+        container.innerHTML = '<div class="loading">❌ Errore caricamento: ' + e.message + '</div>';
     }
 }
 
