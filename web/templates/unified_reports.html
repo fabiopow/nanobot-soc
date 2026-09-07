@@ -61,6 +61,7 @@
     .export-btn.json { background: #1f6feb; color: white; }
     .export-btn.html { background: #7b61ff; color: white; }
     .export-btn.md { background: #238636; color: white; }
+    .export-btn.pdf { background: #7b61ff; color: white; }
     .export-btn:hover { opacity: 0.8; }
     
     .loading { text-align: center; padding: 40px; color: #8b949e; }
@@ -272,9 +273,10 @@ function renderReport(report) {
                 <a class="export-btn json" href="/api/reports/unified/${currentPeriod}?format=json" target="_blank">📄 JSON</a>
                 <a class="export-btn html" href="/api/reports/unified/${currentPeriod}?format=html" target="_blank">🖨️ HTML (Stampa/PDF)</a>
                 <a class="export-btn md" href="/api/reports/unified/${currentPeriod}?format=md" target="_blank">📝 Markdown</a>
+                <a class="export-btn json" style="background: #7b61ff;" href="/api/reports/unified/${currentPeriod}/pdf?download=true" target="_blank">📥 Download PDF</a>
             </div>
             <p style="color: #8b949e; font-size: 0.85em; margin-top: 15px;">
-                💡 Tip: Usa il formato HTML e stampa con Ctrl+P per salvare come PDF
+                💡 PDF: Report multi-pagina con grafici, branding Nanobot SOC, e sezioni complete
             </p>
         </div>
     `;

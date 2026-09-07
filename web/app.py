@@ -4976,6 +4976,40 @@ async def api_unified_report(period: str, format: str = "json"):
         return {"success": False, "error": str(e)}
 
 
+@app.get("/api/reports/unified/{period}/pdf")
+async def api_unified_report_pdf(period: str, download: bool = False):
+    """Genera PDF per report unificato"""
+    try:
+        from modules.unified_pdf_generator import UnifiedPDFGenerator
+        from fastapi.responses import Response, StreamingResponse
+        import io
+        
+        gen = UnifiedPDFGenerator()
+        pdf_bytes = gen.generate(period)
+        
+        if not pdf_bytes:
+            return {"success": False, "error": f"Failed to generate PDF for period '{period}'"}
+        
+        # Nome file
+        from datetime import datetime
+        timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
+        filename = f"nanobot_soc_{period}_{timestamp}.pdf"
+        
+        headers = {
+            "Content-Disposition": f'{"attachment" if download else "inline"}; filename="{filename}"'
+        }
+        
+        return Response(
+            content=pdf_bytes,
+            media_type="application/pdf",
+            headers=headers
+        )
+        
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+
 @app.get("/reports/unified")
 async def unified_reports_page(request: Request):
     """Pagina Unified Reports"""
