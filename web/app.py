@@ -10015,3 +10015,134 @@ async def api_ai_feedback_stats():
         logger.error(f"[AI_FEEDBACK_STATS] Error: {e}", exc_info=True)
         return JSONResponse({"success": False, "error": str(e)}, status_code=500)
 
+
+# ═══════════════════════════════════════════════════════════════
+# FASE 37: Advanced Whitelist Management APIs
+# ═══════════════════════════════════════════════════════════════
+
+@app.get("/api/whitelist/export")
+async def api_whitelist_export():
+    """Esporta tutte le whitelist in JSON"""
+    try:
+        from modules.whitelist_backup import export_all
+        export_path = export_all()
+        return {
+            "success": True,
+            "path": export_path,
+            "message": "Export completato"
+        }
+    except Exception as e:
+        logger.error(f"[API] Errore export whitelist: {e}")
+        return {"success": False, "error": str(e)}
+
+
+@app.post("/api/whitelist/import")
+async def api_whitelist_import(request: Request):
+    """Importa whitelist da file JSON"""
+    try:
+        from modules.whitelist_backup import import_from_file
+        
+        body = await request.json()
+        file_path = body.get("path")
+        dry_run = body.get("dry_run", False)
+        
+        if not file_path:
+            return {"success": False, "error": "Path file obbligatorio"}
+        
+        result = import_from_file(file_path, dry_run)
+        return result
+        
+    except Exception as e:
+        logger.error(f"[API] Errore import whitelist: {e}")
+        return {"success": False, "error": str(e)}
+
+
+@app.post("/api/whitelist/backup")
+async def api_whitelist_backup():
+    """Crea backup di tutte le whitelist"""
+    try:
+        from modules.whitelist_backup import backup_all
+        backup_path = backup_all()
+        return {
+            "success": True,
+            "path": backup_path,
+            "message": "Backup creato"
+        }
+    except Exception as e:
+        logger.error(f"[API] Errore backup whitelist: {e}")
+        return {"success": False, "error": str(e)}
+
+
+@app.get("/api/whitelist/backups")
+async def api_whitelist_backups():
+    """Lista tutti i backup disponibili"""
+    try:
+        from modules.whitelist_backup import list_backups
+        backups = list_backups()
+        return {
+            "success": True,
+            "backups": backups,
+            "count": len(backups)
+        }
+    except Exception as e:
+        logger.error(f"[API] Errore lista backup: {e}")
+        return {"success": False, "error": str(e)}
+
+
+@app.post("/api/whitelist/restore")
+async def api_whitelist_restore(request: Request):
+    """Ripristina whitelist da backup"""
+    try:
+        from modules.whitelist_backup import restore_from_backup
+        
+        body = await request.json()
+        filename = body.get("filename")
+        
+        if not filename:
+            return {"success": False, "error": "Nome file backup obbligatorio"}
+        
+        result = restore_from_backup(filename)
+        return result
+        
+    except Exception as e:
+        logger.error(f"[API] Errore restore whitelist: {e}")
+        return {"success": False, "error": str(e)}
+
+
+@app.get("/api/whitelist/diff")
+async def api_whitelist_diff(old_path: str, new_path: str = None):
+    """Confronta due versioni di whitelist"""
+    try:
+        from modules.whitelist_backup import diff_whitelists
+        
+        diff = diff_whitelists(old_path, new_path)
+        return {
+            "success": True,
+            "diff": diff
+        }
+    except Exception as e:
+        logger.error(f"[API] Errore diff whitelist: {e}")
+        return {"success": False, "error": str(e)}
+
+
+@app.get("/api/whitelist/validate")
+async def api_whitelist_validate():
+    """Validazione avanzata delle whitelist"""
+    try:
+        from modules.whitelist_backup import validate_advanced
+        result = validate_advanced()
+        return result
+    except Exception as e:
+        logger.error(f"[API] Errore validazione whitelist: {e}")
+        return {"success": False, "error": str(e)}
+
+
+@app.get("/whitelist-advanced")
+async def whitelist_advanced_page(request: Request):
+    """Pagina Advanced Whitelist Management"""
+    try:
+        return templates.TemplateResponse("whitelist_advanced.html", {"request": request})
+    except Exception as e:
+        logger.error(f"[API] Errore caricamento pagina whitelist advanced: {e}")
+        return HTMLResponse(content=f"<h1>Errore</h1><p>{str(e)}</p>", status_code=500)
+
