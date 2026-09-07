@@ -10211,7 +10211,7 @@ async def api_ai_heatmap(days: int = 7):
 async def api_ai_predictions():
     """Predizioni MITRE correnti basate su threat attivi"""
     try:
-        from modules.mitre_predictor import predict_next_tactics, analyze_attack_progression
+        from modules.mitre_predictor import predict_next_tactics, predict_from_techniques, analyze_attack_progression, technique_to_tactic
         from modules.threat_tracking_helper import get_observed_mitre_techniques, get_recent_indicators
         import json
         
@@ -10222,18 +10222,26 @@ async def api_ai_predictions():
         # Se non ci sono dati, usa predizioni demo
         if not observed_techniques:
             # Usa tattiche comuni come demo
-            from modules.mitre_predictor import predict_next_tactics
             predictions = predict_next_tactics(["TA0001", "TA0011"], top_n=5)
             progression = analyze_attack_progression(["TA0001", "TA0011"])
+            observed_tactics = ["TA0001", "TA0011"]
             data_source = "demo"
         else:
-            predictions = predict_next_tactics(observed_techniques, top_n=5)
-            progression = analyze_attack_progression(observed_techniques)
+            # FIX: usa predict_from_techniques (converte T→TA internamente)
+            predictions = predict_from_techniques(observed_techniques, top_n=5)
+            
+            # Converti tecniche in tattiche per analyze_attack_progression
+            observed_tactics = list(set([
+                t for t in [technique_to_tactic(tech) for tech in observed_techniques]
+                if t is not None
+            ]))
+            progression = analyze_attack_progression(observed_tactics)
             data_source = "live"
         
         return {
             "success": True,
             "observed_techniques": observed_techniques,
+            "observed_tactics": observed_tactics,
             "predictions": predictions,
             "progression": progression,
             "recent_indicators_count": len(recent_indicators),
@@ -10248,6 +10256,121 @@ async def ai_overview_page(request: Request):
     """Dashboard AI/ML Overview enterprise"""
     try:
         return templates.TemplateResponse("ai_overview.html", {"request": request})
+    except Exception as e:
+        return HTMLResponse(content=f"<h1>Errore</h1><p>{str(e)}</p>", status_code=500)
+
+
+
+@app.get("/api/compliance/fase38")
+async def api_compliance_fase38():
+    """Compliance status capability FASE 38"""
+    try:
+        import sqlite3
+        conn = sqlite3.connect('/opt/nanobot/data/compliance.db')
+        conn.row_factory = sqlite3.Row
+        cursor = conn.cursor()
+        
+        cursor.execute("""
+            SELECT framework, control_id, control_name, status, 
+                   evidence, notes, last_assessed, fase_38_capability,
+                   evidence_source
+            FROM compliance_controls
+            WHERE fase_38_capability IS NOT NULL
+            ORDER BY framework, control_id
+        """)
+        
+        controls = [dict(row) for row in cursor.fetchall()]
+        
+        # Stats by framework
+        cursor.execute("""
+            SELECT framework,
+                   COUNT(*) as total,
+                   SUM(CASE WHEN status = 'COMPLIANT' THEN 1 ELSE 0 END) as compliant,
+                   SUM(CASE WHEN status = 'PARTIAL' THEN 1 ELSE 0 END) as partial
+            FROM compliance_controls
+            WHERE fase_38_capability IS NOT NULL
+            GROUP BY framework
+        """)
+        
+        framework_stats = []
+        for row in cursor.fetchall():
+            fw = dict(row)
+            fw['compliance_pct'] = round(fw['compliant'] / fw['total'] * 100, 1) if fw['total'] else 0
+            framework_stats.append(fw)
+        
+        conn.close()
+        
+        return {
+            "success": True,
+            "controls": controls,
+            "framework_stats": framework_stats,
+            "total_controls": len(controls)
+        }
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+@app.post("/api/compliance/fase38/reassess")
+async def api_compliance_fase38_reassess():
+    """Rivaluta tutti i controlli FASE 38"""
+    try:
+        import subprocess
+        result = subprocess.run(
+            ['python3', '/opt/nanobot/scripts/update_gdpr_iso_fase38.py'],
+            capture_output=True, text=True, timeout=30
+        )
+        return {
+            "success": True,
+            "stdout": result.stdout,
+            "stderr": result.stderr
+        }
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+
+# ═══════════════════════════════════════════════════════════════
+# FASE 39 STEP 1: Unified Report Generator APIs
+# ═══════════════════════════════════════════════════════════════
+
+@app.get("/api/reports/unified/{period}")
+async def api_unified_report(period: str, format: str = "json"):
+    """
+    Genera report unificato FASE 38
+    period: daily, weekly, monthly
+    format: json, html, md
+    """
+    try:
+        from modules.unified_report_generator import UnifiedReportGenerator
+        
+        gen = UnifiedReportGenerator()
+        
+        if period == "daily":
+            report = gen.generate_daily()
+        elif period == "weekly":
+            report = gen.generate_weekly()
+        elif period == "monthly":
+            report = gen.generate_monthly()
+        else:
+            return {"success": False, "error": f"Period '{period}' non valido"}
+        
+        if format == "html":
+            from fastapi.responses import HTMLResponse
+            return HTMLResponse(content=gen.to_html(report))
+        elif format == "md":
+            from fastapi.responses import PlainTextResponse
+            return PlainTextResponse(content=gen.to_markdown(report))
+        else:
+            return {"success": True, "report": report}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+@app.get("/reports/unified")
+async def unified_reports_page(request: Request):
+    """Pagina Unified Reports"""
+    try:
+        return templates.TemplateResponse("unified_reports.html", {"request": request})
     except Exception as e:
         return HTMLResponse(content=f"<h1>Errore</h1><p>{str(e)}</p>", status_code=500)
 
