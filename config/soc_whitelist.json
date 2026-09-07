@@ -1,6 +1,5 @@
 {
   "trusted_ips": [
-    "1.1.1.1",
     "192.168.1.195"
   ],
   "noise_signatures": [

@@ -38,5 +38,11 @@
       "et info external ip lookup domain in dns lookup",
       "et policy external ip lookup"
     ]
+  },
+  "_notes": {
+    "non_standard_domains": "I seguenti domini .xyz/.my sono stati aggiunti per ridurre falsi positivi su traffico CDN/streaming con alta entropia. Verificare periodicamente se sono ancora necessari.",
+    "pfa5103cmga.xyz": "Dominio CDN/streaming - aggiunto per ridurre FP DGA detection",
+    "openalcommunities.xyz": "Dominio community/streaming - aggiunto per ridurre FP",
+    "mpcourageny9i9zzipper.my": "Dominio streaming - aggiunto per ridurre FP"
   }
 }
