@@ -8065,6 +8065,51 @@ def telegram_loop():
                                 log_error(f"[FASE38] Errore investigate_anomaly: {ex}")
                             continue
 
+                        # --- FASE 38 STEP 4: BEACONING CALLBACKS ---
+                        elif data.startswith("fp_beaconing|"):
+                            try:
+                                # Format: fp_beaconing|timestamp|source_ip
+                                parts = data.split("|")
+                                ts = parts[1] if len(parts) > 1 else "unknown"
+                                source_ip = parts[2] if len(parts) > 2 else "unknown"
+                                
+                                from modules.adaptive_learning import record_false_positive
+                                import json
+                                
+                                success = record_false_positive(
+                                    ip=source_ip,
+                                    reason=f"Beaconing FP marked by operator",
+                                    vectors=json.dumps(["BEACONING", "C2_DETECTION"]),
+                                    severity="HIGH",
+                                    actor_name="BEACONING-ENGINE",
+                                    campaign_id=f"beaconing_{ts}",
+                                    cancelled_by="operator_telegram",
+                                    weight_reduction=0.5,
+                                    decay_days=30
+                                )
+                                
+                                if success:
+                                    original_text = cb["message"].get("text", "")
+                                    new_text = original_text + "\n\n👎 <b>BEACONING SEGNALATO COME FALSE POSITIVE</b>\n🎓 Il sistema imparerà e ridurrà alert simili nei prossimi 30 giorni."
+                                    edit_message(chat_id=chat_id, message_id=msg_id, text=new_text, reply_markup=None)
+                                    answer_callback_query(cb_id, text="✅ FP beaconing registrato!")
+                                    log_info(f"[FASE38] Beaconing FP segnato: ip={source_ip}")
+                                else:
+                                    answer_callback_query(cb_id, text="⚠️ Errore registrazione FP")
+                            except Exception as ex:
+                                log_error(f"[FASE38] Errore callback fp_beaconing: {ex}")
+                            continue
+                        
+                        elif data.startswith("investigate_beaconing|"):
+                            try:
+                                target = data.split("|")[1] if "|" in data else "unknown"
+                                # Avvia investigazione dettagliata
+                                send_message(chat_id, f"🔍 Avvio investigazione beaconing per: `{target}`\n\nComandi utili:\n• `/persona {target}` - Analisi completa\n• `/huntip {target}` - Threat hunting\n• `/campaign {target}` - Campagna correlata", reply_markup=None)
+                                answer_callback_query(cb_id, text="🔍 Investigazione avviata")
+                            except Exception as ex:
+                                log_error(f"[FASE38] Errore investigate_beaconing: {ex}")
+                            continue
+
                         # --- REFRESH BAN REPORT (v3.1 SQL) ---
                         if data == "refresh_soc_report":
                             try:

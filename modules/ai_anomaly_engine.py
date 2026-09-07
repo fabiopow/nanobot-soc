@@ -377,6 +377,16 @@ def compute_anomaly_score(window_minutes: int = 60) -> Dict:
     iso = isoforest_component(current, baseline)
     ent = entropy_component(current)
 
+    # FASE 38 STEP 4 - Beaconing detection (aggiuntiva, non blocca)
+    beaconing_detections = []
+    try:
+        from modules.beaconing_trigger import check_beaconing_from_eve
+        beaconing_detections = check_beaconing_from_eve(recent)
+        if beaconing_detections:
+            logger.info(f"[AI-ANOMALY] Rilevati {len(beaconing_detections)} beaconing patterns")
+    except Exception as e:
+        logger.debug(f"[AI-ANOMALY] Beaconing check skipped: {e}")
+
     # Score base ML
     base_score = (WEIGHTS['zscore'] * z +
                   WEIGHTS['isoforest'] * iso +
