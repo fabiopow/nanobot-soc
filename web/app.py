@@ -4939,6 +4939,55 @@ async def reports_archive(request: Request, page: int = 1):
 
 
 
+# ═══════════════════════════════════════════════════════════════
+# FASE 39 STEP 1: Unified Report Generator APIs
+# ═══════════════════════════════════════════════════════════════
+
+@app.get("/api/reports/unified/{period}")
+async def api_unified_report(period: str, format: str = "json"):
+    """
+    Genera report unificato FASE 38
+    period: daily, weekly, monthly
+    format: json, html, md
+    """
+    try:
+        from modules.unified_report_generator import UnifiedReportGenerator
+        
+        gen = UnifiedReportGenerator()
+        
+        if period == "daily":
+            report = gen.generate_daily()
+        elif period == "weekly":
+            report = gen.generate_weekly()
+        elif period == "monthly":
+            report = gen.generate_monthly()
+        else:
+            return {"success": False, "error": f"Period '{period}' non valido"}
+        
+        if format == "html":
+            from fastapi.responses import HTMLResponse
+            return HTMLResponse(content=gen.to_html(report))
+        elif format == "md":
+            from fastapi.responses import PlainTextResponse
+            return PlainTextResponse(content=gen.to_markdown(report))
+        else:
+            return {"success": True, "report": report}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+@app.get("/reports/unified")
+async def unified_reports_page(request: Request):
+    """Pagina Unified Reports"""
+    try:
+        return templates.TemplateResponse("unified_reports.html", {"request": request})
+    except Exception as e:
+        return HTMLResponse(content=f"<h1>Errore</h1><p>{str(e)}</p>", status_code=500)
+
+
+
+
+
 @app.get("/threat-intel")
 async def threat_intel_dashboard(request: Request):
     """Dashboard Threat Intelligence con feed e correlazioni"""
@@ -10327,52 +10376,6 @@ async def api_compliance_fase38_reassess():
     except Exception as e:
         return {"success": False, "error": str(e)}
 
-
-
-# ═══════════════════════════════════════════════════════════════
-# FASE 39 STEP 1: Unified Report Generator APIs
-# ═══════════════════════════════════════════════════════════════
-
-@app.get("/api/reports/unified/{period}")
-async def api_unified_report(period: str, format: str = "json"):
-    """
-    Genera report unificato FASE 38
-    period: daily, weekly, monthly
-    format: json, html, md
-    """
-    try:
-        from modules.unified_report_generator import UnifiedReportGenerator
-        
-        gen = UnifiedReportGenerator()
-        
-        if period == "daily":
-            report = gen.generate_daily()
-        elif period == "weekly":
-            report = gen.generate_weekly()
-        elif period == "monthly":
-            report = gen.generate_monthly()
-        else:
-            return {"success": False, "error": f"Period '{period}' non valido"}
-        
-        if format == "html":
-            from fastapi.responses import HTMLResponse
-            return HTMLResponse(content=gen.to_html(report))
-        elif format == "md":
-            from fastapi.responses import PlainTextResponse
-            return PlainTextResponse(content=gen.to_markdown(report))
-        else:
-            return {"success": True, "report": report}
-    except Exception as e:
-        return {"success": False, "error": str(e)}
-
-
-@app.get("/reports/unified")
-async def unified_reports_page(request: Request):
-    """Pagina Unified Reports"""
-    try:
-        return templates.TemplateResponse("unified_reports.html", {"request": request})
-    except Exception as e:
-        return HTMLResponse(content=f"<h1>Errore</h1><p>{str(e)}</p>", status_code=500)
 
 
 # ═══════════════════════════════════════════════════════════════
