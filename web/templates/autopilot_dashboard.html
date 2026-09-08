@@ -665,82 +665,95 @@ async function loadAIFeedbackStats() {
 }
 
 async function loadAIDecisions() {
-    const tbody = document.getElementById('ai-decisions-table');
-    tbody.innerHTML = '<tr><td colspan="7" style="padding: 30px; text-align: center; color: #58a6ff; font-size: 1.1em;">⏳ Caricamento decisioni...</td></tr>';
-    
     try {
-        const feedbackFilter = document.getElementById('filter-feedback').value;
-        const dateRange = document.getElementById('filter-date').value;
-        const search = document.getElementById('filter-search').value;
-        
-        let url = '/api/ai/decisions?limit=50';
-        if (feedbackFilter) url += '&feedback_filter=' + feedbackFilter;
-        if (dateRange && dateRange !== 'all') url += '&date_range=' + dateRange;
-        if (search) url += '&search=' + encodeURIComponent(search);
-        
-        const res = await fetch(url);
-        const data = await res.json();
-        
-        if (data.decisions.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="7" style="padding: 20px; text-align: center; color: #8b949e;">Nessuna decisione trovata con i filtri applicati</td></tr>';
-            return;
+        // Carica tutti i dati solo la prima volta (o al refresh)
+        if (aiDecisionsCache.length === 0) {
+            const res = await fetch('/api/autopilot/decisions?limit=500');
+            const data = await res.json();
+            
+            if (!data.decisions) {
+                console.error('No decisions in response');
+                return;
+            }
+            
+            aiDecisionsCache = data.decisions;
+            aiDecisionsTotalPages = Math.ceil(aiDecisionsCache.length / DECISIONS_PAGE_LIMIT) || 1;
         }
         
-        tbody.innerHTML = data.decisions.map(d => {
-            const statusColors = {
-                'pending': {bg: '#30363d', color: '#8b949e', icon: '⏳'},
-                'confirmed': {bg: '#10b981', color: '#10b981', icon: '✅'},
-                'rejected': {bg: '#ef4444', color: '#ef4444', icon: '❌'},
-                'modified': {bg: '#f59e0b', color: '#f59e0b', icon: '🔧'}
-            };
-            const status = statusColors[d.feedback_status] || statusColors.pending;
-            
-            let feedbackDetails = '';
-            if (d.feedback_status !== 'pending') {
-                feedbackDetails = `
-                    <div style="font-size: 0.8em; color: #8b949e;">
-                        ${d.feedback_reason ? '💬 ' + d.feedback_reason.substring(0, 50) : '—'}
-                        ${d.correct_action ? '<br>→ ' + d.correct_action : ''}
-                    </div>
-                `;
-            } else {
-                feedbackDetails = '<span style="color: #8b949e;">—</span>';
-            }
-            
-            let actions = '';
-            if (d.feedback_status === 'pending') {
-                actions = `
-                    <button onclick="openFeedbackModal('${d.decision_id}')" style="padding: 6px 12px; background: #58a6ff; color: white; border: none; border-radius: 4px; cursor: pointer; font-size: 0.85em;">
-                        💬 Feedback
-                    </button>
-                `;
-            } else {
-                actions = `
-                    <button onclick="deleteFeedback('${d.decision_id}')" style="padding: 6px 12px; background: #ef4444; color: white; border: none; border-radius: 4px; cursor: pointer; font-size: 0.85em;">
-                        🗑️ Elimina
-                    </button>
-                `;
-            }
-            
-            return `
-                <tr style="border-bottom: 1px solid #30363d;">
-                    <td style="padding: 12px;">${new Date(d.timestamp).toLocaleString('it-IT')}</td>
-                    <td style="padding: 12px;"><code>${d.target}</code></td>
-                    <td style="padding: 12px;">${d.action_type}</td>
-                    <td style="padding: 12px;">${(d.confidence * 100).toFixed(0)}%</td>
-                    <td style="padding: 12px;">
-                        <span style="background: ${status.bg}20; color: ${status.color}; padding: 4px 10px; border-radius: 4px; font-size: 0.85em;">
-                            ${status.icon} ${d.feedback_status}
-                        </span>
-                    </td>
-                    <td style="padding: 12px;">${feedbackDetails}</td>
-                    <td style="padding: 12px; text-align: center;">${actions}</td>
-                </tr>
-            `;
-        }).join('');
+        // Applica filtri
+        let filteredDecisions = aiDecisionsCache;
         
-    } catch (e) {
-        console.error('Error loading decisions:', e);
+        const statusFilter = document.getElementById('filter-feedback')?.value || '';
+        const dateFilter = document.getElementById('filter-date')?.value || 'all';
+        const searchFilter = document.getElementById('filter-search')?.value?.toLowerCase() || '';
+        
+        filteredDecisions = filteredDecisions.filter(d => {
+            // Filtro status (assumiamo pending per executed=false, confirmed per executed=true)
+            let matchStatus = true;
+            if (statusFilter === 'pending') matchStatus = !d.executed;
+            else if (statusFilter === 'confirmed') matchStatus = d.executed;
+            
+            // Filtro data
+            let matchDate = true;
+            if (dateFilter !== 'all') {
+                const decisionTime = new Date(d.timestamp).getTime();
+                const now = Date.now();
+                const dayMs = 24 * 60 * 60 * 1000;
+                
+                if (dateFilter === '24h') matchDate = (now - decisionTime) < dayMs;
+                else if (dateFilter === '7d') matchDate = (now - decisionTime) < 7 * dayMs;
+                else if (dateFilter === '30d') matchDate = (now - decisionTime) < 30 * dayMs;
+            }
+            
+            // Filtro ricerca
+            const matchSearch = !searchFilter || 
+                (d.target && d.target.toLowerCase().includes(searchFilter)) ||
+                (d.action_type && d.action_type.toLowerCase().includes(searchFilter));
+            
+            return matchStatus && matchDate && matchSearch;
+        });
+        
+        aiDecisionsTotalPages = Math.ceil(filteredDecisions.length / DECISIONS_PAGE_LIMIT) || 1;
+        if (aiDecisionsPage > aiDecisionsTotalPages) aiDecisionsPage = 1;
+        
+        // Client-side pagination
+        const startIndex = (aiDecisionsPage - 1) * DECISIONS_PAGE_LIMIT;
+        const endIndex = startIndex + DECISIONS_PAGE_LIMIT;
+        const pageDecisions = filteredDecisions.slice(startIndex, endIndex);
+        
+        const tbody = document.getElementById('ai-decisions-table');
+        if (!tbody) return;
+        
+        if (pageDecisions.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="7" style="text-align: center; color: #8b949e; padding: 30px;">Nessuna decisione trovata</td></tr>';
+        } else {
+            tbody.innerHTML = pageDecisions.map(d => {
+                const time = new Date(d.timestamp).toLocaleString('it-IT');
+                const status = d.executed ? '✅ Confirmed' : '⏳ Pending';
+                const confidence = (d.confidence * 100).toFixed(0);
+                
+                return `
+                    <tr>
+                        <td>${time}</td>
+                        <td><code style="color: #00d4ff;">${d.target}</code></td>
+                        <td>${d.action_type}</td>
+                        <td>${confidence}%</td>
+                        <td>${status}</td>
+                        <td>—</td>
+                        <td>
+                            <button class="btn-pdf" onclick="downloadPDF('/api/autopilot/export/decision/${d.decision_id}/pdf', 'decision_${d.decision_id}.pdf')" title="Download PDF">
+                                📄
+                            </button>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        }
+        
+        updateAIDecisionsPaginationUI(filteredDecisions.length);
+        
+    } catch (error) {
+        console.error('Error loading AI decisions:', error);
     }
 }
 
@@ -813,6 +826,9 @@ async function submitFeedback() {
 // FASE 36: REFRESH DATA WITH VISUAL FEEDBACK
 // ═══════════════════════════════════════════════════════════
 async function refreshFeedbackData() {
+    aiDecisionsCache = [];
+    aiDecisionsPage = 1;
+    loadAIDecisions();
     const btn = document.getElementById('refresh-btn');
     const originalText = btn.innerHTML;
     
@@ -1719,6 +1735,85 @@ function renderFilteredDecisions() {
     }).join('');
 }
 
+
+
+// ============================================================
+// PAGINAZIONE HELPERS
+// ============================================================
+function changeDecisionsPage(delta) {
+    decisionsPage += delta;
+    if (decisionsPage < 1) decisionsPage = 1;
+    if (decisionsPage > decisionsTotalPages) decisionsPage = decisionsTotalPages;
+    loadDecisions();
+}
+
+function changeAIDecisionsPage(delta) {
+    aiDecisionsPage += delta;
+    if (aiDecisionsPage < 1) aiDecisionsPage = 1;
+    if (aiDecisionsPage > aiDecisionsTotalPages) aiDecisionsPage = aiDecisionsTotalPages;
+    loadAIDecisions();
+}
+
+function updateDecisionsPaginationUI(totalItems) {
+    let container = document.getElementById('decisions-pagination');
+    if (!container) {
+        // Crea container se non esiste
+        const tbody = document.getElementById('decisions-tbody');
+        if (tbody) {
+            const table = tbody.closest('table');
+            if (table) {
+                container = document.createElement('div');
+                container.id = 'decisions-pagination';
+                container.style.cssText = 'display: flex; justify-content: center; align-items: center; gap: 10px; margin-top: 20px; padding: 15px; background: #0d1117; border-radius: 8px; border: 1px solid #30363d;';
+                table.parentElement.appendChild(container);
+            }
+        }
+    }
+    
+    if (!container) return;
+    
+    if (decisionsTotalPages <= 1) {
+        container.innerHTML = '';
+        return;
+    }
+    
+    container.innerHTML = `
+        <button onclick="changeDecisionsPage(-1)" ${decisionsPage <= 1 ? 'disabled' : ''} style="padding: 8px 16px; background: #30363d; color: white; border: none; border-radius: 6px; cursor: pointer;">← Precedente</button>
+        <span style="color: #cbd5e1;">Pagina ${decisionsPage} di ${decisionsTotalPages} (${totalItems} risultati)</span>
+        <button onclick="changeDecisionsPage(1)" ${decisionsPage >= decisionsTotalPages ? 'disabled' : ''} style="padding: 8px 16px; background: #30363d; color: white; border: none; border-radius: 6px; cursor: pointer;">Successiva →</button>
+    `;
+}
+
+function updateAIDecisionsPaginationUI(totalItems) {
+    let container = document.getElementById('ai-decisions-pagination');
+    if (!container) {
+        // Crea container se non esiste
+        const tbody = document.getElementById('ai-decisions-table');
+        if (tbody) {
+            const table = tbody.closest('table');
+            if (table) {
+                container = document.createElement('div');
+                container.id = 'ai-decisions-pagination';
+                container.style.cssText = 'display: flex; justify-content: center; align-items: center; gap: 10px; margin-top: 20px; padding: 15px; background: #0d1117; border-radius: 8px; border: 1px solid #30363d;';
+                table.parentElement.appendChild(container);
+            }
+        }
+    }
+    
+    if (!container) return;
+    
+    if (aiDecisionsTotalPages <= 1) {
+        container.innerHTML = '';
+        return;
+    }
+    
+    container.innerHTML = `
+        <button onclick="changeAIDecisionsPage(-1)" ${aiDecisionsPage <= 1 ? 'disabled' : ''} style="padding: 8px 16px; background: #30363d; color: white; border: none; border-radius: 6px; cursor: pointer;">← Precedente</button>
+        <span style="color: #cbd5e1;">Pagina ${aiDecisionsPage} di ${aiDecisionsTotalPages} (${totalItems} risultati)</span>
+        <button onclick="changeAIDecisionsPage(1)" ${aiDecisionsPage >= aiDecisionsTotalPages ? 'disabled' : ''} style="padding: 8px 16px; background: #30363d; color: white; border: none; border-radius: 6px; cursor: pointer;">Successiva →</button>
+    `;
+}
+
 function applyFilters() {
     renderFilteredDecisions();
 }
@@ -1790,44 +1885,93 @@ async function loadStatus() {
     }
 }
 
+// ============================================================
+// VARIABILI GLOBALI PAGINAZIONE
+// ============================================================
+let decisionsCache = [];
+let decisionsPage = 1;
+let decisionsTotalPages = 1;
+let aiDecisionsCache = [];
+let aiDecisionsPage = 1;
+let aiDecisionsTotalPages = 1;
+const DECISIONS_PAGE_LIMIT = 10;
+
 // Load decisions
 async function loadDecisions() {
     try {
-        const res = await fetch('/api/autopilot/decisions?limit=20');
-        const data = await res.json();
-        const tbody = document.getElementById('decisions-tbody');
-        
-        if (!data.decisions || data.decisions.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted">No decisions yet</td></tr>';
-            return;
+        // Carica tutti i dati solo la prima volta (o al refresh)
+        if (decisionsCache.length === 0) {
+            const res = await fetch('/api/autopilot/decisions?limit=500');
+            const data = await res.json();
+            
+            if (!data.decisions) {
+                console.error('No decisions in response');
+                return;
+            }
+            
+            decisionsCache = data.decisions;
+            decisionsTotalPages = Math.ceil(decisionsCache.length / DECISIONS_PAGE_LIMIT) || 1;
         }
         
-        tbody.innerHTML = data.decisions.map(d => {
-            const time = new Date(d.timestamp).toLocaleTimeString('it-IT');
-            const actionBadge = `<span class="badge-action badge-${d.action_type}">${d.action_type}</span>`;
-            const riskBadge = getRiskBadge(d.risk_level);
-            const playbook = d.playbook_generated ? '📋 Yes' : '—';
-            const status = d.executed ? '<span style="color:#00cc66">✅ Executed</span>' : '<span style="color:#888">⏸ Pending</span>';
-            
-            return `
-                <tr>
-                    <td><small>${time}</small></td>
-                    <td><code style="color:#00d4ff">${d.target}</code></td>
-                    <td>${actionBadge}</td>
-                    <td>${d.risk_score?.toFixed(1) || 0} ${riskBadge}</td>
-                    <td>${(d.confidence * 100).toFixed(0)}%</td>
-                    <td>${playbook}</td>
-                    <td>${status}</td>
-                    <td>
-                        <button class="btn-pdf" onclick="downloadPDF('/api/autopilot/export/decision/${d.decision_id}/pdf', 'decision_${d.decision_id}.pdf')" title="Download Decision PDF">
-                            📄
-                        </button>
-                    </td>
-                </tr>
-            `;
-        }).join('');
-    } catch (e) {
-        console.error('Decisions error:', e);
+        // Applica filtri se presenti
+        let filteredDecisions = decisionsCache;
+        
+        const targetFilter = document.getElementById('filter-target')?.value?.toLowerCase() || '';
+        const actionFilter = document.getElementById('filter-action')?.value || '';
+        const riskFilter = document.getElementById('filter-risk')?.value || '';
+        
+        if (targetFilter || actionFilter || riskFilter) {
+            filteredDecisions = decisionsCache.filter(d => {
+                const matchTarget = !targetFilter || (d.target && d.target.toLowerCase().includes(targetFilter));
+                const matchAction = !actionFilter || d.action_type === actionFilter;
+                const matchRisk = !riskFilter || (d.risk_level && d.risk_level.toLowerCase() === riskFilter);
+                return matchTarget && matchAction && matchRisk;
+            });
+            decisionsTotalPages = Math.ceil(filteredDecisions.length / DECISIONS_PAGE_LIMIT) || 1;
+            if (decisionsPage > decisionsTotalPages) decisionsPage = 1;
+        }
+        
+        // Client-side pagination
+        const startIndex = (decisionsPage - 1) * DECISIONS_PAGE_LIMIT;
+        const endIndex = startIndex + DECISIONS_PAGE_LIMIT;
+        const pageDecisions = filteredDecisions.slice(startIndex, endIndex);
+        
+        const tbody = document.getElementById('decisions-tbody');
+        if (!tbody) return;
+
+        if (pageDecisions.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="8" class="text-center text-muted">No decisions found</td></tr>';
+        } else {
+            tbody.innerHTML = pageDecisions.map(d => {
+                const time = new Date(d.timestamp).toLocaleTimeString('it-IT');
+                const actionBadge = `<span class="badge-action badge-${d.action_type}">${d.action_type}</span>`;
+                const riskBadge = getRiskBadge(d.risk_level);
+                const playbook = d.playbook_generated ? '📋 Yes' : '—';
+                const status = d.executed ? '<span style="color:#00cc66">✅ Executed</span>' : '<span style="color:#888">⏸ Pending</span>';
+
+                return `
+                    <tr>
+                        <td><small>${time}</small></td>
+                        <td><code style="color:#00d4ff">${d.target}</code></td>
+                        <td>${actionBadge}</td>
+                        <td>${d.risk_score?.toFixed(1) || 0} ${riskBadge}</td>
+                        <td>${(d.confidence * 100).toFixed(0)}%</td>
+                        <td>${playbook}</td>
+                        <td>${status}</td>
+                        <td>
+                            <button class="btn-pdf" onclick="downloadPDF('/api/autopilot/export/decision/${d.decision_id}/pdf', 'decision_${d.decision_id}.pdf')" title="Download Decision PDF">
+                                📄
+                            </button>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        }
+        
+        updateDecisionsPaginationUI(filteredDecisions.length);
+
+    } catch (error) {
+        console.error('Error loading decisions:', error);
     }
 }
 
