@@ -4990,6 +4990,10 @@ async def api_unified_report_pdf(period: str, download: bool = False):
         if not pdf_bytes:
             return {"success": False, "error": f"Failed to generate PDF for period '{period}'"}
         
+        # Assicurati che sia bytes (non bytearray)
+        if isinstance(pdf_bytes, bytearray):
+            pdf_bytes = bytes(pdf_bytes)
+        
         # Nome file
         from datetime import datetime
         timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
