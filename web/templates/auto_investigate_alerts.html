@@ -132,7 +132,10 @@
                         <tr><td colspan="3" class="loading">Caricamento...</td></tr>
                     </tbody>
                 </table>
+            
+            <div id="statsPagination" style="display: flex; justify-content: center; align-items: center; gap: 10px; margin-top: 20px; padding: 15px; background: #0d1117; border-radius: 8px; border: 1px solid #30363d;">
             </div>
+</div>
         </div>
     </div>
 </div>
@@ -425,6 +428,20 @@ tr:hover {
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <script>
+
+// ============================================================
+// VARIABILI GLOBALI
+// ============================================================
+let recentPage = 1;
+let recentTotalPages = 1;
+let recentCache = [];
+let mappingPage = 1;
+let mappingTotalPages = 1;
+let mappingCache = [];
+let statsPage = 1;
+let statsTotalPages = 1;
+let PAGE_LIMIT = 10;
+
 // ============================================================
 // TAB NAVIGATION
 // ============================================================
@@ -448,49 +465,100 @@ function showTab(tabName) {
 // ============================================================
 // LOAD RECENT ALERTS
 // ============================================================
+// ============================================================
+// PAGINATION UI
+// ============================================================
+function updateRecentPaginationUI() {
+    const container = document.getElementById('recentPagination');
+    if (!container) return;
+    
+    container.innerHTML = '';
+    
+    if (recentTotalPages <= 1) return;
+    
+    // Bottone precedente
+    const prevBtn = document.createElement('button');
+    prevBtn.textContent = '← Precedente';
+    prevBtn.disabled = recentPage <= 1;
+    prevBtn.onclick = () => {
+        if (recentPage > 1) {
+            recentPage--;
+            loadRecentAlerts();
+        }
+    };
+    container.appendChild(prevBtn);
+    
+    // Info pagina
+    const info = document.createElement('span');
+    info.textContent = `Pagina ${recentPage} di ${recentTotalPages}`;
+    info.style.margin = '0 15px';
+    container.appendChild(info);
+    
+    // Bottone successivo
+    const nextBtn = document.createElement('button');
+    nextBtn.textContent = 'Successivo →';
+    nextBtn.disabled = recentPage >= recentTotalPages;
+    nextBtn.onclick = () => {
+        if (recentPage < recentTotalPages) {
+            recentPage++;
+            loadRecentAlerts();
+        }
+    };
+    container.appendChild(nextBtn);
+}
+
 async function loadRecentAlerts() {
     try {
-        const res = await fetch(`/auto-investigate/api/alerts/recent?page=${recentPage}&limit=${PAGE_LIMIT}`);
-        const data = await res.json();
-        
-        if (!data.success) {
-            console.error('Error loading alerts:', data.error || 'Unknown error');
-            return;
+        // Carica tutti i dati solo la prima volta
+        if (recentCache.length === 0) {
+            const res = await fetch('/auto-investigate/api/alerts/recent');
+            const data = await res.json();
+
+            if (!data.success) {
+                console.error('Error loading alerts:', data.error || 'Unknown error');
+                return;
+            }
+
+            recentCache = Array.isArray(data.data) ? data.data : (data.alerts || []);
+            recentTotalPages = Math.ceil(recentCache.length / PAGE_LIMIT) || 1;
+            
+            // Aggiorna total items
+            const totalEl = document.getElementById('totalItemsRecent');
+            if (totalEl) totalEl.textContent = recentCache.length;
         }
-        
-        // Il formato è {success: true, data: [...], pagination: {...}}
-        const alerts = Array.isArray(data.data) ? data.data : (data.alerts || []);
-        const pagination = data.pagination || {};
-        
-        recentTotalPages = pagination.total_pages || data.total_pages || Math.ceil((pagination.total || data.total || alerts.length) / PAGE_LIMIT) || 1;
-        if (recentTotalPages < 1) recentTotalPages = 1;
-        
-        // Aggiorna total items
-        const totalEl = document.getElementById('totalItemsRecent');
-        if (totalEl) totalEl.textContent = pagination.total || data.total || alerts.length;
-        
+
+        // Client-side pagination
+        const startIndex = (recentPage - 1) * PAGE_LIMIT;
+        const endIndex = startIndex + PAGE_LIMIT;
+        const alerts = recentCache.slice(startIndex, endIndex);
+
         // Render tabella
         const tbody = document.getElementById('alertsTableBody');
         if (!tbody) return;
-        
+
         if (alerts.length === 0) {
             tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; color: #8b949e; padding: 30px;">Nessun alert trovato</td></tr>';
         } else {
             tbody.innerHTML = alerts.map(a => {
-                // Gestisci diversi formati di severity
-                let severity = parseFloat(a.severity || 0);
-                let severityLabel = a.severity || 'LOW';
-                if (typeof severity === 'number' && !isNaN(severity)) {
+                let severity = a.severity;
+                let severityLabel = '';
+                
+                // Normalizza severity (può essere numero o stringa)
+                if (typeof severity === 'number') {
                     if (severity >= 8) severityLabel = 'CRITICAL';
                     else if (severity >= 6) severityLabel = 'HIGH';
                     else if (severity >= 4) severityLabel = 'MEDIUM';
                     else severityLabel = 'LOW';
                 } else {
-                    severity = 0;
+                    severity = parseInt(severity) || 0;
+                    if (severity >= 8) severityLabel = 'CRITICAL';
+                    else if (severity >= 6) severityLabel = 'HIGH';
+                    else if (severity >= 4) severityLabel = 'MEDIUM';
+                    else severityLabel = 'LOW';
                 }
-                
+
                 const severityColor = severityLabel === 'CRITICAL' ? '#f85149' : severityLabel === 'HIGH' ? '#d29922' : severityLabel === 'MEDIUM' ? '#58a6ff' : '#8b949e';
-                
+
                 // Gestisci involved_nodes / target
                 let nodes = a.involved_nodes || a.target || [];
                 if (typeof nodes === 'string') {
@@ -498,9 +566,9 @@ async function loadRecentAlerts() {
                 }
                 if (!Array.isArray(nodes)) nodes = [nodes];
                 const nodesPreview = nodes.slice(0, 3).join(', ') + (nodes.length > 3 ? ` +${nodes.length - 3}` : '');
-                
+
                 return `
-                    <tr>
+                    <tr data-severity="${severityLabel.toLowerCase()}" data-target="${a.target || ''}">
                         <td>${a.timestamp ? new Date(a.timestamp).toLocaleString('it-IT') : 'N/A'}</td>
                         <td><code style="color: #a5d6ff;">${a.pattern_type || a.trigger_type || 'unknown'}</code></td>
                         <td>
@@ -515,91 +583,111 @@ async function loadRecentAlerts() {
                 `;
             }).join('');
         }
-        
+
         updateRecentPaginationUI();
-        
+
     } catch (e) {
         console.error('Error loading alerts:', e);
     }
 }
         
-        const alerts = data.alerts || [];
-        recentTotalPages = data.total_pages || 1;
-        
-        // Aggiorna total items
-        const totalEl = document.getElementById('totalItemsRecent');
-        if (totalEl) totalEl.textContent = data.total || 0;
-        
-        // Render tabella
-        const tbody = document.getElementById('alertsTableBody');
-        if (!tbody) return;
-        
-        if (alerts.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; color: #8b949e; padding: 30px;">Nessun alert trovato</td></tr>';
-        } else {
-            tbody.innerHTML = alerts.map(a => {
-                const severityColor = a.severity >= 8 ? '#f85149' : a.severity >= 6 ? '#d29922' : a.severity >= 4 ? '#58a6ff' : '#8b949e';
-                const severityLabel = a.severity >= 8 ? 'CRITICAL' : a.severity >= 6 ? 'HIGH' : a.severity >= 4 ? 'MEDIUM' : 'LOW';
-                const nodes = Array.isArray(a.involved_nodes) ? a.involved_nodes : [];
-                const nodesPreview = nodes.slice(0, 3).join(', ') + (nodes.length > 3 ? ` +${nodes.length - 3}` : '');
-                
-                return `
-                    <tr>
-                        <td>${a.timestamp ? new Date(a.timestamp).toLocaleString('it-IT') : 'N/A'}</td>
-                        <td><code style="color: #a5d6ff;">${a.pattern_type || 'unknown'}</code></td>
-                        <td>
-                            <span style="background: ${severityColor}20; color: ${severityColor}; padding: 3px 10px; border-radius: 4px; font-size: 0.85em; font-weight: bold;">
-                                ${severityLabel}
-                            </span>
-                        </td>
-                        <td>${a.severity.toFixed(1)}</td>
-                        <td style="font-size: 0.85em; max-width: 300px; overflow: hidden; text-overflow: ellipsis;">${nodesPreview || 'N/A'}</td>
-                        <td style="font-size: 0.85em; color: #8b949e;">${a.mitre_technique || 'N/A'}</td>
-                    </tr>
-                `;
-            }).join('');
-        }
-        
-        updateRecentPaginationUI();
-        
-    } catch (e) {
-        console.error('Error loading alerts:', e);
-    }
-}
 async function loadMapping() {
     try {
-        const response = await fetch('/auto-investigate/api/alerts/mapping');
-        const result = await response.json();
-        
-        if (!result.success) throw new Error(result.error);
-        
-        const tbody = document.getElementById('mappingTableBody');
-        
-        if (result.data.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="7" class="loading">Nessun mapping trovato</td></tr>';
-            return;
+        // Carica tutti i dati solo la prima volta
+        if (mappingCache.length === 0) {
+            const response = await fetch('/auto-investigate/api/alerts/mapping');
+            const result = await response.json();
+
+            if (!result.success) throw new Error(result.error);
+
+            mappingCache = result.data || [];
+            mappingTotalPages = Math.ceil(mappingCache.length / PAGE_LIMIT) || 1;
         }
-        
-        tbody.innerHTML = result.data.map(mapping => `
-            <tr>
-                <td>${mapping.timestamp}</td>
-                <td><strong>${mapping.target}</strong></td>
-                <td><span class="severity-badge ${mapping.severity.toLowerCase()}">${mapping.severity}</span></td>
-                <td>${mapping.trigger_type}</td>
-                <td><span class="outcome-badge ${mapping.outcome}">${mapping.outcome.toUpperCase()}</span></td>
-                <td>${mapping.response_time_ms ? mapping.response_time_ms + 'ms' : 'N/A'}</td>
-                <td>
-                    <button class="btn-view" onclick="viewAlertDetail('${mapping.alert_id}')">📄 Report</button>
-                </td>
-            </tr>
-        `).join('');
-        
+
+        // Client-side pagination
+        const startIndex = (mappingPage - 1) * PAGE_LIMIT;
+        const endIndex = startIndex + PAGE_LIMIT;
+        const pageData = mappingCache.slice(startIndex, endIndex);
+
+        const tbody = document.getElementById('mappingTableBody');
+
+        if (pageData.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="7" class="loading">Nessun mapping trovato</td></tr>';
+        } else {
+            tbody.innerHTML = pageData.map(mapping => `
+                <tr>
+                    <td>${mapping.timestamp}</td>
+                    <td><strong>${mapping.target}</strong></td>
+                    <td><span class="severity-badge ${mapping.severity.toLowerCase()}">${mapping.severity}</span></td>
+                    <td>${mapping.trigger_type}</td>
+                    <td><span class="outcome-badge ${mapping.outcome}">${mapping.outcome.toUpperCase()}</span></td>
+                    <td>${mapping.response_time_ms ? mapping.response_time_ms + 'ms' : 'N/A'}</td>
+                    <td>
+                        <button class="btn-view" onclick="viewAlertDetail('${mapping.alert_id}')">📄 Report</button>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        updateMappingPaginationUI();
+
     } catch (error) {
         console.error('Error loading mapping:', error);
-        document.getElementById('mappingTableBody').innerHTML = 
+        document.getElementById('mappingTableBody').innerHTML =
             '<tr><td colspan="7" class="loading">❌ Errore caricamento</td></tr>';
     }
 }
+
+function changeMappingPage(delta) {
+    mappingPage += delta;
+    if (mappingPage < 1) mappingPage = 1;
+    if (mappingPage > mappingTotalPages) mappingPage = mappingTotalPages;
+    loadMapping();
+}
+
+function changeStatsPage(delta) {
+    statsPage += delta;
+    if (statsPage < 1) statsPage = 1;
+    if (statsPage > statsTotalPages) statsPage = statsTotalPages;
+    loadStats();
+}
+
+function updateMappingPaginationUI() {
+    const prevBtn = document.getElementById('btnPrevMapping');
+    const nextBtn = document.getElementById('btnNextMapping');
+    const infoEl = document.getElementById('mappingPageInfo');
+    
+    if (prevBtn) prevBtn.disabled = mappingPage <= 1;
+    if (nextBtn) nextBtn.disabled = mappingPage >= mappingTotalPages;
+    if (infoEl) infoEl.textContent = `Pagina ${mappingPage} di ${mappingTotalPages}`;
+}
+
+function updateStatsPaginationUI() {
+    const container = document.getElementById('statsPagination');
+    if (!container) return;
+    
+    container.innerHTML = '';
+    if (statsTotalPages <= 1) return;
+    
+    const prevBtn = document.createElement('button');
+    prevBtn.textContent = '← Precedente';
+    prevBtn.disabled = statsPage <= 1;
+    prevBtn.onclick = () => changeStatsPage(-1);
+    container.appendChild(prevBtn);
+    
+    const info = document.createElement('span');
+    info.textContent = `Pagina ${statsPage} di ${statsTotalPages}`;
+    info.style.margin = '0 15px';
+    container.appendChild(info);
+    
+    const nextBtn = document.createElement('button');
+    nextBtn.textContent = 'Successivo →';
+    nextBtn.disabled = statsPage >= statsTotalPages;
+    nextBtn.onclick = () => changeStatsPage(1);
+    container.appendChild(nextBtn);
+}
+
+
 
 // ============================================================
 // LOAD STATS
@@ -644,6 +732,12 @@ async function loadStats() {
 // CREATE SEVERITY CHART
 // ============================================================
 function createSeverityChart(severityData) {
+    // Distruggi chart precedente se esiste
+    const existingChart = Chart.getChart('severityChart');
+    if (existingChart) {
+        existingChart.destroy();
+    }
+    
     const ctx = document.getElementById('severityChart').getContext('2d');
     
     const labels = Object.keys(severityData);
@@ -686,6 +780,11 @@ function createSeverityChart(severityData) {
 // FILTER ALERTS
 // ============================================================
 function filterAlerts() {
+    // Reset cache quando si applicano filtri
+    recentCache = [];
+    recentPage = 1;
+    loadRecentAlerts();
+    
     const severityFilter = document.getElementById('severityFilter').value.toLowerCase();
     const searchFilter = document.getElementById('alertSearch').value.toLowerCase();
     const rows = document.querySelectorAll('#alertsTableBody tr[data-severity]');
