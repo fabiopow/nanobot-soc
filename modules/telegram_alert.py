@@ -67,6 +67,52 @@ def _extract_severity_from_text(text: str) -> str:
     return 'medium'
 
 
+
+
+def send_document(filepath, caption=None, silent=False):
+    """
+    Invia un documento (PDF) via Telegram.
+    
+    Args:
+        filepath: Path del file da inviare
+        caption: Caption opzionale
+        silent: Invio silenzioso
+        
+    Returns:
+        True se inviato con successo
+    """
+    import os
+    
+    if not os.path.exists(filepath):
+        log_error(f"[TELEGRAM] File non trovato: {filepath}")
+        return False
+    
+    url = f"https://api.telegram.org/bot{TOKEN}/sendDocument"
+    
+    try:
+        with open(filepath, 'rb') as f:
+            files = {'document': f}
+            data = {
+                'chat_id': CHAT_ID,
+                'disable_notification': silent
+            }
+            if caption:
+                data['caption'] = caption[:1024]  # Max 1024 chars
+            
+            r = requests.post(url, data=data, files=files, timeout=30)
+            
+            if r.status_code == 200:
+                return True
+            else:
+                log_error(f"[TELEGRAM] Errore send_document {r.status_code}: {r.text}")
+                return False
+                
+    except Exception as e:
+        log_error(f"[TELEGRAM] Errore invio documento: {e}")
+        return False
+
+
+
 def _try_auto_investigate(message: str):
     """
     Prova ad avviare investigazione automatica se il messaggio contiene un IP.

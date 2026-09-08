@@ -12,6 +12,7 @@ import json
 import logging
 from datetime import datetime, timedelta
 from typing import Dict, Optional
+from pathlib import Path
 
 logger = logging.getLogger("nanobot.purple_team_reports")
 
@@ -142,8 +143,8 @@ def send_weekly_report_via_telegram() -> bool:
         
         # Invia via Telegram
         try:
-            from modules.telegram_sender import send_telegram_message
-            send_telegram_message(message, parse_mode="Markdown")
+            from modules.telegram_alert import send_alert
+            send_alert(message, silent=False)
             logger.info("[PT Report] Report settimanale inviato")
             return True
         except ImportError:

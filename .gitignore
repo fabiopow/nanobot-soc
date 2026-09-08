@@ -112,3 +112,5 @@ audit_system/legacy_report.txt
 
 # Runtime data - auto_investigate schedules
 modules/auto_investigate/data/schedules.json
+data/purple_team_weekly_report.md
+data/reports/archive/
