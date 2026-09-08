@@ -1,6 +1,31 @@
 {% extends "base.html" %}
 
 {% block content %}
+
+<style>
+@keyframes slideInRight {
+    from {
+        transform: translateX(400px);
+        opacity: 0;
+    }
+    to {
+        transform: translateX(0);
+        opacity: 1;
+    }
+}
+
+@keyframes slideOutRight {
+    from {
+        transform: translateX(0);
+        opacity: 1;
+    }
+    to {
+        transform: translateX(400px);
+        opacity: 0;
+    }
+}
+</style>
+
 <div class="graph-container">
     <h1>🕸️ SOC Correlation Graph</h1>
     <p class="subtitle">Visualizzazione interattiva delle correlazioni tra asset, alert e investigazioni</p>
@@ -29,6 +54,8 @@
             <button class="btn-tool" onclick="resetView()">🔄 Reset View</button>
             <button class="btn-tool" onclick="stabilizeGraph()">⚖️ Stabilize</button>
             <button class="btn-tool" onclick="togglePhysics()">⚡ Physics: <span id="physicsStatus">ON</span></button>
+            <button class="btn-tool" onclick="loadGraphData()">🔄 Reload</button>
+            <button class="btn-tool" onclick="loadFullGraph()">📊 Full Graph (500)</button>
             <button class="btn-tool" onclick="exportPNG()">📷 Export PNG</button>
         </div>
     </div>
@@ -264,7 +291,28 @@ h1 {
 .detail-value.low { color: #3fb950; }
 </style>
 
-<script src="https://unpkg.com/vis-network/standalone/umd/vis-network.min.js"></script>
+<script src="https://unpkg.com/vis-network/standalone/umd/vis-network.min.js">
+
+function loadFullGraph() {
+    if (confirm('⚠️ Caricare grafo completo con 500 nodi?\nPotrebbe essere lento.')) {
+        showNotification('⏳ Caricamento grafo completo...', 'info');
+        // Override max_nodes temporaneamente
+        const originalFetch = window.fetch;
+        window.fetch = function(url, options) {
+            if (url.includes('max_nodes=')) {
+                url = url.replace(/max_nodes=\d+/, 'max_nodes=500');
+            }
+            return originalFetch(url, options);
+        };
+        
+        loadGraphData().then(() => {
+            window.fetch = originalFetch;
+            showNotification('✅ Grafo completo caricato!', 'success');
+        });
+    }
+}
+
+</script>
 <script>
 let network = null;
 let nodes = [];
@@ -277,7 +325,8 @@ let allNodes = [];
 // ============================================================
 async function loadGraphData() {
     try {
-        const response = await fetch('/auto-investigate/api/graph/data?hours=24&max_nodes=100');
+        // Limita a 200 nodi per performance (invece di 500)
+        const response = await fetch('/auto-investigate/api/graph/data?hours=24&max_nodes=200');
         const result = await response.json();
         
         if (!result.success) {
@@ -289,6 +338,13 @@ async function loadGraphData() {
         edges = data.edges;
         
         renderGraph();
+        console.log('📊 Grafo caricato:', data.nodes.length, 'nodi,', data.edges.length, 'edges');
+        console.log('📋 Tipi nodi:', {
+            alert: data.nodes.filter(n => n.type === 'alert').length,
+            ip: data.nodes.filter(n => n.type === 'ip').length,
+            host: data.nodes.filter(n => n.type === 'host').length,
+            user: data.nodes.filter(n => n.type === 'user').length
+        });
         updateStats(data.stats);
         
     } catch (error) {
@@ -499,6 +555,30 @@ function stabilizeGraph() {
     }
 }
 
+function showNotification(message, type = 'info') {
+    const notification = document.createElement('div');
+    notification.style.cssText = `
+        position: fixed;
+        top: 80px;
+        right: 20px;
+        padding: 15px 25px;
+        background: ${type === 'success' ? '#3fb950' : '#58a6ff'};
+        color: white;
+        border-radius: 8px;
+        box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+        z-index: 10000;
+        font-weight: 500;
+        animation: slideInRight 0.3s ease-out;
+    `;
+    notification.textContent = message;
+    document.body.appendChild(notification);
+    
+    setTimeout(() => {
+        notification.style.animation = 'slideOutRight 0.3s ease-out';
+        setTimeout(() => notification.remove(), 300);
+    }, 3000);
+}
+
 function togglePhysics() {
     physicsEnabled = !physicsEnabled;
     document.getElementById('physicsStatus').textContent = physicsEnabled ? 'ON' : 'OFF';
@@ -513,7 +593,29 @@ function togglePhysics() {
 }
 
 function exportPNG() {
-    alert('Export PNG non ancora implementato - usare screenshot del browser');
+    if (!network) {
+        alert('Grafo non ancora caricato');
+        return;
+    }
+    
+    // Crea canvas dal grafo
+    const canvas = document.querySelector('#graphContainer canvas');
+    if (!canvas) {
+        alert('Canvas non trovato');
+        return;
+    }
+    
+    // Converti canvas in PNG
+    const dataURL = canvas.toDataURL('image/png');
+    
+    // Crea link per download
+    const link = document.createElement('a');
+    link.download = `correlation_graph_${new Date().toISOString().slice(0,10)}.png`;
+    link.href = dataURL;
+    link.click();
+    
+    // Feedback visivo
+    showNotification('📷 PNG esportato con successo!', 'success');
 }
 
 function closeDetail() {
@@ -524,5 +626,26 @@ function closeDetail() {
 // INIT
 // ============================================================
 loadGraphData();
+
+
+function loadFullGraph() {
+    if (confirm('⚠️ Caricare grafo completo con 500 nodi?\nPotrebbe essere lento.')) {
+        showNotification('⏳ Caricamento grafo completo...', 'info');
+        // Override max_nodes temporaneamente
+        const originalFetch = window.fetch;
+        window.fetch = function(url, options) {
+            if (url.includes('max_nodes=')) {
+                url = url.replace(/max_nodes=\d+/, 'max_nodes=500');
+            }
+            return originalFetch(url, options);
+        };
+        
+        loadGraphData().then(() => {
+            window.fetch = originalFetch;
+            showNotification('✅ Grafo completo caricato!', 'success');
+        });
+    }
+}
+
 </script>
 {% endblock %}
