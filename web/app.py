@@ -10544,3 +10544,78 @@ async def whitelist_advanced_page(request: Request):
         logger.error(f"[API] Errore caricamento pagina whitelist advanced: {e}")
         return HTMLResponse(content=f"<h1>Errore</h1><p>{str(e)}</p>", status_code=500)
 
+
+
+@app.get("/api/unified-report/pdf")
+async def api_unified_report_pdf(period: str = "daily", download: bool = False):
+    """Genera PDF unified report per periodo specificato"""
+    try:
+        from modules.unified_report_generator import generate_unified_report_pdf
+        from fastapi.responses import Response
+        
+        pdf_bytes = generate_unified_report_pdf(period)
+        
+        if not pdf_bytes:
+            return {"success": False, "error": "Generazione PDF fallita"}
+        
+        filename = f"compliance_report_{period}_{datetime.now().strftime('%Y%m%d')}.pdf"
+        
+        if download:
+            return Response(
+                content=pdf_bytes,
+                media_type="application/pdf",
+                headers={"Content-Disposition": f"attachment; filename={filename}"}
+            )
+        else:
+            return Response(
+                content=pdf_bytes,
+                media_type="application/pdf",
+                headers={"Content-Disposition": f"inline; filename={filename}"}
+            )
+            
+    except Exception as e:
+        import traceback
+        return {"success": False, "error": str(e), "traceback": traceback.format_exc()}
+
+
+
+@app.get("/api/compliance/audit/events/json")
+async def api_compliance_audit_events_json(hours: int = 24, limit: int = 100):
+    """API JSON per eventi audit (accesso diretto SQLite)"""
+    try:
+        import sqlite3
+        from pathlib import Path
+        from datetime import datetime, timedelta
+        
+        compliance_db = Path('/opt/nanobot/data/compliance.db')
+        if not compliance_db.exists():
+            return {"success": True, "events": [], "total": 0, "period_hours": hours}
+        
+        conn = sqlite3.connect(str(compliance_db))
+        conn.row_factory = sqlite3.Row
+        cursor = conn.cursor()
+        
+        # Verifica se tabella esiste
+        cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='audit_events'")
+        if not cursor.fetchone():
+            conn.close()
+            return {"success": True, "events": [], "total": 0, "period_hours": hours, "note": "Tabella audit_events non esiste"}
+        
+        since = (datetime.now() - timedelta(hours=hours)).isoformat()
+        
+        cursor.execute("""
+            SELECT * FROM audit_events 
+            WHERE timestamp >= ?
+            ORDER BY timestamp DESC
+            LIMIT ?
+        """, (since, limit))
+        
+        events = [dict(row) for row in cursor.fetchall()]
+        conn.close()
+        
+        return {"success": True, "events": events, "total": len(events), "period_hours": hours}
+        
+    except Exception as e:
+        import traceback
+        return {"success": False, "events": [], "total": 0, "error": str(e)}
+
