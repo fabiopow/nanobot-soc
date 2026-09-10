@@ -42,6 +42,7 @@ def _save_pending_autobans(pending):
         logging.error(f"[PENDING_AUTOBAN] Errore scrittura coda: {e}")
         return False
 
+
 def queue_autoban(ip, reason, severity, source="AutonomousDefense", **ban_kwargs):
     """
     Accoda un ban automatico invece di eseguirlo subito.
@@ -50,6 +51,51 @@ def queue_autoban(ip, reason, severity, source="AutonomousDefense", **ban_kwargs
     """
     from datetime import timedelta
 
+    # ═══════════════════════════════════════════════════════════════
+    # WHITELIST CHECK - MAI bannare IP fidati specifici
+    # NO subnet per permettere rilevamento pivoting
+    # ═══════════════════════════════════════════════════════════════
+    try:
+        from pathlib import Path
+        import json
+
+        # IP fidati hardcoded (solo questi!)
+        TRUSTED_IPS = {
+            '192.168.1.54',    # PC principale
+            '192.168.1.52',    # Wazuh SIEM server
+            '192.168.1.155',   # Nanobot server
+            '192.168.1.195',   # Server Debian admin
+            '192.168.1.254',   # Router
+            '127.0.0.1',       # Localhost
+            '::1',             # IPv6 localhost
+        }
+
+        # Aggiungi da whitelist_persistent.txt
+        wl_file = Path('/opt/nanobot/config/whitelist_persistent.txt')
+        if wl_file.exists():
+            for line in wl_file.read_text().splitlines():
+                line = line.strip()
+                if line and not line.startswith('#'):
+                    TRUSTED_IPS.add(line)
+
+        # Aggiungi da soc_whitelist.json
+        soc_wl = Path('/opt/nanobot/config/soc_whitelist.json')
+        if soc_wl.exists():
+            try:
+                data = json.loads(soc_wl.read_text())
+                for wl_ip in data.get('whitelisted_ips', []):
+                    TRUSTED_IPS.add(wl_ip)
+            except:
+                pass
+
+        # Check diretto (solo IP singoli, no subnet)
+        if ip in TRUSTED_IPS:
+            print(f"[WHITELIST] IP {ip} fidato - BAN BLOCCATO")
+            return False
+
+    except Exception as e:
+        print(f"[WHITELIST] Errore check whitelist: {e}")
+
     pending = _load_pending_autobans()
 
     SEVERITY_RANK = {"LOW": 0, "MEDIUM": 1, "HIGH": 2, "CRITICAL": 3}
@@ -57,11 +103,8 @@ def queue_autoban(ip, reason, severity, source="AutonomousDefense", **ban_kwargs
     if ip in pending:
         existing_severity = pending[ip].get("severity", "LOW")
         # Aggiorna solo se il nuovo tentativo ha severity pari o superiore
-        # (es. Playbook Engine con APT/ransomware che richiede 48h/72h
-        # invece delle 24h standard di AutonomousDefense)
         if SEVERITY_RANK.get(severity, 0) < SEVERITY_RANK.get(existing_severity, 0):
             return None
-        # altrimenti prosegue e sovrascrive la entry sotto
 
     timeout_minutes = PENDING_TIMEOUT_MINUTES.get(severity, 15)
     execute_at = (datetime.now() + timedelta(minutes=timeout_minutes)).isoformat()
@@ -79,6 +122,7 @@ def queue_autoban(ip, reason, severity, source="AutonomousDefense", **ban_kwargs
 
     _save_pending_autobans(pending)
     logging.info(f"[PENDING_AUTOBAN] {ip} accodato, esecuzione tra {timeout_minutes}min ({severity})")
+
     # Notifica Telegram
     try:
         from modules.telegram_alert import send_alert
@@ -92,8 +136,9 @@ Per annullare: /cancel_autoban {ip}"""
         print(f"[PENDING_AUTOBAN] 📱 Notifica Telegram inviata per {ip}")
     except Exception as e:
         print(f"[PENDING_AUTOBAN] ⚠️ Errore invio notifica Telegram: {e}")
-    
+
     return execute_at
+
 
 def cancel_pending_autoban(ip):
     """Annulla un auto-ban in coda. Ritorna True se trovato e rimosso."""

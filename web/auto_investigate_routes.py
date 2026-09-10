@@ -134,7 +134,7 @@ async def get_stats():
 # ============================================================
 
 @router.get("/auto-investigate/api/ciso-overview")
-async def get_ciso_overview():
+async def get_ciso_overview(days: int = 7):
     """
     Dati aggregati per CISO Dashboard - ultimi 7 giorni
     Usa detect_incidents() per ottenere dati reali
@@ -145,18 +145,70 @@ async def get_ciso_overview():
         # Ottieni tutti gli incidenti usando la stessa logica della Incident Console
         incidents = detect_incidents()
         
-        # Filtra ultimi 7 giorni
-        seven_days_ago = datetime.now() - timedelta(days=7)
+        # Filtra ultimi N giorni (default 7)
+        period_ago = datetime.now() - timedelta(days=days)
         recent_incidents = []
         
         for inc in incidents:
             try:
                 created = datetime.fromisoformat(inc.get('created', '').replace('Z', '+00:00'))
-                if created >= seven_days_ago:
+                if created >= period_ago:
                     recent_incidents.append(inc)
             except:
                 # Se non riesce a parsare la data, includi comunque
                 recent_incidents.append(inc)
+        
+        # ═══════════════════════════════════════════════════════
+        # EXECUTIVE METRICS (STEP 2)
+        # ═══════════════════════════════════════════════════════
+        
+        # Calcola MTTR (Mean Time to Respond) - da incidents con resolved_at
+        mttr_minutes = 0
+        mttr_count = 0
+        for inc in recent_incidents:
+            if inc.get('resolved_at') and inc.get('created'):
+                try:
+                    created = datetime.fromisoformat(inc['created'].replace('Z', '+00:00'))
+                    resolved = datetime.fromisoformat(inc['resolved_at'].replace('Z', '+00:00'))
+                    delta = (resolved - created).total_seconds() / 60
+                    if delta > 0:
+                        mttr_minutes += delta
+                        mttr_count += 1
+                except:
+                    pass
+        mttr_avg = round(mttr_minutes / mttr_count, 1) if mttr_count > 0 else 0
+        
+        # Threat Reduction: % incidenti risolti vs totali
+        resolved_count = sum(1 for i in recent_incidents if i.get('status') in ['RESOLVED', 'CLOSED'])
+        threat_reduction = round((resolved_count / len(recent_incidents) * 100), 1) if recent_incidents else 0
+        
+        # Compliance Score (da compliance.db se disponibile)
+        compliance_score = 85.0  # Default
+        try:
+            import sqlite3
+            compliance_db = Path('/opt/nanobot/data/compliance.db')
+            if compliance_db.exists():
+                conn = sqlite3.connect(str(compliance_db))
+                cursor = conn.cursor()
+                cursor.execute("SELECT AVG(score) FROM compliance_controls WHERE status = 'PASS'")
+                result = cursor.fetchone()
+                if result and result[0]:
+                    compliance_score = round(float(result[0]), 1)
+                conn.close()
+        except:
+            pass
+        
+        # Aggiungi metrics alla risposta
+        executive_metrics = {
+            'mttr_minutes': mttr_avg,
+            'mttr_count': mttr_count,
+            'threat_reduction': threat_reduction,
+            'resolved_count': resolved_count,
+            'compliance_score': compliance_score,
+            'period_days': days
+        }
+        
+        # ═══════════════════════════════════════════════════════
         
         # Aggrega per giorno
         daily_data = {}
@@ -209,6 +261,8 @@ async def get_ciso_overview():
                 "daily_incidents": daily_incidents,
                 "top_ips": top_ips,
                 "totals": totals,
+                'executive_metrics': executive_metrics,
+                'period_days': days,
                 "remediation": {"executed": 0, "pending": 0, "failed": 0},
                 "generated_at": datetime.now().isoformat()
             }
@@ -216,12 +270,15 @@ async def get_ciso_overview():
         
     except Exception as e:
         import traceback
-        return {"success": False, "error": str(e), "traceback": traceback.format_exc()}
+        return {"success": False, "error": str(e), "traceback": traceback.format_exc(),
+            'executive_metrics': executive_metrics,
+            'period_days': days
+        }
 
 
 
 @router.get("/auto-investigate/api/ciso-overview/pdf")
-async def export_ciso_pdf():
+async def export_ciso_pdf(days: int = 7, period: str = "custom"):
     """
     Genera PDF executive report della SOC Overview
     """
@@ -232,14 +289,14 @@ async def export_ciso_pdf():
         # Ottieni dati usando stessa logica della dashboard
         incidents = detect_incidents()
         
-        # Filtra ultimi 7 giorni
-        seven_days_ago = datetime.now() - timedelta(days=7)
+        # Filtra ultimi N giorni (default 7)
+        period_ago = datetime.now() - timedelta(days=days)
         recent_incidents = []
         
         for inc in incidents:
             try:
                 created = datetime.fromisoformat(inc.get('created', '').replace('Z', '+00:00'))
-                if created >= seven_days_ago:
+                if created >= period_ago:
                     recent_incidents.append(inc)
             except:
                 recent_incidents.append(inc)
@@ -3734,3 +3791,272 @@ router.include_router(clusters_router)
 
 # System routes
 router.include_router(system_location_router)
+
+
+# ============================================================
+# SLA & RESPONSE TIME TRACKING (STEP 5)
+# ============================================================
+
+
+@router.get("/sla-dashboard")
+async def sla_dashboard(request: Request):
+    """SLA & Response Time Dashboard"""
+    return templates.TemplateResponse("sla_dashboard.html", {"request": request})
+
+@router.post("/auto-investigate/api/incidents/{incident_id}/resolve")
+async def resolve_incident_api(incident_id: str, resolution_notes: str = ""):
+    """
+    Marca un incidente come risolto e calcola SLA metrics.
+    """
+    try:
+        from datetime import datetime
+        import sqlite3
+        from pathlib import Path
+        
+        incidents = detect_incidents()
+        target_incident = None
+        
+        for inc in incidents:
+            if inc.get('id') == incident_id or incident_id in str(inc.get('id', '')):
+                target_incident = inc
+                break
+        
+        if not target_incident:
+            return {"success": False, "error": f"Incident {incident_id} not found"}
+        
+        resolved_at = datetime.now().isoformat()
+        
+        created_str = target_incident.get('created', '')
+        try:
+            created_dt = datetime.fromisoformat(created_str.replace('Z', '+00:00'))
+            resolved_dt = datetime.fromisoformat(resolved_at.replace('Z', '+00:00'))
+            response_time = (resolved_dt - created_dt).total_seconds() / 60
+        except:
+            response_time = 0
+        
+        severity = target_incident.get('severity', 'MEDIUM').upper()
+        sla_targets = {
+            'CRITICAL': 15,
+            'HIGH': 30,
+            'MEDIUM': 60,
+            'LOW': 240
+        }
+        sla_target = sla_targets.get(severity, 60)
+        sla_met = 1 if response_time <= sla_target else 0
+        
+        compliance_db = Path('/opt/nanobot/data/compliance.db')
+        conn = sqlite3.connect(str(compliance_db))
+        cursor = conn.cursor()
+        
+        cursor.execute(
+            """INSERT INTO sla_metrics 
+            (incident_id, severity, created_at, resolved_at, 
+             response_time_minutes, mttr_category, sla_target_minutes, sla_met)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+            (incident_id, severity, created_str, resolved_at,
+             round(response_time, 2), severity, sla_target, sla_met)
+        )
+        
+        conn.commit()
+        conn.close()
+        
+        return {
+            "success": True,
+            "incident_id": incident_id,
+            "resolved_at": resolved_at,
+            "response_time_minutes": round(response_time, 2),
+            "severity": severity,
+            "sla_target_minutes": sla_target,
+            "sla_met": bool(sla_met),
+            "resolution_notes": resolution_notes
+        }
+        
+    except Exception as e:
+        import traceback
+        return {
+            "success": False,
+            "error": str(e),
+            "traceback": traceback.format_exc()
+        }
+
+
+@router.get("/auto-investigate/api/sla/metrics")
+async def get_sla_metrics_api(days: int = 30):
+    """
+    Ritorna SLA metrics aggregate per severity.
+    """
+    try:
+        import sqlite3
+        from pathlib import Path
+        from datetime import datetime, timedelta
+        
+        compliance_db = Path('/opt/nanobot/data/compliance.db')
+        if not compliance_db.exists():
+            return {"success": False, "error": "compliance.db not found"}
+        
+        conn = sqlite3.connect(str(compliance_db))
+        conn.row_factory = sqlite3.Row
+        cursor = conn.cursor()
+        
+        period_start = (datetime.now() - timedelta(days=days)).isoformat()
+        
+        cursor.execute(
+            """SELECT 
+                severity,
+                COUNT(*) as total_resolved,
+                AVG(response_time_minutes) as avg_mttr,
+                MIN(response_time_minutes) as min_response,
+                MAX(response_time_minutes) as max_response,
+                SUM(CASE WHEN sla_met = 1 THEN 1 ELSE 0 END) as sla_compliant,
+                SUM(CASE WHEN sla_met = 0 THEN 1 ELSE 0 END) as sla_breached
+            FROM sla_metrics
+            WHERE created_at >= ?
+            GROUP BY severity""",
+            (period_start,)
+        )
+        
+        rows = cursor.fetchall()
+        conn.close()
+        
+        sla_targets = {
+            'CRITICAL': 15,
+            'HIGH': 30,
+            'MEDIUM': 60,
+            'LOW': 240
+        }
+        
+        metrics_by_severity = []
+        total_resolved = 0
+        total_sla_met = 0
+        
+        for row in rows:
+            severity = row['severity']
+            total = row['total_resolved']
+            sla_compliant = row['sla_compliant']
+            
+            total_resolved += total
+            total_sla_met += sla_compliant
+            
+            metrics_by_severity.append({
+                'severity': severity,
+                'total_resolved': total,
+                'avg_mttr_minutes': round(row['avg_mttr'], 2) if row['avg_mttr'] else 0,
+                'min_response_minutes': round(row['min_response'], 2) if row['min_response'] else 0,
+                'max_response_minutes': round(row['max_response'], 2) if row['max_response'] else 0,
+                'sla_target_minutes': sla_targets.get(severity, 60),
+                'sla_compliant': sla_compliant,
+                'sla_breached': row['sla_breached'],
+                'sla_compliance_rate': round((sla_compliant / total * 100), 1) if total > 0 else 0
+            })
+        
+        overall_compliance = round((total_sla_met / total_resolved * 100), 1) if total_resolved > 0 else 0
+        
+        return {
+            "success": True,
+            "period_days": days,
+            "total_resolved": total_resolved,
+            "total_sla_met": total_sla_met,
+            "overall_sla_compliance": overall_compliance,
+            "metrics_by_severity": metrics_by_severity,
+            "generated_at": datetime.now().isoformat()
+        }
+        
+    except Exception as e:
+        import traceback
+        return {
+            "success": False,
+            "error": str(e),
+            "traceback": traceback.format_exc()
+        }
+
+
+
+
+# ============================================================
+# SLA SIMULATION ENDPOINT (per test/demo)
+# ============================================================
+
+@router.post("/auto-investigate/api/sla/simulate")
+async def simulate_sla_metrics(count: int = 5):
+    """
+    Simula N risoluzioni incidenti con diversi SLA (per test/demo).
+    Inserisce direttamente nel DB senza bisogno di incidenti reali.
+    """
+    try:
+        import sqlite3
+        import random
+        from pathlib import Path
+        from datetime import datetime, timedelta
+        
+        compliance_db = Path('/opt/nanobot/data/compliance.db')
+        conn = sqlite3.connect(str(compliance_db))
+        cursor = conn.cursor()
+        
+        severities = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW']
+        sla_targets = {
+            'CRITICAL': 15,
+            'HIGH': 30,
+            'MEDIUM': 60,
+            'LOW': 240
+        }
+        
+        inserted = []
+        
+        for i in range(count):
+            severity = random.choice(severities)
+            sla_target = sla_targets[severity]
+            
+            # Simula response time (70% dentro SLA, 30% breached)
+            if random.random() < 0.7:
+                # Dentro SLA
+                response_time = random.uniform(sla_target * 0.3, sla_target * 0.95)
+                sla_met = 1
+            else:
+                # Breached
+                response_time = random.uniform(sla_target * 1.1, sla_target * 2.5)
+                sla_met = 0
+            
+            # Timestamp nel passato (ultimi 30 giorni)
+            hours_ago = random.randint(1, 30 * 24)
+            created_dt = datetime.now() - timedelta(hours=hours_ago)
+            resolved_dt = created_dt + timedelta(minutes=response_time)
+            
+            created_str = created_dt.isoformat()
+            resolved_str = resolved_dt.isoformat()
+            incident_id = f"SIM-{datetime.now().strftime('%Y%m%d%H%M%S')}-{i:03d}"
+            
+            cursor.execute(
+                """INSERT INTO sla_metrics 
+                (incident_id, severity, created_at, resolved_at, 
+                 response_time_minutes, mttr_category, sla_target_minutes, sla_met)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                (incident_id, severity, created_str, resolved_str,
+                 round(response_time, 2), severity, sla_target, sla_met)
+            )
+            
+            inserted.append({
+                'incident_id': incident_id,
+                'severity': severity,
+                'response_time': round(response_time, 2),
+                'sla_met': bool(sla_met)
+            })
+        
+        conn.commit()
+        conn.close()
+        
+        return {
+            "success": True,
+            "message": f"{count} incidenti simulati",
+            "inserted": inserted,
+            "total_inserted": len(inserted)
+        }
+        
+    except Exception as e:
+        import traceback
+        return {
+            "success": False,
+            "error": str(e),
+            "traceback": traceback.format_exc()
+        }
+
+

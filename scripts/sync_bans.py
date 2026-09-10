@@ -2,6 +2,49 @@ import json
 import subprocess
 from datetime import datetime
 
+# ═══════════════════════════════════════════════════════════════
+# WHITELIST CHECK - SOLO IP specifici, NO subnet
+# ═══════════════════════════════════════════════════════════════
+def is_ip_whitelisted(ip):
+    """Controlla se IP è fidato - MAI bannare questi IP.
+    Usa SOLO IP singoli, niente subnet per sicurezza pivoting."""
+    from pathlib import Path
+    import json
+    
+    # IP fidati hardcoded
+    TRUSTED_IPS = {
+        '192.168.1.54',    # PC principale
+        '192.168.1.52',    # Wazuh SIEM server
+        '192.168.1.155',   # Nanobot server
+        '192.168.1.195',   # Server Debian admin
+        '192.168.1.254',   # Router
+        '127.0.0.1',       # Localhost
+        '::1',             # IPv6 localhost
+    }
+    
+    # Da whitelist_persistent.txt
+    wl_file = Path('/opt/nanobot/config/whitelist_persistent.txt')
+    if wl_file.exists():
+        for line in wl_file.read_text().splitlines():
+            line = line.strip()
+            if line and not line.startswith('#'):
+                TRUSTED_IPS.add(line)
+    
+    # Da soc_whitelist.json
+    soc_wl = Path('/opt/nanobot/config/soc_whitelist.json')
+    if soc_wl.exists():
+        try:
+            data = json.loads(soc_wl.read_text())
+            for wl_ip in data.get('whitelisted_ips', []):
+                TRUSTED_IPS.add(wl_ip)
+        except:
+            pass
+    
+    # Check diretto
+    return ip in TRUSTED_IPS
+
+
+
 BANS_FILE = "/opt/nanobot/data/bans.json"
 
 def sync_crowdsec_to_bot():

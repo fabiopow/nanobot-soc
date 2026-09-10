@@ -15,9 +15,17 @@
             <p>CISO Executive Dashboard · Ultimi 7 giorni</p>
         </div>
         <div class="header-actions">
+            <select id="periodSelector" onchange="changePeriod()" style="padding: 8px 12px; background: #1a2a3a; color: white; border: 1px solid #2d4a5f; border-radius: 6px; cursor: pointer;">
+                <option value="7">Ultimi 7 giorni</option>
+                <option value="30">Ultimi 30 giorni</option>
+                <option value="90">Ultimi 90 giorni</option>
+            </select>
             <button class="btn-refresh" onclick="loadOverviewData()">
                 <i class="fas fa-sync"></i> Aggiorna
             </button>
+            <span id="lastUpdate" style="color: #8b949e; font-size: 0.85em; margin-left: 10px;">
+                Ultimo aggiornamento: -
+            </span>
             <button class="btn-pdf" onclick="exportCISOReport()">
                 <i class="fas fa-file-pdf"></i> Export PDF
             </button>
@@ -51,6 +59,18 @@
         <div class="kpi-box score">
             <div class="kpi-num" id="kpiAvgScore">-</div>
             <div class="kpi-lbl">Score Medio</div>
+        </div>
+        <div class="kpi-box" style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);">
+            <div class="kpi-num" id="kpiMTTR" style="color: white;">-</div>
+            <div class="kpi-lbl" style="color: white;">MTTR (min)</div>
+        </div>
+        <div class="kpi-box" style="background: linear-gradient(135deg, #11998e 0%, #38ef7d 100%);">
+            <div class="kpi-num" id="kpiThreatReduction" style="color: white;">-</div>
+            <div class="kpi-lbl" style="color: white;">Threat Reduction</div>
+        </div>
+        <div class="kpi-box" style="background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);">
+            <div class="kpi-num" id="kpiCompliance" style="color: white;">-</div>
+            <div class="kpi-lbl" style="color: white;">Compliance</div>
         </div>
     </section>
 
@@ -102,6 +122,86 @@
         </div>
 
     </section>
+
+    <!-- UNIFIED REPORTS SECTION (STEP 2) -->
+    <section style="margin-top: 30px; background: #0f1115; border-radius: 12px; padding: 20px; border: 1px solid #1a2a3a;">
+        <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px;">
+            <div>
+                <h2 style="margin: 0; color: #00d4ff; font-size: 20px;">
+                    <i class="fas fa-file-alt"></i> Unified Reports
+                </h2>
+                <p style="margin: 5px 0 0 0; color: #8b949e; font-size: 14px;">
+                    Report professionali schedulati (PDF)
+                </p>
+            </div>
+        </div>
+        
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 15px;">
+            <!-- Daily Report -->
+            <button onclick="generateUnifiedReport('daily', this)" class="unified-report-btn" style="
+                padding: 20px;
+                background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+                color: white;
+                border: none;
+                border-radius: 10px;
+                cursor: pointer;
+                font-size: 16px;
+                font-weight: 600;
+                transition: all 0.3s;
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                gap: 10px;
+            ">
+                <i class="fas fa-calendar-day" style="font-size: 24px;"></i>
+                <span>Daily Report</span>
+                <small style="opacity: 0.8; font-size: 12px;">Ultime 24 ore</small>
+            </button>
+            
+            <!-- Weekly Report -->
+            <button onclick="generateUnifiedReport('weekly', this)" class="unified-report-btn" style="
+                padding: 20px;
+                background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+                color: white;
+                border: none;
+                border-radius: 10px;
+                cursor: pointer;
+                font-size: 16px;
+                font-weight: 600;
+                transition: all 0.3s;
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                gap: 10px;
+            ">
+                <i class="fas fa-calendar-week" style="font-size: 24px;"></i>
+                <span>Weekly Report</span>
+                <small style="opacity: 0.8; font-size: 12px;">Ultimi 7 giorni</small>
+            </button>
+            
+            <!-- Monthly Report -->
+            <button onclick="generateUnifiedReport('monthly', this)" class="unified-report-btn" style="
+                padding: 20px;
+                background: linear-gradient(135deg, #11998e 0%, #38ef7d 100%);
+                color: white;
+                border: none;
+                border-radius: 10px;
+                cursor: pointer;
+                font-size: 16px;
+                font-weight: 600;
+                transition: all 0.3s;
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                gap: 10px;
+            ">
+                <i class="fas fa-calendar-alt" style="font-size: 24px;"></i>
+                <span>Monthly Report</span>
+                <small style="opacity: 0.8; font-size: 12px;">Ultimi 30 giorni</small>
+            </button>
+        </div>
+    </section>
+
 
     <!-- TABLE -->
     <section class="card card-full">
@@ -526,14 +626,22 @@
 
 <script>
 let trendChart = null;
+let currentPeriodDays = 7;
 
 function loadOverviewData() {
-    fetch('/auto-investigate/api/ciso-overview')
+    // Aggiorna timestamp
+    const now = new Date();
+    const timeStr = now.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    const updateEl = document.getElementById('lastUpdate');
+    if (updateEl) updateEl.textContent = `Ultimo aggiornamento: ${timeStr}`;
+    
+    fetch(`/auto-investigate/api/ciso-overview?days=${currentPeriodDays}`)
         .then(r => r.json())
         .then(data => {
             if (!data.success) throw new Error(data.error);
             const d = data.data;
             renderKPIs(d.totals);
+            renderExecutiveMetrics(d.executive_metrics);
             renderTrendChart(d.daily_incidents);
             renderSeverityBars(d.totals);
             renderTopIPsList(d.top_ips);
@@ -556,6 +664,19 @@ function renderKPIs(t) {
     
     document.getElementById('kpiCriticalTrend').textContent = t.critical > 0 ? `⚠ ${t.critical} attivi` : '✓ ok';
     document.getElementById('kpiHighTrend').textContent = t.high > 0 ? `⚠ ${t.high} attivi` : '✓ ok';
+}
+
+
+function renderExecutiveMetrics(metrics) {
+    if (!metrics) return;
+    
+    const mttrEl = document.getElementById('kpiMTTR');
+    const threatEl = document.getElementById('kpiThreatReduction');
+    const complianceEl = document.getElementById('kpiCompliance');
+    
+    if (mttrEl) mttrEl.textContent = metrics.mttr_minutes || '0';
+    if (threatEl) threatEl.textContent = (metrics.threat_reduction || 0) + '%';
+    if (complianceEl) complianceEl.textContent = (metrics.compliance_score || 0) + '%';
 }
 
 function renderTrendChart(daily) {
@@ -725,8 +846,27 @@ function investigateIP(ip) {
     window.location.href = `/auto-investigate/incidents?target=${encodeURIComponent(ip)}`;
 }
 
+function changePeriod() {
+    const selector = document.getElementById('periodSelector');
+    currentPeriodDays = parseInt(selector.value);
+    loadOverviewData();
+}
+
 function exportCISOReport() {
-    window.open('/auto-investigate/api/ciso-overview/pdf', '_blank');
+    window.open(`/auto-investigate/api/ciso-overview/pdf?days=${currentPeriodDays}&period=custom`, '_blank');
+}
+
+function generateUnifiedReport(period, btn) {
+    const originalHTML = btn.innerHTML;
+    btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Generazione...';
+    btn.disabled = true;
+    
+    window.open(`/auto-investigate/api/ciso-overview/pdf?period=${period}`, '_blank');
+    
+    setTimeout(() => {
+        btn.innerHTML = originalHTML;
+        btn.disabled = false;
+    }, 2000);
 }
 
 loadOverviewData();

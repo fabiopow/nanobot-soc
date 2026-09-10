@@ -1,22 +1,15 @@
 {
-  "trusted_ips": [
-    "192.168.1.195"
+  "description": "IP fidati - MAI bannare questi IP. NO subnet per sicurezza pivoting.",
+  "whitelisted_ips": [
+    "192.168.1.54",
+    "192.168.1.155",
+    "192.168.1.195",
+    "192.168.1.254",
+    "127.0.0.1",
+    "::1",
+    "192.168.1.52"
   ],
-  "noise_signatures": [
-    "et p2p",
-    "kad",
-    "stun",
-    "suricata stream",
-    "quic failed decrypt",
-    "kodi",
-    "mediaset",
-    "stream packet with invalid ack",
-    "stream established invalid ack",
-    "stream fin invalid ack",
-    "et info ntlm session setup",
-    "ntlm session setup request",
-    "ntlm session setup response",
-    "suricata http request unrecognized authorization",
-    "http request unrecognized authorization method"
-  ]
+  "whitelisted_subnets": [],
+  "last_updated": "2026-09-10",
+  "note": "SOLO IP specifici. Non usare subnet per permettere rilevamento pivoting."
 }

@@ -1,4 +1,23 @@
-8.8.8.8
-1.1.1.1
-2.16.17.42
+# ============================================
+# NANOBOT SOC - IP FIDATI (NO SUBNET!)
+# Solo questi IP non devono MAI essere bannati
+# ============================================
+
+# PC principale admin
+192.168.1.54
+
+# Wazuh SIEM server
+192.168.1.52
+
+# Nanobot SOC server (questo host)
+192.168.1.155
+
+# Server Debian admin
 192.168.1.195
+
+# Router gateway
+192.168.1.254
+
+# Localhost
+127.0.0.1
+::1
