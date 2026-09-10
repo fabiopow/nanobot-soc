@@ -1,4 +1,4 @@
-# 📘 Nanobot SOC - Reference Comandi Telegram (v14.10.146)
+# 📘 Nanobot SOC - Reference Comandi Telegram (v14.10.149)
 
 Questo documento elenca tutti i **308 comandi** disponibili nel bot Telegram di Nanobot SOC, organizzati per categoria funzionale.
 
@@ -6,7 +6,42 @@ Questo documento elenca tutti i **308 comandi** disponibili nel bot Telegram di 
 
 ---
 
-## 🤖 Autonomous SOC - Auto-Investigate ⭐ *v14.10.146*
+
+## ⚖️ Compliance & Reporting ⭐ *v14.10.149*
+
+Comandi per gestione compliance e report automatici.
+
+### Report Management
+| Comando | Descrizione |
+| :--- | :--- |
+| `/report daily` | Genera report giornaliero (ultime 24h) |
+| `/report weekly` | Genera report settimanale (ultimi 7 giorni) |
+| `/report monthly` | Genera report mensile (ultimi 30 giorni) |
+| `/report schedule <daily\|weekly\|monthly> on` | Attiva schedulazione automatica |
+| `/report schedule <daily\|weekly\|monthly> off` | Disattiva schedulazione |
+| `/report status` | Mostra stato schedulazioni attive |
+
+### Compliance Management
+| Comando | Descrizione |
+| :--- | :--- |
+| `/compliance status` | Mostra compliance score + controls breakdown |
+| `/compliance assess` | Esegui assessment compliance immediato |
+| `/compliance violations` | Lista violazioni policy aperte |
+| `/compliance evidence collect` | Raccogli evidence pack manuale |
+| `/compliance evidence list` | Lista evidence packs disponibili |
+| `/compliance export pdf` | Esporta compliance report PDF |
+| `/compliance export json` | Esporta compliance data JSON |
+
+### SLA Tracking
+| Comando | Descrizione |
+| :--- | :--- |
+| `/sla status` | Mostra SLA metrics per severity |
+| `/sla history <days>` | Storico MTTR ultimi N giorni |
+| `/sla breaches` | Lista SLA breaches (target mancato) |
+
+---
+
+## 🤖 Autonomous SOC - Auto-Investigate ⭐ *v14.10.149*
 
 SOAR autonomo enterprise-grade con **8 pipeline di investigazione** integrate.
 
@@ -69,7 +104,7 @@ SOAR autonomo enterprise-grade con **8 pipeline di investigazione** integrate.
 
 ---
 
-## 🛡️ RASP Engine ⭐ *v14.10.146*
+## 🛡️ RASP Engine ⭐ *v14.10.149*
 
 Runtime Application Self-Protection con integrazione CrowdSec e dashboard web.
 

@@ -18,7 +18,31 @@
 10. [Troubleshooting](#troubleshooting)
 11. [FAQ](#faq)
 12. [Best Practices](#best-practices)
-13. [Performance Optimizations v14.10.145](#performance-optimizations-v1410145)
+13. [Performance Optimizations v14.10.149](#performance-optimizations-v1410145)
+
+---
+
+
+## 🧠 AI/ML Integration ⭐ *v14.10.149*
+
+### MITRE ATT&CK Predictor
+Auto-Investigate integra predictions ML per identificare tecniche ATT&CK probabili:
+- Random Forest model trained su historical alerts
+- Top-3 tecniche predette con confidence score
+- Dashboard real-time: `/mitre-predictor`
+
+### Beaconing Detection (C2 Trigger)
+Detection automatica C2 patterns che trigger investigazione:
+- Jitter Analysis per comunicazioni periodiche
+- Entropy Scoring per encrypted channels
+- Adaptive Thresholds con baseline per host
+- Comando: `/auto_investigate beaconing <IP>`
+
+### Context-Aware Scoring
+Scoring investigazione basato su contesto multi-source:
+- Historical Data (baseline comportamentale)
+- Threat Intel (OSINT enrichment)
+- Network Context (topologia + asset criticality)
 
 ---
 
@@ -957,14 +981,14 @@ Sicurezza
     Monitora log per falsi positivi
     Aggiorna baseline ogni ora (cron job)
 
-Performance (v14.10.145 - 6x Speedup)
+Performance (v14.10.149 - 6x Speedup)
 
     Investigazione FULL: 40 secondi (era 240s)
     Investigazione IP base: 10-20 secondi
     Auto-discovery (20 IP): 2-5 secondi
     Dashboard load: < 1 secondo
 
-Pipeline Parallela (v14.10.145)
+Pipeline Parallela (v14.10.149)
 
     OSINT lookups paralleli (AbuseIPDB, VirusTotal, Shodan)
     Elasticsearch queries concorrenti
@@ -972,14 +996,14 @@ Pipeline Parallela (v14.10.145)
     JA3 fingerprinting parallelo
     Configurazione: MAX_PARALLEL_INVESTIGATIONS=10 in .env
 
-Adaptive Timeout (v14.10.145)
+Adaptive Timeout (v14.10.149)
 
     CPU load > 80% → timeout +30%
     Memory usage > 90% → timeout +50%
     Elasticsearch latency → timeout adattivo
     Configurazione: ADAPTIVE_TIMEOUT_ENABLED=true in .env
 
-Smart Skipping (v14.10.145)
+Smart Skipping (v14.10.149)
 
     Cache 5 minuti per IP già investigati
     Hash-based caching
@@ -1008,6 +1032,6 @@ sqlite3 data/nanobot_soc.db ".backup backups/nanobot_soc_$(date +%Y%m%d).db"
     Gitea: https://gitea.powerhouse.ddns.net:444/fabiopow/nanobot
 
 Ultimo aggiornamento: Agosto 2026
-Versione: v14.10.145
+Versione: v14.10.149
 Autore: Fabio Power
 

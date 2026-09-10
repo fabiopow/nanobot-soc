@@ -1,5 +1,5 @@
-# 🛰️ NANOBOT SOC — SNAPSHOT TECNICO v14.10.147
-Aggiornato al: 2026-08-31 03:07
+# 🛰️ NANOBOT SOC — SNAPSHOT TECNICO v14.10.149
+Aggiornato al: 2026-09-10 03:07
 
 ## 📊 Performance Reali (Misurate)
 | Componente | Valore |
@@ -12,19 +12,19 @@ Aggiornato al: 2026-08-31 03:07
 | Code Warnings | 354 |
 | Dead Code Modules | 5 |
 
-## 📈 Statistiche Progetto (v14.10.147)
+## 📈 Statistiche Progetto (v14.10.149)
 | Metrica | Valore |
 |---------|--------|
-| File Python | 386 |
-| Righe di codice | 110.272 |
-| Moduli in modules/ | 240 |
-| API Endpoints | 185 |
-| Dashboard Pages | 50 |
+| File Python | 434 |
+| Righe di codice | 124,048 |
+| Moduli in modules/ | 245 |
+| API Endpoints | 195 |
+| Dashboard Pages | 53 |
 | Database Tables | 62 |
 | Docker Containers | 8 |
 | Playbook SOAR | 5 |
 
-## 🔐 Audit v5.0 — Risultato (v14.10.147)
+## 🔐 Audit v5.0 — Risultato (v14.10.149)
 | Categoria | Count |
 |-----------|-------|
 | ❌ CRITICAL CODE | 0 ✅ |
@@ -44,16 +44,20 @@ Aggiornato al: 2026-08-31 03:07
 - **Docker**: 1 → 0 (USER non-root)
 - **Score Formula**: CATEGORY_CAPS applicati (SAST max 20 punti)
 
-## 📝 Ultimi Commit (v14.10.147)
-- docs: aggiorna README e snapshot per v14.10.147
-- chore: tag v14.10.147 (FASE 28-30)
-- fix(audit): whitelist tabelle vuote + regex cleanup
-- fix(audit): elimina falsi positivi security (Basic Auth globale)
-- feat(devsecops): migliora formula scoring (score 0→80)
-- fix(devsecops): dependencies vulnerabili fixate (CVE urllib3/requests)
-- fix(devsecops): whitelist secrets falsi positivi (11 filtri)
-- feat(docker): USER nanobot non-root
-- feat: FASE 28-30 DevSecOps + Zero Trust + Marketplace
-- feat(zero_trust): ZTNA engine con device attestation
-- feat(marketplace): SOAR playbook marketplace con 6 playbook
-- feat(devsecops): scansione SAST + secrets + dependencies + docker
+## 📝 Ultimi Commit (v14.10.149)
+- docs: aggiorna README e docs per v14.10.149 (FASE 34-39)
+- chore: tag v14.10.149 (Compliance & AI Enhancement)
+- feat(compliance): FASE 39 STEP 4 - Automated Evidence Collection
+- feat(compliance): FASE 39 STEP 8 - Dashboard Consolidation widget
+- feat(compliance): FASE 39 STEP 2+5 - CISO Dashboard + SLA Tracking
+- feat(compliance): FASE 39 STEP 7 - Scheduled Report Automation
+- feat(compliance): FASE 39 STEP 6 - Unified PDF Generator
+- feat(compliance): FASE 39 STEP 1+3 - Unified Report Generator + GDPR/ISO
+- feat(ai): FASE 38 STEP 6 - AI/ML Overview Dashboard
+- feat(ai): FASE 38 STEP 5 - MITRE ATT&CK Predictor
+- feat(ai): FASE 38 STEP 4 - Beaconing Detection (C2 Trigger)
+- feat(ai): FASE 38 - Context-Aware + Adaptive Learning
+- feat(whitelist): FASE 37 - Advanced Management + Command Center
+- feat(soar): FASE 36 - AI Autonomous Response + Feedback Loop
+- feat(soar): FASE 35 - Playbook Engine Avanzato (7 templates)
+- feat(detection): FASE 34.2 - Rules Engine (YARA/Sigma/IOC)

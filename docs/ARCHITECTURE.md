@@ -4,7 +4,7 @@ Questo documento descrive l'architettura tecnica, i flussi di dati e i component
 
 
 
-### RASP Engine (Runtime Application Self-Protection) ⭐ *v14.10.146*
+### RASP Engine (Runtime Application Self-Protection) ⭐ *v14.10.149*
 
 Modulo di protezione runtime con dashboard web completa:
 
@@ -17,12 +17,46 @@ Modulo di protezione runtime con dashboard web completa:
 - `web/templates/rasp_dashboard.html` - Dashboard FastAPI + Chart.js + Leaflet
 - `playbooks/rasp_*.yml` - SOAR playbook automatici
 
-**Features v14.10.146**:
+**Features v14.10.149**:
 - SSE (Server-Sent Events) per real-time updates
 - Export CSV/JSON per audit compliance
 - Mappa geografica Leaflet con linee correlazione animate
 - 3 playbook SOAR (container escape, brute force, critical threat)
 
+
+
+## 🧠 AI/ML & Compliance Layer ⭐ *v14.10.149*
+
+### FASE 38: AI/ML Enhancement
+**Flusso**: Alert → Context-Aware Scoring → MITRE Prediction → Beaconing Detection → Autopilot Decision
+
+**Componenti**:
+- `modules/ai_anomaly_engine.py` - Context-aware anomaly detection
+- `modules/mitre_predictor.py` - ML-based technique prediction
+- `modules/beaconing_detector.py` - C2 pattern detection
+- `modules/adaptive_learning.py` - Continuous learning da feedback
+
+**Features**:
+- MITRE ATT&CK Predictor (Random Forest)
+- Beaconing Detection con adaptive thresholds
+- Context-Aware Scoring multi-source
+- AI Feedback Loop per continuous improvement
+
+### FASE 39: Compliance & Reporting
+**Flusso**: Data Collection → Compliance Assessment → Evidence Pack → PDF Report → Audit Export
+
+**Componenti**:
+- `modules/compliance_engine.py` - GDPR/ISO 27001 controls tracking
+- `modules/evidence_collector.py` - Automated evidence collection
+- `modules/unified_report_generator.py` - Multi-source report generation
+- `modules/sla_tracker.py` - MTTR monitoring per severity
+
+**Features**:
+- 13 compliance controls (GDPR Art.32 + ISO 27001)
+- Automated evidence collection (7 components)
+- Unified PDF report generator (daily/weekly/monthly)
+- SLA tracking con targets per severity
+- CISO Executive Dashboard con real-time KPIs
 
 ## 🎯 Panoramica di Alto Livello
 

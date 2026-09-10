@@ -1,4 +1,4 @@
-# 🤖 Nanobot SOC - XDR Engine v14.10.147
+# 🤖 Nanobot SOC - XDR Engine v14.10.149
 
 Sistema di difesa attivo enterprise-grade con integrazione OSINT multipla
 
