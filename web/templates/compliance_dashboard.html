@@ -2,6 +2,181 @@
 {% block title %}Compliance & Audit{% endblock %}
 
 {% block content %}
+
+<!-- ═══════════════════════════════════════════════════════ -->
+<!-- EVIDENCE COLLECTION WIDGET (FASE 39 STEP 4) -->
+<!-- ═══════════════════════════════════════════════════════ -->
+<div style="background: linear-gradient(145deg, #161b22 0%, #0d1117 100%); 
+            padding: 25px; border-radius: 14px; border: 1px solid #30363d; 
+            margin-bottom: 30px; box-shadow: 0 4px 12px rgba(0,0,0,0.3);">
+    
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+        <h2 style="margin: 0; color: #c9d1d9; font-size: 22px; font-weight: 600; 
+                   display: flex; align-items: center; gap: 12px;">
+            <span style="display: inline-block; width: 4px; height: 24px; 
+                         background: linear-gradient(180deg, #f0883e, #d29922); 
+                         border-radius: 2px;"></span>
+            📦 Automated Evidence Collection
+        </h2>
+        <button onclick="collectEvidenceNow()" id="collectBtn"
+                style="padding: 10px 20px; background: linear-gradient(135deg, #f0883e 0%, #d29922 100%); 
+                       color: white; border: none; border-radius: 8px; cursor: pointer; 
+                       font-weight: 600; font-size: 14px; transition: all 0.3s;">
+            🔄 Collect Now
+        </button>
+    </div>
+    
+    <!-- Stats -->
+    <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 15px; margin-bottom: 20px;">
+        <div style="background: #0d1117; padding: 18px; border-radius: 10px; 
+                    border: 1px solid #30363d; text-align: center;">
+            <div style="font-size: 12px; color: #8b949e; text-transform: uppercase; 
+                        letter-spacing: 1.5px; margin-bottom: 8px;">Total Packs</div>
+            <div id="totalPacks" style="font-size: 32px; font-weight: 800; 
+                                        color: #f0883e; margin-bottom: 4px;">-</div>
+            <div style="font-size: 12px; color: #6e7681;">Evidence packs</div>
+        </div>
+        
+        <div style="background: #0d1117; padding: 18px; border-radius: 10px; 
+                    border: 1px solid #30363d; text-align: center;">
+            <div style="font-size: 12px; color: #8b949e; text-transform: uppercase; 
+                        letter-spacing: 1.5px; margin-bottom: 8px;">Last Collection</div>
+            <div id="lastCollection" style="font-size: 16px; font-weight: 600; 
+                                            color: #58a6ff; margin-bottom: 4px;">-</div>
+            <div style="font-size: 12px; color: #6e7681;">Most recent pack</div>
+        </div>
+        
+        <div style="background: #0d1117; padding: 18px; border-radius: 10px; 
+                    border: 1px solid #30363d; text-align: center;">
+            <div style="font-size: 12px; color: #8b949e; text-transform: uppercase; 
+                        letter-spacing: 1.5px; margin-bottom: 8px;">Auto Schedule</div>
+            <div style="font-size: 32px; font-weight: 800; 
+                        color: #3fb950; margin-bottom: 4px;">🗓️</div>
+            <div style="font-size: 12px; color: #6e7681;">Monthly (1st 02:00)</div>
+        </div>
+    </div>
+    
+    <!-- Recent Packs List -->
+    <div style="background: #0d1117; padding: 15px; border-radius: 10px; border: 1px solid #30363d;">
+        <h3 style="margin: 0 0 15px 0; color: #c9d1d9; font-size: 16px; font-weight: 600;">
+            📋 Recent Evidence Packs
+        </h3>
+        <div id="evidencePacksList" style="max-height: 300px; overflow-y: auto;">
+            <div style="text-align: center; padding: 20px; color: #6e7681;">Caricamento...</div>
+        </div>
+    </div>
+</div>
+
+<script>
+async function loadEvidenceWidget() {
+    try {
+        const res = await fetch('/api/evidence/list?limit=10');
+        const data = await res.json();
+        
+        if (data.success) {
+            document.getElementById('totalPacks').textContent = data.total;
+            
+            const list = document.getElementById('evidencePacksList');
+            if (data.packs.length === 0) {
+                list.innerHTML = '<div style="text-align: center; padding: 20px; color: #6e7681;">Nessun evidence pack ancora creato. Clicca "Collect Now" per iniziare.</div>';
+                document.getElementById('lastCollection').textContent = 'Mai';
+            } else {
+                document.getElementById('lastCollection').textContent = 
+                    data.packs[0].created_at ? data.packs[0].created_at.substring(0, 10) : 'N/A';
+                
+                list.innerHTML = data.packs.map(pack => {
+                    const sizeMB = ((pack.zip_size_bytes || 0) / 1024 / 1024).toFixed(2);
+                    const date = pack.created_at ? pack.created_at.substring(0, 16).replace('T', ' ') : 'N/A';
+                    return `
+                        <div style="display: flex; justify-content: space-between; align-items: center; 
+                                    padding: 12px; border-bottom: 1px solid #21262d;">
+                            <div>
+                                <div style="font-weight: 600; color: #c9d1d9; margin-bottom: 4px;">
+                                    📦 ${pack.pack_id}
+                                </div>
+                                <div style="font-size: 12px; color: #8b949e;">
+                                    ${date} • ${sizeMB} MB • ${pack.period_hours}h
+                                </div>
+                            </div>
+                            <div style="display: flex; gap: 8px;">
+                                <a href="/api/evidence/download/${pack.pack_id}" 
+                                   style="padding: 6px 12px; background: #1f6feb; color: white; 
+                                          text-decoration: none; border-radius: 6px; font-size: 12px;
+                                          font-weight: 600;">
+                                    ⬇️ Download
+                                </a>
+                                <button onclick="deleteEvidencePack('${pack.pack_id}')"
+                                        style="padding: 6px 12px; background: #da3633; color: white; 
+                                               border: none; border-radius: 6px; font-size: 12px;
+                                               font-weight: 600; cursor: pointer;">
+                                    🗑️
+                                </button>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+            }
+        }
+    } catch (error) {
+        console.error('Error loading evidence widget:', error);
+    }
+}
+
+async function collectEvidenceNow() {
+    const btn = document.getElementById('collectBtn');
+    const originalText = btn.innerHTML;
+    
+    try {
+        btn.innerHTML = '⏳ Raccolta in corso...';
+        btn.disabled = true;
+        
+        const res = await fetch('/api/evidence/collect?period_hours=720', {method: 'POST'});
+        const data = await res.json();
+        
+        if (data.success) {
+            alert(`✅ Evidence pack creato!
+
+Pack ID: ${data.pack.pack_id}
+Size: ${(data.pack.zip_size_bytes / 1024 / 1024).toFixed(2)} MB`);
+            loadEvidenceWidget();
+        } else {
+            alert(`❌ Errore: ${data.error || 'Errore sconosciuto'}`);
+        }
+        
+    } catch (error) {
+        alert(`❌ Errore: ${error.message}`);
+    } finally {
+        btn.innerHTML = originalText;
+        btn.disabled = false;
+    }
+}
+
+async function deleteEvidencePack(packId) {
+    if (!confirm(`Eliminare il pack ${packId}?`)) return;
+    
+    try {
+        const res = await fetch(`/api/evidence/${packId}`, {method: 'DELETE'});
+        const data = await res.json();
+        
+        if (data.success) {
+            loadEvidenceWidget();
+        } else {
+            alert(`❌ Errore: ${data.error || 'Errore sconosciuto'}`);
+        }
+        
+    } catch (error) {
+        alert(`❌ Errore: ${error.message}`);
+    }
+}
+
+// Carica al load
+loadEvidenceWidget();
+
+// Refresh ogni 2 minuti
+setInterval(loadEvidenceWidget, 120000);
+</script>
+
+
 <div class="container" style="max-width: 1400px; margin: 0 auto; padding: 20px; color: #c9d1d9;">
     
     <!-- Header -->

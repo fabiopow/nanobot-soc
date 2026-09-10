@@ -10619,3 +10619,101 @@ async def api_compliance_audit_events_json(hours: int = 24, limit: int = 100):
         import traceback
         return {"success": False, "events": [], "total": 0, "error": str(e)}
 
+
+
+# ============================================================
+# EVIDENCE COLLECTION API (STEP 4 FASE 39)
+# ============================================================
+
+@app.post("/api/evidence/collect")
+async def api_evidence_collect(period_hours: int = 720):
+    """Triggera raccolta manuale evidence pack"""
+    try:
+        from modules.evidence_collector import collect_evidence_pack
+        
+        result = collect_evidence_pack(period_hours=period_hours)
+        
+        return {
+            "success": result.get('status') == 'SUCCESS',
+            "pack": result
+        }
+        
+    except Exception as e:
+        import traceback
+        return {
+            "success": False,
+            "error": str(e),
+            "traceback": traceback.format_exc()
+        }
+
+
+@app.get("/api/evidence/list")
+async def api_evidence_list(limit: int = 50):
+    """Lista tutti gli evidence packs disponibili"""
+    try:
+        from modules.evidence_collector import list_evidence_packs
+        
+        packs = list_evidence_packs(limit=limit)
+        
+        return {
+            "success": True,
+            "total": len(packs),
+            "packs": packs
+        }
+        
+    except Exception as e:
+        return {
+            "success": False,
+            "error": str(e),
+            "packs": []
+        }
+
+
+@app.get("/api/evidence/download/{pack_id}")
+async def api_evidence_download(pack_id: str):
+    """Download evidence pack ZIP"""
+    try:
+        from modules.evidence_collector import get_evidence_pack
+        from fastapi.responses import FileResponse
+        
+        zip_path = get_evidence_pack(pack_id)
+        
+        if not zip_path:
+            return JSONResponse(
+                status_code=404,
+                content={"success": False, "error": f"Pack {pack_id} non trovato"}
+            )
+        
+        return FileResponse(
+            path=str(zip_path),
+            filename=f"{pack_id}.zip",
+            media_type="application/zip"
+        )
+        
+    except Exception as e:
+        return JSONResponse(
+            status_code=500,
+            content={"success": False, "error": str(e)}
+        )
+
+
+@app.delete("/api/evidence/{pack_id}")
+async def api_evidence_delete(pack_id: str):
+    """Elimina evidence pack"""
+    try:
+        from modules.evidence_collector import delete_evidence_pack
+        
+        deleted = delete_evidence_pack(pack_id)
+        
+        return {
+            "success": deleted,
+            "message": f"Pack {pack_id} {'eliminato' if deleted else 'non trovato'}"
+        }
+        
+    except Exception as e:
+        return {
+            "success": False,
+            "error": str(e)
+        }
+
+
