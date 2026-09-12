@@ -10852,3 +10852,118 @@ async def api_evidence_delete(pack_id: str):
         }
 
 
+
+
+# ============================================================
+# FASE 40: ATT&CK Navigator Export + Hunting Metrics
+# ============================================================
+
+@app.get("/api/mitre/navigator/export")
+async def api_mitre_navigator_export(days: int = 30, name: str = "Nanobot Observed Techniques"):
+    """Esporta layer ATT&CK Navigator con tecniche osservate"""
+    try:
+        from modules.mitre_navigator_export import generate_navigator_layer, load_techniques_from_db
+        
+        techniques = load_techniques_from_db(days=days)
+        layer = generate_navigator_layer(
+            techniques,
+            name=name,
+            description=f"Techniques observed in last {days} days"
+        )
+        
+        return {
+            "success": True,
+            "layer": layer,
+            "techniques_count": len(layer["techniques"]),
+            "message": f"Layer generato con {len(layer['techniques'])} tecniche"
+        }
+        
+    except Exception as e:
+        import traceback
+        return {
+            "success": False,
+            "error": str(e),
+            "traceback": traceback.format_exc()
+        }
+
+
+@app.get("/api/mitre/navigator/download")
+async def api_mitre_navigator_download(days: int = 30):
+    """Download layer JSON file per import in ATT&CK Navigator"""
+    try:
+        from modules.mitre_navigator_export import generate_navigator_layer, load_techniques_from_db
+        from fastapi.responses import JSONResponse
+        import json
+        
+        techniques = load_techniques_from_db(days=days)
+        layer = generate_navigator_layer(techniques)
+        
+        return JSONResponse(
+            content=layer,
+            media_type="application/json",
+            headers={
+                "Content-Disposition": f"attachment; filename=nanobot_attack_layer_{days}d.json"
+            }
+        )
+        
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+@app.get("/api/hunt/metrics")
+async def api_hunt_metrics(days: int = 30):
+    """Ritorna metriche e KPIs di threat hunting"""
+    try:
+        from modules.hunt_metrics import get_hunt_metrics, get_hunt_efficiency_score
+        
+        metrics = get_hunt_metrics(days)
+        efficiency = get_hunt_efficiency_score(days)
+        
+        # Ritorna struttura completa con success esplicito
+        return JSONResponse(content={
+            "success": True,
+            "metrics": metrics,
+            "efficiency": efficiency,
+            "period_days": days
+        })
+        
+    except Exception as e:
+        import traceback
+        logger.error(f"[HUNT_METRICS] Error: {e}")
+        return JSONResponse(
+            status_code=500,
+            content={
+                "success": False,
+                "error": str(e),
+                "traceback": traceback.format_exc()
+            }
+        )
+
+
+@app.post("/api/hunt/log")
+async def api_hunt_log(request: Request):
+    """Logga completamento hunt per metriche"""
+    try:
+        from modules.hunt_metrics import log_hunt_completion
+        
+        body = await request.json()
+        
+        success = log_hunt_completion(
+            hunt_id=body.get('hunt_id', ''),
+            hunt_type=body.get('hunt_type', 'manual'),
+            target=body.get('target', ''),
+            findings_count=body.get('findings_count', 0),
+            duration_seconds=body.get('duration_seconds', 0),
+            techniques_found=body.get('techniques_found', []),
+            actor=body.get('actor'),
+            escalated=body.get('escalated', False)
+        )
+        
+        return {
+            "success": success,
+            "message": "Hunt logged" if success else "Failed to log"
+        }
+        
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+

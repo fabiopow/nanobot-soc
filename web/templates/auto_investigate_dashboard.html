@@ -812,32 +812,29 @@ loadAllData();
 
 // Refresh ogni 30 secondi
 setInterval(loadAllData, 30000);
-</script>
-{% endblock %}
 
-<script>
 // ═══════════════════════════════════════════════════════
-// CREAZIONE SCHEDULAZIONI
+// CREAZIONE SCHEDULAZIONI (Resa esplicitamente globale)
 // ═══════════════════════════════════════════════════════
-async function createSchedule() {
+window.createSchedule = async function() {
     const target = document.getElementById('sched-target').value.trim();
     const frequency = document.getElementById('sched-frequency').value;
     const time = document.getElementById('sched-time').value;
     const pipeline = document.getElementById('sched-pipeline').value;
     const autoDiscovery = document.getElementById('sched-auto').checked;
-    
+
     const feedback = document.getElementById('sched-feedback');
     const feedbackText = document.getElementById('sched-feedback-text');
-    
+
     // Validazione
     if (!target) {
         showFeedback('⚠️ Inserisci un target (IP, hostname o "auto")', 'warning');
         return;
     }
-    
+
     // Mostra loading
     showFeedback('⏳ Creazione schedulazione...', 'info');
-    
+
     try {
         const response = await fetch('/auto-investigate/api/schedule/add', {
             method: 'POST',
@@ -850,9 +847,9 @@ async function createSchedule() {
                 auto_discovery: autoDiscovery
             })
         });
-        
+
         const data = await response.json();
-        
+
         if (data.success) {
             showFeedback(`✅ ${data.message}`, 'success');
             // Pulisci form
@@ -869,17 +866,17 @@ async function createSchedule() {
     }
 }
 
-function showFeedback(message, type) {
+window.showFeedback = function(message, type) {
     const feedback = document.getElementById('sched-feedback');
     const feedbackText = document.getElementById('sched-feedback-text');
-    
+
     feedback.style.display = 'block';
     feedbackText.textContent = message;
-    
+
     // Cambia colore in base al tipo
     const alertDiv = feedback.querySelector('.alert');
     alertDiv.className = `alert alert-${type}`;
-    
+
     if (type === 'success') {
         alertDiv.style.borderColor = '#00cc66';
         alertDiv.style.color = '#00cc66';
@@ -894,4 +891,43 @@ function showFeedback(message, type) {
         alertDiv.style.color = '#00d4ff';
     }
 }
+
+window.viewSchedule = async function(scheduleId) {
+    try {
+        const response = await fetch(`/auto-investigate/api/schedule/${scheduleId}`);
+        const data = await response.json();
+        if (data.success) {
+            alert(JSON.stringify(data.data, null, 2));
+        } else {
+            alert('Errore: ' + data.error);
+        }
+    } catch (error) {
+        alert('Errore: ' + error.message);
+    }
+}
+
+function formatDate(dateStr) {
+    if (!dateStr) return '—';
+    try {
+        const d = new Date(dateStr);
+        return isNaN(d.getTime()) ? dateStr : d.toLocaleString();
+    } catch (e) {
+        return dateStr;
+    }
+}
+
+function formatSize(bytes) {
+    if (!bytes && bytes !== 0) return '—';
+    if (bytes < 1024) return bytes + ' B';
+    if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+    return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+}
+
+// Avvio automatico al caricamento della pagina
+document.addEventListener('DOMContentLoaded', () => {
+    loadAllData();
+    setInterval(loadAllData, 30000);
+});
 </script>
+
+{% endblock %}

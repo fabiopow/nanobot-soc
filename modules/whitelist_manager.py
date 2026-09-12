@@ -34,6 +34,11 @@ WHITELIST_REGISTRY = {
         "file": "/opt/nanobot/config/whitelist_persistent.txt",
         "type": "txt",
         "description": "IP trusted per Threat Tracking (cloud providers, DNS, etc.)"
+    },
+    "infrastructure": {
+        "file": "/opt/nanobot/config/infrastructure_whitelist.txt",
+        "type": "txt",
+        "description": "IP di infrastruttura e host locali da ignorare"
     }
 }
 
@@ -110,8 +115,8 @@ def save_whitelist(category: str, data):
 
     elif cfg["type"] == "json":
         full = safe_json_load(path)
-        if full is None:
-            return False  # non sovrascrivere file corrotto
+        if not isinstance(full, dict):
+            full = {}
 
         if cfg["json_key"]:
             full[cfg["json_key"]] = data
@@ -122,7 +127,6 @@ def save_whitelist(category: str, data):
             json.dump(full, f, indent=2)
 
     return True
-
 
 def add_entry(category: str, entry: str):
     """Aggiunge un elemento alla whitelist corretta."""
@@ -201,14 +205,13 @@ def check_usage(entry: str):
             continue
 
         if cat == "soc":
-            if entry in wl["trusted_ips"] or entry in wl["noise_signatures"]:
+            if isinstance(wl, dict) and (entry in wl.get("trusted_ips", []) or entry in wl.get("noise_signatures", [])):
                 results[cat] = True
         else:
-            if entry in wl:
+            if isinstance(wl, list) and entry in wl:
                 results[cat] = True
 
     return results
-
 
 def list_all():
     """Ritorna tutte le whitelist in un unico dict."""
@@ -216,7 +219,6 @@ def list_all():
     for cat in WHITELIST_REGISTRY:
         out[cat] = load_whitelist(cat)
     return out
-
 
 # ---------------------------
 # THREAT TRACKING HELPERS
