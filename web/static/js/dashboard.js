@@ -1127,7 +1127,7 @@ async function loadWhitelist() {
 // ===============================
 // WHITELIST CATEGORIES
 // ===============================
-const WL_CATEGORIES = ["ban", "dns", "soc", "ja3", "threat_tracking"];
+const WL_CATEGORIES = ["ban", "dns", "soc", "ja3", "threat_tracking", "infrastructure"];
 
 // ===============================
 // AGGIUNGI ENTRY
@@ -1136,32 +1136,51 @@ async function wlAdd() {
     const btn = document.getElementById("wl_add_btn");
     const status = document.getElementById("wl_add_status");
 
-    const entry = document.getElementById("wl_entry").value;
+    const entry = document.getElementById("wl_entry").value.trim();
     const category = document.getElementById("wl_cat").value;
+
+    if (!entry || !category) {
+        status.textContent = "❌ Inserisci entry e categoria";
+        status.style.color = "#f85149";
+        setTimeout(() => { status.textContent = ""; }, 2000);
+        return;
+    }
 
     btn.disabled = true;
     status.textContent = "⏳ Aggiunta...";
+    status.style.color = "#8b949e";
 
     try {
-        const res = await fetch("/api/wl/add", {
+        const res = await fetch("/api/whitelist/unified/add", {
             method: "POST",
             headers: {"Content-Type": "application/json"},
-            body: JSON.stringify({entry, category})
+            body: JSON.stringify({value: entry, category: category})
         });
 
         const data = await res.json();
 
-        if (data.status === "ok") {
-            status.textContent = "✔ Aggiunto";
-            loadWhitelist();
+        if (data.success === true) {
+            status.textContent = `✔ ${data.message || 'Aggiunto'}`;
+            status.style.color = "#3fb950";
+            
+            // Clear input
+            document.getElementById("wl_entry").value = "";
+            
+            // Ricarica lista
+            if (typeof loadWhitelist === 'function') {
+                await loadWhitelist();
+            }
         } else {
-            status.textContent = "❌ Errore";
+            status.textContent = `❌ ${data.error || 'Errore'}`;
+            status.style.color = "#f85149";
         }
     } catch (e) {
         status.textContent = "❌ Errore connessione";
+        status.style.color = "#f85149";
+        console.error("[WL_ADD] Errore:", e);
     }
 
-    setTimeout(() => { status.textContent = ""; }, 2000);
+    setTimeout(() => { status.textContent = ""; }, 3000);
     btn.disabled = false;
 }
 
@@ -1325,13 +1344,15 @@ async function wlCheck() {
     }
 }
 
-
 // ===============================
-// AUTOCOMPLETE CATEGORIE
+// AUTOCOMPLETE CATEGORIE (Resiliente)
 // ===============================
 function setupCategoryAutocomplete(inputId, suggestionBoxId) {
     const input = document.getElementById(inputId);
     const box = document.getElementById(suggestionBoxId);
+
+    // Se l'input o il box dei suggerimenti non esistono in questa pagina/vista, esci senza errori
+    if (!input || !box) return;
 
     input.addEventListener("input", () => {
         const val = input.value.toLowerCase();
@@ -1342,6 +1363,9 @@ function setupCategoryAutocomplete(inputId, suggestionBoxId) {
             input.style.border = "1px solid #30363d";
             return;
         }
+
+        // Assicurati che WL_CATEGORIES esista per evitare altri crash
+        if (typeof WL_CATEGORIES === 'undefined') return;
 
         const matches = WL_CATEGORIES.filter(c => c.startsWith(val));
 
@@ -1377,12 +1401,16 @@ function setupCategoryAutocomplete(inputId, suggestionBoxId) {
     });
 }
 
-// Attiva autocomplete
+// Attiva autocomplete (ora protetto)
 setupCategoryAutocomplete("wl_cat", "wl_cat_suggestions");
 setupCategoryAutocomplete("wl_cat_rm", "wl_cat_rm_suggestions");
 
 // Carica whitelist all’avvio
-document.addEventListener("DOMContentLoaded", loadWhitelist);
+document.addEventListener("DOMContentLoaded", () => {
+    if (typeof loadWhitelist === 'function') {
+        loadWhitelist();
+    }
+});
 
 // =====================================
 //  SOC COPILOT PANEL - JAVASCRIPT

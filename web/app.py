@@ -7267,7 +7267,6 @@ async def api_whitelist_remove(request: Request):
 # ═══════════════════════════════════════════════════════════════
 # WHITELIST COMMAND CENTER - API UNIFICATE
 # ═══════════════════════════════════════════════════════════════
-
 @app.get("/api/whitelist/unified")
 async def api_whitelist_unified():
     """Ritorna tutte le whitelist del sistema in formato unificato"""
@@ -7285,16 +7284,15 @@ async def api_whitelist_unified():
         "detection": {"ips": [], "subnets": [], "domains": []},
         "soar": []
     }
-    
+
     # 1. Ban whitelist (data/whitelist.json)
     try:
         with open('/opt/nanobot/data/whitelist.json', 'r') as f:
             data = json.load(f)
             result["ban"] = data.get("ips", [])
-            result["infrastructure"] = list(data.get("critical_infrastructure", {}).keys())
     except Exception as e:
         logger.warning(f"[WHITELIST_UNIFIED] Error reading ban whitelist: {e}")
-    
+
     # 2. DNS whitelist (config/domains_whitelist.json)
     try:
         with open('/opt/nanobot/config/domains_whitelist.json', 'r') as f:
@@ -7384,9 +7382,17 @@ async def api_whitelist_unified():
             conn.close()
     except Exception as e:
         logger.warning(f"[WHITELIST_UNIFIED] Error reading threat_tracking: {e}")
+
+    # Infrastructure whitelist (config/infrastructure_whitelist.txt)
+    try:
+        infra_path = Path('/opt/nanobot/config/infrastructure_whitelist.txt')
+        if infra_path.exists():
+            with open(infra_path, 'r') as f:
+                result["infrastructure"] = [line.strip() for line in f if line.strip() and not line.startswith('#')]
+    except Exception as e:
+        logger.warning(f"[WHITELIST_UNIFIED] Error reading infrastructure whitelist: {e}")
     
     return result
-
 
 @app.post("/api/whitelist/unified/add")
 async def api_whitelist_unified_add(request: Request):
@@ -7551,6 +7557,50 @@ async def api_whitelist_unified_add(request: Request):
             except Exception as e:
                 return {"success": False, "error": f"Errore scrittura file: {e}"}
         
+        elif category == "ja3":
+            # data/ja3_blacklist.json
+            path = '/opt/nanobot/data/ja3_blacklist.json'
+            try:
+                with open(path, 'r') as f:
+                    data = json.load(f)
+
+                if not isinstance(data, dict):
+                    data = {"fingerprints": {}}
+
+                if value not in data.get("fingerprints", {}):
+                    from datetime import datetime
+                    data.setdefault("fingerprints", {})[value] = datetime.now().isoformat()
+                    success = True
+                    message = f"JA3 fingerprint {value} aggiunta"
+
+                if success:
+                    with open(path, 'w') as f:
+                        json.dump(data, f, indent=2)
+            except Exception as e:
+                return {"success": False, "error": f"Errore scrittura file: {e}"}
+
+        elif category == "threat_tracking":
+            # config/whitelist_persistent.txt
+            path = '/opt/nanobot/config/whitelist_persistent.txt'
+            try:
+                # Leggi righe esistenti
+                lines = []
+                if os.path.exists(path):
+                    with open(path, 'r') as f:
+                        lines = [line.strip() for line in f if line.strip() and not line.startswith('#')]
+
+                if value.lower() not in [l.lower() for l in lines]:
+                    lines.append(value)
+                    success = True
+                    message = f"IP {value} aggiunto a threat_tracking whitelist"
+
+                if success:
+                    with open(path, 'w') as f:
+                        for line in lines:
+                            f.write(line + "\n")
+            except Exception as e:
+                return {"success": False, "error": f"Errore scrittura file: {e}"}
+
         else:
             return {"success": False, "error": f"Categoria non supportata: {category}"}
         
@@ -7726,6 +7776,91 @@ async def api_whitelist_unified_remove(request: Request):
             except Exception as e:
                 return {"success": False, "error": f"Errore scrittura file: {e}"}
         
+        elif category == "ja3":
+            # data/ja3_blacklist.json
+            path = '/opt/nanobot/data/ja3_blacklist.json'
+            try:
+                with open(path, 'r') as f:
+                    data = json.load(f)
+
+                if not isinstance(data, dict):
+                    data = {"fingerprints": {}}
+
+                if value not in data.get("fingerprints", {}):
+                    from datetime import datetime
+                    data.setdefault("fingerprints", {})[value] = datetime.now().isoformat()
+                    success = True
+                    message = f"JA3 fingerprint {value} aggiunta"
+
+                if success:
+                    with open(path, 'w') as f:
+                        json.dump(data, f, indent=2)
+            except Exception as e:
+                return {"success": False, "error": f"Errore scrittura file: {e}"}
+
+        elif category == "threat_tracking":
+            # config/whitelist_persistent.txt
+            path = '/opt/nanobot/config/whitelist_persistent.txt'
+            try:
+                # Leggi righe esistenti
+                lines = []
+                if os.path.exists(path):
+                    with open(path, 'r') as f:
+                        lines = [line.strip() for line in f if line.strip() and not line.startswith('#')]
+
+                if value.lower() not in [l.lower() for l in lines]:
+                    lines.append(value)
+                    success = True
+                    message = f"IP {value} aggiunto a threat_tracking whitelist"
+
+                if success:
+                    with open(path, 'w') as f:
+                        for line in lines:
+                            f.write(line + "\n")
+            except Exception as e:
+                return {"success": False, "error": f"Errore scrittura file: {e}"}
+
+        elif category == "ja3":
+            # data/ja3_blacklist.json
+            path = '/opt/nanobot/data/ja3_blacklist.json'
+            try:
+                with open(path, 'r') as f:
+                    data = json.load(f)
+
+                if isinstance(data, dict) and value in data.get("fingerprints", {}):
+                    del data["fingerprints"][value]
+                    success = True
+                    message = f"JA3 fingerprint {value} rimossa"
+
+                if success:
+                    with open(path, 'w') as f:
+                        json.dump(data, f, indent=2)
+            except Exception as e:
+                return {"success": False, "error": f"Errore scrittura file: {e}"}
+
+        elif category == "threat_tracking":
+            # config/whitelist_persistent.txt
+            path = '/opt/nanobot/config/whitelist_persistent.txt'
+            try:
+                lines = []
+                if os.path.exists(path):
+                    with open(path, 'r') as f:
+                        lines = [line.strip() for line in f if line.strip() and not line.startswith('#')]
+
+                original_count = len(lines)
+                lines = [l for l in lines if l.lower() != value.lower()]
+                
+                if len(lines) < original_count:
+                    success = True
+                    message = f"IP {value} rimosso da threat_tracking whitelist"
+
+                if success:
+                    with open(path, 'w') as f:
+                        for line in lines:
+                            f.write(line + "\n")
+            except Exception as e:
+                return {"success": False, "error": f"Errore scrittura file: {e}"}
+
         else:
             return {"success": False, "error": f"Categoria non supportata: {category}"}
         
