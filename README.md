@@ -1,4 +1,4 @@
-# 🤖 Nanobot SOC - XDR Engine v14.10.149
+# 🤖 Nanobot SOC - XDR Engine v14.10.150
 
 Sistema di difesa attivo enterprise-grade con integrazione OSINT multipla
 
@@ -984,4 +984,67 @@ MIT License
 
 🚀 Nanobot SOC v14.10.147 - Enterprise XDR con Zero Trust, DevSecOps e SOAR Marketplace
 
+
+
+## 🔮 FASE 41: Advanced Analytics/ML (v14.10.150)
+
+**Data:** 2026-09-12  
+**Status:** ✅ Completata
+
+### Componenti Implementati
+
+**1. Predictive Threat Intelligence** (`threat_forecaster.py`, 337 righe)
+- Exponential Smoothing (ETS) per forecast 24h/7d
+- Trend analysis con confidence intervals
+- Threat probability score 0-100 per IP
+
+**2. ML Model Registry** (`ml_registry.py`, 392 righe)
+- Model versioning JSON
+- Drift detection con PSI (Population Stability Index)
+- A/B testing framework
+- Performance tracking storico
+
+**3. Behavioral Analytics** (`behavioral_analytics.py`, 321 righe)
+- Session analysis (gap > 30min = nuova sessione)
+- Peer group computation
+- Z-score anomaly detection vs peer
+
+**4. Feature Engineering Pipeline** (`feature_pipeline.py`, 399 righe)
+- 15+ features automatiche per IP
+- SQLite feature store con TTL
+- Variance-based feature importance
+
+### API Endpoints (12 totali)
+
+**Forecasting:**
+- `GET /api/analytics/forecast` - ETS forecasting
+- `GET /api/analytics/threat-probability/{ip}` - Threat score
+- `GET /api/analytics/overview` - Overview completo
+
+**ML Registry:**
+- `GET /api/ml/models` - Model registry
+- `POST /api/ml/models/register` - Registra modello
+- `POST /api/ml/drift/check/{model_id}` - PSI check
+
+**Behavioral:**
+- `GET /api/analytics/sessions/{ip}` - Session analysis
+- `GET /api/analytics/peer-groups` - Peer groups
+- `GET /api/analytics/peer-anomaly/{ip}` - Anomaly score
+
+**Features:**
+- `GET /api/ml/features/{type}/{id}` - Get features
+- `POST /api/ml/features/extract/{ip}` - Extract features
+- `GET /api/ml/feature-store/stats` - Store stats
+
+### Integrazioni
+
+- Widget FASE 41 in `ai_overview.html`
+- pandas 3.0.5 + statsmodels 0.15.0 installati
+- Adattamento a tabella `ti_alerts` esistente
+
+### Risultato
+
+✅ Advanced Analytics completo  
+✅ ML Pipeline production-ready  
+✅ 100% zero duplicazioni
 
