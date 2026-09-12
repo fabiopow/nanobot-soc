@@ -25,7 +25,7 @@ Modulo di protezione runtime con dashboard web completa:
 
 
 
-## 🧠 AI/ML & Compliance Layer ⭐ *v14.10.149*
+## 🧠 AI/ML & Compliance Layer ⭐ *v14.10.150*
 
 ### FASE 38: AI/ML Enhancement
 **Flusso**: Alert → Context-Aware Scoring → MITRE Prediction → Beaconing Detection → Autopilot Decision
@@ -57,6 +57,25 @@ Modulo di protezione runtime con dashboard web completa:
 - Unified PDF report generator (daily/weekly/monthly)
 - SLA tracking con targets per severity
 - CISO Executive Dashboard con real-time KPIs
+
+### FASE 41: Advanced Analytics/ML
+**Flusso**: Raw Data → Feature Extraction → ML Inference → Prediction → Dashboard
+
+**Componenti**:
+- `modules/threat_forecaster.py` - ETS forecasting + threat probability (337 righe)
+- `modules/ml_registry.py` - Model versioning + drift detection PSI (392 righe)
+- `modules/behavioral_analytics.py` - Session analysis + peer groups (321 righe)
+- `modules/feature_pipeline.py` - Feature extraction + SQLite store (399 righe)
+
+**Features**:
+- Exponential Smoothing (ETS) con seasonal decomposition per forecast 24h/7d
+- Drift detection con Population Stability Index (PSI)
+- Z-score anomaly detection vs peer group
+- Variance-based feature importance ranking
+- 12 API endpoints REST (/api/analytics/* + /api/ml/*)
+- Widget FASE 41 in ai_overview.html con 4 KPI cards
+- pandas 3.0.5 + statsmodels 0.15.0 per time series analysis
+
 
 ## 🎯 Panoramica di Alto Livello
 
@@ -749,8 +768,8 @@ Adding New Trigger
     snapshot_tecnico.md: snapshot tecnico sistema
     Gitea: https://gitea.powerhouse.ddns.net:444/fabiopow/nanobot
 
-Ultimo aggiornamento: Agosto 2026
-Versione: v14.10.145
+Ultimo aggiornamento: Settembre 2026
+Versione: v14.10.150
 '''
 
                    
