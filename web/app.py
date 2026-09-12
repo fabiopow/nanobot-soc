@@ -10967,3 +10967,167 @@ async def api_hunt_log(request: Request):
     except Exception as e:
         return {"success": False, "error": str(e)}
 
+
+# ═══════════════════════════════════════════════════════════════
+# FASE 41: Advanced Analytics/ML API
+# ═══════════════════════════════════════════════════════════════
+
+@app.get("/api/analytics/forecast")
+async def api_threat_forecast(days: int = 30, hours: int = 24):
+    """Previsione threat con Exponential Smoothing (ETS)"""
+    try:
+        from modules.threat_forecaster import forecast_threat_volume
+        result = forecast_threat_volume(history_days=days, forecast_hours=hours)
+        return {"success": True, "data": result}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+@app.get("/api/analytics/threat-probability/{ip}")
+async def api_threat_probability(ip: str, days: int = 30):
+    """Probabilità threat per IP (score 0-100)"""
+    try:
+        from modules.threat_forecaster import threat_probability_score
+        score = threat_probability_score(ip, days=days)
+        return {"success": True, "ip": ip, "score": score}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+@app.get("/api/analytics/overview")
+async def api_analytics_overview():
+    """Overview analytics: forecast + ML models + features"""
+    try:
+        from modules.threat_forecaster import forecast_threat_volume
+        from modules.ml_registry import list_models, get_registry_stats
+        from modules.feature_pipeline import get_feature_store_stats
+        
+        forecast = forecast_threat_volume(history_days=7, forecast_hours=24)
+        models = list_models()
+        registry_stats = get_registry_stats()
+        feature_stats = get_feature_store_stats()
+        
+        return {
+            "success": True,
+            "forecast": forecast,
+            "ml_models": {
+                "total": len(models),
+                "stats": registry_stats
+            },
+            "feature_store": feature_stats
+        }
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+@app.get("/api/ml/models")
+async def api_ml_models_list():
+    """Lista modelli ML registrati"""
+    try:
+        from modules.ml_registry import list_models, get_registry_stats
+        models = list_models()
+        stats = get_registry_stats()
+        return {"success": True, "models": models, "stats": stats}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+@app.post("/api/ml/models/register")
+async def api_ml_model_register(request: Request):
+    """Registra nuovo modello ML"""
+    try:
+        from modules.ml_registry import register_model
+        data = await request.json()
+        result = register_model(
+            name=data.get('name'),
+            version=data.get('version'),
+            type=data.get('type'),
+            description=data.get('description', ''),
+            metrics=data.get('metrics', {}),
+            features=data.get('features', [])
+        )
+        return {"success": True, "result": result}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+@app.post("/api/ml/drift/check/{model_id}")
+async def api_ml_drift_check(model_id: str, request: Request):
+    """Check drift con PSI (Population Stability Index)"""
+    try:
+        from modules.ml_registry import detect_drift
+        data = await request.json()
+        expected = data.get('expected_distribution', [])
+        actual = data.get('actual_distribution', [])
+        
+        result = detect_drift(model_id, expected, actual)
+        return {"success": True, "result": result}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+@app.get("/api/analytics/sessions/{ip}")
+async def api_sessions_analysis(ip: str, hours: int = 24):
+    """Analisi sessioni per IP"""
+    try:
+        from modules.behavioral_analytics import analyze_sessions
+        result = analyze_sessions(ip, hours=hours)
+        return {"success": True, "data": result}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+@app.get("/api/analytics/peer-groups")
+async def api_peer_groups_compute():
+    """Calcola peer groups basati su comportamento"""
+    try:
+        from modules.behavioral_analytics import compute_peer_groups
+        result = compute_peer_groups()
+        return {"success": True, "data": result}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+@app.get("/api/analytics/peer-anomaly/{ip}")
+async def api_peer_anomaly_score(ip: str):
+    """Z-score anomaly detection vs peer group"""
+    try:
+        from modules.behavioral_analytics import peer_group_anomaly
+        result = peer_group_anomaly(ip)
+        return {"success": True, "data": result}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+@app.get("/api/ml/features/{entity_type}/{entity_id}")
+async def api_get_features(entity_type: str, entity_id: str):
+    """Recupera features da feature store"""
+    try:
+        from modules.feature_pipeline import get_features
+        result = get_features(entity_type, entity_id)
+        return {"success": True, "data": result}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+@app.post("/api/ml/features/extract/{ip}")
+async def api_extract_ip_features(ip: str, hours: int = 24):
+    """Estrai features per IP e salva nel feature store"""
+    try:
+        from modules.feature_pipeline import extract_ip_features, save_features
+        features = extract_ip_features(ip, hours=hours)
+        save_features('ip', ip, features)
+        return {"success": True, "ip": ip, "features_count": len(features), "features": features}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+@app.get("/api/ml/feature-store/stats")
+async def api_feature_store_stats():
+    """Statistiche feature store"""
+    try:
+        from modules.feature_pipeline import get_feature_store_stats
+        stats = get_feature_store_stats()
+        return {"success": True, "stats": stats}
+    except Exception as e:
+        return {"success": False, "error": str(e)}

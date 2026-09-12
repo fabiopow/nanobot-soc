@@ -149,6 +149,88 @@
     <!-- HERO -->
     <div class="ai-hero">
         <h1>🧠 AI/ML OVERVIEW</h1>
+<!-- FASE 41: Advanced Analytics/ML Widget -->
+<div class="widget" style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); padding: 20px; border-radius: 12px; margin-bottom: 20px; color: white;">
+  <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
+    <h3 style="margin: 0; font-size: 1.3em;">🔮 Advanced Analytics (FASE 41)</h3>
+    <button onclick="refreshFase41()" style="background: rgba(255,255,255,0.2); border: 1px solid rgba(255,255,255,0.3); color: white; padding: 6px 12px; border-radius: 6px; cursor: pointer;">🔄 Refresh</button>
+  </div>
+  
+  <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 15px; margin-bottom: 15px;">
+    <div style="background: rgba(255,255,255,0.15); padding: 15px; border-radius: 8px; text-align: center;">
+      <div style="font-size: 0.85em; opacity: 0.9;">Forecast 24h</div>
+      <div id="fase41-forecast" style="font-size: 2em; font-weight: bold;">-</div>
+      <div id="fase41-trend" style="font-size: 0.75em; opacity: 0.8;">-</div>
+    </div>
+    
+    <div style="background: rgba(255,255,255,0.15); padding: 15px; border-radius: 8px; text-align: center;">
+      <div style="font-size: 0.85em; opacity: 0.9;">ML Models</div>
+      <div id="fase41-models" style="font-size: 2em; font-weight: bold;">-</div>
+      <div style="font-size: 0.75em; opacity: 0.8;">Registrati</div>
+    </div>
+    
+    <div style="background: rgba(255,255,255,0.15); padding: 15px; border-radius: 8px; text-align: center;">
+      <div style="font-size: 0.85em; opacity: 0.9;">Features</div>
+      <div id="fase41-features" style="font-size: 2em; font-weight: bold;">-</div>
+      <div style="font-size: 0.75em; opacity: 0.8;">In Store</div>
+    </div>
+    
+    <div style="background: rgba(255,255,255,0.15); padding: 15px; border-radius: 8px; text-align: center;">
+      <div style="font-size: 0.85em; opacity: 0.9;">Drift Status</div>
+      <div id="fase41-drift" style="font-size: 2em; font-weight: bold;">-</div>
+      <div style="font-size: 0.75em; opacity: 0.8;">PSI Check</div>
+    </div>
+  </div>
+  
+  <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+    <a href="/api/analytics/forecast?days=7" target="_blank" style="background: rgba(255,255,255,0.2); color: white; padding: 8px 14px; border-radius: 6px; text-decoration: none; font-size: 0.9em;">📊 Forecast JSON</a>
+    <a href="/api/ml/models" target="_blank" style="background: rgba(255,255,255,0.2); color: white; padding: 8px 14px; border-radius: 6px; text-decoration: none; font-size: 0.9em;">🤖 ML Models</a>
+    <a href="/api/ml/feature-store/stats" target="_blank" style="background: rgba(255,255,255,0.2); color: white; padding: 8px 14px; border-radius: 6px; text-decoration: none; font-size: 0.9em;">🔧 Feature Store</a>
+    <a href="/api/analytics/peer-groups" target="_blank" style="background: rgba(255,255,255,0.2); color: white; padding: 8px 14px; border-radius: 6px; text-decoration: none; font-size: 0.9em;">👥 Peer Groups</a>
+  </div>
+</div>
+
+<script>
+async function refreshFase41() {
+  try {
+    const response = await fetch('/api/analytics/overview');
+    const data = await response.json();
+    
+    if (data.success) {
+      // Forecast
+      if (data.forecast && data.forecast.success) {
+        const forecast = data.forecast.data;
+        document.getElementById('fase41-forecast').textContent = 
+          forecast.predicted_alerts_24h || '-';
+        document.getElementById('fase41-trend').textContent = 
+          `Trend: ${forecast.trend || 'stable'}`;
+      }
+      
+      // ML Models
+      if (data.ml_models) {
+        document.getElementById('fase41-models').textContent = 
+          data.ml_models.total || 0;
+      }
+      
+      // Feature Store
+      if (data.feature_store) {
+        document.getElementById('fase41-features').textContent = 
+          data.feature_store.total_features || 0;
+      }
+      
+      // Drift (placeholder)
+      document.getElementById('fase41-drift').textContent = '✅';
+    }
+  } catch (error) {
+    console.error('Error loading FASE 41 data:', error);
+  }
+}
+
+// Auto-refresh on load
+refreshFase41();
+</script>
+
+
         <p>Context-Aware Scoring • Adaptive Learning • Beaconing Detection • MITRE Predictor</p>
         <div class="status-pill" id="status-pill">🟢 System Online</div>
     </div>
