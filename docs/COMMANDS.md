@@ -1,4 +1,4 @@
-# 📘 Nanobot SOC - Reference Comandi Telegram (v14.10.149)
+# 📘 Nanobot SOC - Reference Comandi Telegram (v14.10.150)
 
 Questo documento elenca tutti i **308 comandi** disponibili nel bot Telegram di Nanobot SOC, organizzati per categoria funzionale.
 
@@ -40,6 +40,39 @@ Comandi per gestione compliance e report automatici.
 | `/sla breaches` | Lista SLA breaches (target mancato) |
 
 ---
+
+
+## 🔮 Advanced Analytics/ML ⭐ *v14.10.150*
+
+API endpoints FASE 41 per forecasting, ML registry e behavioral analytics.
+
+### Forecasting & Prediction
+| Endpoint | Descrizione |
+| :--- | :--- |
+| `GET /api/analytics/forecast` | ETS forecasting (param: days, hours) |
+| `GET /api/analytics/threat-probability/{ip}` | Threat score 0-100 per IP |
+| `GET /api/analytics/overview` | Overview completo analytics |
+
+### ML Model Management
+| Endpoint | Descrizione |
+| :--- | :--- |
+| `GET /api/ml/models` | Lista modelli ML registrati |
+| `POST /api/ml/models/register` | Registra nuovo modello |
+| `POST /api/ml/drift/check/{model_id}` | Drift detection (PSI) |
+
+### Behavioral Analytics
+| Endpoint | Descrizione |
+| :--- | :--- |
+| `GET /api/analytics/sessions/{ip}` | Session analysis |
+| `GET /api/analytics/peer-groups` | Peer group computation |
+| `GET /api/analytics/peer-anomaly/{ip}` | Z-score anomaly vs peer |
+
+### Feature Store
+| Endpoint | Descrizione |
+| :--- | :--- |
+| `GET /api/ml/features/{type}/{id}` | Get features |
+| `POST /api/ml/features/extract/{ip}` | Extract features |
+| `GET /api/ml/feature-store/stats` | Store statistics |
 
 ## 🤖 Autonomous SOC - Auto-Investigate ⭐ *v14.10.149*
 
@@ -544,6 +577,6 @@ I playbook SOAR automatici triggerano ban in base a:
 
 ---
 
-**Totale comandi**: 308  
-**Ultimo aggiornamento**: Agosto 2026  
-**Versione**: v14.10.145
+**Totale comandi**: 320  
+**Ultimo aggiornamento**: Settembre 2026  
+**Versione**: v14.10.150
