@@ -595,6 +595,137 @@ class ZeroTrustEngine:
     # Statistics
     # ═══════════════════════════════════════════════════════════════
 
+    # ═══════════════════════════════════════════════════════════════
+    # CLEANUP & MAINTENANCE (FASE 1 FIX)
+    # ═══════════════════════════════════════════════════════════════
+
+    def cleanup_expired_sessions(self, max_idle_hours: int = 8) -> Dict[str, Any]:
+        """Termina sessioni scadute o inattive da troppo tempo.
+
+        Ritorna dict con contatori delle sessioni terminate per motivo.
+        """
+        conn = sqlite3.connect(self.db_path)
+        cursor = conn.cursor()
+
+        now = datetime.now(timezone.utc)
+        cutoff_idle = (now - timedelta(hours=max_idle_hours)).isoformat()
+
+        results = {
+            'expired': 0,
+            'idle': 0,
+            'total_terminated': 0,
+            'session_ids': []
+        }
+
+        # 1. Sessioni con expires_at nel passato
+        cursor.execute("""
+            SELECT id, username, ip_address FROM zt_sessions
+            WHERE status = 'ACTIVE' AND expires_at IS NOT NULL AND expires_at < ?
+        """, (now.isoformat(),))
+        expired_rows = cursor.fetchall()
+
+        for row in expired_rows:
+            session_id, username, ip = row
+            self._terminate_session_internal(cursor, session_id, 'expired', 'Session expired automatically')
+            results['expired'] += 1
+            results['session_ids'].append(session_id)
+
+        # 2. Sessioni inattive da > max_idle_hours
+        cursor.execute("""
+            SELECT id, username, ip_address FROM zt_sessions
+            WHERE status = 'ACTIVE'
+              AND (last_activity IS NULL OR last_activity < ?)
+              AND (expires_at IS NULL OR expires_at > ?)
+        """, (cutoff_idle, now.isoformat()))
+        idle_rows = cursor.fetchall()
+
+        for row in idle_rows:
+            session_id, username, ip = row
+            self._terminate_session_internal(cursor, session_id, 'idle_timeout', f'Idle > {max_idle_hours}h')
+            results['idle'] += 1
+            results['session_ids'].append(session_id)
+
+        results['total_terminated'] = results['expired'] + results['idle']
+        conn.commit()
+        conn.close()
+
+        if results['total_terminated'] > 0:
+            print(f"🧹 ZTNA Cleanup: terminated {results['total_terminated']} sessions "
+                  f"({results['expired']} expired, {results['idle']} idle)")
+
+        return results
+
+    def _terminate_session_internal(self, cursor, session_id: str, reason: str, description: str):
+        """Termina sessione internamente (senza ricorsione)"""
+        now = datetime.now(timezone.utc).isoformat()
+        cursor.execute("""
+            UPDATE zt_sessions
+            SET status = 'TERMINATED', terminated_at = ?, termination_reason = ?
+            WHERE id = ?
+        """, (now, reason, session_id))
+
+        # Crea alert per la terminazione
+        cursor.execute("SELECT username, ip_address FROM zt_sessions WHERE id = ?", (session_id,))
+        row = cursor.fetchone()
+        if row:
+            username, ip = row
+            cursor.execute("""
+                INSERT INTO zt_alerts (alert_type, severity, session_id, ip_address, title, description, action_taken, created_at)
+                VALUES ('auto_terminate', 'INFO', ?, ?, ?, ?, ?, ?)
+            """, (session_id, ip, f'Session auto-terminated: {reason}',
+                  description, 'terminated', now))
+
+    def notify_ip_banned(self, ip: str, reason: str, source: str = 'ban_manager') -> Dict[str, Any]:
+        """Hook chiamato quando un IP viene bannato dal SOC.
+
+        Termina tutte le sessioni attive di quell'IP e crea alert.
+        """
+        conn = sqlite3.connect(self.db_path)
+        cursor = conn.cursor()
+
+        now = datetime.now(timezone.utc).isoformat()
+
+        # Trova sessioni attive con quell'IP
+        cursor.execute("""
+            SELECT id, username FROM zt_sessions
+            WHERE status = 'ACTIVE' AND ip_address = ?
+        """, (ip,))
+        active_sessions = cursor.fetchall()
+
+        terminated = []
+        for session_id, username in active_sessions:
+            cursor.execute("""
+                UPDATE zt_sessions
+                SET status = 'TERMINATED', terminated_at = ?, termination_reason = ?
+                WHERE id = ?
+            """, (now, f'ip_banned:{source}', session_id))
+
+            cursor.execute("""
+                INSERT INTO zt_alerts (alert_type, severity, session_id, ip_address, title, description, action_taken, created_at)
+                VALUES ('ip_banned', 'WARNING', ?, ?, ?, ?, ?, ?)
+            """, (session_id, ip,
+                  f'IP banned: {reason[:50]}',
+                  f'Session terminated because IP was banned by {source}',
+                  'terminated', now))
+            terminated.append({'session_id': session_id, 'username': username})
+
+        # Crea alert generale anche se non ci sono sessioni attive
+        cursor.execute("""
+            INSERT INTO zt_alerts (alert_type, severity, ip_address, title, description, action_taken, created_at)
+            VALUES ('ip_banned_event', 'INFO', ?, ?, ?, ?, ?)
+        """, (ip, f'IP banned by SOC: {reason[:100]}',
+              f'Source: {source}. Active sessions terminated: {len(terminated)}',
+              'logged', now))
+
+        conn.commit()
+        conn.close()
+
+        return {
+            'ip': ip,
+            'sessions_terminated': len(terminated),
+            'terminated': terminated
+        }
+
     def get_statistics(self, hours: int = 24) -> Dict[str, Any]:
         """Ritorna statistiche ZTNA"""
         conn = sqlite3.connect(self.db_path)

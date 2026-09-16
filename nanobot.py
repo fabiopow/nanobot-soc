@@ -8557,6 +8557,34 @@ def listener_state_manager():
             logger.error(f"Errore listener_state_manager: {e}")
             time.sleep(5)
 
+
+# ═══════════════════════════════════════════════════════════════
+# ZTNA MAINTENANCE WORKER (FASE 1 FIX)
+# ═══════════════════════════════════════════════════════════════
+def ztna_maintenance_worker():
+    """Worker periodico: cleanup sessioni scadute e re-evaluation policy.
+
+    Esegue ogni 30 minuti.
+    """
+    import time
+    time.sleep(60)  # Attendi 60s all'avvio per lasciare stabilizzare il bot
+    log_info("[ZTNA-MAINT] Worker avviato (cleanup ogni 30 min)")
+
+    while True:
+        try:
+            time.sleep(30 * 60)  # 30 minuti
+
+            from modules.zero_trust_engine import get_zt_engine
+            engine = get_zt_engine()
+            result = engine.cleanup_expired_sessions(max_idle_hours=8)
+
+            if result.get('total_terminated', 0) > 0:
+                log_info(f"[ZTNA-MAINT] Cleaned {result['total_terminated']} sessions")
+
+        except Exception as e:
+            log_error(f"[ZTNA-MAINT] Error: {e}")
+
+
 def main():
     global _BOT_LOCKED
 

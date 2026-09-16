@@ -477,6 +477,17 @@ def ban_ip(ip, reason="manual", source="telegram", duration=None, actor_name=Non
         status='ACTIVE' if entry["active"] else 'INACTIVE'
     )
 
+    # 5. HOOK ZTNA: Notifica Zero Trust Engine del ban (FASE 1 FIX)
+    if entry.get("active") and not protected:
+        try:
+            from modules.zero_trust_engine import get_zt_engine
+            zt_engine = get_zt_engine()
+            zt_result = zt_engine.notify_ip_banned(ip, reason, source=source)
+            if zt_result.get('sessions_terminated', 0) > 0:
+                print(f"🔐 ZTNA: terminated {zt_result['sessions_terminated']} sessions for {ip}")
+        except Exception as e:
+            print(f"⚠️  ZTNA hook error (non-critical): {e}")
+
     return entry
 
 def unban_ip(ip):
