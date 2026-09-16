@@ -11246,3 +11246,70 @@ async def favicon():
         return FileResponse(favicon_path, media_type="image/x-icon")
     return {"error": "not found"}
 
+
+
+# ═══════════════════════════════════════════════════════════════
+# FASE 3: Device Attestation API
+# ═══════════════════════════════════════════════════════════════
+@app.get("/api/ztna/devices")
+async def get_ztna_devices(username: str = None, trusted: bool = False):
+    """Lista dispositivi ZTNA"""
+    from modules.zero_trust_engine import get_zt_engine
+    
+    try:
+        engine = get_zt_engine()
+        identity_id = None
+        
+        if username:
+            identity = engine.get_identity(username)
+            if identity:
+                identity_id = identity.get('id')
+        
+        devices = engine.list_devices(identity_id=identity_id, trusted_only=trusted, limit=200)
+        return JSONResponse(content={"success": True, "devices": devices, "total": len(devices)})
+    except Exception as e:
+        return JSONResponse(status_code=500, content={"success": False, "error": str(e)})
+
+
+@app.get("/api/ztna/devices/{fingerprint}")
+async def get_ztna_device(fingerprint: str):
+    """Dettaglio dispositivo + posture evaluation"""
+    from modules.zero_trust_engine import get_zt_engine
+    
+    try:
+        engine = get_zt_engine()
+        device = engine.get_device(fingerprint)
+        
+        if not device:
+            return JSONResponse(status_code=404, content={"success": False, "error": "Device not found"})
+        
+        posture = engine.evaluate_device_posture(fingerprint)
+        
+        return JSONResponse(content={
+            "success": True,
+            "device": device,
+            "posture": posture
+        })
+    except Exception as e:
+        return JSONResponse(status_code=500, content={"success": False, "error": str(e)})
+
+
+@app.post("/api/ztna/devices/{fingerprint}/trust")
+async def set_device_trust(fingerprint: str, trusted: bool = True):
+    """Imposta device come trusted/untrusted"""
+    from modules.zero_trust_engine import get_zt_engine
+    
+    try:
+        engine = get_zt_engine()
+        if engine.set_device_trusted(fingerprint, trusted):
+            posture = engine.evaluate_device_posture(fingerprint)
+            return JSONResponse(content={
+                "success": True,
+                "trusted": trusted,
+                "posture": posture
+            })
+        else:
+            return JSONResponse(status_code=404, content={"success": False, "error": "Device not found"})
+    except Exception as e:
+        return JSONResponse(status_code=500, content={"success": False, "error": str(e)})
+

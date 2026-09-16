@@ -497,6 +497,185 @@ def cmd_ztna_alerts(args: List[str]) -> str:
 # ═══════════════════════════════════════════════════════════════
 
 # Mappa comandi -> funzioni
+
+# ═══════════════════════════════════════════════════════════════
+# FASE 3: Device Attestation Commands
+# ═══════════════════════════════════════════════════════════════
+
+def cmd_ztna_devices(args: List[str]) -> str:
+    """Lista dispositivi registrati"""
+    from modules.zero_trust_engine import get_zt_engine
+
+    username = args[0] if len(args) > 0 else None
+
+    try:
+        engine = get_zt_engine()
+        
+        # Se username fornito, trova identity_id
+        identity_id = None
+        if username:
+            identity = engine.get_identity(username)
+            if not identity:
+                return f"❌ Utente non trovato: {username}"
+            identity_id = identity.get('id')
+        
+        devices = engine.list_devices(identity_id=identity_id, limit=50)
+        
+        if not devices:
+            return f"✅ Nessun dispositivo registrato" + (f" per {username}" if username else "")
+        
+        result = f"📱 **Dispositivi registrati**\n"
+        if username:
+            result += f"👤 Utente: {username}\n"
+        result += f"Totale: {len(devices)}\n\n"
+        
+        for i, d in enumerate(devices, 1):
+            trust_icon = "🔒" if d['trusted'] else "🔓"
+            result += f"{i}. {trust_icon} {d['fingerprint'][:12]}...\n"
+            result += f"   📱 {d['device_type']} | 💻 {d['os'] or 'N/A'}\n"
+            result += f"   ⚠️ Posture: {d['posture_score']}\n"
+            result += f"   👤 {d.get('username', 'N/A')}\n"
+            result += f"   ⏰ Last: {(d.get('last_seen') or '')[:16]}\n\n"
+        
+        result += "💡 `/ztna_device_trust <fingerprint>` per marcare come trusted"
+        return result
+    
+    except Exception as e:
+        return f"❌ Errore: {str(e)}"
+
+
+def cmd_ztna_device(args: List[str]) -> str:
+    """Dettaglio dispositivo + posture"""
+    from modules.zero_trust_engine import get_zt_engine
+    
+    if len(args) < 1:
+        return "❌ Uso: /ztna_device <fingerprint>"
+    
+    fingerprint = args[0]
+    
+    try:
+        engine = get_zt_engine()
+        device = engine.get_device(fingerprint)
+        
+        if not device:
+            # Prova match parziale
+            devices = engine.list_devices(limit=500)
+            match = [d for d in devices if d['fingerprint'].startswith(fingerprint)]
+            if len(match) == 1:
+                device = engine.get_device(match[0]['fingerprint'])
+            elif len(match) > 1:
+                return f"⚠️ Fingerprint ambiguo: {len(match)} match"
+            else:
+                return f"❌ Dispositivo non trovato: {fingerprint}"
+        
+        # Valuta posture
+        posture = engine.evaluate_device_posture(device['fingerprint'])
+        
+        result = f"📱 **Device Details**\n\n"
+        result += f"🆔 Fingerprint: `{device['fingerprint']}`\n"
+        result += f"📱 Type: {device['device_type']}\n"
+        result += f"💻 OS: {device['os'] or 'N/A'} {device['os_version']}\n"
+        result += f"👤 User: {device.get('username', 'N/A')}\n"
+        result += f"🔒 Trusted: {'✅ Yes' if device['trusted'] else '❌ No'}\n"
+        result += f"⏰ Created: {(device.get('created_at') or '')[:16]}\n"
+        result += f"🕐 Last seen: {(device.get('last_seen') or '')[:16]}\n\n"
+        
+        result += f"**🎯 Posture Analysis**\n"
+        result += f"📊 Score: {posture['posture_score']}/100\n"
+        rec_icon = {'allow': '✅', 'caution': '⚠️', 'deny': '❌'}.get(posture['recommendation'], '❓')
+        result += f"{rec_icon} Recommendation: {posture['recommendation'].upper()}\n\n"
+        
+        if posture.get('checks'):
+            result += "**🔍 Checks:**\n"
+            for check_name, check_data in posture['checks'].items():
+                status = "✅" if check_data.get('passed') else "❌"
+                impact = check_data.get('impact', 0)
+                impact_str = f"+{impact}" if impact > 0 else str(impact)
+                result += f"  {status} {check_name}: {impact_str}\n"
+        
+        return result
+    
+    except Exception as e:
+        return f"❌ Errore: {str(e)}"
+
+
+def cmd_ztna_device_trust(args: List[str]) -> str:
+    """Marca dispositivo come trusted"""
+    from modules.zero_trust_engine import get_zt_engine
+    
+    if len(args) < 1:
+        return "❌ Uso: /ztna_device_trust <fingerprint>"
+    
+    fingerprint = args[0]
+    
+    try:
+        engine = get_zt_engine()
+        
+        # Prova match parziale
+        device = engine.get_device(fingerprint)
+        if not device:
+            devices = engine.list_devices(limit=500)
+            match = [d for d in devices if d['fingerprint'].startswith(fingerprint)]
+            if len(match) == 1:
+                fingerprint = match[0]['fingerprint']
+            elif len(match) > 1:
+                return f"⚠️ Fingerprint ambiguo: {len(match)} match"
+            else:
+                return f"❌ Dispositivo non trovato: {fingerprint}"
+        
+        if engine.set_device_trusted(fingerprint, trusted=True):
+            # Ricalcola posture
+            posture = engine.evaluate_device_posture(fingerprint)
+            return (
+                f"✅ Dispositivo marcato come TRUSTED\n\n"
+                f"🆔 `{fingerprint[:16]}...`\n"
+                f"📊 Nuovo Posture Score: {posture['posture_score']}/100\n"
+                f"🎯 Recommendation: {posture['recommendation'].upper()}\n\n"
+                f"⚠️ Questo dispositivo avrà priorità nelle sessioni future"
+            )
+        else:
+            return f"❌ Errore nell'aggiornare il dispositivo"
+    
+    except Exception as e:
+        return f"❌ Errore: {str(e)}"
+
+
+def cmd_ztna_device_untrust(args: List[str]) -> str:
+    """Rimuove trust da dispositivo"""
+    from modules.zero_trust_engine import get_zt_engine
+    
+    if len(args) < 1:
+        return "❌ Uso: /ztna_device_untrust <fingerprint>"
+    
+    fingerprint = args[0]
+    
+    try:
+        engine = get_zt_engine()
+        
+        device = engine.get_device(fingerprint)
+        if not device:
+            devices = engine.list_devices(limit=500)
+            match = [d for d in devices if d['fingerprint'].startswith(fingerprint)]
+            if len(match) == 1:
+                fingerprint = match[0]['fingerprint']
+            else:
+                return f"❌ Dispositivo non trovato: {fingerprint}"
+        
+        if engine.set_device_trusted(fingerprint, trusted=False):
+            posture = engine.evaluate_device_posture(fingerprint)
+            return (
+                f"🔓 Trust rimosso dal dispositivo\n\n"
+                f"🆔 `{fingerprint[:16]}...`\n"
+                f"📊 Nuovo Posture Score: {posture['posture_score']}/100"
+            )
+        else:
+            return f"❌ Errore"
+    
+    except Exception as e:
+        return f"❌ Errore: {str(e)}"
+
+
+
 # ═══════════════════════════════════════════════════════════════
 # ZTNA COMMAND DISPATCHER DICT
 def handle_ztna_commands(cmd: str, parts: List[str], send_message: Callable = None) -> Optional[str]:
@@ -731,4 +910,8 @@ ZTNA_COMMANDS = {
     '/ztna_login': cmd_ztna_login,
     '/ztna_whoami': cmd_ztna_whoami,
     '/ztna_logout': cmd_ztna_logout,
+    '/ztna_devices': cmd_ztna_devices,
+    '/ztna_device': cmd_ztna_device,
+    '/ztna_device_trust': cmd_ztna_device_trust,
+    '/ztna_device_untrust': cmd_ztna_device_untrust,
 }

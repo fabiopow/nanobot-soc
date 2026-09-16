@@ -374,6 +374,52 @@ class ZeroTrustEngine:
         conn.close()
 
         logger.info(f"[ZTNA] Sessione creata: {session_id} per {username} da {ip_address}")
+        
+        # FASE 3: Registra device se fingerprint fornito
+        if device_id:
+            try:
+                identity = self.get_identity(username)
+                if identity and identity.get('id'):
+                    # Infer device_type da user_agent
+                    ua = (user_agent or '').lower()
+                    if 'mobile' in ua or 'android' in ua or 'iphone' in ua:
+                        device_type = 'mobile'
+                    elif 'curl' in ua or 'python' in ua or 'requests' in ua:
+                        device_type = 'api'
+                    elif 'windows' in ua or 'mac' in ua or 'linux' in ua:
+                        device_type = 'desktop'
+                    else:
+                        device_type = 'browser'
+                    
+                    # Infer OS da user_agent
+                    if 'windows nt 10' in ua:
+                        os_name = 'Windows 10'
+                    elif 'windows nt 11' in ua or 'windows 11' in ua:
+                        os_name = 'Windows 11'
+                    elif 'windows' in ua:
+                        os_name = 'Windows'
+                    elif 'mac os' in ua:
+                        os_name = 'macOS'
+                    elif 'linux' in ua:
+                        os_name = 'Linux'
+                    elif 'android' in ua:
+                        os_name = 'Android'
+                    elif 'iphone' in ua or 'ipad' in ua:
+                        os_name = 'iOS'
+                    else:
+                        os_name = ''
+                    
+                    self.register_device(
+                        identity_id=identity['id'],
+                        fingerprint=device_id,
+                        device_type=device_type,
+                        os_name=os_name,
+                        os_version="",
+                        metadata={'user_agent': user_agent[:500], 'last_ip': ip_address}
+                    )
+            except Exception as e:
+                logger.debug(f"ZTNA device registration error: {e}")
+        
         return session_id
 
     def evaluate_risk(self, session_id: str) -> Dict[str, Any]:
@@ -594,6 +640,291 @@ class ZeroTrustEngine:
     # ═══════════════════════════════════════════════════════════════
     # Statistics
     # ═══════════════════════════════════════════════════════════════
+
+    # ═══════════════════════════════════════════════════════════════
+    # DEVICE ATTESTATION & POSTURE CHECK (FASE 3)
+    # ═══════════════════════════════════════════════════════════════
+
+    def register_device(self, identity_id: int, fingerprint: str,
+                       device_type: str = "unknown", os_name: str = "",
+                       os_version: str = "", metadata: dict = None) -> str:
+        """Registra o aggiorna un dispositivo.
+
+        Args:
+            identity_id: ID dell'identity proprietaria
+            fingerprint: hash univoco del dispositivo (es. MD5 di User-Agent)
+            device_type: tipo (browser, mobile, api, desktop, unknown)
+            os_name: sistema operativo
+            os_version: versione OS
+            metadata: dict con info aggiuntive
+
+        Returns:
+            device_id (fingerprint stesso)
+        """
+        conn = sqlite3.connect(self.db_path)
+        cursor = conn.cursor()
+
+        now = datetime.now(timezone.utc).isoformat()
+        metadata_json = json.dumps(metadata or {})
+
+        # Controlla se esiste già
+        cursor.execute("SELECT id FROM zt_devices WHERE fingerprint = ?", (fingerprint,))
+        existing = cursor.fetchone()
+
+        if existing:
+            # Aggiorna last_seen
+            cursor.execute("""
+                UPDATE zt_devices
+                SET last_seen = ?, device_type = COALESCE(NULLIF(?, 'unknown'), device_type)
+                WHERE fingerprint = ?
+            """, (now, device_type, fingerprint))
+        else:
+            # Crea nuovo device con posture iniziale
+            initial_posture = self._calculate_initial_posture(device_type, os_name)
+            initial_checks = json.dumps({
+                'device_type': device_type,
+                'os': os_name,
+                'os_version': os_version,
+                'first_seen': now,
+                'initial_trust': initial_posture
+            })
+
+            cursor.execute("""
+                INSERT INTO zt_devices
+                (id, identity_id, device_type, os, os_version, fingerprint,
+                 posture_score, posture_checks, trusted, last_seen, metadata)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)
+            """, (fingerprint, identity_id, device_type, os_name, os_version,
+                  fingerprint, initial_posture, initial_checks, now, metadata_json))
+
+        conn.commit()
+        conn.close()
+
+        action = "updated" if existing else "registered"
+        logger.info(f"[ZTNA] Device {action}: {fingerprint[:12]}... ({device_type}/{os_name})")
+        return fingerprint
+
+    def _calculate_initial_posture(self, device_type: str, os_name: str) -> float:
+        """Calcola posture score iniziale basato su device type e OS."""
+        score = 50.0  # Base score
+
+        # Bonus per device types più sicuri
+        device_bonus = {
+            'desktop': 10,
+            'mobile': 5,
+            'browser': 0,
+            'api': -5,
+            'unknown': -10
+        }
+        score += device_bonus.get(device_type, 0)
+
+        # Bonus per OS moderni/conosciuti
+        os_lower = os_name.lower() if os_name else ""
+        if any(k in os_lower for k in ['windows 11', 'macos', 'linux', 'ubuntu', 'debian']):
+            score += 5
+        elif any(k in os_lower for k in ['windows 7', 'windows xp', 'windows 8']):
+            score -= 15
+        elif 'windows' in os_lower:
+            score += 0  # neutro per Windows generico
+
+        return max(0.0, min(100.0, score))
+
+    def get_device(self, fingerprint: str) -> Optional[Dict]:
+        """Recupera dispositivo per fingerprint."""
+        conn = sqlite3.connect(self.db_path)
+        cursor = conn.cursor()
+
+        cursor.execute("""
+            SELECT d.id, d.identity_id, d.device_type, d.os, d.os_version,
+                   d.fingerprint, d.posture_score, d.posture_checks,
+                   d.trusted, d.last_seen, d.created_at, d.metadata,
+                   i.username
+            FROM zt_devices d
+            LEFT JOIN zt_identities i ON d.identity_id = i.id
+            WHERE d.fingerprint = ?
+        """, (fingerprint,))
+
+        row = cursor.fetchone()
+        conn.close()
+
+        if not row:
+            return None
+
+        return {
+            'id': row[0],
+            'identity_id': row[1],
+            'device_type': row[2],
+            'os': row[3],
+            'os_version': row[4],
+            'fingerprint': row[5],
+            'posture_score': row[6],
+            'posture_checks': json.loads(row[7]) if row[7] else {},
+            'trusted': bool(row[8]),
+            'last_seen': row[9],
+            'created_at': row[10],
+            'metadata': json.loads(row[11]) if row[11] else {},
+            'username': row[12]
+        }
+
+    def list_devices(self, identity_id: int = None, trusted_only: bool = False,
+                    limit: int = 100) -> List[Dict]:
+        """Lista dispositivi, opzionalmente filtrati per identity."""
+        conn = sqlite3.connect(self.db_path)
+        cursor = conn.cursor()
+
+        query = """
+            SELECT d.id, d.identity_id, d.device_type, d.os, d.os_version,
+                   d.fingerprint, d.posture_score, d.trusted, d.last_seen,
+                   i.username
+            FROM zt_devices d
+            LEFT JOIN zt_identities i ON d.identity_id = i.id
+            WHERE 1=1
+        """
+        params = []
+
+        if identity_id:
+            query += " AND d.identity_id = ?"
+            params.append(identity_id)
+
+        if trusted_only:
+            query += " AND d.trusted = 1"
+
+        query += " ORDER BY d.last_seen DESC LIMIT ?"
+        params.append(limit)
+
+        cursor.execute(query, params)
+        rows = cursor.fetchall()
+        conn.close()
+
+        return [{
+            'id': row[0],
+            'identity_id': row[1],
+            'device_type': row[2],
+            'os': row[3],
+            'os_version': row[4],
+            'fingerprint': row[5],
+            'posture_score': row[6],
+            'trusted': bool(row[7]),
+            'last_seen': row[8],
+            'username': row[9]
+        } for row in rows]
+
+    def set_device_trusted(self, fingerprint: str, trusted: bool = True) -> bool:
+        """Imposta dispositivo come trusted/untrusted."""
+        conn = sqlite3.connect(self.db_path)
+        cursor = conn.cursor()
+
+        cursor.execute("""
+            UPDATE zt_devices
+            SET trusted = ?, posture_score = CASE
+                WHEN ? = 1 THEN MIN(100, posture_score + 20)
+                ELSE MAX(0, posture_score - 10)
+            END
+            WHERE fingerprint = ?
+        """, (1 if trusted else 0, 1 if trusted else 0, fingerprint))
+
+        updated = cursor.rowcount > 0
+        conn.commit()
+        conn.close()
+
+        if updated:
+            logger.info(f"[ZTNA] Device {fingerprint[:12]}... trusted={trusted}")
+        return updated
+
+    def evaluate_device_posture(self, fingerprint: str) -> Dict[str, Any]:
+        """Esegue valutazione completa della postura del dispositivo.
+
+        Ritorna dict con:
+        - posture_score: score finale (0-100)
+        - checks: dict con singoli check
+        - recommendation: allow/caution/deny
+        """
+        device = self.get_device(fingerprint)
+        if not device:
+            return {
+                'posture_score': 30,
+                'checks': {'device_registered': False},
+                'recommendation': 'caution',
+                'reason': 'Dispositivo sconosciuto'
+            }
+
+        checks = {}
+        score = 50.0  # Base score
+
+        # Check 1: Device trusted?
+        if device['trusted']:
+            checks['trusted_device'] = {'passed': True, 'impact': +25}
+            score += 25
+        else:
+            checks['trusted_device'] = {'passed': False, 'impact': 0}
+
+        # Check 2: Device type conosciuta?
+        known_types = ['desktop', 'mobile', 'browser']
+        if device['device_type'] in known_types:
+            checks['known_device_type'] = {'passed': True, 'impact': +10}
+            score += 10
+        else:
+            checks['known_device_type'] = {'passed': False, 'impact': -5}
+            score -= 5
+
+        # Check 3: OS supportato/moderno?
+        os_name = (device.get('os') or '').lower()
+        is_modern = any(k in os_name for k in ['windows 11', 'windows 10', 'macos',
+                                                'ubuntu', 'debian', 'fedora',
+                                                'android 1', 'ios 1'])
+        if is_modern:
+            checks['modern_os'] = {'passed': True, 'impact': +5}
+            score += 5
+        elif 'xp' in os_name or 'windows 7' in os_name:
+            checks['modern_os'] = {'passed': False, 'impact': -20, 'reason': 'OS obsoleto'}
+            score -= 20
+
+        # Check 4: Attività recente?
+        if device.get('last_seen'):
+            try:
+                last_seen = datetime.fromisoformat(device['last_seen'].replace('Z', '+00:00'))
+                days_ago = (datetime.now(timezone.utc) - last_seen).days
+                if days_ago <= 7:
+                    checks['recent_activity'] = {'passed': True, 'impact': +5}
+                    score += 5
+                elif days_ago > 90:
+                    checks['recent_activity'] = {'passed': False, 'impact': -10, 'reason': f'Inattivo da {days_ago}d'}
+                    score -= 10
+                else:
+                    checks['recent_activity'] = {'passed': True, 'impact': 0}
+            except:
+                checks['recent_activity'] = {'passed': False, 'impact': 0}
+
+        # Normalizza score
+        score = max(0.0, min(100.0, score))
+
+        # Determina recommendation
+        if score >= 70:
+            recommendation = 'allow'
+        elif score >= 40:
+            recommendation = 'caution'
+        else:
+            recommendation = 'deny'
+
+        # Aggiorna posture_score nel DB
+        conn = sqlite3.connect(self.db_path)
+        cursor = conn.cursor()
+        cursor.execute("""
+            UPDATE zt_devices
+            SET posture_score = ?, posture_checks = ?
+            WHERE fingerprint = ?
+        """, (score, json.dumps(checks), fingerprint))
+        conn.commit()
+        conn.close()
+
+        return {
+            'posture_score': round(score, 1),
+            'checks': checks,
+            'recommendation': recommendation,
+            'trusted': device['trusted'],
+            'device_type': device['device_type']
+        }
+
 
     # ═══════════════════════════════════════════════════════════════
     # CLEANUP & MAINTENANCE (FASE 1 FIX)

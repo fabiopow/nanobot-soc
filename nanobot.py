@@ -1575,6 +1575,10 @@ def cmd_help():
         " `/ztna_login <user> [ip]` 🔑 — Crea sessione ZTNA manuale\n"
         " `/ztna_whoami [user]` 🪪 — Mostra sessioni attive\n"
         " `/ztna_logout <id>` 🚪 — Termina sessione ZTNA\n"
+        " `/ztna_devices [user]` 📱 — Lista dispositivi registrati\n"
+        " `/ztna_device <fingerprint>` 🔍 — Dettaglio device + posture\n"
+        " `/ztna_device_trust <fp>` 🔒 — Marca device come trusted\n"
+        " `/ztna_device_untrust <fp>` 🔓 — Rimuovi trust\n"
         " `/ztna_block <username>` 🚫 — Blocca utente + termina sessioni\n"
         " `/ztna_unblock <username>` ✅ — Sblocca utente\n"
         " `/ztna_alerts [hours]` 🚨 — Alert ZTNA recenti\n\n"
@@ -1615,7 +1619,7 @@ def cmd_help():
         " `/rt report <execution_id>` 📄 — Report esecuzione\n"
         " `/rt help` ❓ — Help comandi Red Team\n\n"
 
-        "📦 *Totale comandi disponibili:* 365\n"
+        "📦 *Totale comandi disponibili:* 369\n"
     )
 
 def build_campaigns_message(result):
@@ -8313,7 +8317,7 @@ def get_help_fast():
         " • `/confirm TOKEN` ✅ — **Esegui azione pendente**\n"
         " • `/isolate IP` 🚧 — **Isolamento Host Totale**\n"
         " • `/kill IP PID` 💀 — Terminazione forzata processo\n\n"
-        "📦 `/help` — Manuale completo (**355 comandi**)"
+        "📦 `/help` — Manuale completo (**369 comandi**)"
     )
 
     # Tastiera ottimizzata: "Il Quadrante Investigativo"
