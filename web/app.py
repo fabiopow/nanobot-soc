@@ -194,6 +194,13 @@ def _detect_geoip_db(candidates):
 
 GEOIP_CITY_DB = _detect_geoip_db(_GEOIP_CANDIDATES_CITY)
 GEOIP_ASN_DB = _detect_geoip_db(_GEOIP_CANDIDATES_ASN)
+# Definisci _GEOIP2_AVAILABLE (FASE 5 FIX)
+try:
+    import geoip2.database
+    _GEOIP2_AVAILABLE = True
+except ImportError:
+    _GEOIP2_AVAILABLE = False
+
 GEOIP_ENABLED = _GEOIP2_AVAILABLE and (GEOIP_CITY_DB is not None) and (GEOIP_ASN_DB is not None)
 
 if GEOIP_ENABLED:
