@@ -577,6 +577,6 @@ I playbook SOAR automatici triggerano ban in base a:
 
 ---
 
-**Totale comandi**: 320  
+**Totale comandi**: 323  
 **Ultimo aggiornamento**: Settembre 2026  
 **Versione**: v14.10.150

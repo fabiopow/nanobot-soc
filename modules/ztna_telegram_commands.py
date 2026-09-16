@@ -497,19 +497,8 @@ def cmd_ztna_alerts(args: List[str]) -> str:
 # ═══════════════════════════════════════════════════════════════
 
 # Mappa comandi -> funzioni
-ZTNA_COMMANDS = {
-    '/ztna_sessions': cmd_ztna_sessions,
-    '/ztna_terminate': cmd_ztna_terminate,
-    '/ztna_risk': cmd_ztna_risk,
-    '/ztna_policy': cmd_ztna_policy,
-    '/ztna_policy_reload': cmd_ztna_policy_reload,
-    '/ztna_user': cmd_ztna_user,
-    '/ztna_block': cmd_ztna_block,
-    '/ztna_unblock': cmd_ztna_unblock,
-    '/ztna_alerts': cmd_ztna_alerts,
-}
-
-
+# ═══════════════════════════════════════════════════════════════
+# ZTNA COMMAND DISPATCHER DICT
 def handle_ztna_commands(cmd: str, parts: List[str], send_message: Callable = None) -> Optional[str]:
     """
     Dispatcher principale per comandi ZTNA.
@@ -596,3 +585,150 @@ if __name__ == "__main__":
     print(help_msg)
     
     print("\n✅ Test completato")
+
+
+# ═══════════════════════════════════════════════════════════════
+# FASE 2: Telegram Auth Commands
+# ═══════════════════════════════════════════════════════════════
+
+def cmd_ztna_login(args: List[str]) -> str:
+    """Crea sessione ZTNA per utente Telegram"""
+    from modules.zero_trust_engine import get_zt_engine
+    import hashlib
+    
+    if len(args) < 1:
+        return "❌ Uso: /zt_login <username> [ip_address]"
+    
+    username = args[0]
+    ip_address = args[1] if len(args) > 1 else "telegram.local"
+    
+    try:
+        engine = get_zt_engine()
+        
+        # Genera device_id da username
+        device_id = hashlib.md5(f"telegram:{username}".encode()).hexdigest()[:16]
+        
+        session_id = engine.create_session(
+            username=username,
+            ip_address=ip_address,
+            device_id=device_id,
+            user_agent="Telegram Bot",
+            country="",
+            access_level="standard"
+        )
+        
+        if session_id:
+            risk_result = engine.evaluate_risk(session_id)
+            risk_score = risk_result.get('risk_score', 0)
+            recommendation = risk_result.get('recommendation', 'allow')
+            
+            return (
+                f"✅ Sessione ZTNA creata\n\n"
+                f"👤 User: {username}\n"
+                f"🌐 IP: {ip_address}\n"
+                f"🆔 Session: {session_id[:16]}...\n"
+                f"⚠️ Risk Score: {risk_score}\n"
+                f"🎯 Recommendation: {recommendation}\n\n"
+                f"Usa /zt_whoami per vedere sessioni attive"
+            )
+        else:
+            return f"❌ Accesso negato: {username} è bloccato"
+            
+    except Exception as e:
+        return f"❌ Errore: {str(e)}"
+
+
+def cmd_ztna_whoami(args: List[str]) -> str:
+    """Mostra sessioni ZTNA attive dell'utente"""
+    from modules.zero_trust_engine import get_zt_engine
+    
+    username = args[0] if len(args) > 0 else None
+    
+    try:
+        engine = get_zt_engine()
+        
+        if username:
+            sessions = engine.get_active_sessions(username=username, limit=20)
+            title = f"Sessioni attive per {username}"
+        else:
+            sessions = engine.get_active_sessions(limit=20)
+            title = "Tutte le sessioni attive"
+        
+        if not sessions:
+            return f"✅ {title}\n\nNessuna sessione attiva"
+        
+        result = f"🔐 {title}\n\n"
+        result += f"Totale: {len(sessions)} sessioni\n\n"
+        
+        for i, sess in enumerate(sessions, 1):
+            result += f"{i}. {sess['username']}\n"
+            result += f"   🌐 IP: {sess['ip_address']}\n"
+            result += f"   ⚠️ Risk: {sess['risk_score']}\n"
+            result += f"   🔑 Access: {sess.get('access_level', 'standard')}\n"
+            result += f"   🆔 ID: {sess['id'][:16]}...\n"
+            result += f"   ⏰ Created: {sess['created_at'][:16]}\n\n"
+        
+        result += "Usa /zt_logout <session_id> per terminare"
+        return result
+        
+    except Exception as e:
+        return f"❌ Errore: {str(e)}"
+
+
+def cmd_ztna_logout(args: List[str]) -> str:
+    """Termina sessione ZTNA"""
+    from modules.zero_trust_engine import get_zt_engine
+    
+    if len(args) < 1:
+        return "❌ Uso: /zt_logout <session_id> [reason]"
+    
+    session_id = args[0]
+    reason = args[1] if len(args) > 1 else "manual_logout"
+    
+    try:
+        engine = get_zt_engine()
+        
+        # Verifica che la sessione esista
+        sessions = engine.get_active_sessions(limit=1000)
+        target_session = None
+        for sess in sessions:
+            if sess['id'].startswith(session_id) or sess['id'] == session_id:
+                target_session = sess
+                break
+        
+        if not target_session:
+            return f"❌ Sessione non trovata: {session_id}"
+        
+        # Termina sessione
+        engine.terminate_session(target_session['id'], reason=reason)
+        
+        return (
+            f"✅ Sessione terminata\n\n"
+            f"👤 User: {target_session['username']}\n"
+            f"🌐 IP: {target_session['ip_address']}\n"
+            f"🆔 Session: {target_session['id'][:16]}...\n"
+            f"📝 Reason: {reason}"
+        )
+        
+    except Exception as e:
+        return f"❌ Errore: {str(e)}"
+
+
+# ═══════════════════════════════════════════════════════════════
+# ZTNA COMMAND DISPATCHER DICT
+# Definito alla fine del file DOPO tutte le funzioni handler
+# ═══════════════════════════════════════════════════════════════
+ZTNA_COMMANDS = {
+    '/ztna_sessions': cmd_ztna_sessions,
+    '/ztna_terminate': cmd_ztna_terminate,
+    '/ztna_risk': cmd_ztna_risk,
+    '/ztna_policy': cmd_ztna_policy,
+    '/ztna_policy_reload': cmd_ztna_policy_reload,
+    '/ztna_user': cmd_ztna_user,
+    '/ztna_block': cmd_ztna_block,
+    '/ztna_unblock': cmd_ztna_unblock,
+    '/ztna_alerts': cmd_ztna_alerts,
+    '/ztna_login': cmd_ztna_login,
+    '/ztna_whoami': cmd_ztna_whoami,
+    '/ztna_logout': cmd_ztna_logout,
+}

@@ -1572,9 +1572,13 @@ def cmd_help():
         " `/ztna_policy` 📜 — Mostra policy ZTNA attive\n"
         " `/ztna_policy_reload` 🔄 — Ricarica policy da database\n"
         " `/ztna_user <username>` 👤 — Profilo utente (roles, sessioni)\n"
+        " `/ztna_login <user> [ip]` 🔑 — Crea sessione ZTNA manuale\n"
+        " `/ztna_whoami [user]` 🪪 — Mostra sessioni attive\n"
+        " `/ztna_logout <id>` 🚪 — Termina sessione ZTNA\n"
         " `/ztna_block <username>` 🚫 — Blocca utente + termina sessioni\n"
         " `/ztna_unblock <username>` ✅ — Sblocca utente\n"
         " `/ztna_alerts [hours]` 🚨 — Alert ZTNA recenti\n\n"
+
         "🤖 *AI Autopilot v2 — Autonomous Decision Engine*\n"
         " `/autopilot` 📋 — Help comandi autopilot\n"
         " `/autopilot on` 🟢 — Attiva autopilot (decisioni automatiche)\n"
@@ -1611,7 +1615,7 @@ def cmd_help():
         " `/rt report <execution_id>` 📄 — Report esecuzione\n"
         " `/rt help` ❓ — Help comandi Red Team\n\n"
 
-        "📦 *Totale comandi disponibili:* 362\n"
+        "📦 *Totale comandi disponibili:* 365\n"
     )
 
 def build_campaigns_message(result):

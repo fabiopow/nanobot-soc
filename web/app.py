@@ -305,6 +305,41 @@ async def auth_middleware(request: Request, call_next):
             headers={"WWW-Authenticate": "Basic"},
         )
     
+    # 🔐 ZTNA FASE 2: Session tracking
+        try:
+            from modules.zero_trust_engine import get_zt_engine
+            import hashlib
+            zt_engine = get_zt_engine()
+            user_agent = request.headers.get("user-agent", "")
+            device_fingerprint = hashlib.md5(user_agent.encode()).hexdigest()[:16]
+            country = ""
+            try:
+                from modules.geoip_helper import get_geoip_info
+                geo_info = get_geoip_info(client_ip)
+                if geo_info:
+                    country = geo_info.get('country_code', '')
+            except:
+                pass
+            active_sessions = zt_engine.get_active_sessions(username=username, limit=10)
+            existing = [s for s in active_sessions if s.get('ip_address') == client_ip]
+            if existing:
+                import sqlite3
+                conn = sqlite3.connect(zt_engine.db_path)
+                cursor = conn.cursor()
+                cursor.execute("UPDATE zt_sessions SET last_activity = ? WHERE id = ?",
+                    (datetime.now(timezone.utc).isoformat(), existing[0]['id']))
+                conn.commit()
+                conn.close()
+            else:
+                session_id = zt_engine.create_session(
+                    username=username, ip_address=client_ip,
+                    device_id=device_fingerprint, user_agent=user_agent[:200],
+                    country=country, access_level="admin")
+                if session_id:
+                    logger.info(f"🔐 ZTNA: Session created {username}@{client_ip}")
+        except Exception as e:
+            logger.debug(f"ZTNA error: {e}")
+
     return await call_next(request)
 
 
@@ -6687,6 +6722,59 @@ async def unblock_user_api(username: str):
 # ============================================================
 # AUTOPILOT v2 DASHBOARD (FASE 31 - Step 7)
 # ============================================================
+
+
+# ═══════════════════════════════════════════════════════════════
+# FASE 2: API Endpoint per creazione sessioni manuali
+# ═══════════════════════════════════════════════════════════════
+@app.post("/api/ztna/sessions")
+async def create_ztna_session(request: Request):
+    """Crea sessione ZTNA manuale (per integrazioni esterne)"""
+    from modules.zero_trust_engine import get_zt_engine
+    
+    try:
+        body = await request.json()
+        username = body.get('username', 'unknown')
+        ip_address = body.get('ip_address', '0.0.0.0')
+        device_id = body.get('device_id')
+        user_agent = body.get('user_agent', '')
+        country = body.get('country', '')
+        asn = body.get('asn', '')
+        access_level = body.get('access_level', 'standard')
+        
+        engine = get_zt_engine()
+        session_id = engine.create_session(
+            username=username,
+            ip_address=ip_address,
+            device_id=device_id,
+            user_agent=user_agent,
+            country=country,
+            asn=asn,
+            access_level=access_level
+        )
+        
+        if session_id:
+            # Valuta risk
+            risk_result = engine.evaluate_risk(session_id)
+            return JSONResponse(content={
+                "success": True,
+                "session_id": session_id,
+                "username": username,
+                "ip_address": ip_address,
+                "risk_score": risk_result.get('risk_score', 0),
+                "recommendation": risk_result.get('recommendation', 'allow')
+            })
+        else:
+            return JSONResponse(
+                status_code=403,
+                content={"success": False, "error": "Accesso negato (identity bloccata)"}
+            )
+    except Exception as e:
+        return JSONResponse(
+            status_code=500,
+            content={"success": False, "error": str(e)}
+        )
+
 
 @app.get("/autopilot")
 async def autopilot_dashboard(request: Request):
