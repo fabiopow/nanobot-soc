@@ -422,6 +422,24 @@ class ZeroTrustEngine:
         
         return session_id
 
+
+    def _enrich_session_with_device(self, session: Dict) -> Dict:
+        """Aggiunge device posture info alla sessione per policy evaluation."""
+        if not session.get('device_id'):
+            return session
+        
+        try:
+            device = self.get_device(session['device_id'])
+            if device:
+                session['device_posture_score'] = device.get('posture_score', 50)
+                session['device_trusted'] = device.get('trusted', False)
+                session['device_type'] = device.get('device_type', 'unknown')
+        except Exception as e:
+            logger.debug(f"Device enrichment error: {e}")
+        
+        return session
+
+
     def evaluate_risk(self, session_id: str) -> Dict[str, Any]:
         """
         Valuta risk score per sessione (placeholder per Step 2).

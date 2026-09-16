@@ -676,6 +676,70 @@ def cmd_ztna_device_untrust(args: List[str]) -> str:
 
 
 
+
+
+def cmd_ztna_policy_device(args: List[str]) -> str:
+    """Mostra policy device posture"""
+    import sqlite3
+    import json
+    
+    try:
+        conn = sqlite3.connect('/opt/nanobot/data/zero_trust.db')
+        cursor = conn.cursor()
+        
+        cursor.execute("""
+            SELECT name, description, conditions, action, priority, enabled
+            FROM zt_policies 
+            WHERE policy_type = 'device_posture'
+            ORDER BY priority ASC
+        """)
+        
+        policies = cursor.fetchall()
+        conn.close()
+        
+        if not policies:
+            return "✅ Nessuna policy device_posture configurata"
+        
+        result = f"🔐 **Device Posture Policies**\n"
+        result += f"Totale: {len(policies)}\n\n"
+        
+        for i, p in enumerate(policies, 1):
+            name, desc, conditions_json, action, priority, enabled = p
+            status = "🟢" if enabled else "🔴"
+            
+            try:
+                conditions = json.loads(conditions_json)
+            except:
+                conditions = {}
+            
+            result += f"{i}. {status} **{name}** (priority: {priority})\n"
+            result += f"   📝 {desc or 'N/A'}\n"
+            result += f"   🎯 Action: {action}\n"
+            
+            # Mostra condizioni in modo leggibile
+            cond_parts = []
+            if 'posture_score_min' in conditions:
+                cond_parts.append(f"score ≥ {conditions['posture_score_min']}")
+            if 'posture_score_max' in conditions:
+                cond_parts.append(f"score ≤ {conditions['posture_score_max']}")
+            if 'device_trusted' in conditions:
+                trusted_val = "trusted" if conditions['device_trusted'] else "untrusted"
+                cond_parts.append(f"device {trusted_val}")
+            if 'device_type_blacklist' in conditions:
+                cond_parts.append(f"type NOT in {conditions['device_type_blacklist']}")
+            
+            if cond_parts:
+                result += f"   📊 Conditions: {' AND '.join(cond_parts)}\n"
+            result += "\n"
+        
+        result += "💡 `/ztna_policy_reload` per ricaricare dopo modifiche"
+        return result
+    
+    except Exception as e:
+        return f"❌ Errore: {str(e)}"
+
+
+
 # ═══════════════════════════════════════════════════════════════
 # ZTNA COMMAND DISPATCHER DICT
 def handle_ztna_commands(cmd: str, parts: List[str], send_message: Callable = None) -> Optional[str]:
@@ -914,4 +978,5 @@ ZTNA_COMMANDS = {
     '/ztna_device': cmd_ztna_device,
     '/ztna_device_trust': cmd_ztna_device_trust,
     '/ztna_device_untrust': cmd_ztna_device_untrust,
+    '/ztna_policy_device': cmd_ztna_policy_device,
 }

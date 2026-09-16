@@ -1579,6 +1579,7 @@ def cmd_help():
         " `/ztna_device <fingerprint>` 🔍 — Dettaglio device + posture\n"
         " `/ztna_device_trust <fp>` 🔒 — Marca device come trusted\n"
         " `/ztna_device_untrust <fp>` 🔓 — Rimuovi trust\n"
+        " `/ztna_policy_device` 📜 — Policy device posture\n"
         " `/ztna_block <username>` 🚫 — Blocca utente + termina sessioni\n"
         " `/ztna_unblock <username>` ✅ — Sblocca utente\n"
         " `/ztna_alerts [hours]` 🚨 — Alert ZTNA recenti\n\n"

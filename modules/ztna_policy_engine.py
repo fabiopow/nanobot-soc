@@ -396,6 +396,57 @@ class ZTNAPolicyEngine:
             except Exception:
                 return False
         
+
+        # ═══════════════════════════════════════════════════════════════
+        # FASE 4: Device Posture Conditions
+        # ═══════════════════════════════════════════════════════════════
+
+        # Recupera device info dalla sessione
+        device_posture = session.get('device_posture_score')
+        device_trusted = session.get('device_trusted')
+        device_type = session.get('device_type', 'unknown')
+
+        # Se device info non presente, prova a recuperarla dal device_id
+        if device_posture is None and session.get('device_id'):
+            try:
+                from modules.zero_trust_engine import get_zt_engine
+                engine = get_zt_engine()
+                device = engine.get_device(session['device_id'])
+                if device:
+                    device_posture = device.get('posture_score', 50)
+                    device_trusted = device.get('trusted', False)
+                    device_type = device.get('device_type', 'unknown')
+            except Exception:
+                pass
+
+        # Condition: posture_score_min (device deve avere score >= X)
+        if 'posture_score_min' in conditions:
+            if device_posture is None or device_posture < conditions['posture_score_min']:
+                return False
+
+        # Condition: posture_score_max (device deve avere score <= X)
+        if 'posture_score_max' in conditions:
+            if device_posture is None or device_posture > conditions['posture_score_max']:
+                return False
+
+        # Condition: device_trusted (richiede device trusted/untrusted)
+        if 'device_trusted' in conditions:
+            required_trusted = conditions['device_trusted']
+            if device_trusted is None:
+                return False
+            if device_trusted != required_trusted:
+                return False
+
+        # Condition: device_type_blacklist (blocca specifici device types)
+        if 'device_type_blacklist' in conditions:
+            if device_type in conditions['device_type_blacklist']:
+                return False
+
+        # Condition: device_type_whitelist (permette solo specifici device types)
+        if 'device_type_whitelist' in conditions:
+            if device_type not in conditions['device_type_whitelist']:
+                return False
+
         return True
 
     # ═══════════════════════════════════════════════════════════════
