@@ -103,21 +103,28 @@ function updateRiskSummary(overview, trend, evolution) {
    ============================================================ */
 
 function updateBehavioralDrift(evolution) {
+    // Guard: evolution e tutti i sub-campi potrebbero essere undefined
+    if (!evolution) evolution = {};
+    const psi = (typeof evolution.psi_delta === 'number') ? evolution.psi_delta : 0;
+    const risk = (typeof evolution.risk_delta === 'number') ? evolution.risk_delta : 0;
+    const statusShift = evolution.status_shift || 'STABLE';
+    const psiSeverity = evolution.psi_severity || 'LOW';
+
     document.getElementById('driftPsi').innerHTML =
-        colorText(evolution.psi_delta.toFixed(2), 'info');
+        colorText(psi.toFixed(2), 'info');
 
     document.getElementById('driftRisk').innerHTML =
-        colorText(evolution.risk_delta || 0, 'info');
+        colorText(risk, 'info');
 
     document.getElementById('driftShift').innerHTML =
-        badgeSeverity(evolution.status_shift);
+        badgeSeverity(statusShift);
 
     document.getElementById('driftSeverity').innerHTML =
-        badgeSeverity(evolution.psi_severity);
+        badgeSeverity(psiSeverity);
 
     const direction =
-        evolution.psi_delta > 0 ? 'UP' :
-        evolution.psi_delta < 0 ? 'DOWN' : 'FLAT';
+        psi > 0 ? 'UP' :
+        psi < 0 ? 'DOWN' : 'FLAT';
 
     document.getElementById('driftDirection').innerHTML =
         colorByDirection(direction);
@@ -131,20 +138,14 @@ function updateBehavioralDrift(evolution) {
    ============================================================ */
 
 async function updateHostIdentity(ip) {
-    try {
-        const response = await fetch(`/api/profile?ip=${ip}`);
-        const data = await response.json();
-
-
-
-    } catch (error) {
-        console.error("❌ Host Identity error:", error);
+    // ⚠️ Disabled: /api/profile endpoint non disponibile
+    // TODO: Implementare endpoint quando necessario
+    const el = document.getElementById('hostIdentity');
+    if (el) {
+        el.innerHTML = `<span style="color: #58a6ff;">${ip}</span>`;
     }
 }
 
-/* ============================================================
-   THREAT GAUGE PANEL
-   ============================================================ */
 
 function updateThreatGauge(overview) {
     const score = overview.risk_score || 0;
@@ -435,7 +436,7 @@ async function loadHeatmap() {
 
         if (data.entries && data.entries.length > 0) {
             drawHeatmap(data.entries);
-            console.log('✅ Heatmap loaded');
+            console.log(`✅ Heatmap loaded: ${data.entries?.length || 0} entries, ${data.shown_ips || 0} IP`);
         }
     } catch (error) {
         console.error('❌ Error loading heatmap:', error);
@@ -447,7 +448,9 @@ async function loadHeatmap() {
    ============================================================ */
 
 function drawHeatmap(entries) {
+    console.log(`🎨 drawHeatmap chiamata con ${entries.length} entries`);
     const canvas = document.getElementById('heatmapCanvas');
+    if (!canvas) { console.error('❌ Canvas non trovato'); return; }
     const ctx = canvas.getContext('2d');
 
     const ipData = {};
@@ -456,29 +459,38 @@ function drawHeatmap(entries) {
         ipData[e.ip].push(e);
     });
 
-    const ips = Object.keys(ipData).sort();
+    let ips = Object.keys(ipData).sort();
     const maxEntries = Math.max(...ips.map(ip => ipData[ip].length));
 
-    const cellWidth = 30;
-    const cellHeight = 25;
-    const marginLeft = 150;
+    // ⚠️ LIMITA dimensioni per evitare canvas gigante
+    const maxIPs = Math.min(ips.length, 30);  // Max 30 IP
+    const maxCols = Math.min(maxEntries, 50); // Max 50 colonne
+    
+    const cellWidth = 12;
+    const cellHeight = 18;
+    const marginLeft = 130;
     const marginTop = 50;
 
-    canvas.width = marginLeft + (maxEntries * cellWidth) + 50;
-    canvas.height = marginTop + (ips.length * cellHeight) + 50;
+    canvas.width = Math.min(marginLeft + (maxCols * cellWidth) + 30, 900);
+    canvas.height = Math.min(marginTop + (maxIPs * cellHeight) + 30, 550);
+    console.log(`📐 Canvas: ${canvas.width}x${canvas.height}, ${ips.length} IP, ${maxCols} cols`);
+    
+    // Trunca array per matching
+    ips = ips.slice(0, maxIPs);
 
     ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-    // titolo heatmap
-    ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 16px Arial';
-    ctx.fillText('Behavioral Heatmap - PSI v2 per IP nel tempo', 10, 25);
-
-    // sfondo nero SOC-grade
-    ctx.fillStyle = '#000000';
+    // ⚠️ PRIMA lo sfondo (prima di qualsiasi testo!)
+    ctx.fillStyle = '#0d1117';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-    ips.forEach((ip, rowIdx) => {
+    // POI il titolo
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 14px Arial';
+    ctx.textAlign = 'left';
+    ctx.fillText(`Behavioral Heatmap - PSI v2 (${entries.length} eventi)`, 10, 25);
+
+    ips.slice(0, 30).forEach((ip, rowIdx) => {  // Max 30 IP
         const data = ipData[ip];
 
         // IP leggibili (bianco + bordo)
@@ -523,4 +535,22 @@ function drawHeatmap(entries) {
     });
 
     ctx.textAlign = 'left';
+    console.log('✅ Heatmap rendering completato');
+}
+
+// ═══════════════════════════════════════════════════════════════
+// AUTOCOMPLETE: Popola datalist con IP disponibili
+// ═══════════════════════════════════════════════════════════════
+function populateIPAutocomplete(ipList) {
+    const datalist = document.getElementById('ipList');
+    if (!datalist || !ipList || ipList.length === 0) return;
+    
+    // Limita a 100 IP per performance
+    const topIPs = ipList.slice(0, 100);
+    
+    datalist.innerHTML = topIPs.map(ip => 
+        `<option value="${ip}">${ip}</option>`
+    ).join('');
+    
+    console.log(`✅ Autocomplete popolato: ${topIPs.length} IP`);
 }

@@ -1203,63 +1203,63 @@ async def api_persona_evolution_v2(ip: str):
 async def api_persona_heatmap():
     # Throttle: controlla se abbiamo una risposta in cache
     cache_key = "persona_heatmap"
-    cached = api_throttle(cache_key, ttl=30)  # Cache per 30 secondi (heatmap pesante)
+    cached = api_throttle(cache_key, ttl=60)  # Cache per 60 secondi
     if cached is not None:
         return cached
-    
-    # Estrai parametri paginazione
-    page = 1
-    per_page = 50
-    print(f"📄 Paginazione: page={page}, per_page={per_page}")
 
     import glob, json
+    from collections import defaultdict
 
-    entries = []
+    # ⚠️ LIMITI per evitare 449k entries
+    MAX_IPS = 30        # Max 30 IP visualizzati
+    MAX_PER_IP = 50     # Max 50 eventi per IP
+
+    # Raccolgo dati per IP con conteggio
+    ip_counts = {}
+    
     for file in glob.glob("/opt/nanobot/cache/persona_history/*.jsonl"):
         ip = file.split("/")[-1].replace(".jsonl", "")
+        count = 0
         with open(file) as f:
             for line in f:
-                try:
-                    obj = json.loads(line)
-                    entries.append({
-                        "ip": ip,
-                        "timestamp": obj.get("timestamp"),
-                        "psi_v2": obj.get("psi_v2", 50),
-                        "risk_score": obj.get("score", 10)
-                    })
-                except:
-                    pass
+                count += 1
+        ip_counts[ip] = count
+    
+    # Prendo solo i MAX_IPS più attivi
+    top_ips = sorted(ip_counts.items(), key=lambda x: x[1], reverse=True)[:MAX_IPS]
+    
+    entries = []
+    for ip, _ in top_ips:
+        file = f"/opt/nanobot/cache/persona_history/{ip}.jsonl"
+        ip_entries = []
+        try:
+            with open(file) as f:
+                for line in f:
+                    try:
+                        obj = json.loads(line)
+                        ip_entries.append({
+                            "ip": ip,
+                            "timestamp": obj.get("timestamp"),
+                            "psi_v2": obj.get("psi_v2", 50),
+                            "risk_score": obj.get("score", 10)
+                        })
+                    except:
+                        pass
+            
+            # Ordino per timestamp e prendo ultime MAX_PER_IP
+            ip_entries.sort(key=lambda x: x.get("timestamp", ""))
+            entries.extend(ip_entries[-MAX_PER_IP:])
+        except:
+            pass
+    
+    print(f"📊 Heatmap: {len(entries)} entries da {len(top_ips)} IP (max {MAX_IPS})")
 
-    return api_store(cache_key, {"entries": entries})
-
-# --- VARIABILI E ALTRI SETUP ---
-TELEGRAM_TOKEN = os.getenv("TELEGRAM_TOKEN")
-TELEGRAM_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID")
-last_alert_time = 0
-LOG_PATH = "/opt/nanobot/soc_health.log"
-DATABASE_PATH = "/opt/nanobot/data/nanobot_soc.db"
-
-# Usa i DB che hai già
-GEOIP_CITY_DB = "/opt/nanobot/data/GeoLite2-City.mmdb"
-GEOIP_ASN_DB = "/opt/nanobot/data/GeoLite2-ASN.mmdb"
-
-# --- SETTING GEOIP ---
-try:
-    import geoip2.database
-    GEOIP_ENABLED = True
-except ImportError:
-    GEOIP_ENABLED = False
-
-# Inizializzazione globale dei reader
-city_reader = None
-asn_reader = None
-
-if GEOIP_ENABLED:
-    try:
-        city_reader = geoip2.database.Reader(GEOIP_CITY_DB)
-        asn_reader = geoip2.database.Reader(GEOIP_ASN_DB)
-    except Exception as e:
-        print(f"Errore caricamento DB GeoIP: {e}")
+    return api_store(cache_key, {
+        "entries": entries,
+        "total_ips": len(ip_counts),
+        "shown_ips": len(top_ips),
+        "truncated": len(ip_counts) > MAX_IPS
+    })
 
 def clean_ansi(text):
     return text
@@ -11131,3 +11131,14 @@ async def api_feature_store_stats():
         return {"success": True, "stats": stats}
     except Exception as e:
         return {"success": False, "error": str(e)}
+
+@app.get("/favicon.ico", include_in_schema=False)
+async def favicon():
+    """Serve favicon.ico"""
+    from fastapi.responses import FileResponse
+    import os
+    favicon_path = os.path.join(os.path.dirname(__file__), "static", "favicon.ico")
+    if os.path.exists(favicon_path):
+        return FileResponse(favicon_path, media_type="image/x-icon")
+    return {"error": "not found"}
+

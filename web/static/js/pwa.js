@@ -2,14 +2,19 @@
 
 // Registra service worker
 if ('serviceWorker' in navigator) {
-    window.addEventListener('load', () => {
+    // ⚠️ Skip PWA se certificato self-signed (sviluppo locale)
+    const isSelfSigned = window.location.hostname.includes('.ddns.') || 
+                         window.location.hostname === 'localhost' ||
+                         window.location.port === '444';
+    
+    if (isSelfSigned) {
+        console.log('ℹ️ [PWA] Skipped: self-signed cert environment');
+    } else {
         navigator.serviceWorker.register('/static/service-worker.js')
-            .then(registration => {
-                console.log('[PWA] Service Worker registrato:', registration.scope);
-            })
-            .catch(error => {
-                console.error('[PWA] Service Worker registration failed:', error);
-            });
+            .then(reg => console.log('✅ [PWA] Registered:', reg.scope))
+            .catch(err => console.warn('⚠️ [PWA] Registration failed:', err.message));
+    }
+});
     });
 }
 
