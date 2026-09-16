@@ -182,52 +182,90 @@
     </div>
   </div>
   
-  <div style="display: flex; gap: 10px; flex-wrap: wrap;">
-    <a href="/api/analytics/forecast?days=7" target="_blank" style="background: rgba(255,255,255,0.2); color: white; padding: 8px 14px; border-radius: 6px; text-decoration: none; font-size: 0.9em;">📊 Forecast JSON</a>
-    <a href="/api/ml/models" target="_blank" style="background: rgba(255,255,255,0.2); color: white; padding: 8px 14px; border-radius: 6px; text-decoration: none; font-size: 0.9em;">🤖 ML Models</a>
-    <a href="/api/ml/feature-store/stats" target="_blank" style="background: rgba(255,255,255,0.2); color: white; padding: 8px 14px; border-radius: 6px; text-decoration: none; font-size: 0.9em;">🔧 Feature Store</a>
-    <a href="/api/analytics/peer-groups" target="_blank" style="background: rgba(255,255,255,0.2); color: white; padding: 8px 14px; border-radius: 6px; text-decoration: none; font-size: 0.9em;">👥 Peer Groups</a>
+    <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+    <button onclick="showFase41Json('/api/analytics/forecast?days=7', 'Forecast 24h')" style="background: rgba(255,255,255,0.2); color: white; padding: 8px 14px; border-radius: 6px; font-size: 0.9em; border: 1px solid rgba(255,255,255,0.3); cursor: pointer; transition: background 0.2s;">📊 Forecast JSON</button>
+    <button onclick="showFase41Json('/api/ml/models', 'ML Models')" style="background: rgba(255,255,255,0.2); color: white; padding: 8px 14px; border-radius: 6px; font-size: 0.9em; border: 1px solid rgba(255,255,255,0.3); cursor: pointer; transition: background 0.2s;">🤖 ML Models</button>
+    <button onclick="showFase41Json('/api/ml/feature-store/stats', 'Feature Store')" style="background: rgba(255,255,255,0.2); color: white; padding: 8px 14px; border-radius: 6px; font-size: 0.9em; border: 1px solid rgba(255,255,255,0.3); cursor: pointer; transition: background 0.2s;">🔧 Feature Store</button>
+    <button onclick="showFase41Json('/api/analytics/peer-groups', 'Peer Groups')" style="background: rgba(255,255,255,0.2); color: white; padding: 8px 14px; border-radius: 6px; font-size: 0.9em; border: 1px solid rgba(255,255,255,0.3); cursor: pointer; transition: background 0.2s;">👥 Peer Groups</button>
+  </div>
+  
+  <!-- Modal per visualizzare JSON FASE 41 -->
+  <div id="fase41-modal" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); z-index: 9999; justify-content: center; align-items: center;">
+    <div style="background: #0d1117; border: 1px solid #30363d; border-radius: 12px; padding: 20px; max-width: 90%; max-height: 85vh; width: 800px; display: flex; flex-direction: column;">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; padding-bottom: 10px; border-bottom: 1px solid #30363d;">
+        <h3 id="fase41-modal-title" style="margin: 0; color: #c9d1d9; font-size: 1.2em;">🔮 FASE 41 Data</h3>
+        <button onclick="closeFase41Modal()" style="background: #da3633; color: white; border: none; padding: 6px 12px; border-radius: 6px; cursor: pointer; font-size: 1em;">✕ Chiudi</button>
+      </div>
+      <div style="overflow: auto; flex: 1; background: #161b22; border-radius: 6px; padding: 15px;">
+        <pre id="fase41-modal-content" style="margin: 0; color: #c9d1d9; font-family: 'Consolas', 'Monaco', monospace; font-size: 12px; line-height: 1.5; white-space: pre-wrap; word-wrap: break-word;">Loading...</pre>
+      </div>
+      <div style="margin-top: 15px; display: flex; gap: 10px;">
+        <button onclick="copyFase41Json()" style="background: #238636; color: white; border: none; padding: 8px 14px; border-radius: 6px; cursor: pointer;">📋 Copia JSON</button>
+        <button onclick="downloadFase41Json()" style="background: #1f6feb; color: white; border: none; padding: 8px 14px; border-radius: 6px; cursor: pointer;">💾 Scarica JSON</button>
+      </div>
+    </div>
   </div>
 </div>
 
 <script>
 async function refreshFase41() {
+  const forecastEl = document.getElementById('fase41-forecast');
+  const trendEl = document.getElementById('fase41-trend');
+  const modelsEl = document.getElementById('fase41-models');
+  const featuresEl = document.getElementById('fase41-features');
+  const driftEl = document.getElementById('fase41-drift');
+
   try {
+    forecastEl.textContent = '⏳';
+    
     const response = await fetch('/api/analytics/overview');
     const data = await response.json();
-    
-    if (data.success) {
-      // Forecast
-      if (data.forecast && data.forecast.success) {
-        const forecast = data.forecast.data;
-        document.getElementById('fase41-forecast').textContent = 
-          forecast.predicted_alerts_24h || '-';
-        document.getElementById('fase41-trend').textContent = 
-          `Trend: ${forecast.trend || 'stable'}`;
-      }
-      
-      // ML Models
-      if (data.ml_models) {
-        document.getElementById('fase41-models').textContent = 
-          data.ml_models.total || 0;
-      }
-      
-      // Feature Store
-      if (data.feature_store) {
-        document.getElementById('fase41-features').textContent = 
-          data.feature_store.total_features || 0;
-      }
-      
-      // Drift (placeholder)
-      document.getElementById('fase41-drift').textContent = '✅';
+
+    console.log('📊 FASE 41 overview:', data);
+
+    if (!data.success) {
+      console.warn('FASE 41 error:', data.error);
+      forecastEl.textContent = '⚠️';
+      trendEl.textContent = 'Error';
+      return;
     }
+
+    // Forecast
+    const forecast = data.forecast || {};
+    const predicted = forecast.predicted_alerts_24h || 0;
+    forecastEl.textContent = predicted;
+    
+    const trend = forecast.trend || 'stable';
+    const trendIcon = trend === 'increasing' ? '📈' : 
+                      trend === 'decreasing' ? '📉' : '➡️';
+    trendEl.textContent = `${trendIcon} ${trend}`;
+
+    // ML Models
+    if (data.ml_models) {
+      modelsEl.textContent = data.ml_models.total || 0;
+    }
+
+    // Feature Store
+    if (data.feature_store) {
+      featuresEl.textContent = data.feature_store.unique_features || 
+                                data.feature_store.total_features || 0;
+    }
+
+    // Drift
+    const driftCount = data.ml_models?.stats?.models_with_drift || 0;
+    driftEl.textContent = driftCount === 0 ? '✅' : `⚠️ ${driftCount}`;
+    
+    console.log('✅ FASE 41 widget updated');
+
   } catch (error) {
-    console.error('Error loading FASE 41 data:', error);
+    console.error('❌ FASE 41 error:', error);
+    forecastEl.textContent = '❌';
+    trendEl.textContent = 'Network error';
   }
 }
 
-// Auto-refresh on load
 refreshFase41();
+setInterval(refreshFase41, 300000);
 </script>
 
 
@@ -731,5 +769,72 @@ function renderBeaconingEvents(events) {
 
 // ─── START ──────────────────────────────────────────────────
 document.addEventListener('DOMContentLoaded', init);
+
+// ═══════════════════════════════════════════════════════════════
+// FASE 41 Modal Functions
+// ═══════════════════════════════════════════════════════════════
+let currentFase41Json = '';
+
+async function showFase41Json(url, title) {
+  const modal = document.getElementById('fase41-modal');
+  const titleEl = document.getElementById('fase41-modal-title');
+  const contentEl = document.getElementById('fase41-modal-content');
+  
+  if (!modal) {
+    console.error('❌ Modal non trovato');
+    return;
+  }
+  
+  modal.style.display = 'flex';
+  titleEl.textContent = '🔮 ' + title;
+  contentEl.textContent = '⏳ Caricamento...';
+  
+  try {
+    const response = await fetch(url);
+    const data = await response.json();
+    currentFase41Json = JSON.stringify(data, null, 2);
+    contentEl.textContent = currentFase41Json;
+    console.log('✅ FASE 41 ' + title + ' loaded');
+  } catch (error) {
+    contentEl.textContent = '❌ Errore: ' + error.message;
+    currentFase41Json = '';
+    console.error('❌ FASE 41 ' + title + ' error:', error);
+  }
+}
+
+function closeFase41Modal() {
+  const modal = document.getElementById('fase41-modal');
+  if (modal) modal.style.display = 'none';
+  currentFase41Json = '';
+}
+
+function copyFase41Json() {
+  if (!currentFase41Json) return;
+  navigator.clipboard.writeText(currentFase41Json).then(() => {
+    alert('✅ JSON copiato negli appunti!');
+  }).catch(err => {
+    console.error('Copy failed:', err);
+    alert('❌ Errore copia: ' + err.message);
+  });
+}
+
+function downloadFase41Json() {
+  if (!currentFase41Json) return;
+  const titleEl = document.getElementById('fase41-modal-title');
+  const title = titleEl ? titleEl.textContent.replace('🔮 ', '').replace(/\s+/g, '_').toLowerCase() : 'data';
+  const blob = new Blob([currentFase41Json], {type: 'application/json'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'fase41_' + title + '_' + Date.now() + '.json';
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+// Chiudi modal con ESC
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') closeFase41Modal();
+});
+
 </script>
 {% endblock %}

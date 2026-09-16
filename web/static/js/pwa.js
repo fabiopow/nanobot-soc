@@ -14,8 +14,6 @@ if ('serviceWorker' in navigator) {
             .then(reg => console.log('✅ [PWA] Registered:', reg.scope))
             .catch(err => console.warn('⚠️ [PWA] Registration failed:', err.message));
     }
-});
-    });
 }
 
 // PWA Install Prompt
