@@ -10976,8 +10976,8 @@ async def api_hunt_log(request: Request):
 async def api_threat_forecast(days: int = 30, hours: int = 24):
     """Previsione threat con Exponential Smoothing (ETS)"""
     try:
-        from modules.threat_forecaster import forecast_threat_volume
-        result = forecast_threat_volume(history_days=days, forecast_hours=hours)
+        from modules.threat_forecaster import forecast_alerts
+        result = forecast_alerts(history_days=days, forecast_hours=hours)
         return {"success": True, "data": result}
     except Exception as e:
         return {"success": False, "error": str(e)}
@@ -10996,20 +10996,34 @@ async def api_threat_probability(ip: str, days: int = 30):
 
 @app.get("/api/analytics/overview")
 async def api_analytics_overview():
-    """Overview analytics: forecast + ML models + features"""
+    """Overview FASE 41: forecast + ML models + features"""
     try:
-        from modules.threat_forecaster import forecast_threat_volume
+        from modules.threat_forecaster import forecast_alerts
         from modules.ml_registry import list_models, get_registry_stats
         from modules.feature_pipeline import get_feature_store_stats
         
-        forecast = forecast_threat_volume(history_days=7, forecast_hours=24)
+        # Forecast
+        forecast_result = forecast_alerts(history_days=7, forecast_hours=24)
+        forecast_data = {
+            "success": forecast_result.get("success", False),
+            "predicted_alerts_24h": 0,
+            "trend": "stable"
+        }
+        if forecast_result.get("success"):
+            summary = forecast_result.get("summary", {})
+            forecast_data["predicted_alerts_24h"] = summary.get("predicted_total_alerts", 0)
+            forecast_data["trend"] = summary.get("trend_direction", "stable")
+        
+        # ML Models
         models = list_models()
         registry_stats = get_registry_stats()
+        
+        # Feature Store
         feature_stats = get_feature_store_stats()
         
         return {
             "success": True,
-            "forecast": forecast,
+            "forecast": forecast_data,
             "ml_models": {
                 "total": len(models),
                 "stats": registry_stats
@@ -11017,7 +11031,9 @@ async def api_analytics_overview():
             "feature_store": feature_stats
         }
     except Exception as e:
+        import traceback
         return {"success": False, "error": str(e)}
+
 
 
 @app.get("/api/ml/models")
