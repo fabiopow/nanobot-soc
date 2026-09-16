@@ -161,8 +161,51 @@ def get_real_geoip(ip_str):
     return 41.9028, 12.4964  # Fallback Roma se DB non trovato o IP privato
 
 
-app = FastAPI(
-)
+# ═══════════════════════════════════════════════════════════════
+# GLOBAL CONFIGURATION (FASE 5 FIX)
+# ═══════════════════════════════════════════════════════════════
+DATABASE_PATH = "/opt/nanobot/data/nanobot_soc.db"
+LOG_PATH = "/opt/nanobot/soc_health.log"
+
+# ═══════════════════════════════════════════════════════════════
+# GEOIP AUTO-DETECTION (FASE 5 FIX)
+# ═══════════════════════════════════════════════════════════════
+_GEOIP_CANDIDATES_CITY = [
+    "/opt/nanobot/data/GeoLite2-City.mmdb",
+    "/usr/share/GeoIP/GeoLite2-City.mmdb",
+    "/var/lib/GeoIP/GeoLite2-City.mmdb",
+    "/var/lib/crowdsec/data/GeoLite2-City.mmdb",
+]
+_GEOIP_CANDIDATES_ASN = [
+    "/opt/nanobot/data/GeoLite2-ASN.mmdb",
+    "/usr/share/GeoIP/GeoLite2-ASN.mmdb",
+    "/var/lib/GeoIP/GeoLite2-ASN.mmdb",
+    "/var/lib/crowdsec/data/GeoLite2-ASN.mmdb",
+]
+
+def _detect_geoip_db(candidates):
+    for p in candidates:
+        try:
+            if __import__("os").path.exists(p):
+                return p
+        except Exception:
+            continue
+    return None
+
+GEOIP_CITY_DB = _detect_geoip_db(_GEOIP_CANDIDATES_CITY)
+GEOIP_ASN_DB = _detect_geoip_db(_GEOIP_CANDIDATES_ASN)
+GEOIP_ENABLED = (GEOIP_CITY_DB is not None) and (GEOIP_ASN_DB is not None)
+
+if GEOIP_ENABLED:
+    print(f"✅ GeoIP enabled: City={GEOIP_CITY_DB}, ASN={GEOIP_ASN_DB}")
+else:
+    print("⚠️  GeoIP DISABLED: DB files not found")
+
+TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "")
+TELEGRAM_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID", "")
+
+
+app = FastAPI()
 
 
 
