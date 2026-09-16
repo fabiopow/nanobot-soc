@@ -11313,3 +11313,123 @@ async def set_device_trust(fingerprint: str, trusted: bool = True):
     except Exception as e:
         return JSONResponse(status_code=500, content={"success": False, "error": str(e)})
 
+
+
+
+# ═══════════════════════════════════════════════════════════════
+# FASE 5: MFA TOTP API Endpoints
+# ═══════════════════════════════════════════════════════════════
+@app.get("/api/ztna/mfa/status")
+async def get_mfa_status_api(username: str = None):
+    """Status MFA per utente o tutti"""
+    from modules.mfa_totp_engine import get_mfa_engine
+    
+    try:
+        engine = get_mfa_engine()
+        status = engine.get_mfa_status(username)
+        return JSONResponse(content={"success": True, "status": status})
+    except Exception as e:
+        return JSONResponse(status_code=500, content={"success": False, "error": str(e)})
+
+
+@app.post("/api/ztna/mfa/setup")
+async def setup_mfa_api(request: Request):
+    """Inizia setup MFA per utente"""
+    from modules.mfa_totp_engine import get_mfa_engine
+    
+    try:
+        body = await request.json()
+        username = body.get('username')
+        
+        if not username:
+            return JSONResponse(status_code=400, content={"success": False, "error": "username required"})
+        
+        engine = get_mfa_engine()
+        result = engine.setup_mfa(username)
+        
+        # Non ritornare secret nell'API (sicurezza), solo otpauth URL
+        if result.get('success'):
+            safe_result = {
+                'success': True,
+                'username': result['username'],
+                'otpauth_url': result['otpauth_url'],
+                'qr_ascii': result['qr_ascii'],
+                'instructions': result['instructions']
+            }
+            return JSONResponse(content=safe_result)
+        else:
+            return JSONResponse(status_code=400, content=result)
+    except Exception as e:
+        return JSONResponse(status_code=500, content={"success": False, "error": str(e)})
+
+
+@app.post("/api/ztna/mfa/verify-setup")
+async def verify_mfa_setup_api(request: Request):
+    """Verifica setup MFA iniziale"""
+    from modules.mfa_totp_engine import get_mfa_engine
+    
+    try:
+        body = await request.json()
+        username = body.get('username')
+        code = body.get('code')
+        
+        if not username or not code:
+            return JSONResponse(status_code=400, content={"success": False, "error": "username and code required"})
+        
+        engine = get_mfa_engine()
+        result = engine.verify_mfa_setup(username, code)
+        
+        if result.get('success'):
+            return JSONResponse(content={
+                'success': True,
+                'username': username,
+                'backup_codes': result.get('backup_codes', [])
+            })
+        else:
+            return JSONResponse(status_code=400, content=result)
+    except Exception as e:
+        return JSONResponse(status_code=500, content={"success": False, "error": str(e)})
+
+
+@app.post("/api/ztna/mfa/verify")
+async def verify_mfa_challenge_api(request: Request):
+    """Verifica challenge MFA per sessione"""
+    from modules.mfa_totp_engine import get_mfa_engine
+    
+    try:
+        body = await request.json()
+        session_id = body.get('session_id')
+        code = body.get('code')
+        
+        if not session_id or not code:
+            return JSONResponse(status_code=400, content={"success": False, "error": "session_id and code required"})
+        
+        engine = get_mfa_engine()
+        result = engine.verify_mfa_challenge(session_id, code)
+        
+        if result.get('success'):
+            return JSONResponse(content=result)
+        else:
+            return JSONResponse(status_code=400, content=result)
+    except Exception as e:
+        return JSONResponse(status_code=500, content={"success": False, "error": str(e)})
+
+
+@app.post("/api/ztna/mfa/disable")
+async def disable_mfa_api(request: Request):
+    """Disabilita MFA per utente"""
+    from modules.mfa_totp_engine import get_mfa_engine
+    
+    try:
+        body = await request.json()
+        username = body.get('username')
+        
+        if not username:
+            return JSONResponse(status_code=400, content={"success": False, "error": "username required"})
+        
+        engine = get_mfa_engine()
+        result = engine.disable_mfa(username)
+        return JSONResponse(content=result)
+    except Exception as e:
+        return JSONResponse(status_code=500, content={"success": False, "error": str(e)})
+

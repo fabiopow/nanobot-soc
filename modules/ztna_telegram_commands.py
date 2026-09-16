@@ -740,6 +740,157 @@ def cmd_ztna_policy_device(args: List[str]) -> str:
 
 
 
+
+
+# ═══════════════════════════════════════════════════════════════
+# FASE 5: MFA TOTP Commands
+# ═══════════════════════════════════════════════════════════════
+
+def cmd_ztna_mfa_setup(args: List[str]) -> str:
+    """Inizia setup MFA per utente (genera secret + QR)"""
+    from modules.mfa_totp_engine import get_mfa_engine
+    
+    if len(args) < 1:
+        return "❌ Uso: /ztna_mfa_setup <username>"
+    
+    username = args[0]
+    
+    try:
+        engine = get_mfa_engine()
+        result = engine.setup_mfa(username)
+        
+        if result.get('success'):
+            return result['instructions']
+        else:
+            return f"❌ Errore: {result.get('error')}"
+    except Exception as e:
+        return f"❌ Errore: {str(e)}"
+
+
+def cmd_ztna_mfa_verify_setup(args: List[str]) -> str:
+    """Verifica setup MFA iniziale con codice TOTP"""
+    from modules.mfa_totp_engine import get_mfa_engine
+    
+    if len(args) < 2:
+        return "❌ Uso: /ztna_mfa_verify_setup <username> <codice_6_cifre>"
+    
+    username = args[0]
+    code = args[1]
+    
+    try:
+        engine = get_mfa_engine()
+        result = engine.verify_mfa_setup(username, code)
+        
+        if result.get('success'):
+            return result['message']
+        else:
+            return f"❌ {result.get('error')}"
+    except Exception as e:
+        return f"❌ Errore: {str(e)}"
+
+
+def cmd_ztna_mfa_verify(args: List[str]) -> str:
+    """Verifica challenge MFA per sessione attiva"""
+    from modules.mfa_totp_engine import get_mfa_engine
+    
+    if len(args) < 2:
+        return "❌ Uso: /ztna_mfa_verify <session_id> <codice_6_cifre>"
+    
+    session_id = args[0]
+    code = args[1]
+    
+    try:
+        engine = get_mfa_engine()
+        result = engine.verify_mfa_challenge(session_id, code)
+        
+        if result.get('success'):
+            msg = result['message']
+            if 'backup_codes_remaining' in result:
+                msg += f"\n\n💾 Backup codes rimanenti: {result['backup_codes_remaining']}"
+            return msg
+        else:
+            return f"❌ {result.get('error')}"
+    except Exception as e:
+        return f"❌ Errore: {str(e)}"
+
+
+def cmd_ztna_mfa_status(args: List[str]) -> str:
+    """Mostra status MFA per utente o tutti"""
+    from modules.mfa_totp_engine import get_mfa_engine
+    
+    username = args[0] if len(args) > 0 else None
+    
+    try:
+        engine = get_mfa_engine()
+        status = engine.get_mfa_status(username)
+        
+        if username:
+            # Status utente singolo
+            if not status.get('enabled') and status.get('status') == 'NOT_CONFIGURED':
+                return (
+                    f"🔓 **MFA Status: {username}**\n\n"
+                    f"❌ MFA non configurato\n\n"
+                    f"💡 Setup con: `/ztna_mfa_setup {username}`"
+                )
+            
+            status_icon = "🔒" if status.get('enabled') else "⏳"
+            result = (
+                f"{status_icon} **MFA Status: {username}**\n\n"
+                f"📊 Stato: {status.get('status')}\n"
+                f"✅ Abilitato: {'Sì' if status.get('enabled') else 'No'}\n"
+            )
+            
+            if status.get('verified_at'):
+                result += f"📅 Verificato: {(status.get('verified_at') or '')[:16]}\n"
+            if status.get('last_used'):
+                result += f"🕐 Ultimo uso: {(status.get('last_used') or '')[:16]}\n"
+            
+            return result
+        else:
+            # Tutti gli utenti
+            result = (
+                f"🔐 **MFA Status - Tutti gli utenti**\n\n"
+                f"📊 Totale: {status.get('total', 0)} utenti\n"
+                f"🔒 Attivi: {status.get('active', 0)}\n\n"
+            )
+            
+            if status.get('users'):
+                for u in status['users']:
+                    icon = "🔒" if u.get('enabled') else "⏳"
+                    last = (u.get('last_used') or 'mai')[:16]
+                    result += f"{icon} {u['username']} - last: {last}\n"
+            else:
+                result += "✅ Nessun utente con MFA configurato"
+            
+            return result
+            
+    except Exception as e:
+        return f"❌ Errore: {str(e)}"
+
+
+def cmd_ztna_mfa_disable(args: List[str]) -> str:
+    """Disabilita MFA per utente"""
+    from modules.mfa_totp_engine import get_mfa_engine
+    
+    if len(args) < 1:
+        return "❌ Uso: /ztna_mfa_disable <username>"
+    
+    username = args[0]
+    
+    try:
+        engine = get_mfa_engine()
+        result = engine.disable_mfa(username)
+        
+        return (
+            f"{'✅' if result.get('success') else '⚠️'} **{username}**\n\n"
+            f"{result.get('message')}\n\n"
+            f"⚠️ MFA disabilitato. Re-setup con `/ztna_mfa_setup {username}`"
+        )
+    except Exception as e:
+        return f"❌ Errore: {str(e)}"
+
+
+
 # ═══════════════════════════════════════════════════════════════
 # ZTNA COMMAND DISPATCHER DICT
 def handle_ztna_commands(cmd: str, parts: List[str], send_message: Callable = None) -> Optional[str]:
@@ -979,4 +1130,9 @@ ZTNA_COMMANDS = {
     '/ztna_device_trust': cmd_ztna_device_trust,
     '/ztna_device_untrust': cmd_ztna_device_untrust,
     '/ztna_policy_device': cmd_ztna_policy_device,
+    '/ztna_mfa_setup': cmd_ztna_mfa_setup,
+    '/ztna_mfa_verify_setup': cmd_ztna_mfa_verify_setup,
+    '/ztna_mfa_verify': cmd_ztna_mfa_verify,
+    '/ztna_mfa_status': cmd_ztna_mfa_status,
+    '/ztna_mfa_disable': cmd_ztna_mfa_disable,
 }

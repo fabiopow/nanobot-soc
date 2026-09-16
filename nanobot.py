@@ -1565,7 +1565,7 @@ def cmd_help():
         " `/rasp_history [N]` 📜 — Ultimi N ban/unban RASP (default 100)\n"
         " `/rasp_stats` 📊 — Statistiche RASP Engine\n"
 
-        "🔐 *Zero Trust Network Access (ZTNA - FASE 28)*\n"
+        "🔐 *Zero Trust Network Access (ZTNA - FASE 41)*\n"
         " `/ztna_sessions` 📋 — Lista sessioni attive con risk score\n"
         " `/ztna_terminate <id>` 🚫 — Termina sessione specifica\n"
         " `/ztna_risk <id>` ⚖️ — Dettaglio risk analysis sessione\n"
@@ -1580,6 +1580,11 @@ def cmd_help():
         " `/ztna_device_trust <fp>` 🔒 — Marca device come trusted\n"
         " `/ztna_device_untrust <fp>` 🔓 — Rimuovi trust\n"
         " `/ztna_policy_device` 📜 — Policy device posture\n"
+        " `/ztna_mfa_setup <user>` 🔐 — Inizia setup MFA TOTP\n"
+        " `/ztna_mfa_verify_setup <user> <code>` ✅ — Conferma setup MFA\n"
+        " `/ztna_mfa_verify <session> <code>` 🔑 — Verifica challenge MFA\n"
+        " `/ztna_mfa_status [user]` 📊 — Status MFA utenti\n"
+        " `/ztna_mfa_disable <user>` ❌ — Disabilita MFA\n"
         " `/ztna_block <username>` 🚫 — Blocca utente + termina sessioni\n"
         " `/ztna_unblock <username>` ✅ — Sblocca utente\n"
         " `/ztna_alerts [hours]` 🚨 — Alert ZTNA recenti\n\n"
@@ -1620,7 +1625,7 @@ def cmd_help():
         " `/rt report <execution_id>` 📄 — Report esecuzione\n"
         " `/rt help` ❓ — Help comandi Red Team\n\n"
 
-        "📦 *Totale comandi disponibili:* 369\n"
+        "📦 *Totale comandi disponibili:* 375\n"
     )
 
 def build_campaigns_message(result):
@@ -5175,22 +5180,11 @@ def handle_command(text_input, m_obj=None):
 
     if cmd == "/help":
         full_text = cmd_help()
-
-        # Split per righe per evitare di tagliare i comandi
-        lines = full_text.split('\n')
-        chunk = ""
-
-        for line in lines:
-            if len(chunk) + len(line) + 1 > 3900:
-                # Usiamo la TUA funzione send_message
-                send_message(chunk)
-                chunk = line + "\n"
-            else:
-                chunk += line + "\n"
-
-        if chunk:
-            send_message(chunk)
-
+        
+        # send_message() gestisce automaticamente paginazione
+        # dividendo in chunk < 4096 caratteri con header [Parte X/N]
+        send_message(full_text)
+        
         return
 
     # GENERA UN FILE TXT DI AUDITH
@@ -8318,7 +8312,7 @@ def get_help_fast():
         " • `/confirm TOKEN` ✅ — **Esegui azione pendente**\n"
         " • `/isolate IP` 🚧 — **Isolamento Host Totale**\n"
         " • `/kill IP PID` 💀 — Terminazione forzata processo\n\n"
-        "📦 `/help` — Manuale completo (**369 comandi**)"
+        "📦 `/help` — Manuale completo (**375 comandi**)"
     )
 
     # Tastiera ottimizzata: "Il Quadrante Investigativo"
