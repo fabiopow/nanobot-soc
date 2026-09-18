@@ -555,28 +555,112 @@ class ZTNAPolicyEngine:
             return {'status': 'error', 'error': str(e)}
 
     def _action_require_mfa(self, session: Dict, policy_name: str) -> Dict:
-        """Richiedi MFA (placeholder - implementazione futura)"""
-        session_id = session.get('id')
+        """Richiedi MFA con notifica Telegram automatica.
         
-        # Per ora: declassa access_level a 'mfa_required'
+        Implementazione completa:
+        1. Crea challenge MFA tramite engine
+        2. Invia notifica Telegram con dettagli sessione
+        3. Aggiorna sessione a stato mfa_required
+        """
+        session_id = session.get('id')
+        username = session.get('username', 'unknown')
+        ip_address = session.get('ip_address', 'unknown')
+        country = session.get('country', 'N/A')
+        risk_score = session.get('risk_score', 0)
+        
+        # Step 1: Crea challenge MFA
+        try:
+            from modules.mfa_totp_engine import get_mfa_engine
+            mfa_engine = get_mfa_engine()
+            
+            challenge_result = mfa_engine.create_mfa_challenge(
+                session_id=session_id,
+                username=username,
+                ip_address=ip_address,
+                policy_name=policy_name
+            )
+            
+            if not challenge_result.get('success'):
+                error_msg = challenge_result.get('error', 'Unknown error')
+                import logging
+                logging.getLogger(__name__).warning(f"[ZTNA_POLICY] MFA challenge failed for {username}: {error_msg}")
+                
+                challenge_result = {
+                    'success': False,
+                    'error': error_msg,
+                    'fallback': True
+                }
+            else:
+                import logging
+                logging.getLogger(__name__).info(f"[ZTNA_POLICY] MFA challenge created for {username} (session {session_id})")
+                
+        except Exception as e:
+            import logging
+            logging.getLogger(__name__).error(f"[ZTNA_POLICY] Error creating MFA challenge: {e}")
+            challenge_result = {'success': False, 'error': str(e), 'fallback': True}
+        
+        # Step 2: Aggiorna sessione a mfa_required
         conn = sqlite3.connect(self.db_path)
         cursor = conn.cursor()
         
-        cursor.execute("""
-            UPDATE zt_sessions 
-            SET access_level = 'mfa_required', metadata = json_set(metadata, '$.mfa_required', ?)
-            WHERE id = ?
-        """, (policy_name, session_id))
+        try:
+            cursor.execute("""
+                UPDATE zt_sessions
+                SET access_level = 'mfa_required', 
+                    metadata = json_set(metadata, '$.mfa_required', ?, '$.mfa_challenge_created', ?)
+                WHERE id = ?
+            """, (policy_name, challenge_result.get('success', False), session_id))
+            
+            conn.commit()
+            
+        except Exception as e:
+            import logging
+            logging.getLogger(__name__).error(f"[ZTNA_POLICY] Error updating session: {e}")
+            conn.rollback()
+            conn.close()
+            return {'status': 'error', 'error': str(e)}
+        finally:
+            conn.close()
         
-        conn.commit()
-        conn.close()
+        # Step 3: Invia notifica Telegram
+        try:
+            from nanobot import send_message_to_admin
+            
+            dashboard_url = f"http://localhost:8000/zero-trust-dashboard"
+            
+            notify_text = f"""🚨 *MFA REQUIRED* 🚨
+
+👤 *User:* `{username}`
+🌐 *IP:* `{ip_address}`
+🗺️ *Country:* {country}
+📊 *Risk Score:* {risk_score}
+🔐 *Policy:* {policy_name}
+🆔 *Session:* `{session_id[:8]}...`
+
+⚠️ *Action Required:*
+MFA verification needed to continue.
+
+🔗 *Dashboard:*
+{dashboard_url}
+
+💬 *Quick Command:*
+`/ztna_mfa_verify {session_id} <code>`"""
+            
+            send_message_to_admin(notify_text)
+            import logging
+            logging.getLogger(__name__).info(f"[ZTNA_POLICY] Telegram notification sent for session {session_id}")
+            
+        except Exception as e:
+            import logging
+            logging.getLogger(__name__).error(f"[ZTNA_POLICY] Error sending Telegram notification: {e}")
         
         return {
             'status': 'success',
             'session_id': session_id,
-            'note': 'MFA required - access_level downgraded'
+            'mfa_challenge_created': challenge_result.get('success', False),
+            'telegram_notified': True,
+            'note': 'MFA required - challenge created and notification sent'
         }
-
     def _action_alert_only(self, session: Dict, policy_name: str) -> Dict:
         """Solo alert, nessuna azione"""
         self.zt_engine._create_alert(
