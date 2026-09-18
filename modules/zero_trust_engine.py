@@ -1117,8 +1117,41 @@ class ZeroTrustEngine:
         """, (cutoff,))
         top_countries = [{'country': row[0], 'count': row[1]} for row in cursor.fetchall()]
 
+        # MFA Statistics (FASE 6)
+        # ═══════════════════════════════════════════════════════════════
+        
+        # Utenti con MFA abilitato
+        cursor.execute("SELECT COUNT(*) FROM zt_mfa_secrets WHERE enabled = 1")
+        mfa_enabled_users = cursor.fetchone()[0]
+        
+        # Sessioni in stato mfa_required (pending)
+        cursor.execute("SELECT COUNT(*) FROM zt_sessions WHERE access_level = 'mfa_required' AND status = 'ACTIVE'")
+        mfa_pending_sessions = cursor.fetchone()[0]
+        
+        # Challenge MFA creati nelle ultime ore
+        cursor.execute("""
+            SELECT COUNT(*) FROM zt_mfa_challenges 
+            WHERE created_at >= ?
+        """, (cutoff,))
+        mfa_challenges_24h = cursor.fetchone()[0]
+        
+        # Challenge MFA verificati con successo
+        cursor.execute("""
+            SELECT COUNT(*) FROM zt_mfa_challenges 
+            WHERE verified = 1 AND created_at >= ?
+        """, (cutoff,))
+        mfa_verified_24h = cursor.fetchone()[0]
+        
+        # Challenge MFA falliti (scaduti o tentativi esauriti)
+        cursor.execute("""
+            SELECT COUNT(*) FROM zt_mfa_challenges 
+            WHERE verified = 0 AND attempts >= 5 AND created_at >= ?
+        """, (cutoff,))
+        mfa_failed_24h = cursor.fetchone()[0]
+        
         conn.close()
 
+        # ═══════════════════════════════════════════════════════════════
         return {
             'active_sessions': active_sessions,
             'terminated_sessions': terminated_sessions,
@@ -1127,6 +1160,13 @@ class ZeroTrustEngine:
             'alerts_by_severity': alerts_by_severity,
             'blocked_identities': blocked_identities,
             'top_countries': top_countries,
+            # MFA Statistics (FASE 6)
+            'mfa_enabled_users': mfa_enabled_users,
+            'mfa_pending_sessions': mfa_pending_sessions,
+            'mfa_challenges_24h': mfa_challenges_24h,
+            'mfa_verified_24h': mfa_verified_24h,
+            'mfa_failed_24h': mfa_failed_24h,
+            'mfa_success_rate': round((mfa_verified_24h / mfa_challenges_24h * 100) if mfa_challenges_24h > 0 else 0, 1),
             'time_window_hours': hours
         }
 

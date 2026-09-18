@@ -6730,6 +6730,83 @@ async def get_ztna_statistics(hours: int = 24):
         return JSONResponse(content={"error": str(e)}, status_code=500)
 
 
+
+@app.get("/api/ztna/mfa/dashboard-stats")
+async def get_mfa_dashboard_stats(hours: int = 24):
+    """Ritorna statistiche MFA dettagliate per la dashboard (FASE 6)"""
+    from modules.zero_trust_engine import get_zt_engine
+    from modules.mfa_totp_engine import get_mfa_engine
+    
+    try:
+        # Statistiche generali (include MFA stats)
+        zt_engine = get_zt_engine()
+        stats = zt_engine.get_statistics(hours=hours)
+        
+        # Dettagli aggiuntivi MFA
+        mfa_engine = get_mfa_engine()
+        
+        # Sessioni pending MFA con dettagli
+        import sqlite3
+        conn = sqlite3.connect(mfa_engine.db_path)
+        cursor = conn.cursor()
+        
+        # Sessioni in attesa MFA
+        cursor.execute("""
+            SELECT s.id, s.username, s.ip_address, s.country, s.risk_score, 
+                   s.created_at, s.metadata
+            FROM zt_sessions s
+            WHERE s.access_level = 'mfa_required' AND s.status = 'ACTIVE'
+            ORDER BY s.created_at DESC
+            LIMIT 50
+        """)
+        pending_sessions = [
+            {
+                'session_id': row[0],
+                'username': row[1],
+                'ip_address': row[2],
+                'country': row[3] or 'N/A',
+                'risk_score': row[4],
+                'created_at': row[5],
+                'metadata': row[6]
+            }
+            for row in cursor.fetchall()
+        ]
+        
+        # Ultimi eventi MFA (challenge verificati)
+        cursor.execute("""
+            SELECT username, session_id, ip_address, created_at, verified, attempts
+            FROM zt_mfa_challenges
+            WHERE created_at >= datetime('now', '-{} hours')
+            ORDER BY created_at DESC
+            LIMIT 20
+        """.format(hours))
+        recent_events = [
+            {
+                'username': row[0],
+                'session_id': row[1],
+                'ip_address': row[2],
+                'created_at': row[3],
+                'verified': row[4],
+                'attempts': row[5]
+            }
+            for row in cursor.fetchall()
+        ]
+        
+        conn.close()
+        
+        # Combina tutto
+        result = {
+            **stats,  # Include tutte le stats ZTNA (con MFA stats)
+            'mfa_pending_sessions_detail': pending_sessions,
+            'mfa_recent_events': recent_events
+        }
+        
+        return JSONResponse(content=result)
+        
+    except Exception as e:
+        logger.error(f"Error fetching MFA dashboard stats: {e}")
+        return JSONResponse(content={"error": str(e)}, status_code=500)
+
 @app.post("/api/ztna/users/{username}/block")
 async def block_user_api(username: str, request: Request):
     """Blocca utente ZTNA"""
