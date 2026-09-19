@@ -23,6 +23,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libpcap0.8 \
     git \
     libmaxminddb0 \
+     libssl-dev \
     && rm -rf /var/lib/apt/lists/*
 
 # Copia e installa le dipendenze Python
