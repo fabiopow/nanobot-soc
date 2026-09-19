@@ -1,17 +1,105 @@
-# Nanobot Cron Jobs
-# Formato: minuto ora giorno mese giorno_settimana comando
+# ------------------------------------------------------------------------------
+# NANOBOT SOC - CRONTAB CONFIGURATION v3.3
+# ------------------------------------------------------------------------------
 
-# Auto-Hunting ogni 30 minuti (come nanobot-auto-hunter.timer)
-*/30 * * * * cd /opt/nanobot && /usr/bin/python3 -m modules.auto_hunter >> /var/log/nanobot/auto_hunter.log 2>&1
+# Gestione manutenzione dischi Suricata
+0 * * * * /usr/local/bin/check_disk_suricata.sh
 
-# UBA Engine ogni 5 minuti (come nanobot-uba.timer)
-*/5 * * * * cd /opt/nanobot && /opt/nanobot/scripts/run_uba_engine.sh >> /var/log/nanobot/uba_engine.log 2>&1
+# Monitoraggio Salute e Carico SOC (Ogni 15 min)
+*/15 * * * * /opt/nanobot/soc_monitor.sh >> /opt/nanobot/soc_health.log 2>&1
 
-# JA3 Enricher ogni minuto (alternativa al timer 30s, più gestibile in cron)
-* * * * * cd /opt/nanobot && /usr/bin/python3 /opt/nanobot/modules/ja3_enricher.py >> /var/log/nanobot/ja3_enricher.log 2>&1
+# Aggiornamento Blacklist Intelligence (Ogni 12 ore)
+0 */12 * * * /opt/nanobot/scripts/update_blacklists.sh
 
-# Baseline cron (esistente)
-0 */6 * * * cd /opt/nanobot && /usr/bin/python3 /opt/nanobot/scripts/cron_baseline.py >> /var/log/nanobot/baseline.log 2>&1
+# ------------------------------------------------------------------------------
+# CORE AUTOMATIONS (Python Scripts)
+# ------------------------------------------------------------------------------
 
-# Daily report (esistente)
-0 8 * * * cd /opt/nanobot && /usr/bin/python3 /opt/nanobot/scripts/cron_daily_report.py >> /var/log/nanobot/daily_report.log 2>&1
+# AGGIORNAMENTO BASELINE COMPORTAMENTALE (Hourly)
+# Alimenta baseline.db per il calcolo del 'Behavioral Delta' nel comando /profile
+0 * * * * /usr/bin/python3 /opt/nanobot/cron_baseline.py >> /opt/nanobot/logs/baseline_cron.log 2>&1
+
+# SINCRONIZZAZIONE CROWDSEC -> DATABASE NANOBOT (Ogni 5 min)
+# Importa decisioni attive e arricchimento OSINT
+*/5 * * * * /usr/bin/python3 /opt/nanobot/scripts/sync_crowdsec.py >> /opt/nanobot/logs/sync.log 2>&1
+
+# ------------------------------------------------------------------------------
+# SYSTEM HOUSEKEEPING
+# ------------------------------------------------------------------------------
+
+# Pulizia automatica log Suricata più vecchi di 7 giorni (ore 04:00)
+0 4 * * * find /var/log/suricata/ -type f \( -name "*.gz" -o -name "eve.json.*" \) -mtime +7 -delete
+
+# ------------------------------------------------------------------------------
+# THREAT INTELLIGENCE & FINGERPRINTING
+# ------------------------------------------------------------------------------
+# AGGIORNAMENTO JA3/XDR BLACKLIST (Ogni notte alle 03:00)
+# Scarica le impronte TLS (JA3/JA3S) da Abuse.ch per il modulo Fusion XDR
+0 3 * * * /usr/bin/python3 -c "from modules.intel.intel_ja3 import update_ja3_from_abusech; update_ja3_from_abusech()" >> /opt/nanobot/logs/intel_update.log 2>&1
+
+# -----------------------------------------------------
+# MONITORAGGIO STATO ELASTICSEARCH (Ogni 5 minuti)
+# Invia alert Telegram SOLO se Elastic entra in stato RED
+# -----------------------------------------------------
+*/5 * * * * /opt/nanobot/scripts/elastic_health_check.sh
+
+# BACKUP GIORNALIERO DATABASE SOC (ore 02:00) + Pulizia vecchi backup (>7 giorni)
+0 2 * * * mkdir -p /opt/nanobot/backups && /usr/bin/sqlite3 /opt/nanobot/data/nanobot_soc.db ".backup '/opt/nanobot/backups/nanobot_soc_$(date +\%Y\%m\%d).db'" && find /opt/nanobot/backups/ -name "nanobot_soc_*.db" -type f -mtime +7 -delete
+
+# REPORT GIORNALIERO SOC VIA TELEGRAM (ore 08:00)
+
+*/2 * * * * /usr/bin/python3 /opt/nanobot/scripts/autonomous_defense_runner.py >> /opt/nanobot/logs/cron_autonomous.log 2>&1
+# NANOBOT SOC - REPORT GIORNALIERO (00:00 e 08:00)
+0 0 * * * /usr/bin/python3 /opt/nanobot/scripts/cron_daily_report.py >> /opt/nanobot/logs/cron_report.log 2>&1
+0 8 * * * /usr/bin/python3 /opt/nanobot/scripts/cron_daily_report.py >> /opt/nanobot/logs/cron_report.log 2>&1
+# NANOBOT SOC - ANOMALY DETECTION (Ogni 15 min)
+*/15 * * * * /usr/bin/python3 /opt/nanobot/modules/anomaly_notifier.py >> /opt/nanobot/logs/anomaly_notifier.log 2>&1
+
+*/2 * * * * /usr/bin/python3 /opt/nanobot/modules/uba_engine.py >> /opt/nanobot/logs/uba_engine.log 2>&1
+*/5 * * * * /usr/bin/python3 /opt/nanobot/scripts/check_threat_tracking_alerts.py >> /var/log/nanobot/tt_alerts_cron.log 2>&1
+*/30 * * * * cd /opt/nanobot && /usr/bin/python3 -c 'from modules.ti_feed_aggregator import update_all_feeds; update_all_feeds()' >> /opt/nanobot/logs/ti_feeds.log 2>&1
+# FASE 22 - AI Anomaly Detection
+0 * * * * cd /opt/nanobot && /usr/bin/python3 scripts/ai_anomaly_baseline_builder.py >> /opt/nanobot/logs/ai_anomaly.log 2>&1
+*/15 * * * * cd /opt/nanobot && /usr/bin/python3 scripts/ai_anomaly_runner.py >> /opt/nanobot/logs/ai_anomaly.log 2>&1
+0 * * * * cd /opt/nanobot && /usr/bin/python3 scripts/canary_rotate_tokens.py >> /opt/nanobot/logs/canary_rotation.log 2>&1
+00 02 * * * /opt/nanobot/scripts/whitelist_auto_backup.sh >> /opt/nanobot/logs/whitelist_backup.log 2>&1
+0 2 * * 0 /opt/nanobot/scripts/cleanup_beaconing_logs.sh >> /opt/nanobot/logs/cleanup.log 2>&1
+
+# ------------------------------------------------------------------------------
+# FASE 39 STEP 7: SCHEDULED REPORT AUTOMATION (PDF + Purple + Autopilot)
+# ------------------------------------------------------------------------------
+
+# Unified Daily PDF Report (ogni giorno alle 08:05)
+5 8 * * * /usr/bin/python3 /opt/nanobot/scripts/cron_unified_reports.py daily >> /opt/nanobot/logs/unified_reports.log 2>&1
+
+# Unified Weekly PDF Report (ogni lunedi alle 08:10)
+10 8 * * 1 /usr/bin/python3 /opt/nanobot/scripts/cron_unified_reports.py weekly >> /opt/nanobot/logs/unified_reports.log 2>&1
+
+# Purple Team Weekly Report (ogni lunedi alle 08:15)
+15 8 * * 1 /usr/bin/python3 /opt/nanobot/scripts/cron_purple_team_weekly.py >> /opt/nanobot/logs/purple_team_cron.log 2>&1
+
+# Autopilot Weekly Report (ogni lunedi alle 08:20)
+20 8 * * 1 /usr/bin/python3 /opt/nanobot/scripts/cron_autopilot_weekly.py >> /opt/nanobot/logs/autopilot_cron.log 2>&1
+
+# Unified Monthly PDF Report (1 del mese alle 08:15)
+15 8 1 * * /usr/bin/python3 /opt/nanobot/scripts/cron_unified_reports.py monthly >> /opt/nanobot/logs/unified_reports.log 2>&1
+
+
+# ═══════════════════════════════════════════════════════════════
+# CONSOLIDAMENTO TIMER SYSTEMD → CRON (2026-09-19)
+# ═══════════════════════════════════════════════════════════════
+
+# Auto-Hunting ogni 30 minuti (era nanobot-auto-hunter.timer)
+*/30 * * * * cd /opt/nanobot && /usr/bin/python3 -m modules.auto_hunter >> /opt/nanobot/logs/auto_hunter.log 2>&1
+
+# Purple Team Cron ogni ora (era nanobot-pt-cron.timer)
+0 * * * * cd /opt/nanobot && /usr/bin/python3 -c "from modules.purple_team_cron import run_scheduled_scenarios; run_scheduled_scenarios()" >> /opt/nanobot/logs/pt_cron.log 2>&1
+
+# ART Cron ogni 2 ore (era nanobot-art-cron.timer)
+0 */2 * * * cd /opt/nanobot && /usr/bin/python3 -c "from modules.purple_team_art_importer import run_art_scheduled_tests; run_art_scheduled_tests()" >> /opt/nanobot/logs/art_cron.log 2>&1
+
+# ART Weekly Report domenica 20:00 (era nanobot-art-report.timer)
+0 20 * * 0 cd /opt/nanobot && /usr/bin/python3 -c "from modules.purple_team_art_importer import send_art_report_telegram; send_art_report_telegram()" >> /opt/nanobot/logs/art_report.log 2>&1
+
+# Purple Team Weekly Report lunedì 9:00 (era nanobot-pt-report.timer)
+0 9 * * 1 cd /opt/nanobot && /usr/bin/python3 -c "from modules.purple_team_reports import send_weekly_report_via_telegram; send_weekly_report_via_telegram()" >> /opt/nanobot/logs/pt_report.log 2>&1

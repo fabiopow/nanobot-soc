@@ -67,7 +67,7 @@ services:
       bash -c '
         while true; do
           /opt/nanobot/scripts/update_detection_status.sh;
-          sleep 30;
+          sleep 300;
         done
       '
     healthcheck:
