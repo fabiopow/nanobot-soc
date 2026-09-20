@@ -2,7 +2,8 @@ import os
 # Nanobot SOC Dashboard v14.10
 # Release Manager Integration
 import sys
-sys.path.insert(0, '/opt/nanobot')
+sys.path.insert(0, "/opt/nanobot")  # FIX: aggiungi root per config.py
+sys.path.insert(0, "/opt/nanobot/web")  # FIX: aggiungi web per threat_intel
 import ipaddress
 from modules.healthcheck import run_healthcheck
 from modules.ja3_fingerprinting import extract_ja3_events
@@ -116,9 +117,9 @@ import time
 # from datetime import datetime, timedelta
 from dotenv import load_dotenv
 from pydantic import BaseModel
-from typing import Any, Dict, Optional
-# # from threat_intel import get_threat_intel  # COMMENTATO TEMPORANEAMENTE: Modulo non trovato  # FIX: modulo mancante
-# from threat_intel import correlate_timeline  # FIX: modulo mancante
+import sys; sys.path.insert(0, "/opt/nanobot/web")
+from threat_intel import get_threat_intel  # FIX: modulo trovato
+from threat_intel import correlate_timeline  # FIX: modulo mancante
 from modules.persistence_mgr import db_count_recent_bans
 # --- CONFIGURAZIONE E CREDENZIALI ---
 
@@ -208,6 +209,18 @@ if GEOIP_ENABLED:
 else:
     print("⚠️  GeoIP DISABLED: DB files not found")
 
+
+# Inizializza reader GeoIP globali
+city_reader = None
+asn_reader = None
+if GEOIP_ENABLED:
+    try:
+        city_reader = geoip2.database.Reader(GEOIP_CITY_DB)
+        asn_reader = geoip2.database.Reader(GEOIP_ASN_DB)
+        print(f"✅ GeoIP readers initialized: city={GEOIP_CITY_DB}, asn={GEOIP_ASN_DB}")
+    except Exception as e:
+        print(f"❌ GeoIP reader initialization failed: {e}")
+        GEOIP_ENABLED = False
 TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "")
 TELEGRAM_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID", "")
 
@@ -2715,6 +2728,7 @@ async def cron_status():
 
 # Import necessari per i comandi
 import sys
+sys.path.insert(0, "/opt/nanobot")  # FIX: aggiungi root per config.py
 # import re
 
 # Modelli Pydantic per le richieste
@@ -3260,19 +3274,6 @@ async def execute_tool(function_name: str, args: dict) -> dict:
         return {"error": str(e)}
 
 
-
-async def get_threat_intel(ip: str) -> dict:
-    """Fallback sicuro per get_threat_intel se il modulo esterno non è disponibile."""
-    return {
-        "ip": ip,
-        "timestamp": "N/A",
-        "negative": False,
-        "geoip": {},
-        "abuseipdb": {},
-        "virustotal": {},
-        "otx": {},
-        "urlscan": {}
-    }
 
 async def tool_get_threat_intel(ip: str) -> dict:
     """Tool completo di Threat Intelligence che aggrega più fonti"""
