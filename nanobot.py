@@ -149,6 +149,9 @@ def send_message(*args, reply_markup=None):
         current_mode = "HTML"
     else:
         current_mode = "Markdown"
+    # FIX: Escape automatico per Markdown per evitare errori 400
+    if current_mode == "Markdown":
+        text = escape_markdown_v2(text)
 
     # --- [LOGGER JSON & AUTO-ROTATION INTEGRATED] ---
     try:
@@ -235,10 +238,26 @@ def send_message(*args, reply_markup=None):
 
             # Se Telegram rifiuta (Errore != 200), riprovo in RAW senza formattazione
             if r.status_code != 200:
+                # Gestione intelligente rate limit 429
+                if r.status_code == 429:
+                    try:
+                        retry_after = r.json().get("parameters", {}).get("retry_after", 30)
+                        _sys.stderr.write(f"⏳ Rate limit 429: aspetto {retry_after}s prima di riprovare chunk {idx}...\n")
+                        time.sleep(retry_after)
+                        # Riprovo dopo attesa
+                        r = requests.post(TELEGRAM_API_URL + "/sendMessage", json=payload, timeout=30)
+                        if r.status_code == 200:
+                            _sys.stderr.write(f"✅ Chunk {idx} inviato dopo attesa rate limit\n")
+                            time.sleep(2.0)
+                            continue
+                    except Exception as e:
+                        _sys.stderr.write(f"Errore parsing 429: {e}\n")
+                
                 _sys.stderr.write(f"⚠️ Chunk {idx} rifiutato ({r.status_code}), riprovo in RAW...\n")
                 payload["parse_mode"] = ""
                 payload["text"] = f"[Parte {idx}/{len(parts)} - RAW]\n" + p
                 r2 = requests.post(TELEGRAM_API_URL + "/sendMessage", json=payload, timeout=30)
+                time.sleep(1.5)  # Throttle per evitare rate limit 429
                 
                 if r2.status_code != 200:
                     _sys.stderr.write(f"❌ Fallimento totale chunk {idx}: {r2.text}\n")
@@ -249,6 +268,14 @@ def send_message(*args, reply_markup=None):
 # ---------------------------------------------------------
 # NOTIFICATORE UNIVERSALE PER WATCHDOG (IMMORTALE)
 # ---------------------------------------------------------
+def escape_markdown_v2(text):
+    """Escape caratteri speciali per Telegram MarkdownV2"""
+    special_chars = ['_', '*', '[', ']', '(', ')', '~', '`', '>', '#', '+', '-', '=', '|', '{', '}', '.', '!']
+    for char in special_chars:
+        text = text.replace(char, '\\' + char)
+    return text
+
+
 def send_message_to_admin(text):
     """
     Invia notifiche critiche dal Watchdog sia su Telegram che in Console.
@@ -8738,6 +8765,8 @@ watcher_thread.start()
 # MAIN LOOP
 # ---------------------------------------------------------
 if __name__ == "__main__":
+    # FIX: Avvia scheduler worker automaticamente all'avvio del bot
+    import modules.auto_investigate  # Questo avvia ScheduleWorker
     import datetime
     import sys
     import traceback

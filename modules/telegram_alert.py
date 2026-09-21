@@ -141,6 +141,19 @@ def _try_auto_investigate(message: str):
             'source': 'telegram_alert',
             'message': message[:500]  # Limita lunghezza per sicurezza
         }
+
+        # Hook Autopilot: genera decisione automatica
+        try:
+            from modules.autopilot_hooks import hook_pre_investigate
+            decision = hook_pre_investigate(
+                target_ip,
+                {'severity': severity, 'trigger': 'alert', 'source': 'telegram_alert'}
+            )
+            if decision:
+                log_debug(f"[Autopilot] Decision for {target_ip}: {decision.get('action_type', 'unknown')}")
+        except Exception as e:
+            log_debug(f"[Autopilot] Hook error (non-blocking): {e}")
+
         
         # Esegui on_alert in modo non bloccante (thread separato)
         def _run_async():

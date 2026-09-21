@@ -528,7 +528,7 @@ def get_realtime_context():
 
     try:
         with httpx.Client(auth=auth, verify=False, timeout=5.0) as client:
-            response = client.post(ELASTIC_URL, json=query_payload)
+            response = client.post(ELASTIC_URL, json=query_payload, verify=False)
             response.raise_for_status()
             data = response.json()
             aggs = data.get("aggregations", {})
@@ -6930,7 +6930,7 @@ async def api_autopilot_status():
         with sqlite3.connect(engine.db_path) as conn:
             cursor = conn.execute("""
                 SELECT risk_level, COUNT(*) FROM autopilot_decisions
-                WHERE timestamp > datetime('now', '-24 hours')
+                WHERE timestamp > strftime('%Y-%m-%dT%H:%M:%S', 'now', '-24 hours')
                 GROUP BY risk_level
             """)
             for level, count in cursor.fetchall():
@@ -6939,7 +6939,7 @@ async def api_autopilot_status():
             
             cursor = conn.execute("""
                 SELECT action_type, COUNT(*) FROM autopilot_decisions
-                WHERE timestamp > datetime('now', '-24 hours')
+                WHERE timestamp > strftime('%Y-%m-%dT%H:%M:%S', 'now', '-24 hours')
                 GROUP BY action_type
             """)
             for action, count in cursor.fetchall():
