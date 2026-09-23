@@ -431,7 +431,7 @@ create_gitea_release() {
     log_info "Creazione release su Gitea..."
 
     local response
-    response=$(curl -s -X POST "${GITEA_URL}/api/v1/repos/${GITEA_REPO}/releases" \
+    response=$(curl -s --connect-timeout 10 --max-time 30 -X POST "${GITEA_URL}/api/v1/repos/${GITEA_REPO}/releases" \
         -H "Content-Type: application/json" \
         -u "${GITEA_USER}:${GITEA_PASS}" \
         -d "{
@@ -466,7 +466,7 @@ upload_asset() {
     log_info "Upload asset su Gitea..."
 
     local response
-    response=$(curl -s -X POST "${GITEA_URL}/api/v1/repos/${GITEA_REPO}/releases/${release_id}/assets" \
+    response=$(curl -s --connect-timeout 10 --max-time 60 -X POST "${GITEA_URL}/api/v1/repos/${GITEA_REPO}/releases/${release_id}/assets" \
         -H "Content-Type: multipart/form-data" \
         -u "${GITEA_USER}:${GITEA_PASS}" \
         -F "attachment=@${package_path}")
