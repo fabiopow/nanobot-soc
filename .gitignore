@@ -114,3 +114,10 @@ audit_system/legacy_report.txt
 modules/auto_investigate/data/schedules.json
 data/purple_team_weekly_report.md
 data/reports/archive/
+
+# Backup files
+*.bak
+*.bak.*
+*.bak2.*
+MARKER_TEST.txt
+data/*.db.bak.*
