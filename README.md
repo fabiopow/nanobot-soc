@@ -1,6 +1,32 @@
-# 🤖 Nanobot SOC - XDR Engine v14.10.150
+# 🤖 Nanobot SOC - XDR Engine v14.10.151
 
 Sistema di difesa attivo enterprise-grade con integrazione OSINT multipla
+
+## 🆕 What's New in v14.10.151
+
+### 🔧 Scheduler & Timezone Fixes
+- **Anti-loop scheduler**: `update_next_run` chiamato in `finally` (previene loop infinito anche su errore)
+- **Guard 60 minuti**: skip automatico se schedulazione eseguita < 60 min fa (anti rate-limit Telegram)
+- **Auto-discovery disabilitato**: eliminato loop `sched_auto_baseline` che bombardava Telegram con 20 IP esterni
+- **Kill switch**: filtro schedulazioni con "auto" nell'ID in `get_due_schedules()`
+- **Fuso orario Europe/Rome**: `TZ=Europe/Rome` su tutti i container (fix esecuzioni posticipate di 2h)
+- **No cache .pyc**: `PYTHONDONTWRITEBYTECODE=1` per garantire reload immediato del codice
+
+### 💬 Telegram Formatting Fixes
+- **Rimossi backslash visibili**: disabilitato `escape_markdown_v2()` e `escape_md()` in hunt_generic/hunt_filters
+- **Parse mode HTML**: conversione automatica Markdown → HTML (`**bold**` → `<b>bold</b>`)
+- **Messaggi puliti**: IP, link e punteggiatura renderizzati correttamente
+
+### 🐛 Bug Fixes
+- **NameError datetime**: aggiunto import in `purple_team_art_importer.py`
+- **Permessi scheduler**: `chown 1000:1000` su `schedules.json` e `auto_investigate.db`
+
+### 📦 Repository
+- **`.gitignore` aggiornato**: esclusi file `.bak`, `MARKER_TEST.txt`, backup DB
+
+---
+
+
 
 ## 🎯 Panoramica
 

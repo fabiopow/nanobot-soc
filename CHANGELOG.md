@@ -1,5 +1,30 @@
 # Changelog
 
+## [14.10.151] - 2026-09-23
+
+### Fixed
+- **Scheduler anti-loop**: `update_next_run` in blocco `finally` per garantire aggiornamento `next_run` anche su eccezione
+- **Scheduler guard**: skip schedulazioni eseguite < 60 minuti prima (previene rate-limit Telegram)
+- **Auto-discovery loop**: disabilitato `_expand_auto_discovery()` che generava `sched_auto_baseline` con 20 IP esterni
+- **Kill switch schedulazioni**: filtro ID contenenti "auto" in `get_due_schedules()`
+- **Timezone container**: `TZ=Europe/Rome` in `docker-compose.yml` (fix esecuzioni posticipate di 2 ore)
+- **Cache bytecode**: `PYTHONDONTWRITEBYTECODE=1` per reload immediato modifiche
+- **Telegram backslash**: disabilitato `escape_markdown_v2()` in `nanobot.py`
+- **Telegram escape hunt**: disabilitato `escape_md()` in `hunt_generic.py` e `hunt_filters.py`
+- **Telegram parse mode**: conversione automatica Markdown → HTML per rendering pulito
+- **NameError datetime**: import aggiunto in `purple_team_art_importer.py`
+- **Permessi scheduler**: `chown 1000:1000` su `schedules.json` e `auto_investigate.db`
+
+### Changed
+- `send_message()` usa sempre `parse_mode=HTML` con conversione regex Markdown→HTML
+- `docker-compose.yml`: aggiunte variabili ambiente `TZ` e `PYTHONDONTWRITEBYTECODE` a tutti i servizi
+
+### Security
+- `.gitignore`: esclusi file backup, marker test, dump DB temporanei
+
+---
+
+
 Tutte le modifiche importanti a Nanobot SOC Engine saranno documentate in questo file.
 
 Il formato è basato su [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
