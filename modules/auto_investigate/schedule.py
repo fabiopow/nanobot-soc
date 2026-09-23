@@ -166,6 +166,12 @@ def get_due_schedules() -> List[Dict]:
         if not schedule.get("enabled", True):
             continue
         
+        # KILL SWITCH: filtra schedulazioni auto-discovery (causa loop TG)
+        if "auto" in schedule.get("id", "").lower():
+            continue
+        if schedule.get("auto_discovery", False):
+            continue
+        
         try:
             next_run = datetime.fromisoformat(schedule["next_run"])
             if next_run <= now:

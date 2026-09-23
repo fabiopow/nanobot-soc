@@ -145,13 +145,13 @@ def send_message(*args, reply_markup=None):
         return
 
     # --- LOGICA INTELLIGENTE PER IL PARSE MODE ---
-    if any(tag in text for tag in ["<b>", "<code>", "<pre>", "<i>", "</a>"]):
-        current_mode = "HTML"
-    else:
-        current_mode = "Markdown"
-    # FIX: Escape automatico per Markdown per evitare errori 400
-    if current_mode == "Markdown":
-        text = escape_markdown_v2(text)
+    # FIX: Uso SEMPRE HTML (piu robusto, no escape necessari)
+    # Converto pattern Markdown comuni in tag HTML
+    import re as _re
+    text = _re.sub(r'\*\*(.+?)\*\*', r'<b>\1</b>', text)
+    text = _re.sub(r'`(.+?)`', r'<code>\1</code>', text)
+    text = _re.sub(r'__(.+?)__', r'<i>\1</i>', text)
+    current_mode = "HTML"
 
     # --- [LOGGER JSON & AUTO-ROTATION INTEGRATED] ---
     try:
@@ -269,10 +269,7 @@ def send_message(*args, reply_markup=None):
 # NOTIFICATORE UNIVERSALE PER WATCHDOG (IMMORTALE)
 # ---------------------------------------------------------
 def escape_markdown_v2(text):
-    """Escape caratteri speciali per Telegram MarkdownV2"""
-    special_chars = ['_', '*', '[', ']', '(', ')', '~', '`', '>', '#', '+', '-', '=', '|', '{', '}', '.', '!']
-    for char in special_chars:
-        text = text.replace(char, '\\' + char)
+    """DISABLED: Ritorna testo originale senza escape (causava backslash visibili)"""
     return text
 
 

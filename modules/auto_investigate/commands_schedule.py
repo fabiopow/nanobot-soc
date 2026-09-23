@@ -88,7 +88,7 @@ def _create_schedule(parts, frequency: str) -> str:
     # Gestisci flag --auto
     auto_discovery = False
     if target.lower() == "--auto":
-        auto_discovery = True
+        auto_discovery = False  # DISABLED: causa loop TG
         target = "auto"  # Placeholder
     
     # Valida time_str

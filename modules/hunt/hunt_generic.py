@@ -7,7 +7,7 @@ from datetime import datetime
 def escape_md(text):
     """Protegge i caratteri speciali per Telegram MarkdownV2"""
     if not text: return ""
-    return re.sub(r'([_*\[\]()~`>#+\-=|{}.!])', r'\\\1', str(text))
+    return str(text)  # DISABLED: escape causava backslash visibili
 
 def interpret_host(data):
     narrative = []

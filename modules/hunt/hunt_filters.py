@@ -5,7 +5,7 @@ import geoip2.database
 
 def escape_md(text):
     if not text: return ""
-    return str(text).replace('_', '\\_').replace('*', '\\*').replace('`', '\\`').replace('[', '\\[')
+    return str(text)  # DISABLED: escape causava backslash visibili
 
 def _build_report(title, results, offset=0, limit=15, cmd_context=None):
     if not isinstance(results, list) or not results:

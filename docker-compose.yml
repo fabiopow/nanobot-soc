@@ -1,44 +1,33 @@
-version: '3.8'
 services:
-
   falco:
-    image: falcosecurity/falco:latest
+    command:
+    - /usr/bin/falco
+    - -c
+    - /etc/falco/falco.yaml
     container_name: nanobot-falco
-    restart: unless-stopped
-    privileged: true
+    environment:
+    - TZ=Europe/Rome
+    image: falcosecurity/falco:latest
+    network_mode: host
     pid: host
-    network_mode: host
-    volumes:
-      - /proc:/host/proc:ro
-      - /sys:/host/sys:ro
-      - /dev:/host/dev:ro
-      - /etc:/host/etc:ro
-      - /var/run/docker.sock:/host/var/run/docker.sock:ro
-      - /var/log/falco:/var/log/falco
-      - ./config/falco/falco.yaml:/etc/falco/falco.yaml:ro
-    environment:
-      - TZ=Europe/Rome
-    command: ["/usr/bin/falco", "-c", "/etc/falco/falco.yaml"]
-
-  nanobot-web:
-    build: .
-    container_name: nanobot-web
-    network_mode: host
+    privileged: true
     restart: unless-stopped
     volumes:
-    - .:/opt/nanobot
-    - /var/log/suricata:/var/log/suricata:ro
-    - /var/log/falco:/var/log/falco:ro
-    - /opt/nanobot/data:/opt/nanobot/data
-    - /opt/nanobot/logs:/opt/nanobot/logs
-    env_file: .env
-    environment:
-      - PYTHONPATH=/opt/nanobot/web:/opt/nanobot
-      - PYTHONUNBUFFERED=1
-    command: python3 -m uvicorn web.app:app --host 0.0.0.0 --port 8000
+    - /proc:/host/proc:ro
+    - /sys:/host/sys:ro
+    - /dev:/host/dev:ro
+    - /etc:/host/etc:ro
+    - /var/run/docker.sock:/host/var/run/docker.sock:ro
+    - /var/log/falco:/var/log/falco
+    - ./config/falco/falco.yaml:/etc/falco/falco.yaml:ro
   nanobot-bot:
     build: .
+    command: python3 nanobot.py
     container_name: nanobot-bot
+    env_file: .env
+    environment:
+    - PYTHONDONTWRITEBYTECODE=1
+    - TZ=Europe/Rome
     network_mode: host
     restart: unless-stopped
     volumes:
@@ -50,94 +39,18 @@ services:
     - /var/log/journal:/var/log/journal:ro
     - /run/systemd/journal:/run/systemd/journal:ro
     - /etc/machine-id:/etc/machine-id:ro
-    env_file: .env
-    command: python3 nanobot.py
-  nanobot-detection:
-    build: .
-    container_name: nanobot-detection
-    restart: unless-stopped
-    network_mode: host
-    privileged: true
-    volumes:
-      - .:/opt/nanobot
-      - /var/log/suricata:/var/log/suricata:ro
-      - /run/systemd:/run/systemd:ro
-      - /var/run/dbus:/var/run/dbus:ro
-      - /proc:/proc:ro
-    environment:
-      - PYTHONUNBUFFERED=1
-    command: >
-      bash -c '
-        while true; do
-          /opt/nanobot/scripts/update_detection_status.sh;
-          sleep 300;
-        done
-      '
-    healthcheck:
-      test: ["CMD-SHELL", "test -f /opt/nanobot/data/detection_status.json"]
-      interval: 60s
-      timeout: 10s
-      retries: 3
-
-  nanobot-xdr:
-    build: .
-    container_name: nanobot-xdr
-    network_mode: host
-    restart: unless-stopped
-    volumes:
-    - .:/opt/nanobot
-    - /var/log/suricata:/var/log/suricata:ro
-    - /var/log/falco:/var/log/falco:ro
-    - /opt/nanobot/data:/opt/nanobot/data
-    - /opt/nanobot/logs:/opt/nanobot/logs
-    env_file: .env
-    command: python3 main_xdr.py
-  nanobot-worker:
-    build: .
-    container_name: nanobot-worker
-    network_mode: host
-    restart: unless-stopped
-    volumes:
-    - .:/opt/nanobot
-    - /opt/nanobot/data:/opt/nanobot/data
-    - /opt/nanobot/logs:/opt/nanobot/logs
-    env_file: .env
-    command: python3 soc_worker.py
-  nanobot-sniffer:
-    user: root
-    build: .
-    container_name: nanobot-sniffer
-    network_mode: host
-    restart: unless-stopped
-    cap_add:
-      - NET_RAW
-      - NET_ADMIN
-    volumes:
-      - .:/opt/nanobot
-      - /opt/nanobot/data:/opt/nanobot/data
-      - /opt/nanobot/logs:/opt/nanobot/logs
-    env_file: .env
-    command: python3 modules/ja3_sniffer.py
-
-  nanobot-ja3-enricher:
-    build: .
-    container_name: nanobot-ja3-enricher
-    network_mode: host
-    restart: unless-stopped
-    volumes:
-    - .:/opt/nanobot
-    - /opt/nanobot/data:/opt/nanobot/data
-    - /opt/nanobot/logs:/opt/nanobot/logs
-    env_file: .env
-    command: python3 modules/ja3_enricher.py
   nanobot-cron:
-    user: root
     build: .
-    container_name: nanobot-cron
-    network_mode: host
     cap_add:
-      - SYS_TIME
+    - SYS_TIME
+    command: bash -c "crontab /etc/cron.d/nanobot && cron -f"
+    container_name: nanobot-cron
+    env_file: .env
+    environment:
+    - TZ=Europe/Rome
+    network_mode: host
     restart: unless-stopped
+    user: root
     volumes:
     - .:/opt/nanobot
     - ./crontab:/etc/cron.d/nanobot:ro
@@ -145,16 +58,116 @@ services:
     - /var/log/falco:/var/log/falco:ro
     - /opt/nanobot/data:/opt/nanobot/data
     - /opt/nanobot/logs:/opt/nanobot/logs
-    env_file: .env
-    command: bash -c "crontab /etc/cron.d/nanobot && cron -f"
-  nanobot-webhook:
+  nanobot-detection:
     build: .
-    container_name: nanobot-webhook
+    command: "bash -c '\n  while true; do\n    /opt/nanobot/scripts/update_detection_status.sh;\n\
+      \    sleep 300;\n  done\n'\n"
+    container_name: nanobot-detection
+    environment:
+    - PYTHONUNBUFFERED=1
+    - TZ=Europe/Rome
+    healthcheck:
+      interval: 60s
+      retries: 3
+      test:
+      - CMD-SHELL
+      - test -f /opt/nanobot/data/detection_status.json
+      timeout: 10s
+    network_mode: host
+    privileged: true
+    restart: unless-stopped
+    volumes:
+    - .:/opt/nanobot
+    - /var/log/suricata:/var/log/suricata:ro
+    - /run/systemd:/run/systemd:ro
+    - /var/run/dbus:/var/run/dbus:ro
+    - /proc:/proc:ro
+  nanobot-ja3-enricher:
+    build: .
+    command: python3 modules/ja3_enricher.py
+    container_name: nanobot-ja3-enricher
+    env_file: .env
+    environment:
+    - TZ=Europe/Rome
     network_mode: host
     restart: unless-stopped
     volumes:
     - .:/opt/nanobot
     - /opt/nanobot/data:/opt/nanobot/data
     - /opt/nanobot/logs:/opt/nanobot/logs
+  nanobot-sniffer:
+    build: .
+    cap_add:
+    - NET_RAW
+    - NET_ADMIN
+    command: python3 modules/ja3_sniffer.py
+    container_name: nanobot-sniffer
     env_file: .env
+    environment:
+    - TZ=Europe/Rome
+    network_mode: host
+    restart: unless-stopped
+    user: root
+    volumes:
+    - .:/opt/nanobot
+    - /opt/nanobot/data:/opt/nanobot/data
+    - /opt/nanobot/logs:/opt/nanobot/logs
+  nanobot-web:
+    build: .
+    command: python3 -m uvicorn web.app:app --host 0.0.0.0 --port 8000
+    container_name: nanobot-web
+    env_file: .env
+    environment:
+    - PYTHONPATH=/opt/nanobot/web:/opt/nanobot
+    - PYTHONUNBUFFERED=1
+    - TZ=Europe/Rome
+    network_mode: host
+    restart: unless-stopped
+    volumes:
+    - .:/opt/nanobot
+    - /var/log/suricata:/var/log/suricata:ro
+    - /var/log/falco:/var/log/falco:ro
+    - /opt/nanobot/data:/opt/nanobot/data
+    - /opt/nanobot/logs:/opt/nanobot/logs
+  nanobot-webhook:
+    build: .
     command: python3 webhook_listener.py
+    container_name: nanobot-webhook
+    env_file: .env
+    environment:
+    - TZ=Europe/Rome
+    network_mode: host
+    restart: unless-stopped
+    volumes:
+    - .:/opt/nanobot
+    - /opt/nanobot/data:/opt/nanobot/data
+    - /opt/nanobot/logs:/opt/nanobot/logs
+  nanobot-worker:
+    build: .
+    command: python3 soc_worker.py
+    container_name: nanobot-worker
+    env_file: .env
+    environment:
+    - TZ=Europe/Rome
+    network_mode: host
+    restart: unless-stopped
+    volumes:
+    - .:/opt/nanobot
+    - /opt/nanobot/data:/opt/nanobot/data
+    - /opt/nanobot/logs:/opt/nanobot/logs
+  nanobot-xdr:
+    build: .
+    command: python3 main_xdr.py
+    container_name: nanobot-xdr
+    env_file: .env
+    environment:
+    - TZ=Europe/Rome
+    network_mode: host
+    restart: unless-stopped
+    volumes:
+    - .:/opt/nanobot
+    - /var/log/suricata:/var/log/suricata:ro
+    - /var/log/falco:/var/log/falco:ro
+    - /opt/nanobot/data:/opt/nanobot/data
+    - /opt/nanobot/logs:/opt/nanobot/logs
+version: '3.8'
