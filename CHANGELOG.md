@@ -1,5 +1,28 @@
 # Changelog
 
+## [14.10.155] - 2026-09-24
+
+### Added
+- **Auto-Discovery Sicura v1.0**: nuovo modulo `auto_discovery_safe.py` che sostituisce la vecchia auto-discovery (causa loop investigazioni)
+  - Trigger doppio: alert Suricata critici (severity ≤ 2) + IP interni nuovi
+  - Streaming analysis di `eve.json` senza carico RAM
+  - Filtri CDN/DNS/servizi/IPv6 link-local configurabili
+  - Cooldown 48h per IP + max 3 investigazioni per run
+  - Messaggio Telegram consolidato (anti rate-limit)
+- **Config filtri**: `config/auto_discovery_filters.json` (rumore, limiti, subnet protette)
+- **Schedulazione**: `sched_auto_safe` giornaliera alle 02:00
+- **Dispatch speciale**: `scheduler_worker.py` riconosce `pipeline=auto_safe`
+
+### Changed
+- `auto_discovery_safe`: segnalazione IP candidati senza schedulazione automatica (l'utente decide con `/baseline <IP>`)
+
+### Fixed
+- Filtrati IPv6 link-local (`fe80::/10`) dai candidati auto-discovery
+- `events_in_window` ora riportato correttamente nel report Telegram
+
+---
+
+
 ## [14.10.151] - 2026-09-23
 
 ### Fixed

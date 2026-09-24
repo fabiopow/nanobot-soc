@@ -1,8 +1,25 @@
-# 🤖 Nanobot SOC - XDR Engine v14.10.151
+# 🤖 Nanobot SOC - XDR Engine v14.10.155
 
 Sistema di difesa attivo enterprise-grade con integrazione OSINT multipla
 
-## 🆕 What's New in v14.10.151
+## 🆕 What's New in v14.10.155
+
+### 🔍 Auto-Discovery Sicura v1.0 ⭐ *NEW*
+Sistema di scoperta automatica asset completamente riprogettato (sostituisce la vecchia auto-discovery che causava loop):
+
+- **Trigger intelligente**: solo alert Suricata critici (severity ≤ 2) + IP interni nuovi
+- **Streaming analysis**: legge `eve.json` riga-per-riga senza caricarlo in RAM
+- **Filtri aggressivi**: CDN, DNS, servizi noti, IPv6 link-local (`fe80::/10`)
+- **Anti-loop**: cooldown 48h per IP + max 3 investigazioni/run
+- **Anti rate-limit**: un solo messaggio Telegram consolidato per run
+- **Solo segnalazione**: gli IP candidati vengono segnalati, l'utente decide se investigare
+
+**Config**: `config/auto_discovery_filters.json`
+**Modulo**: `modules/auto_investigate/auto_discovery_safe.py`
+**Schedulazione**: `sched_auto_safe` → daily 02:00
+
+---
+
 
 ### 🔧 Scheduler & Timezone Fixes
 - **Anti-loop scheduler**: `update_next_run` chiamato in `finally` (previene loop infinito anche su errore)
