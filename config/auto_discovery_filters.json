@@ -1,0 +1,61 @@
+{
+    "description": "Filtri per auto-discovery sicura - evita rumore",
+    "version": "1.0",
+    
+    "noise_destinations": {
+        "description": "IP destinazione noti da escludere (rumore CDN/DNS/servizi)",
+        "dns": [
+            "8.8.8.8", "8.8.4.4", "1.1.1.1", "1.0.0.1",
+            "9.9.9.9", "149.112.112.112", "208.67.222.222"
+        ],
+        "cdn_cloudflare": {
+            "ranges": ["104.16.0.0/12", "172.64.0.0/13", "198.41.128.0/17"]
+        },
+        "cdn_akamai": {
+            "ranges": ["23.0.0.0/12", "104.64.0.0/10"]
+        },
+        "cdn_fastly": {
+            "ranges": ["151.101.0.0/16"]
+        },
+        "services": [
+            "149.154.166.110", "149.154.166.111",
+            "149.154.166.112", "149.154.166.113",
+            "149.154.166.114", "149.154.166.115"
+        ],
+        "telemetry": [
+            "4.176.49.0", "13.107.4.50", "20.190.128.0",
+            "40.126.32.0", "52.96.0.0", "52.104.0.0"
+        ]
+    },
+    
+    "noise_signatures": {
+        "description": "Signature Suricata da ignorare (falsi positivi)",
+        "patterns": [
+            "ET INFO.*NTLM",
+            "ET POLICY.*Outdated",
+            "ET INFO.*TLS",
+            "SURICATA.*internal",
+            "ET INFO.*HTTP.*Outdated"
+        ]
+    },
+    
+    "protected_subnets": [
+        "192.168.1.0/24",
+        "10.8.0.0/24",
+        "127.0.0.0/8"
+    ],
+    
+    "limits": {
+        "max_investigations_per_run": 3,
+        "cooldown_hours_per_ip": 48,
+        "min_alerts_threshold": 1,
+        "lookback_hours": 24,
+        "min_events_for_new_host": 10
+    },
+    
+    "schedule": {
+        "frequency": "once_daily",
+        "suggested_hour": 2,
+        "suggested_minute": 0
+    }
+}

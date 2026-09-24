@@ -141,6 +141,20 @@ class SchedulerWorker:
     def _execute_schedule(self, schedule: dict):
         from nanobot import handle_command, send_message, get_telegram_chat_id
 
+        # Dispatch speciale per auto_safe (target=auto_safe, pipeline=auto_safe)
+        if schedule.get("pipeline") == "auto_safe" or schedule.get("target") == "auto_safe":
+            logger.info(f"[SchedulerWorker] Esecuzione auto-discovery safe (sched_auto_safe)")
+            try:
+                from modules.auto_investigate.auto_discovery_safe import run_safe_discovery
+                result = run_safe_discovery()
+                logger.info(f"[SchedulerWorker] Auto-discovery safe completato: {result}")
+                return
+            except Exception as e:
+                logger.error(f"[SchedulerWorker] Errore auto-discovery safe: {e}")
+                return
+
+
+
         schedule_id = schedule["id"]
         target = schedule["target"]
         pipeline = schedule["pipeline"]
