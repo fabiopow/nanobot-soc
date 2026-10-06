@@ -291,3 +291,46 @@ def check_and_send_all_alerts():
         if alerts_sent > 0: logger.info(f"[TT-Alerts] Inviati {alerts_sent} alert")
     except Exception as e:
         logger.error(f"[TT-Alerts] Errore check_all: {e}", exc_info=True)
+
+
+# ═══════════════════════════════════════════════════════════
+# 5. REPORT GIORNALIERO (opzionale)
+# ═══════════════════════════════════════════════════════════
+def send_daily_summary() -> bool:
+    """Invia riepilogo giornaliero threat tracking."""
+    config = _load_config()
+    if not config.get("enabled", False): return False
+    if not config.get("daily_summary", False): return False
+
+    try:
+        import sqlite3
+        conn = sqlite3.connect("/opt/nanobot/data/threat_tracking.db")
+        conn.row_factory = sqlite3.Row
+        cur = conn.cursor()
+
+        cur.execute("SELECT COUNT(*) FROM threat_actors WHERE created_at > datetime('now', '-24 hours')")
+        new_actors_24h = cur.fetchone()[0]
+
+        cur.execute("SELECT COUNT(*) FROM attack_sessions WHERE start_time > datetime('now', '-24 hours')")
+        sessions_24h = cur.fetchone()[0]
+
+        cur.execute("SELECT COUNT(*) FROM threat_actors")
+        total_actors = cur.fetchone()[0]
+
+        cur.execute("SELECT COUNT(*) FROM campaigns WHERE status = 'ACTIVE'")
+        active_campaigns = cur.fetchone()[0]
+
+        conn.close()
+
+        msg = (
+            f"📊 <b>Threat Tracking - Daily Report</b>\n"
+            f"<i>{datetime.now().strftime('%Y-%m-%d')}</i>\n\n"
+            f"🆕 <b>Nuovi attori (24h):</b> {new_actors_24h}\n"
+            f"⚡ <b>Sessioni (24h):</b> {sessions_24h}\n"
+            f"🎯 <b>Totale attori tracciati:</b> {total_actors}\n"
+            f"🏴‍☠️ <b>Campagne attive:</b> {active_campaigns}\n"
+        )
+        return _send(msg, silent=True)
+    except Exception as e:
+        logger.error(f"[TT-Alerts] Errore daily summary: {e}")
+        return False
