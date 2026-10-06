@@ -11561,3 +11561,13 @@ async def disable_mfa_api(request: Request):
     except Exception as e:
         return JSONResponse(status_code=500, content={"success": False, "error": str(e)})
 
+
+@app.post("/api/logout")
+async def api_logout():
+    """Forza il logout resettando la Basic Auth del browser"""
+    from fastapi.responses import JSONResponse
+    response = JSONResponse(content={"message": "Logged out successfully"})
+    # L'header WWW-Authenticate con realm diverso costringe il browser a cancellare le credenziali cache
+    response.headers["WWW-Authenticate"] = "Basic realm=\"Logout Required\""
+    return response
+
