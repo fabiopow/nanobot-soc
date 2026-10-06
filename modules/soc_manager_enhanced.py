@@ -87,7 +87,7 @@ def auto_ban_critical_threats():
         }
         
         res = es.search(index=config.ES_INDEX, body=query)
-        buckets = res['aggregations']['threat_ips']['buckets']
+        buckets = res.get('aggregations', {}).get('threat_ips', {}).get('buckets', [])
         
         if not buckets:
             return "✅ Nessuna minaccia esterna critica rilevata."
@@ -182,7 +182,7 @@ def auto_ban_recurring_attackers():
         }
         
         res = es.search(index=config.ES_INDEX, body=query)
-        buckets = res['aggregations']['attackers']['buckets']
+        buckets = res.get('aggregations', {}).get('attackers', {}).get('buckets', [])
         
         if not buckets:
             return "✅ Nessun attaccante ricorrente rilevato."

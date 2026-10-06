@@ -13,7 +13,7 @@ function initClusterDetection() {
 function loadClusters() {
     console.log('[FASE 16] loadClusters chiamato');
     
-    fetch('/api/deception/correlation-clusters')
+    fetch('/api/deception/correlation-clusters', { credentials: 'same-origin' })
         .then(r => r.json())
         .then(data => {
             if (data.success) {

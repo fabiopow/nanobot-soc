@@ -189,7 +189,8 @@ def get_threat_metrics():
         }
         res = es.search(index=config.ES_INDEX, body=query)
         count = res['hits']['total']['value']
-        top_sigs = [b['key'] for b in res['aggregations']['top_alerts']['buckets']]
+        buckets_192 = res.get('aggregations', {}).get('top_alerts', {}).get('buckets', [])
+        top_sigs = [b['key'] for b in buckets_192]
         level, icon = ("HIGH", "🔴") if count > 10 else (("MEDIUM", "🟡") if count > 0 else ("LOW", "🟢"))
         return level, icon, count, top_sigs
     except Exception as e:
@@ -568,7 +569,7 @@ def auto_ban_spamhaus_threats():
         }
 
         res = es.search(index=config.ES_INDEX, body=query)
-        buckets = res['aggregations']['threat_ips']['buckets']
+        buckets = res.get('aggregations', {}).get('threat_ips', {}).get('buckets', [])
         if not buckets:
             return "✅ Nessuna minaccia automatizzabile rilevata."
 
