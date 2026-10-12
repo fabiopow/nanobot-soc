@@ -482,7 +482,18 @@ from modules.story import cmd_story
 from modules.bot_advisor import SOCAdvisor
 
 # Debug & Logging
-from debug_manager import is_debug_enabled, save_debug_state
+# Debug & Logging (Modulo archiviato, sostituito con stub)
+# from debug_manager import is_debug_enabled, save_debug_state
+
+_debug_state = False
+def is_debug_enabled():
+    return _debug_state
+
+def save_debug_state(state: bool):
+    global _debug_state
+    _debug_state = state
+    log_info(f"Stato debug impostato a: {state}")
+
 from logger import log_info, log_error, log_warn, log_debug
 
 event_queue = queue.Queue()
