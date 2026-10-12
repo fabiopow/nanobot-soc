@@ -1789,25 +1789,65 @@ async def query_elasticsearch_for_ip(ip: str):
 
 @app.get("/api/health")
 async def api_health():
-    # Throttle: controlla se abbiamo una risposta in cache
     cache_key = "api_health"
-    cached = api_throttle(cache_key, ttl=10)  # Cache per 10s (health check)
+    cached = api_throttle(cache_key, ttl=5)
     if cached is not None:
         return cached
 
-    """
-    Ritorna lo stato di salute dei log locali per la dashboard.
-    Il controllo critico su Elasticsearch è ora delegato 
-    esclusivamente al thread di background (background_monitor).
-    """
-    # 1. Recupero dati log
+    # 1. Leggiamo i dati LIVE come faceva prima
     logs = await parse_logs()
-
-    # 2. Rimuoviamo la logica di invio alert Telegram.
-    # Non vogliamo che l'utente riceva alert semplicemente aprendo la dashboard
-    # o refrescando la pagina mentre il sistema è in fase di boot.
     
-    return api_store(cache_key, JSONResponse(content=logs[:10]))
+    # 2. Salviamo l'ultimo dato nel DB per lo storico
+    if logs:
+        last = logs[0]
+        try:
+            import sqlite3
+            conn = sqlite3.connect("/opt/nanobot/data/nanobot_soc.db")
+            cur = conn.cursor()
+            ram_val = float(last['ram'].replace('MB','')) if 'MB' in last['ram'] else 0
+            cpu_val = float(last['cpu'])
+            disk_val = int(last['disk'])
+            lat_val = last.get('latency')
+            gw_val = last.get('status', 'REACHABLE')
+            
+            cur.execute("INSERT INTO system_metrics (ram_mb, cpu_percent, disk_percent, latency_ms, gateway_status) VALUES (?,?,?,?,?)",
+                        (ram_val, cpu_val, disk_val, lat_val, gw_val))
+            
+            # Teniamo solo gli ultimi 100 record per non ingrassare il DB
+            cur.execute("DELETE FROM system_metrics WHERE id NOT IN (SELECT id FROM system_metrics ORDER BY id DESC LIMIT 100)")
+            conn.commit()
+            conn.close()
+        except Exception as db_err:
+            logger.debug(f"Errore salvataggio metriche: {db_err}")
+
+    # 3. Restituiamo gli ultimi 10 (che ora sono nel DB o in memoria)
+    # Per sicurezza, rileggiamo dal DB per avere lo storico coerente
+    try:
+        import sqlite3
+        conn = sqlite3.connect("/opt/nanobot/data/nanobot_soc.db")
+        conn.row_factory = sqlite3.Row
+        cur = conn.cursor()
+        cur.execute("SELECT * FROM system_metrics ORDER BY id DESC LIMIT 10")
+        rows = cur.fetchall()
+        metrics = []
+        for row in rows:
+            ts = row['timestamp']
+            if 'T' in ts: ts = ts.split('T')[1].split('.')[0]
+            metrics.append({
+                "timestamp": ts,
+                "ram": f"{int(row['ram_mb'])}MB",
+                "cpu": str(round(row['cpu_percent'], 2)),
+                "disk": int(row['disk_percent']),
+                "disk_system": int(row['disk_percent']),
+                "status": row['gateway_status'] or "REACHABLE",
+                "latency": row['latency_ms']
+            })
+        conn.close()
+        return api_store(cache_key, JSONResponse(content=metrics))
+    except:
+        return api_store(cache_key, JSONResponse(content=logs[:10]))
+
+
 
 @app.get("/soar_dashboard")
 async def soar_dashboard(request: Request):
