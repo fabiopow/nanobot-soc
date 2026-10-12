@@ -1,8 +1,11 @@
-
-// Stato per la paginazione dei Ban
 let currentBanPage = 1;
 let currentBanSearch = "";
+let currentBanStatus = "all";
 const bansPerPage = 10;
+
+
+
+// Stato per la paginazione dei Ban
 
 // ===== NANOBOT SOC DASHBOARD – VERSIONE COMPATTA E FUNZIONANTE =====
 
@@ -27,9 +30,13 @@ let currentFilter = 'all';
 /* ========================= */
 /* 🔥 FUNZIONE SET FILTER  🔥 */
 /* ========================= */
-function setFilter(filterType) {
-    currentFilter = filterType; // Aggiorna la variabile globale
-    loadBans();                // Forza il ricaricamento della tabella
+// Gestione filtri rapidi Ban (Tutti, Attivi, Inattivi)
+function setFilter(type) {
+    currentBanStatus = type; // 'all', 'active', 'inactive'
+    const searchInput = document.getElementById('ban-search-input');
+    if (searchInput) searchInput.value = "";
+    currentBanSearch = "";
+    refreshBans(1);
 }
 
 // ---- MAPPA ----
@@ -503,15 +510,26 @@ async function fetchData() {
         .catch(err => console.error("Errore fetch Threat:", err));
 
     // 4. GeoIP
-    fetch("/api/geoip_bans")
+// Funzione dedicata per ricaricare la mappa con i filtri attuali
+function updateGeoMapWithFilters() {
+// Funzione dedicata per ricaricare la mappa con i filtri attuali
+function updateGeoMapWithFilters() {
+    fetch(`/api/geoip_bans?status=${currentBanStatus}&search=${encodeURIComponent(currentBanSearch)}`)
         .then(res => res.json())
         .then(data => {
-            console.log("Dati GeoIP ricevuti:", data); // <-- AGGIUNGI QUESTO
             if (Array.isArray(data)) {
                 geoipDataFull = data;
                 renderGeoLayers();
             }
         }).catch(err => console.error("Errore fetch GeoIP:", err));
+}
+
+// Chiamata iniziale al load della pagina
+updateGeoMapWithFilters();
+}
+
+// Chiamata iniziale
+updateGeoMapWithFilters();
 
     // AGGIUNTA: Chiama la funzione per i ban 24h
     updateBans24h();
@@ -1912,13 +1930,40 @@ observer.observe(document.body, { childList: true, subtree: true, characterData:
 
 
 // Funzioni per la gestione Paginazione e Ricerca Ban
+
+// === BLOCCO UNIFICATO PAGINAZIONE E MAPPA ===
+
+function updateGeoMapWithFilters() {
+    fetch(`/api/geoip_bans?status=${currentBanStatus}&search=${encodeURIComponent(currentBanSearch)}`)
+        .then(res => res.json())
+        .then(data => {
+            if (Array.isArray(data)) {
+                geoipDataFull = data;
+                renderGeoLayers();
+            }
+        }).catch(err => console.error("Errore fetch GeoIP:", err));
+}
+
+
+// === FUNZIONI FINALI PAGINAZIONE E MAPPA ===
+function updateGeoMapWithFilters() {
+    fetch(`/api/geoip_bans?status=${currentBanStatus}&search=${encodeURIComponent(currentBanSearch)}`)
+        .then(res => res.json())
+        .then(data => {
+            if (Array.isArray(data)) {
+                geoipDataFull = data;
+                renderGeoLayers();
+            }
+        }).catch(err => console.error("Errore fetch GeoIP:", err));
+}
+
 async function refreshBans(page = 1) {
     currentBanPage = page;
     const searchInput = document.getElementById('ban-search-input');
     currentBanSearch = searchInput ? searchInput.value : "";
     
     try {
-        const url = `/api/bans?page=${currentBanPage}&limit=${bansPerPage}&search=${encodeURIComponent(currentBanSearch)}`;
+        const url = `/api/bans?page=${currentBanPage}&limit=${bansPerPage}&search=${encodeURIComponent(currentBanSearch)}&status=${currentBanStatus}`;
         const res = await fetch(url);
         const data = await res.json();
         
@@ -1935,44 +1980,37 @@ async function refreshBans(page = 1) {
 
         bansList.forEach(ban => {
             const row = table.insertRow();
+            const isActive = ban.status === 'ACTIVE';
             row.innerHTML = `
                 <td>${ban.ip}</td>
                 <td>${ban.reason || '-'}</td>
                 <td>${ban.score || '-'}</td>
-                <td><span class="badge ${ban.active ? 'bg-success' : 'bg-secondary'}">${ban.active ? 'Attivo' : 'Inattivo'}</span></td>
+                <td><span class="badge ${isActive ? 'bg-success' : 'bg-secondary'}">${isActive ? 'Attivo' : 'Inattivo'}</span></td>
                 <td>${ban.timestamp || '-'}</td>
             `;
         });
     } catch (e) {
         console.error("Errore caricamento ban:", e);
     }
+    updateGeoMapWithFilters();
 }
 
 function changeBanPage(delta) {
     const pageInfo = document.getElementById('ban-page-info');
     if (!pageInfo) return;
-    
-    // Estraiamo la pagina corrente dal testo "Pagina X di Y"
     const match = pageInfo.textContent.match(/Pagina (\d+)/);
     let currentPage = match ? parseInt(match[1]) : 1;
-    
     let newPage = currentPage + delta;
     if (newPage < 1) newPage = 1;
-    
     refreshBans(newPage);
 }
 
-// Sovrascriviamo la vecchia loadBansTable se esiste per usare la nuova logica
-if (typeof loadBansTable === 'function') {
-    // Non facciamo nulla, refreshBans gestisce tutto
-} else {
-    // Se non esiste, la definiamo come alias
-    window.loadBansTable = () => refreshBans(1);
+function setFilter(type) {
+    currentBanStatus = type;
+    const searchInput = document.getElementById('ban-search-input');
+    if (searchInput) searchInput.value = "";
+    currentBanSearch = "";
+    refreshBans(1);
 }
 
-
-// Listener per il pulsante Cerca Ban
-const searchBtn = document.getElementById('ban-search-btn') || document.querySelector('button[onclick*="refreshBans"]');
-if (searchBtn) {
-    searchBtn.addEventListener('click', () => refreshBans(1));
-}
+window.loadBans = function() { refreshBans(1); };

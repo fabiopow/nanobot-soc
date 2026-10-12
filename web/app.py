@@ -2038,13 +2038,18 @@ async def get_schedule_detail(schedule_id: str):
 
 
 @app.get("/api/bans")
-async def api_bans(page: int = 1, limit: int = 10, search: str = ""):
+async def api_bans(page: int = 1, limit: int = 10, search: str = "", status: str = "all"):
     bans = load_bans()
     
     # Filtro di ricerca (IP o Reason)
     if search:
         search_lower = search.lower()
         bans = [b for b in bans if search_lower in str(b.get('ip', '')).lower() or search_lower in str(b.get('reason', '')).lower()]
+
+    # Filtro per stato (active/inactive) - usa il campo 'status' del DB
+    if status and status != 'all':
+        target_status = status.upper() # Es: 'ACTIVE' o 'INACTIVE'
+        bans = [b for b in bans if str(b.get('status', '')).upper() == target_status]
     
     total = len(bans)
     
@@ -2109,26 +2114,42 @@ async def api_threat_level():
 
 @app.get("/api/geoip_bans")
 async def api_geoip_bans(request: Request):
-    # Rimuoviamo i filtri restrittivi per testare la connessione
     params = request.query_params
-    min_score = int(params.get("min_score", 0))
-    hours_filter = int(params.get("hours", 99999)) # Forza un range temporale enorme
+    status_filter = params.get("status", "all")
+    search_filter = params.get("search", "")
+    
+    # Cache attiva SOLO se non ci sono filtri specifici
+    is_default_view = (status_filter == "all" and not search_filter)
+    
+    if is_default_view:
+        cached = api_throttle("geoip_bans_all", ttl=120)
+        if cached is not None: return cached
 
+    min_score = int(params.get("min_score", 0))
     bans = load_bans()
+
+    # Applicazione filtri
+    if search_filter:
+        s = search_filter.lower()
+        bans = [b for b in bans if s in str(b.get('ip', '')).lower() or s in str(b.get('reason', '')).lower()]
+        
+    if status_filter != 'all':
+        t = status_filter.upper()
+        bans = [b for b in bans if str(b.get('status', '')).upper() == t]
+
     if not bans:
         return JSONResponse(content=[])
 
-    # Arricchiamo TUTTI i ban, ignorando il filtro temporale per ora
     enriched = geoip_enrich(bans)
+    filtered = [e for e in enriched if int(e.get("score", 0)) >= min_score]
 
-    # Filtro semplificato
-    filtered = [
-        entry for entry in enriched
-        if int(entry.get("score", 0)) >= min_score
-    ]
-
-    logger.debug(f"Invio al frontend {len(filtered)} record con coordinate.")
-    return JSONResponse(content=filtered)
+    result = JSONResponse(content=filtered)
+    
+    # Salviamo in cache solo se era la vista default
+    if is_default_view:
+        api_store("geoip_bans_all", result)
+        
+    return result
 
 @app.get("/api/investigate/ip/{ip}")
 async def api_investigate_ip(ip: str):
