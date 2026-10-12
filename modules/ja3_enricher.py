@@ -125,10 +125,10 @@ def process_and_enrich():
             "destination": {"ip": ev.get("dest_ip"), "port": ev.get("dest_port")},
             "ja3": ja3, "ja3s": ja3s,
             "tls": {"sni": ev.get("tls", {}).get("sni") or ev.get("sni", "unknown"), "version": ev.get("tls", {}).get("version") or "TLS"},
-            "ja3_status": threat["status"], "ja3_threat_level": threat["status"],
-            "ja3_family": threat["type"], "ja3_tags": threat["tags"],
-            "ja3_api_count": threat.get("api_count", 0), "ja3_description": threat["name"],
-            "mitre_techniques": get_mitre_techniques(threat["name"]),
+            "ja3_status": threat.get("status", "UNKNOWN"), "ja3_threat_level": threat.get("status", "UNKNOWN"),
+            "ja3_family": threat.get("type", "unknown"), "ja3_tags": threat.get("tags", []),
+            "ja3_api_count": threat.get("api_count", 0), "ja3_description": threat.get("name", "Unknown JA3"),
+            "mitre_techniques": get_mitre_techniques(threat.get("name", "Unknown JA3")),
             "data_source": "micro_sniffer" if "event_type" not in ev else "suricata",
             "nanobot_enriched": True
         }
@@ -142,7 +142,7 @@ def process_and_enrich():
         if len(JA3_BATCH) >= JA3_BATCH_MAX or now_ts - JA3_BATCH_LAST_FLUSH >= JA3_BATCH_FLUSH_SECONDS:
             enriched_count += _flush_batch(now_ts)
 
-        if threat["status"] in ("CRIT", "WARN") and should_alert(doc):
+        if threat.get("status", "UNKNOWN") in ("CRIT", "WARN") and should_alert(doc):
             try:
                 with open(ALERT_LOG_PATH, "a") as f:
                     f.write(json.dumps(doc) + "\n")
