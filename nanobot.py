@@ -149,7 +149,9 @@ def send_message(*args, reply_markup=None):
     # Converto pattern Markdown comuni in tag HTML
     import re as _re
     text = _re.sub(r'\*\*(.+?)\*\*', r'<b>\1</b>', text)
-    text = _re.sub(r'`(.+?)`', r'<code>\1</code>', text)
+    # FIX: Converto backtick in <code> solo se il testo non è già HTML grezzo
+    if '<code>' not in text and '<b>' not in text:
+        text = _re.sub(r'`(.+?)`', r'<code>\1</code>', text)
     text = _re.sub(r'__(.+?)__', r'<i>\1</i>', text)
     current_mode = "HTML"
 
@@ -255,9 +257,9 @@ def send_message(*args, reply_markup=None):
                 
                 _sys.stderr.write(f"⚠️ Chunk {idx} rifiutato ({r.status_code}), riprovo in RAW...\n")
                 payload["parse_mode"] = ""
-                payload["text"] = f"[Parte {idx}/{len(parts)} - RAW]\n" + p
+                payload["text"] = f"[Parte {idx}/{len(parts)} ]\n" + p
                 r2 = requests.post(TELEGRAM_API_URL + "/sendMessage", json=payload, timeout=30)
-                time.sleep(1.5)  # Throttle per evitare rate limit 429
+                time.sleep(0.05)  # Throttle ottimizzato per velocità
                 
                 if r2.status_code != 200:
                     _sys.stderr.write(f"❌ Fallimento totale chunk {idx}: {r2.text}\n")
