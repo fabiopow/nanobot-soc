@@ -3425,6 +3425,23 @@ async def ti_fusion_dashboard(request: Request):
 
 @router.get("/auto-investigate/api/ti-fusion/stats")
 async def get_ti_fusion_stats():
+    conn_debug = sqlite3_debug.connect(db_path_debug)
+    cur_debug = conn_debug.cursor()
+    cur_debug.execute('''
+        CREATE TABLE IF NOT EXISTS threat_actors (
+            actor_id TEXT PRIMARY KEY, fingerprint_hash TEXT, first_seen DATETIME, last_seen DATETIME,
+            total_sessions INTEGER DEFAULT 0, confidence REAL DEFAULT 0.0, attribution TEXT,
+            skill_level TEXT, notes TEXT, reputation_score REAL DEFAULT 0.0, classification TEXT, ti_hits_count INTEGER DEFAULT 0
+        )
+    ''')
+    # Inseriamo un attore di test se vuoto
+    cur_debug.execute("SELECT COUNT(*) FROM threat_actors")
+    if cur_debug.fetchone()[0] == 0:
+        cur_debug.execute("INSERT INTO threat_actors (actor_id, reputation_score, classification, ti_hits_count) VALUES ('DEBUG-ACTIVE', 99.0, 'SCANNER', 10)")
+        logger.info("[TI-FUSION DEBUG] Attore di test inserito!")
+    conn_debug.commit()
+    conn_debug.close()
+
     """Statistiche aggregate TI Fusion"""
     try:
         import sqlite3
