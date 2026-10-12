@@ -2038,9 +2038,28 @@ async def get_schedule_detail(schedule_id: str):
 
 
 @app.get("/api/bans")
-async def api_bans():
+async def api_bans(page: int = 1, limit: int = 10, search: str = ""):
     bans = load_bans()
-    return JSONResponse(content=bans)
+    
+    # Filtro di ricerca (IP o Reason)
+    if search:
+        search_lower = search.lower()
+        bans = [b for b in bans if search_lower in str(b.get('ip', '')).lower() or search_lower in str(b.get('reason', '')).lower()]
+    
+    total = len(bans)
+    
+    # Paginazione
+    start = (page - 1) * limit
+    end = start + limit
+    paginated_bans = bans[start:end]
+    
+    return JSONResponse(content={
+        "bans": paginated_bans,
+        "total": total,
+        "page": page,
+        "limit": limit,
+        "pages": (total + limit - 1) // limit
+    })
 
 @app.get("/api/bans_24h")
 async def api_bans_24h():

@@ -1,3 +1,9 @@
+
+// Stato per la paginazione dei Ban
+let currentBanPage = 1;
+let currentBanSearch = "";
+const bansPerPage = 10;
+
 // ===== NANOBOT SOC DASHBOARD – VERSIONE COMPATTA E FUNZIONANTE =====
 
 // ---- GLOBALI ----
@@ -824,68 +830,8 @@ document.getElementById("sidebar-overlay").onclick = () => {
 /* 🔥 POPOLA TABELLA BANS 🔥 */
 /* ========================= */
 function loadBans() {
-    fetch("/api/bans")
-        .then(res => res.json())
-        .then(bans => {
-
-            // --- FILTRAGGIO ---
-            const filteredBans = bans.filter(ban => {
-                if (currentFilter === 'active') return ban.status === 'ACTIVE';
-                if (currentFilter === 'inactive') return ban.status === 'INACTIVE';
-                return true; // ALL
-            });
-
-            // --- AGGIORNA MAPPA SOLO CON I FILTRATI ---
-            geoipDataFull = filteredBans;
-            updateMap();
-
-            // --- POPOLA TABELLA ---
-            const table = document.getElementById("bansTable");
-            table.innerHTML = `
-                <tr>
-                    <th>IP</th>
-                    <th>Reason</th>
-                    <th>Score</th>
-                    <th>Status</th>
-                    <th>Time</th>
-                </tr>
-            `;
-
-            filteredBans.forEach(ban => {
-                const row = table.insertRow();
-                row.style.cursor = "pointer";
-                row.title = "Clicca per investigare";
-                row.onclick = () => openSidebar(ban.ip);
-
-                // --- TIMESTAMP ROBUSTO ---
-                let rawTime = ban.timestamp || "";
-                let displayTime = "N/A";
-
-                if (rawTime.includes('T')) {
-                    // ISO 8601 → "2026-06-03 01:05:39"
-                    const datePart = rawTime.split('T')[0];
-                    const timePart = rawTime.split('T')[1].split('.')[0];
-                    displayTime = datePart + " " + timePart;
-                } 
-                else if (rawTime.includes(' ')) {
-                    // Formato "YYYY-MM-DD HH:MM:SS" → mostra tutto
-                    displayTime = rawTime.split('.')[0];
-                } 
-                else {
-                    // Fallback NECESSARIO
-                    displayTime = rawTime;
-                }
-
-                row.innerHTML = `
-                    <td style="color:#58a6ff;">${ban.ip}</td>
-                    <td>${ban.reason}</td>
-                    <td>${ban.score}</td>
-                    <td>${ban.status}</td>
-                    <td>${displayTime}</td>
-                `;
-            });
-        })
-        .catch(err => console.error("Errore nel caricamento:", err));
+    // Delegato a refreshBans per supportare paginazione e ricerca
+    refreshBans(1);
 }
 
 setInterval(loadBans, 10000);
@@ -1963,3 +1909,70 @@ document.addEventListener('DOMContentLoaded', () => {
 
 const observer = new MutationObserver(applyMetricColors);
 observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+
+
+// Funzioni per la gestione Paginazione e Ricerca Ban
+async function refreshBans(page = 1) {
+    currentBanPage = page;
+    const searchInput = document.getElementById('ban-search-input');
+    currentBanSearch = searchInput ? searchInput.value : "";
+    
+    try {
+        const url = `/api/bans?page=${currentBanPage}&limit=${bansPerPage}&search=${encodeURIComponent(currentBanSearch)}`;
+        const res = await fetch(url);
+        const data = await res.json();
+        
+        const table = document.getElementById("bansTable");
+        if (!table) return;
+        
+        table.innerHTML = `<tr><th>IP</th><th>Reason</th><th>Score</th><th>Status</th><th>Date/Time</th></tr>`;
+        
+        const bansList = data.bans || [];
+        const totalPages = data.pages || 1;
+        
+        const pageInfo = document.getElementById('ban-page-info');
+        if (pageInfo) pageInfo.textContent = `Pagina ${data.page} di ${totalPages}`;
+
+        bansList.forEach(ban => {
+            const row = table.insertRow();
+            row.innerHTML = `
+                <td>${ban.ip}</td>
+                <td>${ban.reason || '-'}</td>
+                <td>${ban.score || '-'}</td>
+                <td><span class="badge ${ban.active ? 'bg-success' : 'bg-secondary'}">${ban.active ? 'Attivo' : 'Inattivo'}</span></td>
+                <td>${ban.timestamp || '-'}</td>
+            `;
+        });
+    } catch (e) {
+        console.error("Errore caricamento ban:", e);
+    }
+}
+
+function changeBanPage(delta) {
+    const pageInfo = document.getElementById('ban-page-info');
+    if (!pageInfo) return;
+    
+    // Estraiamo la pagina corrente dal testo "Pagina X di Y"
+    const match = pageInfo.textContent.match(/Pagina (\d+)/);
+    let currentPage = match ? parseInt(match[1]) : 1;
+    
+    let newPage = currentPage + delta;
+    if (newPage < 1) newPage = 1;
+    
+    refreshBans(newPage);
+}
+
+// Sovrascriviamo la vecchia loadBansTable se esiste per usare la nuova logica
+if (typeof loadBansTable === 'function') {
+    // Non facciamo nulla, refreshBans gestisce tutto
+} else {
+    // Se non esiste, la definiamo come alias
+    window.loadBansTable = () => refreshBans(1);
+}
+
+
+// Listener per il pulsante Cerca Ban
+const searchBtn = document.getElementById('ban-search-btn') || document.querySelector('button[onclick*="refreshBans"]');
+if (searchBtn) {
+    searchBtn.addEventListener('click', () => refreshBans(1));
+}

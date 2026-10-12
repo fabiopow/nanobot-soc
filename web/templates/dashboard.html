@@ -432,6 +432,20 @@
     <button onclick="setFilter('inactive')" class="btn btn-sm btn-warning">Inattivi</button>
     </div>
 
+    
+    <!-- FILTRI E RICERCA BAN -->
+    <div style="margin: 15px 0; display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+        <input type="text" id="ban-search-input" placeholder="Cerca IP o Motivo..." 
+               style="padding:8px; background:#0d1117; color:white; border:1px solid #30363d; border-radius:4px; width:250px;">
+        <button onclick="refreshBans(1)" style="padding:8px 16px; background:#1f6feb; color:white; border:none; border-radius:4px; cursor:pointer;">🔍 Cerca</button>
+        
+        <div style="margin-left:auto; display:flex; gap:5px; align-items:center;">
+            <button onclick="changeBanPage(-1)" class="btn btn-sm btn-secondary">← Prec</button>
+            <span id="ban-page-info" style="color:#8b949e; font-size:13px;">Pagina 1</span>
+            <button onclick="changeBanPage(1)" class="btn btn-sm btn-secondary">Succ →</button>
+        </div>
+    </div>
+
     <table id="bansTable">
     <tr>
         <th>IP</th>
