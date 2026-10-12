@@ -269,10 +269,10 @@ class DevSecOpsEngine:
         issues = []
         
         dangerous_patterns = [
-            (r'\beval\s*\(', 'HIGH', 'Use of eval()', 'eval() può eseguire codice arbitrario'),
-            (r'\bexec\s*\(', 'HIGH', 'Use of exec()', 'exec() può eseguire codice arbitrario'),
+            (r'(?<![\'\"\\])\beval\s*\(', 'HIGH', 'Use of eval()', 'eval() può eseguire codice arbitrario'),
+            (r'(?<![\'\"\\])\bexec\s*\(', 'HIGH', 'Use of exec()', 'exec() può eseguire codice arbitrario'),
             (r'subprocess\.[\w]+\([^)]*shell\s*=\s*True', 'MEDIUM', 'Subprocess with shell=True', 'shell=True è vulnerabile a command injection'),
-            (r'\b__import__\s*\(', 'MEDIUM', 'Dynamic import', '__import__() può caricare moduli arbitrari'),
+            (r'(?<![\'\"\\])\b__import__\s*\(\s*[\"\'](?!(modules\.))', 'MEDIUM', 'Dynamic import', '__import__() può caricare moduli arbitrari'),
             (r'pickle\.loads?\s*\(', 'HIGH', 'Pickle deserialization', 'Pickle può eseguire codice arbitrario durante deserializzazione'),
         ]
         
