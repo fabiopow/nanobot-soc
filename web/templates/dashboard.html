@@ -1,6 +1,22 @@
 {% extends "base.html" %}
 {% block content %}
 
+<!-- Intestazione con Logo -->
+<div style="display: flex; align-items: center; gap: 20px; margin-bottom: 30px; padding: 15px; background: #0f1115; border-radius: 8px; border: 1px solid #1a2a3a;">
+
+    <!-- Logo SVG -->
+    <svg width="50" height="50" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
+        <path d="M50 5 L93 25 L93 75 L50 95 L7 75 L7 25 Z" fill="none" stroke="#00d4ff" stroke-width="6" stroke-linejoin="round"/>
+        <path d="M35 30 L35 70 L65 30 L65 70" stroke="#ffffff" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle cx="50" cy="50" r="8" fill="#00d4ff"/>
+    </svg>
+
+    <!-- Titolo -->
+    <h1 style="margin: 0; color: #fff; font-size: 2rem; letter-spacing: 4px; border: none; padding: 0; font-family: 'JetBrains Mono', monospace;">
+        NANOBOT <span style="color: #00d4ff;">SOC</span>
+    </h1>
+</div>
+
     <!-- ═══════════════════════════════════════════════════════ -->
     <!-- COMPLIANCE WIDGET (FASE 39 STEP 8) -->
     <!-- ═══════════════════════════════════════════════════════ -->
@@ -193,25 +209,6 @@
     // Refresh ogni 5 minuti
     setInterval(loadComplianceWidget, 300000);
     </script>
-
-
-
-
-<!-- Intestazione con Logo -->
-<div style="display: flex; align-items: center; gap: 20px; margin-bottom: 30px; padding: 15px; background: #0f1115; border-radius: 8px; border: 1px solid #1a2a3a;">
-    
-    <!-- Logo SVG -->
-    <svg width="50" height="50" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
-        <path d="M50 5 L93 25 L93 75 L50 95 L7 75 L7 25 Z" fill="none" stroke="#00d4ff" stroke-width="6" stroke-linejoin="round"/>
-        <path d="M35 30 L35 70 L65 30 L65 70" stroke="#ffffff" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
-        <circle cx="50" cy="50" r="8" fill="#00d4ff"/>
-    </svg>
-
-    <!-- Titolo -->
-    <h1 style="margin: 0; color: #fff; font-size: 2rem; letter-spacing: 4px; border: none; padding: 0; font-family: 'JetBrains Mono', monospace;">
-        NANOBOT <span style="color: #00d4ff;">SOC</span>
-    </h1>
-</div>
 
 <!-- Link alla pagina comandi SOC (si apre in nuova scheda) -->
 <div style="margin-bottom: 20px;">

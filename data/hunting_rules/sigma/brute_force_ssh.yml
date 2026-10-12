@@ -1,0 +1,20 @@
+title: SSH Brute Force Attempt
+id: ssh-brute-001
+status: stable
+level: high
+description: Detects multiple failed SSH authentication patterns
+author: Nanobot SOC
+tags:
+  - attack.credential_access
+  - attack.t1110.001
+logsource:
+  category: authentication
+  product: linux
+  service: ssh
+detection:
+  selection:
+    event_type: 'authentication_failed'
+    service: 'ssh'
+  condition: selection
+falsepositives:
+  - Legitimate failed logins

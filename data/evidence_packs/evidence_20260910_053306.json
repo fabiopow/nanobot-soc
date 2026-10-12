@@ -1,0 +1,38 @@
+{
+  "pack_id": "evidence_20260910_053306",
+  "created_at": "2026-09-10T05:33:06.281957",
+  "period_hours": 720,
+  "period_start": "2026-08-11T05:33:06.281964",
+  "period_end": "2026-09-10T05:33:06.281971",
+  "collector_version": "1.0",
+  "nanobot_version": "FASE 39",
+  "components": {
+    "audit_events": {
+      "count": 1,
+      "status": "OK"
+    },
+    "compliance_controls": {
+      "count": 29,
+      "status": "OK"
+    },
+    "policy_violations": {
+      "count": 0,
+      "status": "ERROR: no such column: created_at"
+    },
+    "sla_metrics": {
+      "count": 45,
+      "status": "OK"
+    },
+    "active_bans": {
+      "count": 8,
+      "status": "OK"
+    },
+    "compliance_reports": {
+      "count": 0,
+      "status": "ERROR: no such column: created_at"
+    }
+  },
+  "zip_file": "/opt/nanobot/data/evidence_packs/evidence_20260910_053306.zip",
+  "zip_size_bytes": 5791,
+  "status": "SUCCESS"
+}
