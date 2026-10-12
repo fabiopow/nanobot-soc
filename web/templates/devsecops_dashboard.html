@@ -506,13 +506,19 @@
                     </div>
                 `).join('');
             
-            // Issues
-            const allIssues = [
-                ...(scanData.sast?.issues || []),
-                ...(scanData.dependencies?.issues || []),
-                ...(scanData.secrets?.issues || []),
-                ...(scanData.docker?.issues || [])
-            ];
+            // Issues - Fix: leggiamo da scan_data.issues (struttura API reale)
+            let allIssues = [];
+            if (scanData.scan_data && scanData.scan_data.issues) {
+                allIssues = scanData.scan_data.issues;
+            } else {
+                // Fallback per vecchia struttura
+                allIssues = [
+                    ...(scanData.sast?.issues || []),
+                    ...(scanData.dependencies?.issues || []),
+                    ...(scanData.secrets?.issues || []),
+                    ...(scanData.docker?.issues || [])
+                ];
+            }
             
             const issuesList = document.getElementById('issuesList');
             if (allIssues.length === 0) {
