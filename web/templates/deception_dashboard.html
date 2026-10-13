@@ -1,3 +1,23 @@
+<!-- MODALE GUIDA DECEPTION (TOP LEVEL) -->
+<div id="nanobot-dec-guide" style="display: none !important; position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(0,0,0,0.9); z-index: 2147483647; justify-content: center; align-items: center;">
+    <div style="background: #161b22; border: 2px solid #58a6ff; border-radius: 12px; padding: 30px; max-width: 600px; width: 90%; color: #c9d1d9; position: relative;">
+        <button onclick="document.getElementById('nanobot-dec-guide').style.setProperty('display', 'none', 'important')" style="position: absolute; top: 10px; right: 15px; background: none; border: none; color: #f85149; font-size: 28px; cursor: pointer; font-weight: bold;">&times;</button>
+        
+        <h2 style="color: #58a6ff; margin-top: 0;">📘 Guida Deception Engine</h2>
+        <hr style="border-color: #30363d;">
+        
+        <p><strong>🎯 Strategia Proattiva:</strong> Utilizza esche (honeypot) e token tracciati per identificare gli attaccanti prima del danno.</p>
+        <ul style="line-height: 1.8;">
+            <li><strong>🍯 Honeypots:</strong> Servizi falsi (SSH/RDP) che registrano ogni tentativo di accesso.</li>
+            <li><strong>🪙 Decoy Tokens:</strong> Credenziali "avvelenate" che ci avvisano se vengono usate.</li>
+            <li><strong>🕸️ Correlazione:</strong> Incrocia i dati delle esche con le minacce esterne.</li>
+        </ul>
+        
+        <div style="text-align: right; margin-top: 20px;">
+            <button onclick="document.getElementById('nanobot-dec-guide').style.setProperty('display', 'none', 'important')" style="background: #238636; color: white; border: none; padding: 10px 25px; border-radius: 6px; cursor: pointer; font-weight: bold;">Chiudi</button>
+        </div>
+    </div>
+</div>
 
 <style>
 /* Correlation Badges */
@@ -795,7 +815,10 @@
 </style>
 
 <div class="deception-container">
-    <h1 class="deception-title">🍯 Deception Engine</h1>
+    <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px;">
+        <h1 class="deception-title" style="margin: 0;">🍯 Deception Engine</h1>
+        <button onclick="document.getElementById('nanobot-dec-guide').style.setProperty('display', 'flex', 'important')" style="background: #21262d; border: 1px solid #30363d; color: #58a6ff; padding: 8px 16px; border-radius: 6px; cursor: pointer; font-weight: bold;">❓ Guida</button>
+    </div>
     <div class="deception-subtitle">Honey Ports, Canary Tokens, Fake HTTP & DNS - Complete Lateral Movement Detection</div>
 
     <!-- Tab Navigation -->
@@ -3037,3 +3060,29 @@ document.addEventListener('DOMContentLoaded', function() {
 </script>
 
 {% endblock %}
+
+
+        
+        <div style="line-height: 1.6;">
+            <p><strong>🎯 Cos'è la Deception?</strong><br>
+            Una strategia proattiva che utilizza esche (honeypot) e credenziali tracciate (tokens) per attirare e identificare gli attaccanti prima che colpiscano i sistemi reali.</p>
+            
+            <hr style="border-color: #30363d; margin: 15px 0;">
+            
+            <p><strong>🍯 Honeypots & Services:</strong><br>
+            Servizi falsi (SSH, RDP, Web) che simulano vulnerabilità. Ogni interazione con essi è considerata ostile al 100%.</p>
+            
+            <p><strong>🪙 Decoy Tokens:</strong><br>
+            File o credenziali "avvelenati" lasciati in punti strategici. Se vengono usati, sappiamo esattamente chi li ha presi e da dove.</p>
+            
+            <p><strong>🕸️ Correlazione Minacce:</strong><br>
+            Incrocia i dati delle esche con gli IP esterni per capire se un attacco è isolato o parte di una campagna più ampia.</p>
+        </div>
+        
+        <div style="text-align: right; margin-top: 20px;">
+            <button onclick="closeDecGuide()" style="background: #238636; color: white; border: none; padding: 10px 20px; border-radius: 6px; cursor: pointer; font-weight: bold;">Ho capito</button>
+        </div>
+    </div>
+</div>
+
+

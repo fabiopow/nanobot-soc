@@ -62,8 +62,13 @@
 </style>
 
 <div class="uba-container">
-    <h1 class="uba-title">🔐 UBA Dashboard</h1>
-    <p class="uba-subtitle">User Behavior Analytics - Monitoraggio comportamenti utente e rilevamento anomalie</p>
+    <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px;">
+        <div>
+            <h1 class="uba-title" style="margin: 0;">🔐 UBA Dashboard</h1>
+            <p class="uba-subtitle" style="margin: 5px 0 0 0;">User Behavior Analytics - Monitoraggio comportamenti utente e rilevamento anomalie</p>
+        </div>
+        <button onclick="openUBAGuide()" style="background: #21262d; border: 1px solid #30363d; color: #58a6ff; padding: 8px 16px; border-radius: 6px; cursor: pointer; font-weight: bold;">❓ Guida</button>
+    </div>
 
     <div class="uba-stats" id="stats">
         <div class="uba-stat-card info">
@@ -261,4 +266,51 @@
     loadUBAAlerts();
     setInterval(loadUBAAlerts, 60000);
 </script>
+
+<!-- MODALE GUIDA UBA -->
+<div id="uba-guide-modal" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); z-index: 1000; justify-content: center; align-items: center;">
+    <div style="background: #161b22; border: 1px solid #30363d; border-radius: 12px; padding: 30px; max-width: 600px; width: 90%; box-shadow: 0 10px 30px rgba(0,0,0,0.5);">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+            <h2 style="margin: 0; color: #58a6ff;">📘 Guida UBA Dashboard</h2>
+            <button onclick="closeUBAGuide()" style="background: none; border: none; color: #8b949e; font-size: 24px; cursor: pointer;">&times;</button>
+        </div>
+        
+        <div style="color: #c9d1d9; line-height: 1.6;">
+            <p><strong>🎯 Cos'è la UBA?</strong><br>
+            La User Behavior Analytics analizza i pattern di attività degli utenti e degli host per identificare deviazioni sospette dalla normalità.</p>
+            
+            <hr style="border-color: #30363d; margin: 15px 0;">
+            
+            <p><strong>📊 Anomaly Score:</strong><br>
+            Un punteggio da 0 a 100 che indica quanto un evento si discosta dalla baseline storica. Punteggi alti richiedono attenzione immediata.</p>
+            
+            <p><strong>🕒 Timeline Eventi:</strong><br>
+            Visualizza cronologicamente le anomalie rilevate. I colori indicano la severità: Rosso (Critico), Arancione (Medio), Blu (Info).</p>
+            
+            <p><strong>🔍 Filtri Avanzati:</strong><br>
+            Permettono di isolare eventi per tipo di minaccia, livello di rischio o specifico host/utente.</p>
+            
+            <p><strong>🛡️ Baseline Dinamica:</strong><br>
+            Il sistema impara continuamente cosa è "normale" per ogni entità, riducendo i falsi positivi nel tempo.</p>
+        </div>
+        
+        <div style="text-align: right; margin-top: 20px;">
+            <button onclick="closeUBAGuide()" style="background: #238636; color: white; border: none; padding: 10px 20px; border-radius: 6px; cursor: pointer; font-weight: bold;">Ho capito</button>
+        </div>
+    </div>
+</div>
+
+<script>
+function openUBAGuide() {
+    document.getElementById('uba-guide-modal').style.display = 'flex';
+}
+function closeUBAGuide() {
+    document.getElementById('uba-guide-modal').style.display = 'none';
+}
+// Chiudi modal cliccando fuori
+document.getElementById('uba-guide-modal').addEventListener('click', function(e) {
+    if (e.target === this) closeUBAGuide();
+});
+</script>
+
 {% endblock %}

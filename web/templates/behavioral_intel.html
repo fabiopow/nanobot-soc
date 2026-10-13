@@ -3,7 +3,10 @@
 
 <div class="container-fluid mt-4 px-4">
 
-    <h2 class="mb-4">🧬 Behavioral Intelligence Dashboard</h2>
+    <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px;">
+        <h2 class="mb-0">🧬 Behavioral Intelligence Dashboard</h2>
+        <button onclick="openBehavGuide()" style="background: #21262d; border: 1px solid #30363d; color: #58a6ff; padding: 8px 16px; border-radius: 6px; cursor: pointer; font-weight: bold;">❓ Guida</button>
+    </div>
 
     <!-- IP Selector con ricerca -->
     <div class="card mb-4">
@@ -179,5 +182,111 @@
 </div>
 
 <script src="/static/js/behavioral_intel.js"></script>
+
+
+<!-- MODALE CUSTOM BEHAVIORAL INTEL -->
+<div id="behav-guide-modal" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); z-index: 9999; justify-content: center; align-items: center;">
+    <div style="background: #161b22; border: 1px solid #30363d; border-radius: 12px; padding: 30px; max-width: 700px; width: 90%; box-shadow: 0 10px 30px rgba(0,0,0,0.5); color: #c9d1d9;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+            <h2 style="margin: 0; color: #58a6ff;">📘 Guida Behavioral Intelligence</h2>
+            <button onclick="closeBehavGuide()" style="background: none; border: none; color: #8b949e; font-size: 24px; cursor: pointer;">&times;</button>
+        </div>
+        
+        <div style="line-height: 1.6;">
+            <p><strong>🎯 Cos'è la Behavioral Intel?</strong><br>
+            Incrocia i dati comportamentali (UBA) con le Threat Intelligence per creare un profilo di rischio dinamico.</p>
+            
+            <hr style="border-color: #30363d; margin: 15px 0;">
+            
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px;">
+                <div>
+                    <p><strong>🧠 Persona Overview (PSI v2):</strong><br>
+                    Misura la coerenza dell'identità digitale. Valori bassi indicano instabilità.</p>
+                    
+                    <p><strong>📈 Trend v2:</strong><br>
+                    Analizza la direzione del rischio. L'accelerazione indica aggressività.</p>
+                </div>
+                <div>
+                    <p><strong>🧬 Evolution v2:</strong><br>
+                    Traccia i cambiamenti di stato (es. da "Sicuro" a "Compromesso").</p>
+                    
+                    <p><strong>🔍 Ricerca IP:</strong><br>
+                    Focalizzati su uno specifico host per vedere la sua evoluzione storica.</p>
+                </div>
+            </div>
+        </div>
+        
+        <div style="text-align: right; margin-top: 20px;">
+            <button onclick="closeBehavGuide()" style="background: #238636; color: white; border: none; padding: 10px 20px; border-radius: 6px; cursor: pointer; font-weight: bold;">Ho capito</button>
+        </div>
+    </div>
+</div>
+
+<script>
+function openBehavGuide() {
+    document.getElementById('behav-guide-modal').style.display = 'flex';
+}
+function closeBehavGuide() {
+    document.getElementById('behav-guide-modal').style.display = 'none';
+}
+document.getElementById('behav-guide-modal').addEventListener('click', function(e) {
+    if (e.target === this) closeBehavGuide();
+});
+</script>
+
+
+<!-- MODALE GUIDA BEHAVIORAL INTEL -->
+<div id="behav-guide-modal" class="modal fade" tabindex="-1" style="display: none; background: rgba(0,0,0,0.7);">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content" style="background: #161b22; border: 1px solid #30363d; color: #c9d1d9;">
+            <div class="modal-header border-secondary">
+                <h5 class="modal-title text-info">📘 Guida Behavioral Intelligence</h5>
+                <button type="button" class="btn-close btn-close-white" onclick="closeBehavGuide()"></button>
+            </div>
+            <div class="modal-body">
+                <p><strong>🎯 Cos'è la Behavioral Intel?</strong><br>
+                Incrocia i dati comportamentali (UBA) con le Threat Intelligence per creare un profilo di rischio dinamico per ogni IP.</p>
+                
+                <hr class="border-secondary">
+                
+                <div class="row">
+                    <div class="col-md-6">
+                        <p><strong>🧠 Persona Overview (PSI v2):</strong><br>
+                        Il "Persona Stability Index" misura la coerenza dell'identità digitale. Un valore basso indica instabilità o spoofing.</p>
+                        
+                        <p><strong>📈 Trend v2:</strong><br>
+                        Analizza la direzione del rischio nel tempo. L'accelerazione ci dice se una minaccia sta diventando più aggressiva rapidamente.</p>
+                    </div>
+                    <div class="col-md-6">
+                        <p><strong>🧬 Evolution v2:</strong><br>
+                        Traccia i cambiamenti di stato (es. da "Sicuro" a "Compromesso"). Lo "Status Shift" è il segnale più critico da monitorare.</p>
+                        
+                        <p><strong>🔍 Ricerca IP:</strong><br>
+                        Usa il campo in alto per focalizzarti su uno specifico host e vedere la sua evoluzione storica.</p>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer border-secondary">
+                <button type="button" class="btn btn-success" onclick="closeBehavGuide()">Ho capito</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+function openBehavGuide() {
+    document.getElementById('behav-guide-modal').style.display = 'block';
+}
+function closeBehavGuide() {
+    document.getElementById('behav-guide-modal').style.display = 'none';
+}
+// Chiudi modal cliccando fuori
+window.onclick = function(event) {
+    var modal = document.getElementById('behav-guide-modal');
+    if (event.target == modal) {
+        modal.style.display = "none";
+    }
+}
+</script>
 
 {% endblock %}
