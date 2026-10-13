@@ -1,3 +1,9 @@
+import sqlite3
+import json
+from collections import Counter
+
+DB_PATH = '/opt/nanobot/data/phishing_history.db'
+
 """
 ═══════════════════════════════════════════════════════════════
 🎣 ANTI-PHISHING ROUTES
@@ -25,12 +31,10 @@ templates = Jinja2Templates(directory="/opt/nanobot/web/templates")
 logger = logging.getLogger("phishing_routes")
 router = APIRouter()
 
-
 class PhishingRequest(BaseModel):
     url: Optional[str] = ""
     email: Optional[str] = ""
     text: Optional[str] = ""
-
 
 # ═══════════════════════════════════════════════════════════════
 # DASHBOARD
@@ -54,7 +58,6 @@ async def phishing_dashboard(request: Request):
     except Exception as e:
         logger.error(f"[PHISHING] Dashboard error: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=str(e))
-
 
 # ═══════════════════════════════════════════════════════════════
 # API: ANALISI
@@ -85,7 +88,6 @@ async def analyze_phishing(req: PhishingRequest):
             content={"status": "error", "error": str(e)}
         )
 
-
 # ═══════════════════════════════════════════════════════════════
 # API: STORICO
 # ═══════════════════════════════════════════════════════════════
@@ -103,7 +105,6 @@ async def get_history(limit: int = 50):
             content={"status": "error", "error": str(e)}
         )
 
-
 # ═══════════════════════════════════════════════════════════════
 # API: STATISTICHE
 # ═══════════════════════════════════════════════════════════════
@@ -120,7 +121,6 @@ async def get_stats():
             status_code=500,
             content={"status": "error", "error": str(e)}
         )
-
 
 # ═══════════════════════════════════════════════════════════════
 # API: BRAND DATABASE (per CRUD futuro)
@@ -145,7 +145,6 @@ async def get_brands():
             content={"status": "error", "error": str(e)}
         )
 
-
 # ═══════════════════════════════════════════════════════════════
 # BRAND CRUD ROUTES
 # ═══════════════════════════════════════════════════════════════
@@ -165,14 +164,12 @@ async def brands_dashboard(request: Request):
         logger.error(f"[PHISHING] Brands dashboard error: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=str(e))
 
-
 class BrandCreateRequest(BaseModel):
     name: str
     category: str = "other"
     keywords: List[str]
     description: Optional[str] = ""
     priority: int = 0
-
 
 class BrandUpdateRequest(BaseModel):
     name: Optional[str] = None
@@ -181,7 +178,6 @@ class BrandUpdateRequest(BaseModel):
     description: Optional[str] = None
     priority: Optional[int] = None
     enabled: Optional[bool] = None
-
 
 @router.get("/api/phishing/brands/list")
 async def list_brands(enabled_only: bool = True):
@@ -192,7 +188,6 @@ async def list_brands(enabled_only: bool = True):
         return JSONResponse(content={"status": "ok", "brands": brands, "total": len(brands)})
     except Exception as e:
         return JSONResponse(status_code=500, content={"status": "error", "error": str(e)})
-
 
 @router.post("/api/phishing/brands")
 async def create_brand(req: BrandCreateRequest):
@@ -209,7 +204,6 @@ async def create_brand(req: BrandCreateRequest):
     except Exception as e:
         return JSONResponse(status_code=500, content={"status": "error", "error": str(e)})
 
-
 @router.put("/api/phishing/brands/{brand_id}")
 async def update_brand(brand_id: int, req: BrandUpdateRequest):
     """Aggiorna brand"""
@@ -223,7 +217,6 @@ async def update_brand(brand_id: int, req: BrandUpdateRequest):
     except Exception as e:
         return JSONResponse(status_code=500, content={"status": "error", "error": str(e)})
 
-
 @router.delete("/api/phishing/brands/{brand_id}")
 async def delete_brand(brand_id: int):
     """Elimina brand"""
@@ -236,18 +229,15 @@ async def delete_brand(brand_id: int):
     except Exception as e:
         return JSONResponse(status_code=500, content={"status": "error", "error": str(e)})
 
-
 @router.get("/api/phishing/brands/export")
 async def export_brands():
     """Esporta brand come JSON"""
     try:
-        import json
         manager = get_brand_manager()
         json_data = manager.export_json()
         return JSONResponse(content={"status": "ok", "brands": json.loads(json_data)})
     except Exception as e:
         return JSONResponse(status_code=500, content={"status": "error", "error": str(e)})
-
 
 # ═══════════════════════════════════════════════════════════════
 # SCREENSHOT + PDF EVIDENCE
@@ -275,7 +265,6 @@ async def take_screenshot(request: Request):
             )
     except Exception as e:
         return JSONResponse(status_code=500, content={"status": "error", "error": str(e)})
-
 
 @router.post("/api/phishing/report")
 async def generate_report(request: Request):
@@ -327,7 +316,6 @@ async def generate_report(request: Request):
     except Exception as e:
         return JSONResponse(status_code=500, content={"status": "error", "error": str(e)})
 
-
 @router.get("/api/phishing/evidence/{filename}")
 async def download_evidence(filename: str):
     """Download file evidenza (screenshot/PDF)"""
@@ -351,7 +339,6 @@ async def download_evidence(filename: str):
     except Exception as e:
         return JSONResponse(status_code=500, content={"status": "error", "error": str(e)})
 
-
 @router.get("/api/phishing/evidence")
 async def list_evidence():
     """Lista tutti i file evidenza"""
@@ -366,7 +353,6 @@ async def list_evidence():
         })
     except Exception as e:
         return JSONResponse(status_code=500, content={"status": "error", "error": str(e)})
-
 
 # ═══════════════════════════════════════════════════════════════
 
@@ -407,7 +393,6 @@ async def bulk_analyze(request: Request):
     except Exception as e:
         return JSONResponse(status_code=500, content={"status": "error", "error": str(e)})
 
-
 @router.post("/api/phishing/bulk/file")
 async def bulk_analyze_file(file: UploadFile = File(...)):
     """Analisi batch da file upload"""
@@ -439,7 +424,6 @@ async def bulk_analyze_file(file: UploadFile = File(...)):
     except Exception as e:
         return JSONResponse(status_code=500, content={"status": "error", "error": str(e)})
 
-
 # ═══════════════════════════════════════════════════════════════
 # PHISHING TRENDS
 # ═══════════════════════════════════════════════════════════════
@@ -454,7 +438,6 @@ async def get_trends_summary(days: int = 30):
     except Exception as e:
         return JSONResponse(status_code=500, content={"status": "error", "error": str(e)})
 
-
 @router.get("/api/phishing/trends/timeline")
 async def get_trends_timeline(days: int = 30):
     """Timeline analisi ultimi N giorni"""
@@ -464,7 +447,6 @@ async def get_trends_timeline(days: int = 30):
         return JSONResponse(content={"status": "ok", "timeline": timeline})
     except Exception as e:
         return JSONResponse(status_code=500, content={"status": "error", "error": str(e)})
-
 
 @router.get("/api/phishing/trends/verdicts")
 async def get_trends_verdicts(days: int = 30):
@@ -476,7 +458,6 @@ async def get_trends_verdicts(days: int = 30):
     except Exception as e:
         return JSONResponse(status_code=500, content={"status": "error", "error": str(e)})
 
-
 @router.get("/api/phishing/trends/brands")
 async def get_trends_brands(days: int = 30, limit: int = 10):
     """Top brand impersonati"""
@@ -486,7 +467,6 @@ async def get_trends_brands(days: int = 30, limit: int = 10):
         return JSONResponse(content={"status": "ok", "top_brands": top_brands})
     except Exception as e:
         return JSONResponse(status_code=500, content={"status": "error", "error": str(e)})
-
 
 @router.get("/api/phishing/trends/scores")
 async def get_trends_scores(days: int = 30):
@@ -498,7 +478,6 @@ async def get_trends_scores(days: int = 30):
     except Exception as e:
         return JSONResponse(status_code=500, content={"status": "error", "error": str(e)})
 
-
 @router.get("/api/phishing/trends/threats")
 async def get_recent_threats(limit: int = 20):
     """Ultime minacce rilevate"""
@@ -509,24 +488,64 @@ async def get_recent_threats(limit: int = 20):
     except Exception as e:
         return JSONResponse(status_code=500, content={"status": "error", "error": str(e)})
 
-
 @router.get("/phishing/trends", response_class=HTMLResponse)
 async def phishing_trends_dashboard(request: Request):
-    """Dashboard trend phishing"""
-    try:
-        trends = get_phishing_trends()
-        summary = trends.get_summary(30)
-        
-        return templates.TemplateResponse(
-            "phishing_trends.html",
-            {"request": request, "summary": summary}
-        )
-    except Exception as e:
-        logger.error(f"[PHISHING] Trends dashboard error: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail=str(e))
+    conn = sqlite3.connect(DB_PATH)
+    cur = conn.cursor()
+    
+    # Totali e Verdicts
+    cur.execute("SELECT COUNT(*) FROM phishing_analyses")
+    total = cur.fetchone()[0] or 0
+    
+    cur.execute("SELECT verdict, COUNT(*) FROM phishing_analyses GROUP BY verdict")
+    verdicts = {row[0]: row[1] for row in cur.fetchall()}
+    
+    p = verdicts.get('PHISHING', 0)
+    s = verdicts.get('SUSPICIOUS', 0)
+    safe = verdicts.get('SAFE', 0)
+    
+    # Timeline
+    cur.execute("SELECT DATE(timestamp), COUNT(*) FROM phishing_analyses GROUP BY DATE(timestamp) ORDER BY DATE(timestamp) DESC LIMIT 30")
+    tl_rows = cur.fetchall()
+    tl_dates = [r[0] for r in reversed(tl_rows)]
+    tl_counts = [r[1] for r in reversed(tl_rows)]
+    
+    # Brands
+    cur.execute("SELECT matched_brands FROM phishing_analyses")
+    all_brands = []
+    for row in cur.fetchall():
+        if row[0]:
+            try:
+                b_list = json.loads(row[0])
+                if isinstance(b_list, list): all_brands.extend([b['brand'] for b in b_list if 'brand' in b])
+            except: pass
+    from collections import Counter
+    brand_counts = Counter(all_brands)
+    top_brands = [{'brand': b, 'count': c} for b, c in brand_counts.most_common(10)]
+    
+    # Score Trend Query
+    cur.execute("SELECT DATE(timestamp), MIN(score), MAX(score), AVG(score) FROM phishing_analyses GROUP BY DATE(timestamp) ORDER BY DATE(timestamp) DESC LIMIT 30")
+    sc_rows = cur.fetchall()
+    sc_dates = [r[0] for r in reversed(sc_rows)]
+    sc_min = [round(r[1], 1) for r in reversed(sc_rows)]
+    sc_max = [round(r[2], 1) for r in reversed(sc_rows)]
+    sc_avg = [round(r[3], 1) for r in reversed(sc_rows)]
+    
+    summary = {
+        "total_analyses": total,
+        "phishing_rate": (p/total*100) if total else 0,
+        "suspicious_rate": (s/total*100) if total else 0,
+        "safe_rate": (safe/total*100) if total else 0,
+        "verdict_distribution": verdicts,
+        "timeline": {'dates': tl_dates, 'counts': tl_counts},
+        "score_trend": {'dates': sc_dates, 'min_scores': sc_min, 'max_scores': sc_max, 'avg_scores': sc_avg},
+        "top_brands": top_brands
+    }
+    
+    print(f"DEBUG PHISHING: Total={total}, Timeline={len(tl_dates)}, Scores={len(sc_dates)}, Brands={len(top_brands)}")
+    print(f"DEBUG DATES: {tl_dates[:3]}")
+    return templates.TemplateResponse('phishing_trends.html', {'request': request, 'summary': summary})
 
-
-# ═══════════════════════════════════════════════════════════════
 # RATE LIMIT INFO
 # ═══════════════════════════════════════════════════════════════
 
@@ -553,8 +572,6 @@ async def get_rate_limit_info(request: Request):
         "client_ip": client_ip,
         "limits": limits_info
     })
-
-
 
 @router.get("/phishing/ml", response_class=HTMLResponse)
 async def phishing_ml_dashboard(request: Request):
@@ -649,7 +666,6 @@ async def test_ml_model():
             content={"status": "error", "message": str(e)}
         )
 
-
 # ═══════════════════════════════════════════════════════════════
 # MACHINE LEARNING - Test Live e Comparison
 # ═══════════════════════════════════════════════════════════════
@@ -715,6 +731,8 @@ async def get_ml_comparison():
     from modules.phishing_ml import get_ml_classifier
     import sqlite3
     import json
+    from collections import Counter
+
     
     try:
         classifier = get_ml_classifier()
@@ -725,7 +743,7 @@ async def get_ml_comparison():
                 content={"status": "error", "error": "Modello non addestrato"}
             )
         
-        conn = sqlite3.connect('/opt/nanobot/data/phishing_history.db')
+        conn = sqlite3.connect(DB_PATH)
         conn.row_factory = sqlite3.Row
         c = conn.cursor()
         
@@ -838,7 +856,6 @@ async def get_ml_status():
     }
     return JSONResponse(content={"status": "ok", "ml": status})
 
-
 @router.post("/api/phishing/ml/train")
 async def train_ml_model():
     """Addestra modello ML su dati storici"""
@@ -867,9 +884,6 @@ async def train_ml_model():
             content={"status": "error", "error": "Training fallito"}
         )
 
-
-
-
 # ═══════════════════════════════════════════════════════════════
 # MACHINE LEARNING - Versioning, Upload, Download
 # ═══════════════════════════════════════════════════════════════
@@ -885,7 +899,6 @@ async def list_ml_versions():
         return {"status": "ok", "versions": versions}
     except Exception as e:
         return JSONResponse(status_code=500, content={"status": "error", "error": str(e)})
-
 
 @router.post("/api/phishing/ml/versions/activate")
 async def activate_ml_version(request: Request):
@@ -908,7 +921,6 @@ async def activate_ml_version(request: Request):
             return JSONResponse(status_code=404, content={"status": "error", "error": f"Versione {version} non trovata"})
     except Exception as e:
         return JSONResponse(status_code=500, content={"status": "error", "error": str(e)})
-
 
 @router.post("/api/phishing/ml/versions/delete")
 async def delete_ml_version(request: Request):
@@ -944,7 +956,6 @@ async def delete_ml_version(request: Request):
     except Exception as e:
         return JSONResponse(status_code=500, content={"status": "error", "error": str(e)})
 
-
 @router.post("/api/phishing/ml/upload")
 async def upload_ml_model(file: UploadFile = File(...)):
     """Upload di un modello addestrato"""
@@ -979,7 +990,6 @@ async def upload_ml_model(file: UploadFile = File(...)):
         return {"status": "ok", "message": f"Modello caricato come versione {version}"}
     except Exception as e:
         return JSONResponse(status_code=500, content={"status": "error", "error": str(e)})
-
 
 @router.get("/api/phishing/ml/explain")
 async def explain_ml_prediction(request: Request):

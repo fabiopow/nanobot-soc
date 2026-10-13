@@ -89,7 +89,9 @@ new Chart(timelineCtx, {
             borderColor: '#58a6ff',
             backgroundColor: 'rgba(88, 166, 255, 0.1)',
             tension: 0.4,
-            fill: true
+            fill: true,
+            pointRadius: 5,
+            pointHoverRadius: 7
         }]
     },
     options: {
@@ -101,6 +103,7 @@ new Chart(timelineCtx, {
         scales: {
             y: {
                 beginAtZero: true,
+                min: 0,
                 ticks: { color: '#8b949e' },
                 grid: { color: 'rgba(255,255,255,0.1)' }
             },
@@ -183,6 +186,7 @@ new Chart(scoreCtx, {
         scales: {
             y: {
                 beginAtZero: true,
+                min: 0,
                 max: 100,
                 ticks: { color: '#8b949e' },
                 grid: { color: 'rgba(255,255,255,0.1)' }
