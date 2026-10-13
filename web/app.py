@@ -386,7 +386,6 @@ async def auth_middleware(request: Request, call_next):
             active_sessions = zt_engine.get_active_sessions(username=username, limit=10)
             existing = [s for s in active_sessions if s.get('ip_address') == client_ip]
             if existing:
-                import sqlite3
                 conn = sqlite3.connect(zt_engine.db_path)
                 cursor = conn.cursor()
                 cursor.execute("UPDATE zt_sessions SET last_activity = ? WHERE id = ?",
@@ -1801,7 +1800,6 @@ async def api_health():
     if logs:
         last = logs[0]
         try:
-            import sqlite3
             conn = sqlite3.connect("/opt/nanobot/data/nanobot_soc.db")
             cur = conn.cursor()
             ram_val = float(last['ram'].replace('MB','')) if 'MB' in last['ram'] else 0
@@ -1823,7 +1821,6 @@ async def api_health():
     # 3. Restituiamo gli ultimi 10 (che ora sono nel DB o in memoria)
     # Per sicurezza, rileggiamo dal DB per avere lo storico coerente
     try:
-        import sqlite3
         conn = sqlite3.connect("/opt/nanobot/data/nanobot_soc.db")
         conn.row_factory = sqlite3.Row
         cur = conn.cursor()
@@ -1853,7 +1850,6 @@ async def api_health():
 async def soar_dashboard(request: Request):
     """Dashboard dedicata alla Difesa Autonoma SOAR."""
     try:
-        import sqlite3
         import json
         import os
         import time
@@ -2504,7 +2500,6 @@ async def get_mitre_stats():
     """Calcola le tattiche MITRE aggregate con dettagli IP dai ban recenti."""
     from collections import defaultdict
     from datetime import datetime, timedelta
-    import sqlite3
     
     try:
         tactics_data = defaultdict(lambda: {"count": 0, "details": []})
@@ -3510,7 +3505,6 @@ async def api_get_releases():
     """
     import requests as req_lib
     import subprocess
-    import sqlite3
     
     def get_git_tags():
         """Ottieni lista tag git ordinati (piu recenti prima)"""
@@ -4234,7 +4228,6 @@ async def api_correlation_events(page: int = 1, size: int = 20):
 @app.get("/api/threat_map/events")
 async def get_threat_map_events():
     """Restituisce eventi reali per la Threat Map con coordinate valide."""
-    import sqlite3
     import urllib.request
     import json as json_lib
     from datetime import datetime, timedelta
@@ -4364,7 +4357,6 @@ async def get_soar_timeline():
 @app.get("/api/soar/geo_heatmap")
 async def get_geo_heatmap():
     """Restituisce dati per la heatmap con tutti i campi richiesti dal JS."""
-    import sqlite3
     from collections import defaultdict
     
     def is_valid_public_ip(ip):
@@ -4493,7 +4485,6 @@ async def get_vector_correlations():
         logger.warning(f"[SOAR_VECTORS] engine failed: {e}, using fallback")
     
     # FALLBACK: costruisci correlazioni da bans + sessions
-    import sqlite3
     from datetime import datetime, timedelta
     from collections import defaultdict
     
@@ -4553,7 +4544,6 @@ async def get_vector_correlations():
 async def get_ip_details(ip: str):
     """Dettagli avanzati di un IP specifico per il Modal (GeoIP, Vettori, Timeline, Ban)."""
     try:
-        import sqlite3
         from modules.correlation_engine import detect_multi_vector
         
         # 1. Recupera dati di correlazione e GeoIP per questo IP (ultime 72h per sicurezza)
@@ -5196,7 +5186,6 @@ async def unified_reports_page(request: Request):
 async def threat_intel_dashboard(request: Request):
     """Dashboard Threat Intelligence con feed e correlazioni"""
     from modules.ti_feed_aggregator import get_stats as ti_get_stats
-    import sqlite3
     from datetime import datetime, timedelta
     
     # Stats TI
@@ -5666,7 +5655,6 @@ async def compliance_dashboard(request: Request):
     summary = engine.get_compliance_summary()
     
     # Recupera controlli per ogni framework
-    import sqlite3
     conn = sqlite3.connect(engine.db_path)
     cursor = conn.cursor()
     
@@ -5762,7 +5750,6 @@ async def export_compliance_json():
         summary = engine.get_compliance_summary()
         
         # Recupera controlli dettagliati
-        import sqlite3
         import json as json_module
         
         conn = sqlite3.connect(engine.db_path)
@@ -6528,7 +6515,6 @@ async def ti_sharing_dashboard(request: Request):
     from modules.ti_feed_aggregator import get_stats, get_feed_status
     from modules.taxii_server import get_taxii_server
     from modules.intel_misp import get_misp_client
-    import sqlite3
     
     # Stats generali
     stats = get_stats()
@@ -6645,7 +6631,6 @@ async def import_stix_bundle_api(request: Request, source: str = "stix_import"):
 async def get_feed_quality():
     """Ritorna quality score per tutti i feed"""
     from modules.ti_feed_aggregator import get_feed_status
-    import sqlite3
     
     feed_status_list = get_feed_status()
     quality_scores = []
@@ -6730,7 +6715,6 @@ async def zero_trust_dashboard(request: Request):
     sessions = engine.get_active_sessions(limit=50)
     
     # Policy
-    import sqlite3
     conn = sqlite3.connect(engine.db_path)
     cursor = conn.cursor()
     cursor.execute("""
@@ -6827,7 +6811,6 @@ async def get_mfa_dashboard_stats(hours: int = 24):
         mfa_engine = get_mfa_engine()
         
         # Sessioni pending MFA con dettagli
-        import sqlite3
         conn = sqlite3.connect(mfa_engine.db_path)
         cursor = conn.cursor()
         
@@ -6996,7 +6979,6 @@ async def api_autopilot_status():
     try:
         from modules.autopilot_engine import get_autopilot_engine
         from modules.autopilot_action_executor import get_action_executor
-        import sqlite3
         import json
         
         engine = get_autopilot_engine()
@@ -7055,7 +7037,6 @@ async def api_autopilot_decisions(limit: int = 20):
     """Get recent decisions"""
     try:
         from modules.autopilot_engine import get_autopilot_engine
-        import sqlite3
         
         engine = get_autopilot_engine()
         with sqlite3.connect(engine.db_path) as conn:
@@ -7093,7 +7074,6 @@ async def api_autopilot_playbooks(limit: int = 10):
     """Get recent playbooks"""
     try:
         from modules.autopilot_engine import get_autopilot_engine
-        import sqlite3
         
         engine = get_autopilot_engine()
         with sqlite3.connect(engine.db_path) as conn:
