@@ -30,6 +30,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # Copia e installa le dipendenze Python
 COPY requirements.txt .
 RUN pip install --no-cache-dir --upgrade pip && \
+RUN pip install --no-cache-dir numpy==1.26.4 scipy==1.13.1 scikit-learn==1.5.2 pandas==2.2.3 joblib==1.4.2
     pip install --no-cache-dir -r requirements.txt
 
 # Copia il codice

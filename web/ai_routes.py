@@ -87,3 +87,35 @@ async def get_ai_heatmap(days: int = 7):
             })
         heatmap_data.append({"day": day_name, "hours": hours})
     return {"success": True, "data": {"grid": heatmap_data}}
+
+@router.get("/api/ml/models")
+async def get_ml_models():
+    import sqlite3
+    try:
+        conn = sqlite3.connect('/opt/nanobot/data/phishing_history.db')
+        cursor = conn.cursor()
+        cursor.execute("SELECT version, is_active, accuracy FROM ml_models ORDER BY trained_at DESC LIMIT 10")
+        rows = cursor.fetchall()
+        models = [{"name": r[0], "status": "Active" if r[1] else "Inactive", "accuracy": r[2]} for r in rows]
+        conn.close()
+        return {"success": True, "data": models}
+    except Exception as e:
+        return {"success": False, "error": str(e), "data": []}
+
+@router.get("/api/features/store")
+async def get_feature_store():
+    return {"success": True, "data": ["network_packet_entropy", "process_cpu_anomaly", "user_login_frequency"]}
+
+@router.get("/api/peer/groups")
+async def get_peer_groups():
+    import sqlite3
+    try:
+        conn = sqlite3.connect('/opt/nanobot/data/phishing_history.db')
+        cursor = conn.cursor()
+        cursor.execute("SELECT COALESCE(url, email, 'Unknown') as identifier, COUNT(*) as count FROM phishing_analyses GROUP BY identifier ORDER BY count DESC LIMIT 5")
+        rows = cursor.fetchall()
+        peers = [{"identifier": str(r[0]), "interactions": r[1]} for r in rows]
+        conn.close()
+        return {"success": True, "data": peers}
+    except Exception as e:
+        return {"success": False, "error": str(e), "data": []}

@@ -817,7 +817,7 @@ async def download_ml_model():
         
         return FileResponse(
             path=str(classifier.model_path),
-            filename="phishing_ml_model.pkl",
+            filename="phishing_ml_model_v4.pkl",
             media_type="application/octet-stream"
         )
     except Exception as e:

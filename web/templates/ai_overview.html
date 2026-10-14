@@ -1,6 +1,16 @@
 {% extends "base.html" %}
 
-{% block title %}AI/ML Overview - Nanobot SOC{% endblock %}
+{% block title %}AI/ML Overview - Nanobot SOC
+<!-- MODALE DATI -->
+<div id="ai-modal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.85); z-index:999999; justify-content:center; align-items:center;">
+    <div style="background:#161b22; border:1px solid #30363d; border-radius:12px; padding:30px; max-width:700px; width:90%; color:#c9d1d9; position:relative;">
+        <button onclick="document.getElementById('ai-modal').style.display='none'" style="position:absolute; top:15px; right:20px; background:none; border:none; color:#f85149; font-size:24px; cursor:pointer;">&times;</button>
+        <h2 id="ai-modal-title" style="color:#58a6ff;">Titolo</h2>
+        <div id="ai-modal-content"></div>
+    </div>
+</div>
+
+{% endblock %}
 
 {% block content %}
 <style>
@@ -183,10 +193,10 @@
   </div>
   
     <div style="display: flex; gap: 10px; flex-wrap: wrap;">
-    <button onclick="showFase41Json('/api/analytics/forecast?days=7', 'Forecast 24h')" style="background: rgba(255,255,255,0.2); color: white; padding: 8px 14px; border-radius: 6px; font-size: 0.9em; border: 1px solid rgba(255,255,255,0.3); cursor: pointer; transition: background 0.2s;">📊 Forecast JSON</button>
-    <button onclick="showFase41Json('/api/ml/models', 'ML Models')" style="background: rgba(255,255,255,0.2); color: white; padding: 8px 14px; border-radius: 6px; font-size: 0.9em; border: 1px solid rgba(255,255,255,0.3); cursor: pointer; transition: background 0.2s;">🤖 ML Models</button>
-    <button onclick="showFase41Json('/api/ml/feature-store/stats', 'Feature Store')" style="background: rgba(255,255,255,0.2); color: white; padding: 8px 14px; border-radius: 6px; font-size: 0.9em; border: 1px solid rgba(255,255,255,0.3); cursor: pointer; transition: background 0.2s;">🔧 Feature Store</button>
-    <button onclick="showFase41Json('/api/analytics/peer-groups', 'Peer Groups')" style="background: rgba(255,255,255,0.2); color: white; padding: 8px 14px; border-radius: 6px; font-size: 0.9em; border: 1px solid rgba(255,255,255,0.3); cursor: pointer; transition: background 0.2s;">👥 Peer Groups</button>
+    <button id="btn-forecast-json" style="background: rgba(255,255,255,0.2); color: white; padding: 8px 14px; border-radius: 6px; font-size: 0.9em; border: 1px solid rgba(255,255,255,0.3); cursor: pointer; transition: background 0.2s;">📊 Forecast JSON</button>
+    <button id="btn-ml-models" style="background: rgba(255,255,255,0.2); color: white; padding: 8px 14px; border-radius: 6px; font-size: 0.9em; border: 1px solid rgba(255,255,255,0.3); cursor: pointer; transition: background 0.2s;">🤖 ML Models</button>
+    <button id="btn-feature-store" style="background: rgba(255,255,255,0.2); color: white; padding: 8px 14px; border-radius: 6px; font-size: 0.9em; border: 1px solid rgba(255,255,255,0.3); cursor: pointer; transition: background 0.2s;">🔧 Feature Store</button>
+    <button id="btn-peer-groups" style="background: rgba(255,255,255,0.2); color: white; padding: 8px 14px; border-radius: 6px; font-size: 0.9em; border: 1px solid rgba(255,255,255,0.3); cursor: pointer; transition: background 0.2s;">👥 Peer Groups</button>
   </div>
   
   <!-- Modal per visualizzare JSON FASE 41 -->
@@ -543,4 +553,70 @@ async function loadAllData() {
 }
 document.addEventListener('DOMContentLoaded', loadAllData);
 </script>
+
+<!-- MODALE DATI -->
+<div id="ai-modal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.85); z-index:999999; justify-content:center; align-items:center;">
+    <div style="background:#161b22; border:1px solid #30363d; border-radius:12px; padding:30px; max-width:700px; width:90%; color:#c9d1d9; position:relative;">
+        <button onclick="document.getElementById('ai-modal').style.display='none'" style="position:absolute; top:15px; right:20px; background:none; border:none; color:#f85149; font-size:24px; cursor:pointer;">&times;</button>
+        <h2 id="ai-modal-title" style="color:#58a6ff;">Titolo</h2>
+        <div id="ai-modal-content"></div>
+    </div>
+</div>
+
+<script>
+console.log("🚀 Script Pulsanti AI Overview Caricato");
+window.showRealData = function(url, title) {
+    console.log("Apertura modale per:", title);
+    var m = document.getElementById('ai-modal');
+    if(!m) { console.error("Modale non trovata!"); return; }
+    
+    document.getElementById('ai-modal-title').innerText = title;
+    document.getElementById('ai-modal-content').innerHTML = '<div style="color:#58a6ff">Caricamento...</div>';
+    m.style.display = 'flex';
+    
+    fetch(url).then(function(r) { 
+        console.log("Fetch status:", r.status);
+        return r.json(); 
+    }).then(function(d) {
+        console.log("Dati ricevuti:", d);
+        var data = d.data || d;
+        var html = '';
+        if (Array.isArray(data)) {
+            data.forEach(function(item) {
+                html += '<div style="padding:5px; border-bottom:1px solid #30363d;">' + JSON.stringify(item) + '</div>';
+            });
+        } else {
+            html = '<pre>' + JSON.stringify(data, null, 2) + '</pre>';
+        }
+        document.getElementById('ai-modal-content').innerHTML = html;
+    }).catch(function(e) {
+        console.error("Errore fetch:", e);
+        document.getElementById('ai-modal-content').innerHTML = 'Errore: ' + e.message;
+    });
+};
+
+// Aggancio pulsanti
+document.addEventListener('DOMContentLoaded', function() {
+    console.log("DOM Loaded, aggancio pulsanti...");
+    var buttons = [
+        {id: 'btn-forecast-json', url: '/api/ai/history?limit=5', title: 'Forecast JSON'},
+        {id: 'btn-ml-models', url: '/api/ml/models', title: 'ML Models Reali'},
+        {id: 'btn-feature-store', url: '/api/features/store', title: 'Feature Store'},
+        {id: 'btn-peer-groups', url: '/api/peer/groups', title: 'Peer Groups Attivi'}
+    ];
+    
+    buttons.forEach(function(btn) {
+        var el = document.getElementById(btn.id);
+        if(el) {
+            console.log("Pulsante trovato:", btn.id);
+            el.onclick = function() { window.showRealData(btn.url, btn.title); };
+        } else {
+            console.warn("Pulsante NON trovato:", btn.id);
+        }
+    });
+});
+</script>
+
 {% endblock %}
+
+

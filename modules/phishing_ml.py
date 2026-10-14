@@ -1,5 +1,6 @@
 import os
 import pickle
+from joblib import load
 import logging
 import numpy as np
 import sqlite3
@@ -13,7 +14,7 @@ from sklearn.metrics import accuracy_score, confusion_matrix
 logger = logging.getLogger(__name__)
 
 class PhishingMLClassifier:
-    def __init__(self, model_path="data/phishing_ml_model.pkl"):
+    def __init__(self, model_path="data/model_final_v5.pkl"):
         self.model_path = Path(model_path)
         self.model = None
         self.is_trained = False
@@ -48,7 +49,7 @@ class PhishingMLClassifier:
                     self.is_trained = True
                     logger.info(f"Modello ML caricato (trained: {self.last_trained_at})")
             except Exception as e:
-                logger.error(f"Errore caricamento modello: {e}")
+                logger.warning(f"Modello ML non trovato o corrotto: {e}")
 
     def _save_model(self):
         """Salva modello su disco con metadata"""
@@ -71,33 +72,34 @@ class PhishingMLClassifier:
             logger.error(f"Errore salvataggio modello: {e}")
 
     def extract_features(self, analysis):
-        """Estrai 10 features da analisi"""
+        import re, numpy as np
         try:
-            url_info = analysis.get('url_info', {}) or {}
-            scoring = analysis.get('scoring', {}) or {}
-            enrichment = analysis.get('enrichment', {}) or {}
-            brand_check = analysis.get('brand_check', {}) or {}
+            url = analysis.get('url', '') or ''
+            score = float(analysis.get('scoring', {}).get('score', 0) or 0)
+            content = str(analysis.get('text_content', '') or '')
             
-            domain = url_info.get('domain', '') or ''
+            # Entropia
+            def ent(s):
+                if not s: return 0
+                p = [float(s.count(c))/len(s) for c in set(s)]
+                return -sum(x*np.log2(x) for x in p if x>0)
+            
+            domain_part = url.split('//')[-1].split('/')[0] if '//' in url else url
+            brands = ["google", "microsoft", "apple"]
+            min_dist = min([abs(len(domain_part.split('.')[0])-len(b)) for b in brands]) if domain_part else 10
             
             features = [
-                float(scoring.get('score', 0)),
-                float(len(domain)),
-                float(enrichment.get('domain_age_days', 0) or 0),
-                1.0 if enrichment.get('tls_valid') else 0.0,
-                float(enrichment.get('ti_hits', 0) or 0),
-                1.0 if brand_check.get('brand_impersonation') else 0.0,
-                float(len([f for f in (scoring.get('factors', []) or []) if 'keyword' in str(f).lower()])),
-                float(len(brand_check.get('matched_brands', []) or [])),
-                1.0 if brand_check.get('has_homoglyphs') else 0.0,
-                1.0 if (url_info.get('tld', '') or '') in ['.tk', '.ml', '.ga', '.cf', '.gq'] else 0.0
+                score,
+                ent(domain_part),
+                float(min_dist),
+                1.0 if re.search(r'\d+\.\d+\.\d+\.\d+', url) else 0.0,
+                float(len(url)),
+                1.0 if any(w in content.lower() for w in ['urgent', 'verify', 'click']) else 0.0
             ]
-            
-            return np.array(features).reshape(1, -1)
-        except Exception as e:
-            logger.error(f"Errore extract_features: {e}")
-            # Ritorna features di default
-            return np.array([0.0] * 10).reshape(1, -1)
+            return features
+        except:
+            return [0.0]*6
+
 
     def train(self, min_samples=10):
         """Addestra modello su dati storici da phishing_history.db"""
