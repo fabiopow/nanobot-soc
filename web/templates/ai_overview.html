@@ -446,6 +446,14 @@ async function loadAllData() {
         setTxt('phase-info', 'Attiva');
         setTxt('observed-tactics', predData.predictions[0]?.name || 'Recon');
 
+        // Update Card MITRE Prediction in alto
+        const topPred = predData.predictions[0];
+        if(topPred) {
+            setTxt('top-prediction', topPred.name);
+            setTxt('top-pred-prob', topPred.probability + '% prob');
+        }
+
+        // Update lista completa in basso
         const predList = document.getElementById('predictions-list');
         if(predList && predData.predictions) {
             predList.innerHTML = predData.predictions.map(p => 
