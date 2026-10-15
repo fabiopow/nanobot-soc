@@ -1,42 +1,38 @@
 #!/bin/bash
-[ -f /opt/nanobot/config/secrets.env ] && source /opt/nanobot/config/secrets.env
-# /opt/nanobot/soc_monitor.sh (v6 - Local Network Aware)
+# Script di monitoraggio compatibile con container minimali
 
-# --- CONFIGURAZIONE ---
-TOKEN="${TELEGRAM_BOT_TOKEN}"
-CHAT_ID="1672595624"
-LOG_FILE="/opt/nanobot/soc_health.log"
-DEBIAN_GW="192.168.1.254" # Sostituisci con l'IP locale corretto del server Debian
+TIMESTAMP=$(date +"%H:%M:%S")
+GW_IP="192.168.1.254"
 
-# --- RACCOLTA DATI ---
-# 1. Verifica raggiungibilità Gateway Debian
-if ping -c 1 -W 2 "$DEBIAN_GW" > /dev/null 2>&1; then
-    GW_STATUS="REACHABLE (Online)"
+echo "--- CHECK ${TIMESTAMP} ---"
+
+# 1. Gateway Ping
+if ping -c 1 -W 1 $GW_IP > /dev/null 2>&1; then
+    echo "🌐 Debian GW ($GW_IP): REACHABLE (Online)"
 else
-    GW_STATUS="UNREACHABLE (Offline)"
+    echo "🌐 Debian GW ($GW_IP): UNREACHABLE"
 fi
 
-# 2. Risorse Locali
-DISK_USAGE=$(df / | awk 'NR==2 {print $5}' | sed 's/%//')
-CPU_LOAD=$(uptime | awk -F'load average:' '{ print $2 }' | cut -d, -f1 | xargs)
-FREE_RAM=$(free -m | awk '/^Mem:/{print $7}')
+# 2. Disk Usage (comando base df)
+DISK=$(df / | tail -1 | awk '{print $5}' | sed 's/%//')
+echo "💾 Disk Usage: ${DISK}%"
 
-# --- LOGGING ---
-echo "--- CHECK $(date '+%H:%M:%S') ---" >> $LOG_FILE
-echo "🌐 Debian GW ($DEBIAN_GW): $GW_STATUS" >> $LOG_FILE
-echo "💾 Disk Usage: ${DISK_USAGE}%" >> $LOG_FILE
-echo "💻 CPU Load (1m): $CPU_LOAD" >> $LOG_FILE
-echo "🧠 RAM Available: ${FREE_RAM}MB" >> $LOG_FILE
-
-# --- ALERT ---
-send_tg() {
-    curl -s -X POST "https://api.telegram.org/bot$TOKEN/sendMessage" \
-        -d chat_id="$CHAT_ID" -d text="🚨 SOC ALERT: $1" > /dev/null
-}
-
-if [ "$GW_STATUS" == "UNREACHABLE (Offline)" ]; then
-    send_tg "Il Nanobot non raggiunge il Gateway Debian ($DEBIAN_GW)!"
+# 3. CPU Load (lettura diretta da /proc/loadavg)
+if [ -f /proc/loadavg ]; then
+    LOAD=$(cat /proc/loadavg | awk '{print $1}')
+    echo "💻 CPU Load (1m): ${LOAD}"
+else
+    echo "💻 CPU Load (1m): N/A"
 fi
 
-echo "✅ Check completato." >> $LOG_FILE
-echo "------------------------------" >> $LOG_FILE
+# 4. RAM Available (lettura diretta da /proc/meminfo)
+if [ -f /proc/meminfo ]; then
+    AVAIL_KB=$(grep MemAvailable /proc/meminfo | awk '{print $2}')
+    AVAIL_MB=$((AVAIL_KB / 1024))
+    echo "🧠 RAM Available: ${AVAIL_MB}MB"
+else
+    echo "🧠 RAM Available: N/A"
+fi
+
+echo "✅ Check completato."
+echo "------------------------------"
