@@ -121,3 +121,6 @@ data/reports/archive/
 *.bak2.*
 MARKER_TEST.txt
 data/*.db.bak.*
+data/ml_models/*.pkl
+data/*.pkl
+data/broken_models_backup/
