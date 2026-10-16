@@ -5490,66 +5490,89 @@ async def pt_mitre_coverage():
         engine = get_purple_team_engine()
         scenarios = engine.list_scenarios()
         
-        # Set univoci per conteggio
-        covered_tactics_set = set()
-        covered_techniques_set = set()
+        # Mapping Tattica Nome -> ID MITRE Standard
+        tactic_to_id = {
+            "Reconnaissance": "TA0043",
+            "Resource Development": "TA0042",
+            "Initial Access": "TA0001",
+            "Execution": "TA0002",
+            "Persistence": "TA0003",
+            "Privilege Escalation": "TA0004",
+            "Defense Evasion": "TA0005",
+            "Credential Access": "TA0006",
+            "Discovery": "TA0007",
+            "Lateral Movement": "TA0008",
+            "Collection": "TA0009",
+            "Command and Control": "TA0011",
+            "Exfiltration": "TA0010",
+            "Impact": "TA0040"
+        }
         
-        # Lista completa tattiche MITRE Enterprise per calcolo percentuale
-        all_tactics_list = [
-            "Reconnaissance", "Resource Development", "Initial Access", 
-            "Execution", "Persistence", "Privilege Escalation", 
-            "Defense Evasion", "Credential Access", "Discovery", 
-            "Lateral Movement", "Collection", "Command and Control", 
-            "Exfiltration", "Impact"
-        ]
+        # Inizializza la matrice con tutte le tattiche a 0%
+        matrix_data = {}
+        for name, tid in tactic_to_id.items():
+            matrix_data[tid] = {
+                "name": name,
+                "techniques_found": set(),
+                "coverage_pct": 0.0
+            }
+            
+        # Popola dagli scenari esistenti
+        covered_tactics_set = set() 
+        total_unique_techniques = set()
         
-        # Popola dagli scenari esistenti usando le chiavi CORRETTE ('mitre_tactic', 'mitre_technique')
         for s in scenarios:
             if isinstance(s, dict):
-                tactic = s.get('mitre_tactic', '')  # <-- CHIAVE CORRETTA
-                tech_id = s.get('mitre_technique', '') # <-- CHIAVE CORRETTA
+                tactic_name = s.get('mitre_tactic', '')
+                tech_id = s.get('mitre_technique', '')
                 
-                if tactic:
-                    # Normalizza per matching case-insensitive se necessario
-                    matched_tactic = None
-                    for std_t in all_tactics_list:
-                        if std_t.lower() == tactic.lower():
-                            matched_tactic = std_t
-                            break
+                if tactic_name in tactic_to_id:
+                    tid = tactic_to_id[tactic_name]
+                    entry = matrix_data[tid]
                     
-                    if matched_tactic:
-                        covered_tactics_set.add(matched_tactic)
-                
-                if tech_id:
-                    covered_techniques_set.add(tech_id.upper())
+                    if tech_id:
+                        entry["techniques_found"].add(tech_id.upper())
+                        total_unique_techniques.add(tech_id.upper())
+                        
+                    if len(entry["techniques_found"]) > 0:
+                        covered_tactics_set.add(tid)
+                        
+        # Calcolo percentuale globale basato su TATTICHE UNICHE coperte
+        total_tactics = len(tactic_to_id)
+        unique_covered_count = len(covered_tactics_set)
+        overall_pct = round((unique_covered_count / total_tactics) * 100, 2) if total_tactics > 0 else 0
         
-        total_tactics_count = len(all_tactics_list)
-        covered_tactics_count = len(covered_tactics_set)
-        total_techniques_count = len(covered_techniques_set)
-        
-        # Calcolo percentuale basata sulle TATTICHE coperte
-        pct = round((covered_tactics_count / total_tactics_count) * 100, 2) if total_tactics_count > 0 else 0
-        
-        return {
-            "overall_coverage_pct": pct,          # Chiave richiesta da JS riga 528
-            "total_covered": covered_tactics_count, # Chiave richiesta da JS riga 536
-            "total_techniques": total_tactics_count,# Chiave richiesta da JS riga 537
-            "details": {                          # Extra per debug o future espansioni
-                "tactics": list(covered_tactics_set),
-                "techniques": list(covered_techniques_set)
+        # Costruisci final_matrix con le CHIAVI ESATTE richieste dal JS
+        final_matrix = {}
+        for tid, data in matrix_data.items():
+            is_covered = tid in covered_tactics_set
+            count = len(data["techniques_found"])
+            
+            final_matrix[tid] = {
+                "tactic_name": data["name"],      # <-- Rinominato da 'name' a 'tactic_name'
+                "coverage_pct": 100.0 if is_covered else 0.0,
+                "covered_count": count,           # <-- Aggiunto 'covered_count'
+                "total_count": count if count > 0 else 1, # <-- Aggiunto 'total_count' (minimo 1 per evitare div/0 visivo o NaN)
+                "techniques": list(data["techniques_found"])
             }
+            
+        return {
+            "overall_coverage_pct": overall_pct,
+            "total_covered": unique_covered_count,
+            "total_techniques": total_tactics,
+            "matrix": final_matrix
         }
         
     except Exception as e:
         print(f"[ERROR] PT Coverage: {e}")
         import traceback
         traceback.print_exc()
-        # Ritorna struttura vuota ma valida per evitare crash JS
         return {
             "overall_coverage_pct": 0,
             "total_covered": 0,
             "total_techniques": 14,
-            "error": str(e)
+            "error": str(e),
+            "matrix": {}
         }
 @app.get("/api/reports/download-zip")
 async def download_reports_zip():

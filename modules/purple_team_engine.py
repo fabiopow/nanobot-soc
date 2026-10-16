@@ -358,6 +358,24 @@ ADDITIONAL_SCENARIOS = [
         requires_root=False,
         estimated_duration=10
     ),
+
+    # TACTIC: Execution (TA0002) - Added for 100% Coverage
+    PurpleScenario(
+        id="T1059_unix_shell_exec",
+        name="Unix Shell Command Execution",
+        mitre_technique="T1059",
+        mitre_tactic="Execution",
+        description="Simula esecuzione di comandi shell unix sicuri (echo/whoami) per testare detection Execution.",
+        severity="medium",
+        commands=[
+            {"type": "shell", "cmd": "echo '[PurpleTeam] T1059 Exec Test'", "timeout": 5},
+            {"type": "shell", "cmd": "whoami", "timeout": 5},
+        ],
+        expected_detection="Process creation via shell interpreter",
+        cleanup_commands=[],
+        requires_root=False,
+        estimated_duration=5
+    ),
 ]
 
 # Aggiungo gli scenari alla lista principale
