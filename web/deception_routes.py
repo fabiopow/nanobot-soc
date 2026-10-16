@@ -3302,3 +3302,283 @@ async def get_unified_whitelist():
         "count": len(items),
         "whitelist": items
     }
+
+
+# ============================================================
+# API: GLOBAL THREAT TIMELINE (Aggregato Deception)
+# ============================================================
+
+@router.get("/api/timeline/stats")
+async def get_global_timeline_stats(days: int = 90):
+    """Calcola statistiche aggregate per gli ultimi N giorni."""
+    from datetime import datetime, timedelta
+    import json
+    import sqlite3
+    
+    now = datetime.utcnow()
+    start_date = now - timedelta(days=days)
+    
+    total_hits = 0
+    daily_counts = {} # key: YYYY-MM-DD, value: count
+    
+    # 1. Canary Hits (SQLite)
+    try:
+        db_path = '/opt/nanobot/data/canary_tokens.db'
+        if os.path.exists(db_path):
+            conn = sqlite3.connect(db_path)
+            cursor = conn.cursor()
+            cursor.execute("SELECT timestamp FROM canary_hits WHERE timestamp >= ?", 
+                           (start_date.strftime('%Y-%m-%dT%H:%M:%S'),))
+            for row in cursor.fetchall():
+                ts_str = row[0]
+                try:
+                    # Parse ISO o standard string
+                    if 'T' in ts_str:
+                        dt_obj = datetime.fromisoformat(ts_str.replace('Z', ''))
+                    else:
+                        dt_obj = datetime.strptime(ts_str.split('.')[0], '%Y-%m-%d %H:%M:%S')
+                    
+                    date_key = dt_obj.strftime('%Y-%m-%d')
+                    daily_counts[date_key] = daily_counts.get(date_key, 0) + 1
+                    total_hits += 1
+                except: pass
+            conn.close()
+    except Exception as e:
+        logger.error(f"Timeline stats canary error: {e}")
+
+    # 2. Honey Ports Hits (JSON)
+    try:
+        honey_file = '/opt/nanobot/data/honey_hits.json'
+        if os.path.exists(honey_file):
+            with open(honey_file, 'r') as f:
+                data = json.load(f)
+            for ip, hits in data.items():
+                for hit in hits:
+                    ts_str = hit.get('timestamp', '')
+                    try:
+                        if 'T' in ts_str:
+                            dt_obj = datetime.fromisoformat(ts_str.replace('Z', '').split('.')[0])
+                        else:
+                            dt_obj = datetime.strptime(ts_str.split('.')[0], '%Y-%m-%d %H:%M:%S')
+                        
+                        if dt_obj >= start_date:
+                            date_key = dt_obj.strftime('%Y-%m-%d')
+                            daily_counts[date_key] = daily_counts.get(date_key, 0) + 1
+                            total_hits += 1
+                    except: pass
+    except Exception as e:
+        logger.error(f"Timeline stats honey error: {e}")
+
+    # 3. Fake HTTP Hits (JSONL)
+    try:
+        fake_file = '/opt/nanobot/logs/fake_http_hits.jsonl'
+        if os.path.exists(fake_file):
+            with open(fake_file, 'r') as f:
+                for line in f:
+                    try:
+                        obj = json.loads(line.strip())
+                        ts_str = obj.get('timestamp', '')
+                        if not ts_str: continue
+                        
+                        # Supporta formati misti
+                        clean_ts = ts_str.replace(' ', 'T').split('.')[0]
+                        dt_obj = datetime.fromisoformat(clean_ts)
+                        
+                        if dt_obj >= start_date:
+                            date_key = dt_obj.strftime('%Y-%m-%d')
+                            daily_counts[date_key] = daily_counts.get(date_key, 0) + 1
+                            total_hits += 1
+                    except: pass
+    except Exception as e:
+        logger.error(f"Timeline stats fakehttp error: {e}")
+
+    # Calcolo Max Day e Media
+    max_day_info = {"date": None, "count": 0}
+    if daily_counts:
+        max_date = max(daily_counts, key=daily_counts.get)
+        max_day_info = {"date": max_date, "count": daily_counts[max_date]}
+        
+    avg_per_day = round(total_hits / days, 2) if days > 0 else 0
+
+    # Calcolo Pattern Orari e Giornalieri
+    hourly_counts = [0] * 24
+    weekly_counts = [0] * 7 # 0=Domenica ... 6=Sabato
+    
+    # Iteriamo sui daily_counts per ricostruire gli orari? 
+    # NO, abbiamo perso gli orari nel loop precedente perché usavamo solo date_key.
+    # Dobbiamo rifare il parsing o salvare gli orari durante il primo passaggio.
+    
+    # RIFACCIAMO IL LOOP DI AGGREGAZIONE PER INCLUDERE HOUR/WEEKDAY
+    # Per efficienza, facciamo un secondo scan leggero se necessario, 
+    # oppure modifichiamo la logica sopra. 
+    
+    # APPROCCIO RAPIDO: Rifacciamo il conteggio orario/settimanale dai file/DB originali
+    # È meno efficiente ma garantisce correttezza senza riscrivere tutta la logica complessa sopra.
+    
+    import json
+    import sqlite3
+    
+    # Reset counters
+    hourly_counts = [0] * 24
+    weekly_counts = [0] * 7
+    
+    def add_to_patterns(dt_obj):
+        h = dt_obj.hour
+        w = dt_obj.weekday() # Monday=0, Sunday=6. JS spesso usa Lun-Dom. Adattiamo dopo.
+        hourly_counts[h] += 1
+        weekly_counts[w] += 1
+
+    # 1. Canary
+    try:
+        db_path = '/opt/nanobot/data/canary_tokens.db'
+        if os.path.exists(db_path):
+            conn = sqlite3.connect(db_path)
+            cursor = conn.cursor()
+            cursor.execute("SELECT timestamp FROM canary_hits WHERE timestamp >= ?", 
+                           (start_date.strftime('%Y-%m-%dT%H:%M:%S'),))
+            for row in cursor.fetchall():
+                ts_str = row[0]
+                try:
+                    if 'T' in ts_str:
+                        dt_obj = datetime.fromisoformat(ts_str.replace('Z', ''))
+                    else:
+                        dt_obj = datetime.strptime(ts_str.split('.')[0], '%Y-%m-%d %H:%M:%S')
+                    add_to_patterns(dt_obj)
+                except: pass
+            conn.close()
+    except: pass
+
+    # 2. HoneyPorts
+    try:
+        honey_file = '/opt/nanobot/data/honey_hits.json'
+        if os.path.exists(honey_file):
+            with open(honey_file, 'r') as f:
+                data = json.load(f)
+            for ip, hits in data.items():
+                for hit in hits:
+                    ts_str = hit.get('timestamp', '')
+                    try:
+                        if 'T' in ts_str:
+                            dt_obj = datetime.fromisoformat(ts_str.replace('Z', '').split('.')[0])
+                        else:
+                            dt_obj = datetime.strptime(ts_str.split('.')[0], '%Y-%m-%d %H:%M:%S')
+                        if dt_obj >= start_date:
+                            add_to_patterns(dt_obj)
+                    except: pass
+    except: pass
+
+    # 3. FakeHTTP
+    try:
+        fake_file = '/opt/nanobot/logs/fake_http_hits.jsonl'
+        if os.path.exists(fake_file):
+            with open(fake_file, 'r') as f:
+                for line in f:
+                    try:
+                        obj = json.loads(line.strip())
+                        ts_str = obj.get('timestamp', '')
+                        if not ts_str: continue
+                        clean_ts = ts_str.replace(' ', 'T').split('.')[0]
+                        dt_obj = datetime.fromisoformat(clean_ts)
+                        if dt_obj >= start_date:
+                            add_to_patterns(dt_obj)
+                    except: pass
+    except: pass
+
+    # Formatta per il Frontend
+    # Hourly: [{hour: 0, count: X}, ...]
+    hourly_pattern = [{"hour": i, "count": c} for i, c in enumerate(hourly_counts)]
+    
+    # Weekly: Python weekday() is Mon(0)..Sun(6). 
+    # Let's map to Italian labels: Lun, Mar, Mer, Gio, Ven, Sab, Dom
+    day_names_it = ["Lun", "Mar", "Mer", "Gio", "Ven", "Sab", "Dom"]
+    # Reorder if needed based on standard ISO or specific UI requirement. 
+    # Assuming UI expects index 0=Lun. Python 0=Mon. Perfect match.
+    weekly_pattern = [{"day": day_names_it[i], "count": c} for i, c in enumerate(weekly_counts)]
+
+    return {
+        "total_hits": total_hits,
+        "avg_per_day": avg_per_day,
+        "max_day": max_day_info,
+        "days_analyzed": days,
+        "start_date": start_date.isoformat(),
+        "end_date": now.isoformat(),
+        "hourly_pattern": hourly_pattern,
+        "weekly_pattern": weekly_pattern
+    }
+
+
+@router.get("/api/timeline/heatmap")
+async def get_global_timeline_heatmap(days: int = 90, source: str = "all"):
+    """Ritorna array giornaliero per grafico a linee/heatmap."""
+    from datetime import datetime, timedelta
+    import json
+    import sqlite3
+    
+    now = datetime.utcnow()
+    start_date = now - timedelta(days=days)
+    
+    # Inizializza tutti i giorni a 0
+    result_data = []
+    current_day = start_date
+    while current_day <= now:
+        result_data.append({
+            "date": current_day.strftime('%Y-%m-%d'),
+            "count": 0
+        })
+        current_day += timedelta(days=1)
+        
+    # Mappa indice data -> posizione nell'array per aggiornamento rapido
+    date_index_map = {item["date"]: idx for idx, item in enumerate(result_data)}
+    
+    def increment_count(ts_str):
+        try:
+            clean_ts = ts_str.replace(' ', 'T').replace('Z', '').split('.')[0]
+            dt_obj = datetime.fromisoformat(clean_ts)
+            if dt_obj < start_date or dt_obj > now:
+                return
+            date_key = dt_obj.strftime('%Y-%m-%d')
+            if date_key in date_index_map:
+                result_data[date_index_map[date_key]]["count"] += 1
+        except: pass
+
+    # 1. Canary
+    if source in ["all", "canary"]:
+        try:
+            db_path = '/opt/nanobot/data/canary_tokens.db'
+            if os.path.exists(db_path):
+                conn = sqlite3.connect(db_path)
+                cursor = conn.cursor()
+                cursor.execute("SELECT timestamp FROM canary_hits WHERE timestamp >= ?", 
+                               (start_date.strftime('%Y-%m-%dT%H:%M:%S'),))
+                for row in cursor.fetchall():
+                    increment_count(row[0])
+                conn.close()
+        except: pass
+
+    # 2. HoneyPorts
+    if source in ["all", "honeyports"]:
+        try:
+            honey_file = '/opt/nanobot/data/honey_hits.json'
+            if os.path.exists(honey_file):
+                with open(honey_file, 'r') as f:
+                    data = json.load(f)
+                for ip, hits in data.items():
+                    for hit in hits:
+                        increment_count(hit.get('timestamp', ''))
+        except: pass
+
+    # 3. FakeHTTP
+    if source in ["all", "fakehttp"]:
+        try:
+            fake_file = '/opt/nanobot/logs/fake_http_hits.jsonl'
+            if os.path.exists(fake_file):
+                with open(fake_file, 'r') as f:
+                    for line in f:
+                        try:
+                            obj = json.loads(line.strip())
+                            increment_count(obj.get('timestamp', ''))
+                        except: pass
+        except: pass
+
+    return {"data": result_data}
+
