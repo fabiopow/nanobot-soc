@@ -17,6 +17,9 @@
             <button onclick="exportSTIX()" style="padding: 10px 20px; background: #1f6feb; color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: 600;">
                 📤 Export STIX
             </button>
+            <button onclick="openTiGuide()" style="padding: 10px 20px; background: #8b5cf6; color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: 600; box-shadow: 0 2px 4px rgba(139, 92, 246, 0.3);">
+                ❓ Guida
+            </button>
         </div>
     </div>
 
@@ -251,5 +254,97 @@
             }
         }
     });
+</script>
+
+<!-- MODAL: TI SHARING GUIDE -->
+<div id="ti-guide-modal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.85); z-index:9999; backdrop-filter: blur(5px); overflow-y:auto;">
+    <div style="max-width: 900px; margin: 50px auto; background: #161b22; border: 1px solid #30363d; border-radius: 12px; padding: 30px; color: #c9d1d9; box-shadow: 0 10px 30px rgba(0,0,0,0.5);">
+        
+        <!-- Header Modal -->
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 25px; border-bottom: 1px solid #30363d; padding-bottom: 15px;">
+            <h2 style="margin:0; color:#fff; font-size: 1.8rem;">📘 Guida al Threat Intelligence Sharing</h2>
+            <button onclick="closeTiGuide()" style="background:none; border:none; color:#8b949e; font-size: 2rem; cursor:pointer; line-height:1;">&times;</button>
+        </div>
+
+        <!-- Contenuto Guida -->
+        <div style="line-height: 1.7; font-size: 1rem;">
+            
+            <p style="color:#8b949e; margin-bottom: 20px;">
+                Questa dashboard gestisce il flusso bidirezionale di indicatori di compromissione (IOC). 
+                Comprende tre pilastri fondamentali: <strong>Ingestione</strong>, <strong>Esportazione</strong> e <strong>Servizio Attivo</strong>.
+            </p>
+
+            <h3 style="color:#58a6ff; margin-top: 25px; border-left: 4px solid #58a6ff; padding-left: 10px;">1. Feed Quality Scorecards (Ingestione Passiva)</h3>
+            <p>
+                Qui monitori le fonti esterne da cui scarichi automaticamente gli IOC (es. AlienVault OTX, Abuse.ch, VirusTotal Community).
+            </p>
+            <ul style="list-style-type: square; padding-left: 20px; color:#c9d1d9;">
+                <li><strong>Status OK:</strong> Il feed sta aggiornando correttamente. Gli IOC sono freschi.</li>
+                <li><strong>Avg Confidence:</strong> Media di affidabilità degli IOC ricevuti. Sotto il 60% valuta di abbassare la priorità o disattivare il feed per ridurre falsi positivi.</li>
+                <li><strong>Tipi IOC:</strong> Diversità degli indicatori (IP, Domini, Hash MD5/SHA256, URL). Un mix sano garantisce copertura multi-vettore.</li>
+            </ul>
+            <div style="background:#0d1117; padding:15px; border-radius:8px; margin-top:10px; font-size:0.9em; border:1px dashed #30363d;">
+                💡 <strong>Best Practice:</strong> Non fidarti ciecamente dei feed gratuiti. Incrocia sempre gli IP malevoli con la reputazione interna (Firewall logs, Honeypots) prima di bloccarli massivamente.
+            </div>
+
+            <h3 style="color:#f85149; margin-top: 25px; border-left: 4px solid #f85149; padding-left: 10px;">2. STIX 2.1 Export (Condivisione Standardizzata)</h3>
+            <p>
+                STIX (Structured Threat Information Expression) è lo standard OASIS per scambiare threat intel tra organizzazioni diverse.
+            </p>
+            <ul style="list-style-type: square; padding-left: 20px; color:#c9d1d9;">
+                <li>Seleziona i tipi di IOC da esportare (es. solo IP confermati dai tuoi Honeypots).</li>
+                <li>Clicca su <strong>"Genera Bundle"</strong> per creare un file JSON conforme allo standard STIX 2.1.</li>
+                <li>Questo bundle può essere inviato via email sicura, caricato su un portale ISAC (Information Sharing and Analysis Center), o importato in altre piattaforme SIEM/TIP.</li>
+            </ul>
+            <div style="background:#0d1117; padding:15px; border-radius:8px; margin-top:10px; font-size:0.9em; border:1px dashed #30363d;">
+                ⚠️ <strong>Privacy:</strong> Verifica sempre che l'esportazione non contenga dati sensibili interni (hostname privati, utenti specifici) se condivisa con entità esterne non fidate.
+            </div>
+
+            <h3 style="color:#238636; margin-top: 25px; border-left: 4px solid #238636; padding-left: 10px;">3. TAXII Server (Servizio Attivo Peer-to-Peer)</h3>
+            <p>
+                TrisTaxii (Trusted Automated Exchange of Indicator Information) trasforma il tuo Nanobot in un server API che altri possono interrogare in tempo reale.
+            </p>
+            <ul style="list-style-type: square; padding-left: 20px; color:#c9d1d9;">
+                <li><strong>Collection:</strong> Raggruppa logicamente i tuoi IOC (es. "Blocked IPs Internal", "Phishing Domains Confirmed").</li>
+                <li><strong>Authentication:</strong> Assicurati che solo i peer autorizzati possano accedere alle tue collection tramite API Key o OAuth.</li>
+                <li><strong>Use Case:</strong> Se hai una filiale o un partner commerciale, loro configurano il loro TIP per puntare al tuo endpoint TAXII. Così riceveranno i tuoi blocchi istantaneamente senza download manuali.</li>
+            </ul>
+             <div style="background:#0d1117; padding:15px; border-radius:8px; margin-top:10px; font-size:0.9em; border:1px dashed #30363d;">
+                🔒 <strong>Sicurezza:</strong> Esponi il server TAXII SOLO dietro HTTPS e restringi l'accesso agli IP noti dei partner. Non esporre mai su internet aperto senza autenticazione forte.
+            </div>
+
+        </div>
+
+        <!-- Footer Modal -->
+        <div style="margin-top: 30px; text-align:right; border-top: 1px solid #30363d; padding-top: 15px;">
+            <button onclick="closeTiGuide()" style="padding: 10px 25px; background: #238636; color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: 600;">Ho Capito</button>
+        </div>
+    </div>
+</div>
+
+<script>
+function openTiGuide() {
+    document.getElementById('ti-guide-modal').style.display = 'block';
+    document.body.style.overflow = 'hidden'; // Blocca scroll sfondo
+}
+
+function closeTiGuide() {
+    document.getElementById('ti-guide-modal').style.display = 'none';
+    document.body.style.overflow = ''; // Ripristina scroll
+}
+
+// Chiudi con ESC
+document.addEventListener('keydown', function(event) {
+    if (event.key === 'Escape') {
+        closeTiGuide();
+    }
+});
+
+// Chiudi cliccando fuori dal contenuto
+document.getElementById('ti-guide-modal').addEventListener('click', function(e) {
+    if (e.target.id === 'ti-guide-modal') {
+        closeTiGuide();
+    }
+});
 </script>
 {% endblock %}
