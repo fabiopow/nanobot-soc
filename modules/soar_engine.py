@@ -411,6 +411,9 @@ def get_status() -> Dict:
         'whitelist_count': len(whitelist),
         'total_actions': action_count,
         'bans': list(bans.values()),
-        'whitelist': whitelist,
+        'whitelist': [
+            {"ip": w, "reason": "Legacy Entry", "source": "auto"} if isinstance(w, str) else w 
+            for w in whitelist
+        ],
         'notifications': config.get('notifications', {})
     }

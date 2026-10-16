@@ -3239,3 +3239,66 @@ async def get_lure_stats():
     from modules.adaptive_lures import get_adaptive_lures
     system = get_adaptive_lures()
     return system.get_lure_stats()
+
+
+@router.get("/api/whitelist/unified")
+async def get_unified_whitelist():
+    """
+    Aggrega soc_whitelist.json e detection_whitelist.json in un formato unico.
+    Ritorna: {"status": "ok", "items": [{"ip": "...", "source": "...", "reason": "..."}]}
+    """
+    import json
+    import os
+    
+    base_dir = "/opt/nanobot/config"
+    items = []
+    
+    # 1. Leggi SOC Whitelist (Lista di Stringhe)
+    soc_file = os.path.join(base_dir, "soc_whitelist.json")
+    if os.path.exists(soc_file):
+        try:
+            with open(soc_file, 'r') as f:
+                data = json.load(f)
+            for ip in data.get("whitelisted_ips", []):
+                items.append({
+                    "ip": ip,
+                    "source": "SOC_INFRA",
+                    "reason": "Trusted Infrastructure Node",
+                    "category": "infrastructure"
+                })
+        except Exception as e:
+            logger.error(f"Errore lettura {soc_file}: {e}")
+
+    # 2. Leggi Detection Whitelist (Lista di Oggetti)
+    det_file = os.path.join(base_dir, "detection_whitelist.json")
+    if os.path.exists(det_file):
+        try:
+            with open(det_file, 'r') as f:
+                data = json.load(f)
+            for entry in data.get("whitelisted_ips", []):
+                # Gestisce sia stringhe che dict per sicurezza futura
+                if isinstance(entry, str):
+                    ip_val = entry
+                    reason_val = "Manual Entry"
+                    service_val = "Unknown"
+                else:
+                    ip_val = entry.get("ip")
+                    reason_val = entry.get("reason", "Detection False Positive Reduction")
+                    service_val = entry.get("service", "General")
+                
+                if ip_val:
+                    items.append({
+                        "ip": ip_val,
+                        "source": "DETECTION_ENGINE",
+                        "reason": reason_val,
+                        "service": service_val,
+                        "category": "detection"
+                    })
+        except Exception as e:
+            logger.error(f"Errore lettura {det_file}: {e}")
+
+    return {
+        "status": "ok",
+        "count": len(items),
+        "whitelist": items
+    }
