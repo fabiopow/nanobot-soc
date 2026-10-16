@@ -72,34 +72,38 @@ class PhishingMLClassifier:
             logger.error(f"Errore salvataggio modello: {e}")
 
     def extract_features(self, analysis):
-        import re, numpy as np
+        import numpy as np
         try:
-            url = analysis.get('url', '') or ''
-            score = float(analysis.get('scoring', {}).get('score', 0) or 0)
-            content = str(analysis.get('text_content', '') or '')
-            
-            # Entropia
-            def ent(s):
-                if not s: return 0
-                p = [float(s.count(c))/len(s) for c in set(s)]
-                return -sum(x*np.log2(x) for x in p if x>0)
-            
-            domain_part = url.split('//')[-1].split('/')[0] if '//' in url else url
-            brands = ["google", "microsoft", "apple"]
-            min_dist = min([abs(len(domain_part.split('.')[0])-len(b)) for b in brands]) if domain_part else 10
-            
-            features = [
-                score,
-                ent(domain_part),
-                float(min_dist),
-                1.0 if re.search(r'\d+\.\d+\.\d+\.\d+', url) else 0.0,
-                float(len(url)),
-                1.0 if any(w in content.lower() for w in ['urgent', 'verify', 'click']) else 0.0
+            url_data = analysis.get('input', {}).get('url', '') or ''
+            scoring_data = analysis.get('scoring', {})
+            score_raw = float(scoring_data.get('score', 0))
+            feature_score = score_raw / 100.0
+            feats_dict = analysis.get('features', {})
+            f_domain_len = float(feats_dict.get('domain_length', len(url_data.split('//')[-1].split('/')[0])))
+            f_age_days = float(feats_dict.get('domain_age_days', 0))
+            f_tls_valid = float(feats_dict.get('tls_valid', 1 if 'https' in url_data else 0))
+            f_ti_hits = float(feats_dict.get('ti_hits', 0))
+            f_brand_imp = float(feats_dict.get('brand_impersonation', 0))
+            f_keywords = float(feats_dict.get('num_keywords', 0))
+            f_matched_brands = float(feats_dict.get('num_matched_brands', 0))
+            f_homoglyphs = float(feats_dict.get('has_homoglyphs', 0))
+            f_tld_susp = float(feats_dict.get('tld_suspicious', 0))
+            features_list = [
+                feature_score,
+                f_domain_len,
+                f_age_days,
+                f_tls_valid,
+                f_ti_hits,
+                f_brand_imp,
+                f_keywords,
+                f_matched_brands,
+                f_homoglyphs,
+                f_tld_susp
             ]
-            return features
-        except:
-            return [0.0]*6
-
+            return np.array([features_list])
+        except Exception as e:
+            logger.error(f"ExtractFeatures Error: {e}")
+            return np.zeros((1, 10))
 
     def train(self, min_samples=10):
         """Addestra modello su dati storici da phishing_history.db"""
