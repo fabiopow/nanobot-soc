@@ -15,7 +15,15 @@ class AnomalyDetector:
             if os.path.exists(model_path):
                 try:
                     with open(model_path, 'rb') as f:
-                        self.anomaly_model = pickle.load(f)
+                        loaded_obj = pickle.load(f)
+                        # Gestione retrocompatibile: se è un dict con 'model' e 'metadata', estrai entrambi
+                        if isinstance(loaded_obj, dict):
+                            self.anomaly_model = loaded_obj.get('model')
+                            self.metadata = loaded_obj.get('metadata', {})
+                        else:
+                            # Se è direttamente l'estimator sklearn
+                            self.anomaly_model = loaded_obj
+                            self.metadata = {}
                     print(f"✅ Anomaly Model loaded: {os.path.basename(model_path)}")
                     break
                 except Exception as e:

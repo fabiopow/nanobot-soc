@@ -5265,11 +5265,151 @@ async def anomaly_dashboard(request: Request):
     """Dashboard AI Anomaly Detection"""
     import json
     import os
-    from modules.ai_anomaly_engine import compute_anomaly_score, load_baseline
-    
-    # Score corrente
-    score_data = compute_anomaly_score()
-    
+    from datetime import datetime, timezone
+    from modules.ai_anomaly_engine import get_anomaly_detector
+    import psutil
+
+    try:
+        detector = get_anomaly_detector()
+        
+        # RACCOLTA METRICHE LIVE (RATE-BASED)
+        import time
+        
+        # Snapshot iniziale
+        disk_start = psutil.disk_io_counters()
+        net_start = psutil.net_io_counters()
+        
+        # Intervallo di campionamento (deve matchare quello della baseline, usiamo 1s per UI responsiveness)
+        interval = 1.0 
+        time.sleep(interval)
+        
+        # Snapshot finale
+        disk_end = psutil.disk_io_counters()
+        net_end = psutil.net_io_counters()
+        
+        cpu = psutil.cpu_percent(interval=0) # Già misurato implicitamente dal sleep? No, meglio esplicito breve
+        # Per non bloccare troppo, usiamo un intervallo piccolo qui o ricicliamo lo stato
+        # Ma per coerenza matematica, dobbiamo usare lo stesso metodo.
+        # Semplificazione: usiamo cpu_percent senza interval se possibile, o intervallo minimo
+        
+        mem = psutil.virtual_memory()
+        
+        try:
+            load_avg = os.getloadavg()[0]
+        except:
+            load_avg = 0.0
+            
+        # Calcolo Delta Rate
+        delta_disk_read = (disk_end.read_bytes - disk_start.read_bytes) / (1024**2) / interval
+        delta_disk_write = (disk_end.write_bytes - disk_start.write_bytes) / (1024**2) / interval
+        delta_net_sent = (net_end.bytes_sent - net_start.bytes_sent) / (1024**2) / interval
+        delta_net_recv = (net_end.bytes_recv - net_start.bytes_recv) / (1024**2) / interval
+            
+        current_metrics = {
+            'cpu_percent': float(psutil.cpu_percent()), # Breve snapshot
+            'ram_used_gb': float(mem.used / (1024**3)),
+            'ram_percent': float(mem.percent),
+            'disk_read_mbps': float(delta_disk_read),
+            'disk_write_mbps': float(delta_disk_write),
+            'net_sent_mbps': float(delta_net_sent),
+            'net_recv_mbps': float(delta_net_recv),
+            'load_average': float(load_avg)
+        }
+        
+        # ESEGUI CHECK ANOMALIA (ML)
+        raw_result = detector.check_anomaly(current_metrics)
+        
+        is_anomaly_flag = False
+        raw_score = 0.0
+        
+        if isinstance(raw_result, tuple) and len(raw_result) >= 2:
+            is_anomaly_flag = bool(raw_result[0])
+            raw_score = float(raw_result[1])
+            
+        # NORMALIZZA SCORE ML (-1 a 1 circa -> 0 a 100)
+        ml_normalized_score = max(0, min(100, int(50 * (1 - raw_score))))
+        
+        # CALCOLO Z-SCORE STATISTICO REALE
+        z_scores = {}
+        avg_abs_z = 0.0
+        
+        # ACCEDI AI METADATA CORRETTI SALVATI NELLA GENERAZIONE
+        meta = getattr(detector, 'metadata', {})
+        means = meta.get('means', {})
+        stds = meta.get('stds', {})
+        
+        valid_features = 0
+        total_abs_z = 0.0
+        
+        for key, val in current_metrics.items():
+            mean = means.get(key, 0)
+            std = stds.get(key, 1.0) 
+            
+            # Evita divisione per zero
+            if std < 1e-6: std = 1e-6
+            
+            z = (val - mean) / std
+            z_scores[key] = round(z, 2)
+            total_abs_z += abs(z)
+            valid_features += 1
+            
+        if valid_features > 0:
+            avg_abs_z = total_abs_z / valid_features
+            
+        # Combina ML Score e Statistical Deviation
+        # Limita l'impatto dello Z-Score estremo per evitare saturazione immediata a 100
+        # Formula più conservativa: ogni sigma aggiuntivo sopra 3 aggiunge punti, ma con tetto massimo
+        if avg_abs_z > 3:
+            # Da 3 sigma in su, calcola penalità progressiva
+            excess_sigma = avg_abs_z - 3.0
+            statistical_penalty = min(60, int(excess_sigma * 10)) # Max 60 punti da stat
+        else:
+            statistical_penalty = 0
+            
+        # Lo score statistico base è quanto ci allontaniamo dalla media "normale" (0-3 sigma)
+        base_stat_score = min(40, int(avg_abs_z * 13)) # Fino a 40 punti
+        
+        statistical_anomaly_score = min(100, base_stat_score + statistical_penalty)
+        
+        # Combinazione ponderata: Se IF dice anomalia, pesa di più. Altrimenti mix.
+        if is_anomaly_flag:
+            combined_score = max(80, ml_normalized_score, statistical_anomaly_score)
+        else:
+            # Media ponderata: 40% IF, 60% Statistico
+            combined_score = int(0.4 * ml_normalized_score + 0.6 * statistical_anomaly_score)
+        
+        if combined_score >= 80 or is_anomaly_flag:
+            level_val = "CRITICAL"
+        elif combined_score >= 60:
+            level_val = "HIGH"
+        elif combined_score >= 40:
+            level_val = "MEDIUM"
+        else:
+            level_val = "LOW"
+            
+        score_val = combined_score
+        
+        components_val = {
+            "z_score_avg": round(avg_abs_z, 2),
+            "if_raw_score": round(raw_score, 4),
+            "entropy_proxy": 0.0 
+        }
+        
+        features_val = current_metrics
+        baseline_mean_val = means 
+        computed_at_val = datetime.now(timezone.utc).isoformat()
+        
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        print(f"[ERROR] Anomaly Dashboard: {e}")
+        score_val = 0
+        level_val = "ERROR"
+        components_val = {}
+        features_val = {}
+        baseline_mean_val = {}
+        computed_at_val = ""
+
     # Storico
     history = []
     history_path = '/opt/nanobot/data/ai_anomaly_history.json'
@@ -5277,28 +5417,21 @@ async def anomaly_dashboard(request: Request):
         try:
             with open(history_path, 'r') as f:
                 history = json.load(f)
-                history = history[-100:]  # Ultimi 100
+                history = history[-100:]
         except:
             pass
-    
-    # Baseline info
-    baseline = load_baseline()
-    baseline_hours = baseline.get('hours_analyzed', 0) if baseline else 0
-    
+
     return templates.TemplateResponse("anomaly_dashboard.html", {
         "request": request,
-        "score": score_data['score'],
-        "level": score_data.get('level', 'LOW'),
-        "components": score_data['components'],
-        "features": score_data['current_features'],
-        "baseline_mean": score_data['baseline_mean'],
-        "computed_at": score_data['computed_at'],
+        "score": score_val,
+        "level": level_val,
+        "components": components_val,
+        "features": features_val,
+        "baseline_mean": baseline_mean_val,
+        "computed_at": computed_at_val,
         "history": history,
-        "baseline_hours": baseline_hours,
+        "baseline_hours": getattr(detector, 'baseline_hours', 0) if 'detector' in locals() else 0,
     })
-
-
-
 @app.get("/api/reports/download-zip")
 async def download_reports_zip():
     """Scarica tutti i report come archivio ZIP"""

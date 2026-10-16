@@ -161,7 +161,7 @@
                 <tr>
                     <td>{{ key | replace('_', ' ') | title }}</td>
                     <td><strong>{{ features[key] }}</strong></td>
-                    <td>{{ baseline_mean.get(key, 0) }}</td>
+                    <td>{{ baseline_mean[key] if baseline_mean is mapping and key in baseline_mean else 0 }}</td>
                     <td>
                         {% set diff = features[key] - baseline_mean.get(key, 0) %}
                         {% if diff > 0 %}
