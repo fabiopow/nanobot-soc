@@ -20,6 +20,9 @@
     <button onclick="switchTab('history')" id="tab-history" style="padding: 10px 20px; background: #161b22; color: #cbd5e1; border: 1px solid #1a2a3a; border-radius: 6px 6px 0 0; font-weight: bold; font-family: 'JetBrains Mono', monospace; cursor: pointer;">⏱️ Storico Esecuzioni</button>
     <button onclick="switchTab('simulator')" id="tab-simulator" style="padding: 10px 20px; background: #161b22; color: #cbd5e1; border: 1px solid #1a2a3a; border-radius: 6px 6px 0 0; font-weight: bold; font-family: 'JetBrains Mono', monospace; cursor: pointer;">🧪 Simulatore</button>
     <a href="/playbook-editor" style="margin-left: auto; padding: 10px 20px; background: #22c55e; color: #0f1115; text-decoration: none; border-radius: 6px; font-weight: bold; font-family: 'JetBrains Mono', monospace; display: flex; align-items: center;">+ CREA NUOVO</a>
+    <button onclick="openPbGuide()" style="padding: 10px 20px; background: #8b5cf6; color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; font-family: 'JetBrains Mono', monospace; margin-left: 10px; box-shadow: 0 2px 4px rgba(139, 92, 246, 0.3);">
+        ❓ Guida
+    </button>
 </div>
 
 <!-- TAB 1: Statistiche -->
@@ -244,5 +247,103 @@ async function testPlaybook() {
 
 // Inizializzazione
 switchTab('stats'); // Parte dalle statistiche
+</script>
+
+<!-- MODAL: PLAYBOOKS GUIDE -->
+<div id="pb-guide-modal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.85); z-index:9999; backdrop-filter: blur(5px); overflow-y:auto;">
+    <div style="max-width: 900px; margin: 50px auto; background: #161b22; border: 1px solid #30363d; border-radius: 12px; padding: 30px; color: #c9d1d9; box-shadow: 0 10px 30px rgba(0,0,0,0.5);">
+        
+        <!-- Header Modal -->
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 25px; border-bottom: 1px solid #30363d; padding-bottom: 15px;">
+            <h2 style="margin:0; color:#fff; font-size: 1.8rem;">🛠️ Guida ai SOAR Playbooks</h2>
+            <button onclick="closePbGuide()" style="background:none; border:none; color:#8b949e; font-size: 2rem; cursor:pointer; line-height:1;">&times;</button>
+        </div>
+
+        <!-- Contenuto Guida -->
+        <div style="line-height: 1.7; font-size: 1rem;">
+            
+            <p style="color:#8b949e; margin-bottom: 20px;">
+                Questa dashboard gestisce l'intero ciclo di vita dei tuoi automazioni di sicurezza (Playbooks). 
+                Ogni sezione corrisponde a una fase critica del workflow SOC.
+            </p>
+
+            <h3 style="color:#58a6ff; margin-top: 25px; border-left: 4px solid #58a6ff; padding-left: 10px;">1. 📊 Statistiche Operative</h3>
+            <p>
+                Panoramica immediata sullo stato del sistema:
+            </p>
+            <ul style="list-style-type: square; padding-left: 20px; color:#c9d1d9;">
+                <li><strong>Playbook Attivi:</strong> Quante automazioni sono pronte a scattare.</li>
+                <li><strong>Esecuzioni Reali vs Simulate:</strong> Confronto tra impatti effettivi e test. Un alto numero di simulazioni suggerisce cautela; troppe esecuzioni fallite indicano problemi di configurazione.</li>
+                <li><strong>Top 3 Playbook:</strong> Identifica quali regole stanno lavorando di più (potrebbero essere ottimizzate o ridondanti).</li>
+            </ul>
+
+            <h3 style="color:#f85149; margin-top: 25px; border-left: 4px solid #f85149; padding-left: 10px;">2. 📜 Gestione Lista & Stati</h3>
+            <p>
+                Qui controlli ogni singolo playbook installato. Gli stati fondamentali sono:
+            </p>
+             <div style="background:#0d1117; padding:15px; border-radius:8px; margin-top:10px; font-size:0.9em; border:1px dashed #30363d;">
+                💡 <strong>Best Practice:</strong> Non lasciare mai playbook in stato <strong>DRAFT</strong> in produzione. Usa sempre la transizione Draft -> Active solo dopo aver superato il Simulatore.
+            </div>
+            <ul style="list-style-type: square; padding-left: 20px; color:#c9d1d9;">
+                <li><strong>ACTIVE:</strong> Il playbook monitora gli eventi e agisce automaticamente.</li>
+                <li><strong>PAUSED:</strong> Il playbook osserva ma non agisce (utile per debugging live senza rischi).</li>
+                <li><strong>DRAFT:</strong> Bozza non ancora validata.</li>
+            </ul>
+
+            <h3 style="color:#238636; margin-top: 25px; border-left: 4px solid #238636; padding-left: 10px;">3. ⏱️ Storico Esecuzioni & Audit</h3>
+            <p>
+                Registro immutabile di ogni azione intrapresa dal SOAR. Fondamentale per compliance e forensics.
+            </p>
+            <ul style="list-style-type: square; padding-left: 20px; color:#c9d1d9;">
+                <li>Ogni entry mostra: Timestamp, Trigger Event, Azioni Eseguite, Risultato (Success/Fail).</li>
+                <li>Usa i filtri per isolare errori specifici o picchi di attività sospetti.</li>
+            </ul>
+
+            <h3 style="color:#a371f7; margin-top: 25px; border-left: 4px solid #a371f7; padding-left: 10px;">4. 🧪 Simulatore (Dry-Run)</h3>
+            <p>
+                Prima di attivare qualsiasi modifica, usa il simulatore.
+            </p>
+             <div style="background:#0d1117; padding:15px; border-radius:8px; margin-top:10px; font-size:0.9em; border:1px dashed #30363d;">
+                🔒 <strong>Sicurezza:</strong> Il simulatore riproduce fedelmente la logica decisionale del playbook MA NON esegue azioni distruttive (niente blocchi IP, niente spegnimenti VM). È il tuo ambiente sandbox personale.
+            </div>
+            <ul style="list-style-type: square; padding-left: 20px; color:#c9d1d9;">
+                <li>Inserisci payload di esempio (es. JSON di un alert phishing).</li>
+                <li>Verifica quale ramo dell'albero decisionale verrebbe percorso.</li>
+                <li>Controlla i log generati per assicurarti che le condizioni siano soddisfate come previsto.</li>
+            </ul>
+
+        </div>
+
+        <!-- Footer Modal -->
+        <div style="margin-top: 30px; text-align:right; border-top: 1px solid #30363d; padding-top: 15px;">
+            <button onclick="closePbGuide()" style="padding: 10px 25px; background: #238636; color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: 600;">Ho Capito</button>
+        </div>
+    </div>
+</div>
+
+<script>
+function openPbGuide() {
+    document.getElementById('pb-guide-modal').style.display = 'block';
+    document.body.style.overflow = 'hidden'; // Blocca scroll sfondo
+}
+
+function closePbGuide() {
+    document.getElementById('pb-guide-modal').style.display = 'none';
+    document.body.style.overflow = ''; // Ripristina scroll
+}
+
+// Chiudi con ESC
+document.addEventListener('keydown', function(event) {
+    if (event.key === 'Escape') {
+        closePbGuide();
+    }
+});
+
+// Chiudi cliccando fuori dal contenuto
+document.getElementById('pb-guide-modal').addEventListener('click', function(e) {
+    if (e.target.id === 'pb-guide-modal') {
+        closePbGuide();
+    }
+});
 </script>
 {% endblock %}

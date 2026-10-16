@@ -5432,6 +5432,125 @@ async def anomaly_dashboard(request: Request):
         "history": history,
         "baseline_hours": getattr(detector, 'baseline_hours', 0) if 'detector' in locals() else 0,
     })
+
+@app.get("/purple-team")
+async def purple_team_dashboard(request: Request):
+    """Dashboard Purple Team Automation"""
+    # Il template carica i dati via JS/API, quindi passiamo solo request
+    return templates.TemplateResponse("purple_team_dashboard.html", {
+        "request": request,
+    })
+
+
+
+# ==========================================
+# PURPLE TEAM API ENDPOINTS
+# ==========================================
+
+@app.get("/api/purple-team/stats")
+async def pt_get_stats():
+    """Restituisce statistiche aggregate del Purple Team."""
+    try:
+        from modules.purple_team_engine import get_purple_team_engine
+        engine = get_purple_team_engine()
+        return engine.get_stats()
+    except Exception as e:
+        print(f"[ERROR] PT Stats: {e}")
+        return {"error": str(e), "scenarios": 0, "executions": 0, "detected": 0, "rate": 0}
+
+@app.get("/api/purple-team/scenarios")
+async def pt_list_scenarios():
+    """Restituisce la lista degli scenari MITRE ATT&CK disponibili."""
+    try:
+        from modules.purple_team_engine import get_purple_team_engine
+        engine = get_purple_team_engine()
+        scenarios = engine.list_scenarios()
+        return {"scenarios": scenarios, "count": len(scenarios)}
+    except Exception as e:
+        print(f"[ERROR] PT Scenarios: {e}")
+        return {"scenarios": [], "count": 0, "error": str(e)}
+
+@app.get("/api/purple-team/history")
+async def pt_get_history(limit: int = 20):
+    """Restituisce lo storico delle ultime esecuzioni."""
+    try:
+        from modules.purple_team_engine import get_purple_team_engine
+        engine = get_purple_team_engine()
+        history = engine.get_execution_history(limit=limit)
+        return {"history": history, "count": len(history)}
+    except Exception as e:
+        print(f"[ERROR] PT History: {e}")
+        return {"history": [], "count": 0, "error": str(e)}
+
+@app.get("/api/mitre-coverage/matrix")
+async def pt_mitre_coverage():
+    """Calcola la matrice di copertura MITRE ATT&CK basata sugli scenari definiti."""
+    try:
+        from modules.purple_team_engine import get_purple_team_engine
+        engine = get_purple_team_engine()
+        scenarios = engine.list_scenarios()
+        
+        # Set univoci per conteggio
+        covered_tactics_set = set()
+        covered_techniques_set = set()
+        
+        # Lista completa tattiche MITRE Enterprise per calcolo percentuale
+        all_tactics_list = [
+            "Reconnaissance", "Resource Development", "Initial Access", 
+            "Execution", "Persistence", "Privilege Escalation", 
+            "Defense Evasion", "Credential Access", "Discovery", 
+            "Lateral Movement", "Collection", "Command and Control", 
+            "Exfiltration", "Impact"
+        ]
+        
+        # Popola dagli scenari esistenti usando le chiavi CORRETTE ('mitre_tactic', 'mitre_technique')
+        for s in scenarios:
+            if isinstance(s, dict):
+                tactic = s.get('mitre_tactic', '')  # <-- CHIAVE CORRETTA
+                tech_id = s.get('mitre_technique', '') # <-- CHIAVE CORRETTA
+                
+                if tactic:
+                    # Normalizza per matching case-insensitive se necessario
+                    matched_tactic = None
+                    for std_t in all_tactics_list:
+                        if std_t.lower() == tactic.lower():
+                            matched_tactic = std_t
+                            break
+                    
+                    if matched_tactic:
+                        covered_tactics_set.add(matched_tactic)
+                
+                if tech_id:
+                    covered_techniques_set.add(tech_id.upper())
+        
+        total_tactics_count = len(all_tactics_list)
+        covered_tactics_count = len(covered_tactics_set)
+        total_techniques_count = len(covered_techniques_set)
+        
+        # Calcolo percentuale basata sulle TATTICHE coperte
+        pct = round((covered_tactics_count / total_tactics_count) * 100, 2) if total_tactics_count > 0 else 0
+        
+        return {
+            "overall_coverage_pct": pct,          # Chiave richiesta da JS riga 528
+            "total_covered": covered_tactics_count, # Chiave richiesta da JS riga 536
+            "total_techniques": total_tactics_count,# Chiave richiesta da JS riga 537
+            "details": {                          # Extra per debug o future espansioni
+                "tactics": list(covered_tactics_set),
+                "techniques": list(covered_techniques_set)
+            }
+        }
+        
+    except Exception as e:
+        print(f"[ERROR] PT Coverage: {e}")
+        import traceback
+        traceback.print_exc()
+        # Ritorna struttura vuota ma valida per evitare crash JS
+        return {
+            "overall_coverage_pct": 0,
+            "total_covered": 0,
+            "total_techniques": 14,
+            "error": str(e)
+        }
 @app.get("/api/reports/download-zip")
 async def download_reports_zip():
     """Scarica tutti i report come archivio ZIP"""
