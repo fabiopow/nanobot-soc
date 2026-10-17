@@ -235,6 +235,16 @@ app = FastAPI()
 
 
 # === MIDDLEWARE AUTENTICAZIONE CON RATE LIMITING ===
+
+# --- Include Atomic Red Team Routes ---
+try:
+    from web.art_routes import router as art_router
+    app.include_router(art_router)
+    print("✅ ART Router included successfully.")
+except ImportError as e:
+    print(f"❌ Failed to include ART Router: {e}")
+
+
 @app.middleware("http")
 async def auth_middleware(request: Request, call_next):
     """Protegge tutti gli endpoint con HTTP Basic Auth + Rate Limiting"""
@@ -7928,3 +7938,16 @@ async def api_feedback_stats():
         "accuracy_rate": 94.5,
         "last_updated": datetime.utcnow().isoformat()
     })
+
+@app.get("/atomic-red-team", response_class=HTMLResponse)
+async def atomic_red_team_dashboard(request: Request):
+    """Serve the Atomic Red Team Attack Simulation Dashboard."""
+    try:
+        return templates.TemplateResponse(
+            "atomic_red_team_dashboard.html", 
+            {"request": request}
+        )
+    except Exception as e:
+        print(f"[ERROR] Atomic Red Team Template Error: {e}")
+        return HTMLResponse(content=f"<h1>500 Internal Server Error</h1><p>{str(e)}</p>", status_code=500)
+
