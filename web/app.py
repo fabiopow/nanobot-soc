@@ -6103,7 +6103,7 @@ async def devsecops_dashboard_page(request: Request):
 
 @app.get("/api/devsecops/latest")
 async def get_latest_devsecops_scan():
-    """Recupera ultimo scan DevSecOps con struttura nidificata attesa dal Frontend."""
+    """Recupera ultimo scan DevSecOps con struttura nidificata e lista completa ordinata."""
     
     SCAN_FILE = "/opt/nanobot/data/devsecops_latest_scan.json"
     
@@ -6140,7 +6140,6 @@ async def get_latest_devsecops_scan():
                 if sev in counts:
                     counts[sev] += 1
                 
-                # Aggiungi alla lista piatta per il fallback del JS se necessario
                 enriched_issue = {
                     **issue,
                     'source': source_name,
@@ -6153,11 +6152,15 @@ async def get_latest_devsecops_scan():
         process_section(sec_section, 'SECRETS')
         process_section(doc_section, 'DOCKER')
         
+        # --- ORDINAMENTO PER SEVERITÀ DECRESCEnte ---
+        severity_order = {'CRITICAL': 0, 'HIGH': 1, 'MEDIUM': 2, 'LOW': 3}
+        all_issues_flat.sort(key=lambda x: severity_order.get(str(x.get('severity', 'LOW')).upper(), 4))
+        
         # Calcolo Score Globale (Realistico)
         penalty = (counts['CRITICAL'] * 25) + (counts['HIGH'] * 10) + (counts['MEDIUM'] * 2) + (counts['LOW'] * 0.1)
         global_score = max(0, min(100, 100 - penalty))
         
-        # Costruisci la risposta NIDIFICATA esattamente come vuole il JS
+        # Costruisci la risposta NIDIFICATA
         response_data = {
             "score": float(round(global_score, 1)),
             "critical_count": counts['CRITICAL'],
@@ -6168,30 +6171,16 @@ async def get_latest_devsecops_scan():
             "timestamp": raw_scan.get('timestamp'),
             
             # Sezioni nidificate per "Issues by Category"
-            "sast": {
-                "total": sast_total,
-                "issues": sast_section.get('issues', [])[:50] # Limita per performance
-            },
-            "dependencies": {
-                "total": dep_total,
-                "issues": dep_section.get('issues', [])[:50]
-            },
-            "secrets": {
-                "total": sec_total,
-                "issues": sec_section.get('issues', [])[:50]
-            },
-            "docker": {
-                "total": doc_total,
-                "issues": doc_section.get('issues', [])[:50]
-            },
+            "sast": {"total": sast_total, "issues": sast_section.get('issues', [])},
+            "dependencies": {"total": dep_total, "issues": dep_section.get('issues', [])},
+            "secrets": {"total": sec_total, "issues": sec_section.get('issues', [])},
+            "docker": {"total": doc_total, "issues": doc_section.get('issues', [])},
             
-            # Lista piatta per "Issues Details" (Fallback JS usa questa o scan_data.issues)
-            "issues": all_issues_flat[:50], 
+            # Lista PIATTA COMPLETA ordinata per priorità
+            "issues": all_issues_flat, 
             
-            # Wrapper extra per sicurezza se il JS cerca scan_data
-            "scan_data": {
-                "issues": all_issues_flat[:50]
-            }
+            # Wrapper extra per sicurezza
+            "scan_data": {"issues": all_issues_flat}
         }
         
         return JSONResponse(response_data)

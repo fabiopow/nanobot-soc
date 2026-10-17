@@ -33,19 +33,19 @@
             <div class="card">
                 <h2>Severity Distribution</h2>
                 <div class="severity-grid">
-                    <div class="severity-box severity-critical">
+                    <div class="severity-box severity-critical" onclick="toggleSeverityFilter(\'CRITICAL\')" style="cursor: pointer; transition: transform 0.2s;">
                         <div id="criticalCount" class="severity-count">0</div>
                         <div class="severity-label">CRITICAL</div>
                     </div>
-                    <div class="severity-box severity-high">
+                    <div class="severity-box severity-high" onclick="toggleSeverityFilter(\'HIGH\')" style="cursor: pointer; transition: transform 0.2s;">
                         <div id="highCount" class="severity-count">0</div>
                         <div class="severity-label">HIGH</div>
                     </div>
-                    <div class="severity-box severity-medium">
+                    <div class="severity-box severity-medium" onclick="toggleSeverityFilter(\'MEDIUM\')" style="cursor: pointer; transition: transform 0.2s;">
                         <div id="mediumCount" class="severity-count">0</div>
                         <div class="severity-label">MEDIUM</div>
                     </div>
-                    <div class="severity-box severity-low">
+                    <div class="severity-box severity-low" onclick="toggleSeverityFilter(\'LOW\')" style="cursor: pointer; transition: transform 0.2s;">
                         <div id="lowCount" class="severity-count">0</div>
                         <div class="severity-label">LOW</div>
                     </div>
@@ -441,273 +441,294 @@
 
 {% block extra_scripts %}
 <script>
+let scanData = null;
+let activeSeverityFilter = null;
 
-        let scanData = null;
-        
-        async function loadDashboard() {
-            try {
-                const response = await fetch('/api/devsecops/latest');
-                scanData = await response.json();
-                renderDashboard();
-            } catch (error) {
-                console.error('Error loading dashboard:', error);
-                document.getElementById('categoryList').innerHTML = '<div class="loading">Errore caricamento dati</div>';
-                document.getElementById('issuesList').innerHTML = '<div class="loading">Errore caricamento dati</div>';
-            }
-        }
-        
-        async function loadHistory() {
-            try {
-                const response = await fetch('/api/devsecops/history?days=30');
-                const history = await response.json();
-                renderHistory(history);
-            } catch (error) {
-                console.error('Error loading history:', error);
-            }
-        }
-        
-        function renderDashboard() {
-            if (!scanData) return;
-            
-            // Score
-            const score = scanData.score;
-            const scoreElement = document.getElementById('scoreValue');
-            scoreElement.textContent = score.toFixed(0);
-            
-            if (score >= 90) {
-                scoreElement.className = 'score-value score-excellent';
-            } else if (score >= 70) {
-                scoreElement.className = 'score-value score-good';
-            } else if (score >= 50) {
-                scoreElement.className = 'score-value score-medium';
-            } else if (score >= 30) {
-                scoreElement.className = 'score-value score-low';
-            } else {
-                scoreElement.className = 'score-value score-critical';
-            }
-            
-            // Severity counts
-            document.getElementById('criticalCount').textContent = scanData.critical_count;
-            document.getElementById('highCount').textContent = scanData.high_count;
-            document.getElementById('mediumCount').textContent = scanData.medium_count;
-            document.getElementById('lowCount').textContent = scanData.low_count;
-            
-            // Categories
-            const categories = {
-                'SAST': scanData.sast?.total || 0,
-                'Dependencies': scanData.dependencies?.total || 0,
-                'Secrets': scanData.secrets?.total || 0,
-                'Docker': scanData.docker?.total || 0
-            };
-            
-            const categoryList = document.getElementById('categoryList');
-            categoryList.innerHTML = Object.entries(categories)
-                .map(([name, count]) => `
-                    <div class="category-item">
-                        <span class="category-name">${name}</span>
-                        <span class="category-count">${count}</span>
-                    </div>
-                `).join('');
-            
-            // Issues - Fix: leggiamo da scan_data.issues (struttura API reale)
-            let allIssues = [];
-            if (scanData.scan_data && scanData.scan_data.issues) {
-                allIssues = scanData.scan_data.issues;
-            } else {
-                // Fallback per vecchia struttura
-                allIssues = [
-                    ...(scanData.sast?.issues || []),
-                    ...(scanData.dependencies?.issues || []),
-                    ...(scanData.secrets?.issues || []),
-                    ...(scanData.docker?.issues || [])
-                ];
-            }
-            
-            const issuesList = document.getElementById('issuesList');
-            if (allIssues.length === 0) {
-                issuesList.innerHTML = '<div class="loading">✅ Nessuna issue trovata!</div>';
-            } else {
-                issuesList.innerHTML = allIssues.slice(0, 50).map(issue => {
-                    const severityClass = issue.severity.toLowerCase();
-                    const badgeClass = `badge-${severityClass}`;
-                    
-                    return `
-                        <div class="issue-item issue-${severityClass}">
-                            <div class="issue-header">
-                                <span class="issue-severity ${badgeClass}">${issue.severity}</span>
-                                <span style="font-size: 12px; color: #9ca3af;">${issue.category}</span>
-                            </div>
-                            <div class="issue-title">${issue.title}</div>
-                            ${issue.file_path ? `<div class="issue-file">📄 ${issue.file_path}${issue.line_number ? `:${issue.line_number}` : ''}</div>` : ''}
-                            <div class="issue-description">${issue.description}</div>
-                            ${issue.code_snippet ? `<div class="issue-code">${issue.code_snippet}</div>` : ''}
-                        </div>
-                    `;
-                }).join('');
-            }
-        }
-        
-        function renderHistory(history) {
-            const historyElement = document.getElementById('scanHistory');
-            
-            if (history.length === 0) {
-                historyElement.innerHTML = '<div class="loading">Nessuno scan precedente</div>';
-                return;
-            }
-            
-            historyElement.innerHTML = history.slice(0, 10).map(scan => {
-                const date = new Date(scan.created_at).toLocaleString('it-IT');
-                let scoreClass = 'score-excellent';
-                
-                if (scan.score < 30) scoreClass = 'score-critical';
-                else if (scan.score < 50) scoreClass = 'score-low';
-                else if (scan.score < 70) scoreClass = 'score-medium';
-                else if (scan.score < 90) scoreClass = 'score-good';
-                
-                return `
-                    <div class="history-item">
-                        <div>
-                            <div class="history-date">${date}</div>
-                            <div class="history-issues">${scan.total_issues} issues</div>
-                        </div>
-                        <div class="history-score ${scoreClass}">${scan.score.toFixed(0)}</div>
-                    </div>
-                `;
-            }).join('');
-        }
-        
-        async function triggerScan() {
-            const button = document.getElementById('scanButton');
-            button.disabled = true;
-            button.textContent = '⏳ Scansione in corso...';
-            
-            try {
-                const response = await fetch('/api/devsecops/scan', { method: 'POST' });
-                const result = await response.json();
-                
-                if (result.success) {
-                    button.textContent = '✅ Scansione completata!';
-                    setTimeout(() => {
-                        loadDashboard();
-                        loadHistory();
-                        button.disabled = false;
-                        button.textContent = '🔄 Esegui Nuova Scansione';
-                    }, 1000);
-                } else {
-                    throw new Error(result.error || 'Scan failed');
-                }
-            } catch (error) {
-                console.error('Error triggering scan:', error);
-                button.disabled = false;
-                button.textContent = '🔄 Esegui Nuova Scansione';
-                alert('Errore durante la scansione: ' + error.message);
-            }
-        }
-        
-        // Load on page load
-        loadDashboard();
-        loadHistory();
+// Helper globale per renderizzare le issue
+function renderIssueList(issuesArray, containerId = 'issuesList') {
+    const container = document.getElementById(containerId);
+    if (!container) return;
+
+    if (!issuesArray || issuesArray.length === 0) {
+        container.innerHTML = '<div class="loading">Nessuna issue trovata.</div>';
+        return;
+    }
+
+    // Limita a 100 per performance visiva, ma mostra il totale reale se necessario
+    const displayIssues = issuesArray.slice(0, 100);
     
-
-
-        function toggleSidebar() {
-            const sidebar = document.getElementById('sidebar');
-            const overlay = document.getElementById('sidebar-overlay');
-            
-            if (sidebar.style.left === '0px') {
-                sidebar.style.left = '-300px';
-                overlay.style.display = 'none';
-            } else {
-                sidebar.style.left = '0px';
-                overlay.style.display = 'block';
-            }
-        }
+    container.innerHTML = displayIssues.map(issue => {
+        const severityClass = (issue.severity || 'LOW').toLowerCase();
+        const badgeClass = `badge-${severityClass}`;
+        const cveText = issue.cve_ids && issue.cve_ids.length > 0 ? `[${issue.cve_ids.join(', ')}]` : '';
         
-        // Aggiungi effetto hover ai link sidebar
-        document.querySelectorAll('.sidebar-link').forEach(link => {
-            link.addEventListener('mouseenter', function() {
-                if (!this.style.background || this.style.background === 'rgba(96, 165, 250, 0.1)') {
-                    this.style.background = 'rgba(48, 54, 61, 0.5)';
-                    this.style.borderLeftColor = '#58a6ff';
-                }
-            });
-            link.addEventListener('mouseleave', function() {
-                if (this.href.includes('/devsecops')) {
-                    this.style.background = 'rgba(96, 165, 250, 0.1)';
-                    this.style.borderLeftColor = '#58a6ff';
-                } else {
-                    this.style.background = 'transparent';
-                    this.style.borderLeftColor = 'transparent';
-                }
-            });
-        });
-    
-</script>
-
-<!-- MODAL: DEVSECOPS GUIDE -->
-<div id="dev-guide-modal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.85); z-index:9999; backdrop-filter: blur(5px); overflow-y:auto;">
-    <div style="max-width: 900px; margin: 50px auto; background: #161b22; border: 1px solid #30363d; border-radius: 12px; padding: 30px; color: #c9d1d9; box-shadow: 0 10px 30px rgba(0,0,0,0.5);">
-        
-        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 25px; border-bottom: 1px solid #30363d; padding-bottom: 15px;">
-            <h2 style="margin:0; color:#fff; font-size: 1.8rem;">🛡️ Guida al Modulo DevSecOps</h2>
-            <button onclick="closeDevGuide()" style="background:none; border:none; color:#8b949e; font-size: 2rem; cursor:pointer; line-height:1;">&times;</button>
-        </div>
-
-        <div style="line-height: 1.7; font-size: 1rem;">
-            <p style="color:#8b949e; margin-bottom: 20px;">
-                Questo modulo integra la sicurezza nel ciclo di vita dello sviluppo software (SDLC), analizzando codice sorgente, dipendenze, segreti hardcoded e configurazioni Docker.
-            </p>
-
-            <h3 style="color:#f0883e; margin-top: 25px; border-left: 4px solid #f0883e; padding-left: 10px;">1. Tipologie di Scan</h3>
-            <ul style="list-style-type: square; padding-left: 20px; color:#c9d1d9;">
-                <li><strong>SAST (Static Analysis):</strong> Analizza il codice Python per vulnerabilità logiche, uso di funzioni pericolose (<code>eval</code>, <code>exec</code>) e best practice violate.</li>
-                <li><strong>Dependencies:</strong> Controlla le librerie esterne (pip/npm) contro database CVE noti per vulnerabilità critiche.</li>
-                <li><strong>Secrets Detection:</strong> Cerca API keys, password o token hardcoded nei file di configurazione o nel codice.</li>
-                <li><strong>Docker Security:</strong> Verifica la sicurezza delle immagini container (utenti root, permessi eccessivi).</li>
-            </ul>
-
-            <h3 style="color:#58a6ff; margin-top: 25px; border-left: 4px solid #58a6ff; padding-left: 10px;">2. Interpretazione dello Score</h3>
-            <p>Lo score globale (0-100) è ponderato per severità:</p>
-            <ul style="list-style-type: square; padding-left: 20px; color:#c9d1d9;">
-                <li><span style="color:#da3633; font-weight:bold;">CRITICAL (-50 pt each):</span> Vulnerabilità sfruttabili immediate o leak di credenziali. Blocco deployment consigliato.</li>
-                <li><span style="color:#f85149; font-weight:bold;">HIGH (-20 pt each):</span> Rischio significativo (es. command injection, SQLi). Remediation urgente.</li>
-                <li><span style="color:#d29922; font-weight:bold;">MEDIUM (-5 pt each):</span> Bug potenzialmente sfruttabili o pratiche insicure. Plan remediation.</li>
-                <li><span style="color:#3fb950; font-weight:bold;">LOW (-0.5 pt each):</span> Code smells, unused imports, stile. Pulizia tecnica consigliata ma non bloccante.</li>
-            </ul>
-             <div style="background:#0d1117; padding:15px; border-radius:8px; margin-top:10px; font-size:0.9em; border:1px dashed #30363d;">
-                💡 <strong>Nota:</strong> Un punteggio basso dovuto a molti errori LOW è comune in progetti maturi. L'obiettivo è ridurre gradualmente il debito tecnico senza bloccare le feature. Concentrati prima su CRITICAL/HIGH.
+        return `
+            <div class="issue-item issue-${severityClass}">
+                <div class="issue-header">
+                    <span class="issue-severity ${badgeClass}">${issue.severity}</span>
+                    <span style="font-size: 12px; color: #9ca3af;">${issue.category} ${cveText}</span>
+                </div>
+                <div class="issue-title">${issue.title}</div>
+                ${issue.file_path ? `<div class="issue-file">📄 ${issue.file_path}${issue.line_number ? ':' + issue.line_number : ''}</div>` : ''}
+                <div class="issue-description">${issue.description}</div>
+                ${issue.code_snippet ? `<div class="issue-code">${issue.code_snippet}</div>` : ''}
             </div>
+        `;
+    }).join('');
+}
 
-            <h3 style="color:#a371f7; margin-top: 25px; border-left: 4px solid #a371f7; padding-left: 10px;">3. Workflow Consigliato</h3>
-            <ol style="padding-left: 20px; color:#c9d1d9;">
-                <li>Esegui uno scan pre-commit o via CI/CD webhook.</li>
-                <li>Filtra gli errori per severità nella lista "Issues".</li>
-                <li>Risolvi i CRITICAL/HIGH immediatamente.</li>
-                <li>Pianifica una sessione di refactoring per pulire gli errori LOW/MEDIUM.</li>
-                <li>Verifica che lo score migliori nel tempo.</li>
-            </ol>
-        </div>
+async function loadDashboard() {
+    try {
+        const response = await fetch('/api/devsecops/latest');
+        scanData = await response.json();
+        renderDashboard();
+    } catch (error) {
+        console.error('Error loading dashboard:', error);
+        document.getElementById('categoryList').innerHTML = '<div class="loading">Errore caricamento dati</div>';
+        document.getElementById('issuesList').innerHTML = '<div class="loading">Errore caricamento dati</div>';
+    }
+}
 
-        <div style="margin-top: 30px; text-align:right; border-top: 1px solid #30363d; padding-top: 15px;">
-            <button onclick="closeDevGuide()" style="padding: 10px 25px; background: #238636; color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: 600;">Ho Capito</button>
-        </div>
-    </div>
-</div>
+async function loadHistory() {
+    try {
+        const response = await fetch('/api/devsecops/history?days=30');
+        const history = await response.json();
+        renderHistory(history);
+    } catch (error) {
+        console.error('Error loading history:', error);
+    }
+}
 
-<script>
+function renderDashboard() {
+    if (!scanData) return;
+
+    // Score
+    const score = scanData.score || 0;
+    const scoreElement = document.getElementById('scoreValue');
+    if(scoreElement) {
+        scoreElement.textContent = Math.round(score);
+        
+        let scoreClass = 'score-critical';
+        if (score >= 90) scoreClass = 'score-excellent';
+        else if (score >= 70) scoreClass = 'score-good';
+        else if (score >= 50) scoreClass = 'score-medium';
+        else if (score >= 30) scoreClass = 'score-low';
+        
+        scoreElement.className = `score-value ${scoreClass}`;
+    }
+
+    // Severity counts
+    const ids = ['criticalCount', 'highCount', 'mediumCount', 'lowCount'];
+    const keys = ['critical_count', 'high_count', 'medium_count', 'low_count'];
+    
+    ids.forEach((id, index) => {
+        const el = document.getElementById(id);
+        if(el) el.textContent = scanData[keys[index]] || 0;
+    });
+
+    // Categories
+    const categories = {
+        'SAST': scanData.sast?.total || 0,
+        'Dependencies': scanData.dependencies?.total || 0,
+        'Secrets': scanData.secrets?.total || 0,
+        'Docker': scanData.docker?.total || 0
+    };
+
+    const categoryList = document.getElementById('categoryList');
+    if(categoryList) {
+        categoryList.innerHTML = Object.entries(categories)
+            .map(([name, count]) => `
+                <div class="category-item">
+                    <span class="category-name">${name}</span>
+                    <span class="category-count">${count}</span>
+                </div>
+            `).join('');
+    }
+
+    // Initial Render of Issues (Full List)
+    applyFiltersAndRender();
+}
+
+function toggleSeverityFilter(severity) {
+    if (activeSeverityFilter === severity) {
+        activeSeverityFilter = null; // Deselect
+    } else {
+        activeSeverityFilter = severity; // Select
+    }
+    
+    updateCardStyles();
+    applyFiltersAndRender();
+}
+
+function updateCardStyles() {
+    const boxes = document.querySelectorAll('.severity-box');
+    boxes.forEach(box => {
+        box.style.boxShadow = '';
+        box.style.transform = '';
+        box.style.borderColor = '#30363d';
+        
+        // Remove active highlight
+        if (box.dataset.severity === activeSeverityFilter) {
+             box.style.boxShadow = '0 0 15px rgba(139, 92, 246, 0.5)';
+             box.style.transform = 'scale(1.03)';
+             box.style.borderColor = '#8b5cf6';
+        }
+    });
+}
+
+function applyFiltersAndRender() {
+    if (!scanData || !scanData.issues) return;
+
+    let filteredIssues = [...scanData.issues];
+
+    // Apply Text Search Filter
+    const searchInput = document.getElementById('issueSearchInput');
+    if (searchInput && searchInput.value.trim()) {
+        const term = searchInput.value.toLowerCase();
+        filteredIssues = filteredIssues.filter(issue => {
+            return (issue.title || '').toLowerCase().includes(term) ||
+                   (issue.description || '').toLowerCase().includes(term) ||
+                   (issue.file_path || '').toLowerCase().includes(term) ||
+                   (issue.category || '').toLowerCase().includes(term);
+        });
+    }
+
+    // Apply Severity Filter
+    if (activeSeverityFilter) {
+        filteredIssues = filteredIssues.filter(issue => 
+            issue.severity.toUpperCase() === activeSeverityFilter
+        );
+    }
+
+    renderIssueList(filteredIssues);
+}
+
+// Attach listeners to cards dynamically after DOM load
+document.addEventListener('DOMContentLoaded', () => {
+    const boxes = document.querySelectorAll('.severity-box');
+    boxes.forEach(box => {
+        // Extract severity from class name
+        let sev = null;
+        if (box.classList.contains('severity-critical')) sev = 'CRITICAL';
+        else if (box.classList.contains('severity-high')) sev = 'HIGH';
+        else if (box.classList.contains('severity-medium')) sev = 'MEDIUM';
+        else if (box.classList.contains('severity-low')) sev = 'LOW';
+        
+        if (sev) {
+            box.dataset.severity = sev;
+            box.onclick = () => toggleSeverityFilter(sev);
+            box.style.cursor = 'pointer';
+        }
+    });
+});
+
+// Load data
+loadDashboard();
+loadHistory();
+
+function renderHistory(history) {
+    const historyElement = document.getElementById('scanHistory');
+    if(!historyElement) return;
+
+    if (!history || history.length === 0) {
+        historyElement.innerHTML = '<div class="loading">Nessuno scan precedente</div>';
+        return;
+    }
+
+    historyElement.innerHTML = history.slice(0, 10).map(scan => {
+        const date = new Date(scan.timestamp || scan.created_at).toLocaleString('it-IT');
+        let scoreClass = 'score-excellent';
+        const s = scan.score || 0;
+        if (s < 30) scoreClass = 'score-critical';
+        else if (s < 50) scoreClass = 'score-low';
+        else if (s < 70) scoreClass = 'score-medium';
+        else if (s < 90) scoreClass = 'score-good';
+
+        return `
+            <div class="history-item">
+                <div>
+                    <div class="history-date">${date}</div>
+                    <div class="history-issues">${scan.total_issues || 0} issues</div>
+                </div>
+                <div class="history-score ${scoreClass}">${Math.round(s)}</div>
+            </div>
+        `;
+    }).join('');
+}
+
+async function triggerScan() {
+    const button = document.getElementById('scanButton');
+    if(button) {
+        button.disabled = true;
+        button.textContent = '⏳ Scansione in corso...';
+    }
+
+    try {
+        const response = await fetch('/api/devsecops/scan', { method: 'POST' });
+        const result = await response.json();
+
+        if (result.success) {
+            if(button) button.textContent = '✅ Completata!';
+            setTimeout(() => {
+                loadDashboard();
+                loadHistory();
+                if(button) {
+                    button.disabled = false;
+                    button.textContent = '🔄 Esegui Nuova Scansione';
+                }
+            }, 1000);
+        } else {
+            throw new Error(result.error || 'Scan failed');
+        }
+    } catch (error) {
+        console.error('Error triggering scan:', error);
+        if(button) {
+            button.disabled = false;
+            button.textContent = '🔄 Esegui Nuova Scansione';
+        }
+        alert('Errore scansione: ' + error.message);
+    }
+}
+
+function toggleSidebar() {
+    const sidebar = document.getElementById('sidebar');
+    const overlay = document.getElementById('sidebar-overlay');
+    if (sidebar && overlay) {
+        if (sidebar.style.left === '0px') {
+            sidebar.style.left = '-300px';
+            overlay.style.display = 'none';
+        } else {
+            sidebar.style.left = '0px';
+            overlay.style.display = 'block';
+        }
+    }
+}
+
 function openDevGuide() {
-    document.getElementById('dev-guide-modal').style.display = 'block';
-    document.body.style.overflow = 'hidden';
+    const modal = document.getElementById('dev-guide-modal');
+    if(modal) {
+        modal.style.display = 'block';
+        document.body.style.overflow = 'hidden';
+    }
 }
+
 function closeDevGuide() {
-    document.getElementById('dev-guide-modal').style.display = 'none';
-    document.body.style.overflow = '';
+    const modal = document.getElementById('dev-guide-modal');
+    if(modal) {
+        modal.style.display = 'none';
+        document.body.style.overflow = '';
+    }
 }
+
 document.addEventListener('keydown', function(event) {
     if (event.key === 'Escape') closeDevGuide();
 });
-document.getElementById('dev-guide-modal').addEventListener('click', function(e) {
-    if (e.target.id === 'dev-guide-modal') closeDevGuide();
-});
+
+const guideModal = document.getElementById('dev-guide-modal');
+if(guideModal) {
+    guideModal.addEventListener('click', function(e) {
+        if (e.target.id === 'dev-guide-modal') closeDevGuide();
+    });
+}
 </script>
 {% endblock %}
