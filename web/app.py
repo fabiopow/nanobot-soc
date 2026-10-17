@@ -5995,6 +5995,20 @@ async def compliance_dashboard(request: Request):
     })
 
 
+
+# ==========================================
+# COMPLIANCE EVIDENCE PACKAGES API (REST Endpoints for UI)
+# ==========================================
+
+EVIDENCE_DIR = "/opt/nanobot/data/compliance_evidence"
+os.makedirs(EVIDENCE_DIR, exist_ok=True)
+
+
+
+
+
+
+
 @app.post("/api/compliance/assess")
 async def run_compliance_assessment():
     """Esegue assessment compliance per tutti i framework"""
