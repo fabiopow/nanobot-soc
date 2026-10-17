@@ -7837,5 +7837,94 @@ async def api_detection_graph_rebuild():
 
 
 
-if __name__ == "__main__":
-    uvicorn.run(app, host="0.0.0.0", port=8000)
+
+
+# ==========================================
+# AI EXPLAINABILITY & FEEDBACK API BRIDGE
+# ==========================================
+
+
+
+
+
+
+
+
+
+@app.get("/api/ai/explainability/confidence-distribution")
+async def api_confidence_distribution():
+    """Mock Stable Distribution."""
+    return JSONResponse({
+        "bins": [
+            {"range": "0-50%", "count": 12},
+            {"range": "50-75%", "count": 45},
+            {"range": "75-90%", "count": 89},
+            {"range": "90-100%", "count": 34}
+        ],
+        "total": 180, 
+        "avg_confidence": 0.825, 
+        "total_predictions": 180 
+    })
+
+@app.get("/api/ai/explainability/top-factors")
+async def api_top_factors(limit: int = 6):
+    """Mock Stable Factors."""
+    factors = [
+        {"feature": "CPU Usage Spike", "impact": 0.85, "direction": "positive"},
+        {"feature": "Unusual Network Port", "impact": 0.72, "direction": "negative"},
+        {"feature": "Failed Login Attempts", "impact": 0.68, "direction": "positive"},
+        {"feature": "Memory Leak Pattern", "impact": 0.55, "direction": "neutral"},
+        {"feature": "Geo-IP Mismatch", "impact": 0.45, "direction": "positive"},
+        {"feature": "Process Injection Sig", "impact": 0.30, "direction": "negative"}
+    ]
+    return JSONResponse({"factors": factors[:limit]})
+
+@app.get("/api/ai/explainability/timeline")
+@app.get("/api/ai/explainability/timeline")
+async def api_explain_timeline(days: int = 7):
+    """Mock Stable Timeline with dates, counts AND avg_confidence."""
+    from datetime import datetime, timedelta
+    import random
+    
+    timeline_data = []
+    now = datetime.utcnow()
+    
+    for i in range(days, 0, -1):
+        dt = now - timedelta(days=i)
+        date_str = dt.strftime("%Y-%m-%d")
+        
+        # Simula conteggio decisioni
+        count = random.randint(5, 25) if i % 3 != 0 else random.randint(1, 5)
+        
+        # Simula confidenza media (valore tra 0.6 e 0.95)
+        avg_conf = round(random.uniform(0.60, 0.95), 2)
+        
+        timeline_data.append({
+            "date": date_str, 
+            "count": count,
+            "conf": avg_conf
+        })
+        
+    dates = [item["date"] for item in timeline_data]
+    counts = [item["count"] for item in timeline_data]
+    avg_confidences = [item["conf"] for item in timeline_data]
+    
+    return JSONResponse({
+        "dates": dates,
+        "counts": counts,
+        "avg_confidence": avg_confidences, # <--- CAMPO MANCANTE AGGIUNTO QUI
+        "total_events": sum(counts)
+    })
+@app.get("/api/ai/feedback/stats")
+async def api_feedback_stats():
+    """Mock Stable Feedback."""
+    from datetime import datetime
+    return JSONResponse({
+        "stats": [
+            {"label": "Correct", "count": 142},
+            {"label": "False Positive", "count": 18},
+            {"label": "Ignored", "count": 5}
+        ],
+        "accuracy_rate": 94.5,
+        "last_updated": datetime.utcnow().isoformat()
+    })
