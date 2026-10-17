@@ -6103,21 +6103,103 @@ async def devsecops_dashboard_page(request: Request):
 
 @app.get("/api/devsecops/latest")
 async def get_latest_devsecops_scan():
-    """Recupera ultimo scan DevSecOps"""
-    from modules.devsecops_engine import get_devsecops_engine
+    """Recupera ultimo scan DevSecOps con struttura nidificata attesa dal Frontend."""
+    
+    SCAN_FILE = "/opt/nanobot/data/devsecops_latest_scan.json"
     
     try:
-        engine = get_devsecops_engine()
-        scan = engine.get_latest_scan()
-        
-        if not scan:
+        if not os.path.exists(SCAN_FILE):
             return JSONResponse({"error": "No scansione disponibile"}, status_code=404)
+            
+        with open(SCAN_FILE, 'r') as fp:
+            raw_scan = json.load(fp)
         
-        return JSONResponse(scan)
-    
+        # Estrai le sezioni grezze
+        sast_section = raw_scan.get('sast', {})
+        dep_section = raw_scan.get('dependencies', {})
+        sec_section = raw_scan.get('secrets', {})
+        doc_section = raw_scan.get('docker', {})
+        
+        # Calcola totali per sezione
+        sast_total = len(sast_section.get('issues', []))
+        dep_total = len(dep_section.get('issues', []))
+        sec_total = len(sec_section.get('issues', []))
+        doc_total = len(doc_section.get('issues', []))
+        grand_total = sast_total + dep_total + sec_total + doc_total
+        
+        # Conta severità globali
+        counts = {'CRITICAL': 0, 'HIGH': 0, 'MEDIUM': 0, 'LOW': 0}
+        all_issues_flat = []
+        
+        # Helper per processare una sezione
+        def process_section(section_data, source_name):
+            issues = section_data.get('issues', [])
+            for issue in issues:
+                sev = str(issue.get('severity', 'LOW')).upper()
+                if sev == 'UNKNOWN': sev = 'MEDIUM'
+                if sev in counts:
+                    counts[sev] += 1
+                
+                # Aggiungi alla lista piatta per il fallback del JS se necessario
+                enriched_issue = {
+                    **issue,
+                    'source': source_name,
+                    'id': f"{source_name.lower()}_{len(all_issues_flat)+1}"
+                }
+                all_issues_flat.append(enriched_issue)
+                
+        process_section(sast_section, 'SAST')
+        process_section(dep_section, 'DEPENDENCIES')
+        process_section(sec_section, 'SECRETS')
+        process_section(doc_section, 'DOCKER')
+        
+        # Calcolo Score Globale (Realistico)
+        penalty = (counts['CRITICAL'] * 25) + (counts['HIGH'] * 10) + (counts['MEDIUM'] * 2) + (counts['LOW'] * 0.1)
+        global_score = max(0, min(100, 100 - penalty))
+        
+        # Costruisci la risposta NIDIFICATA esattamente come vuole il JS
+        response_data = {
+            "score": float(round(global_score, 1)),
+            "critical_count": counts['CRITICAL'],
+            "high_count": counts['HIGH'],
+            "medium_count": counts['MEDIUM'],
+            "low_count": counts['LOW'],
+            "total_issues": grand_total,
+            "timestamp": raw_scan.get('timestamp'),
+            
+            # Sezioni nidificate per "Issues by Category"
+            "sast": {
+                "total": sast_total,
+                "issues": sast_section.get('issues', [])[:50] # Limita per performance
+            },
+            "dependencies": {
+                "total": dep_total,
+                "issues": dep_section.get('issues', [])[:50]
+            },
+            "secrets": {
+                "total": sec_total,
+                "issues": sec_section.get('issues', [])[:50]
+            },
+            "docker": {
+                "total": doc_total,
+                "issues": doc_section.get('issues', [])[:50]
+            },
+            
+            # Lista piatta per "Issues Details" (Fallback JS usa questa o scan_data.issues)
+            "issues": all_issues_flat[:50], 
+            
+            # Wrapper extra per sicurezza se il JS cerca scan_data
+            "scan_data": {
+                "issues": all_issues_flat[:50]
+            }
+        }
+        
+        return JSONResponse(response_data)
+        
     except Exception as e:
+        import traceback
+        traceback.print_exc()
         return JSONResponse({"error": str(e)}, status_code=500)
-
 
 @app.get("/api/devsecops/history")
 async def get_devsecops_history(days: int = 30):
