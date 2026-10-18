@@ -871,6 +871,95 @@ app.include_router(deception_router)
 
 
 # ==========================================
+# THREAT HUNT / RULES ENGINE API ENDPOINTS
+# ==========================================
+
+@app.get("/api/rules-engine/stats")
+async def api_rules_engine_stats():
+    """Restituisce statistiche globali del motore regole."""
+    try:
+        from modules.rules_engine import get_rules_engine
+        engine = get_rules_engine()
+        stats = engine.get_stats()
+        return JSONResponse(stats)
+    except Exception as e:
+        print(f"[ERROR] Rules Engine Stats: {e}")
+        return JSONResponse({"error": str(e)}, status_code=500)
+
+@app.get("/api/rules-engine/yara/rules")
+async def api_rules_engine_yara():
+    """Restituisce la lista delle regole YARA."""
+    try:
+        from modules.rules_engine import get_rules_engine
+        engine = get_rules_engine()
+        
+        # Accede all'attributo yara dell'engine principale
+        # Se l'attributo non esiste, proveremo a importare YaraEngine direttamente come fallback
+        if hasattr(engine, 'yara'):
+            rules = engine.yara.get_rules()
+        else:
+            from modules.rules_engine import YaraEngine
+            yara_eng = YaraEngine()
+            rules = yara_eng.get_rules()
+            
+        return JSONResponse({"rules": rules})
+    except Exception as e:
+        print(f"[ERROR] Rules Engine YARA: {e}")
+        return JSONResponse({"error": str(e), "rules": []}, status_code=500)
+
+@app.get("/api/rules-engine/sigma/rules")
+async def api_rules_engine_sigma():
+    """Restituisce la lista delle regole Sigma."""
+    try:
+        from modules.rules_engine import get_rules_engine
+        engine = get_rules_engine()
+        
+        if hasattr(engine, 'sigma'):
+            rules = engine.sigma.get_rules()
+        else:
+            from modules.rules_engine import SigmaEngine
+            sigma_eng = SigmaEngine()
+            rules = sigma_eng.get_rules()
+            
+        return JSONResponse({"rules": rules})
+    except Exception as e:
+        print(f"[ERROR] Rules Engine SIGMA: {e}")
+        return JSONResponse({"error": str(e), "rules": []}, status_code=500)
+
+@app.get("/api/rules-engine/iocs")
+async def api_rules_engine_iocs():
+    """Restituisce la lista degli Indicatori di Compromissione (IOCs)."""
+    try:
+        from modules.rules_engine import get_rules_engine
+        engine = get_rules_engine()
+        
+        if hasattr(engine, 'ioc'):
+            iocs = engine.ioc.get_iocs()
+        else:
+            from modules.rules_engine import IocEngine
+            ioc_eng = IocEngine()
+            iocs = ioc_eng.get_iocs()
+            
+        return JSONResponse({"iocs": iocs})
+    except Exception as e:
+        print(f"[ERROR] Rules Engine IOCS: {e}")
+        return JSONResponse({"error": str(e), "iocs": []}, status_code=500)
+
+@app.get("/api/rules-engine/history")
+async def api_rules_engine_history(limit: int = 20):
+    """Restituisce lo storico delle scansioni."""
+    try:
+        from modules.rules_engine import get_rules_engine
+        engine = get_rules_engine()
+        history = engine.get_scan_history(limit=limit)
+        return JSONResponse({"history": history})
+    except Exception as e:
+        print(f"[ERROR] Rules Engine History: {e}")
+        return JSONResponse({"error": str(e), "history": []}, status_code=500)
+
+
+
+# ==========================================
 # CAMPAIGN MANAGER API ENDPOINTS
 # ==========================================
 

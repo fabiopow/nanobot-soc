@@ -104,7 +104,7 @@
         try {
             // Compliance score - calcolato dai controls
             try {
-                const scoreRes = await fetch('/api/compliance/fase38');
+                // const scoreRes = await fetch('/api/compliance/fase38'); // REMOVED: Endpoint missing
                 if (scoreRes.ok) {
                     const scoreData = await scoreRes.json();
                     if (scoreData.success && scoreData.controls) {
@@ -149,7 +149,7 @@
             
             // Audit events (24h) - API potrebbe non esistere o ritornare HTML
             try {
-                const auditRes = await fetch('/api/compliance/audit/events/json?hours=24&limit=1000', {
+                const auditRes = await fetch('/api/compliance/audit/events?hours=24&limit=1000', {
                     headers: {'Accept': 'application/json'}
                 });
                 if (auditRes.ok) {
