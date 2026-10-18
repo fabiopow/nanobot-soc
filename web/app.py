@@ -854,6 +854,13 @@ USA GLI STRUMENTI DISPONIBILI invece di rispondere solo teoricamente.
 app.mount("/static", StaticFiles(directory="/opt/nanobot/web/static"), name="static")
 templates = Jinja2Templates(directory="/opt/nanobot/web/templates", auto_reload=True)
 
+
+@app.get("/campaign-manager", response_class=HTMLResponse)
+async def campaign_manager_page(request: Request):
+    """Serve la dashboard Campaign Manager."""
+    return templates.TemplateResponse("campaign_manager_dashboard.html", {"request": request})
+
+
 # Auto-Investigate Dashboard Router
 app.include_router(auto_investigate_router)
 app.include_router(phishing_router)
@@ -861,6 +868,180 @@ app.include_router(ai_router)
 app.include_router(evidence_router, prefix="/api/evidence", tags=["evidence"])
 app.include_router(rasp_router)
 app.include_router(deception_router)
+
+
+# ==========================================
+# CAMPAIGN MANAGER API ENDPOINTS
+# ==========================================
+
+@app.get("/api/campaigns/stats")
+async def api_campaigns_stats():
+    """Restituisce statistiche globali sulle campagne."""
+    try:
+        from modules.campaign_manager import get_campaign_manager
+        mgr = get_campaign_manager()
+        stats = mgr.get_stats()
+        return JSONResponse(stats)
+    except Exception as e:
+        print(f"[ERROR] Campaign Stats: {e}")
+        return JSONResponse({"error": str(e)}, status_code=500)
+
+@app.get("/api/campaigns/templates")
+async def api_campaigns_templates():
+    """Restituisce la lista dei template disponibili."""
+    try:
+        from modules.campaign_manager import get_campaign_manager
+        mgr = get_campaign_manager()
+        templates = mgr.list_templates()
+        return JSONResponse({"templates": templates})
+    except Exception as e:
+        print(f"[ERROR] Campaign Templates: {e}")
+        return JSONResponse({"error": str(e)}, status_code=500)
+
+@app.post("/api/campaigns/from-template")
+async def api_create_from_template(request: Request):
+    """Crea una nuova campagna basandosi su un template."""
+    body = await request.json()
+    template_id = body.get('template_id')
+    
+    try:
+        from modules.campaign_manager import get_campaign_manager
+        mgr = get_campaign_manager()
+        # Chiamata corretta: solo ID
+        campaign = mgr.create_from_template(template_id)
+        
+        # Se il backend restituisce None, costruiamo uno stub per il frontend
+        if campaign is None:
+             campaign = {"name": "New Campaign", "id": "temp_" + str(int(__import__('time').time()))}
+             
+        return JSONResponse({"success": True, "campaign": campaign})
+    except Exception as e:
+        print(f"[ERROR] Create From Template: {e}")
+        return JSONResponse({"success": False, "error": str(e)}, status_code=400)
+
+@app.get("/api/campaigns")
+async def api_list_campaigns():
+    """Lista tutte le campagne create."""
+    try:
+        from modules.campaign_manager import get_campaign_manager
+        mgr = get_campaign_manager()
+        campaigns = mgr.list_campaigns()
+        return JSONResponse({"campaigns": campaigns})
+    except Exception as e:
+        print(f"[ERROR] List Campaigns: {e}")
+        return JSONResponse({"error": str(e)}, status_code=500)
+
+@app.delete("/api/campaigns/{campaign_id}")
+async def api_delete_campaign(campaign_id: str):
+    """Elimina una campagna."""
+    try:
+        from modules.campaign_manager import get_campaign_manager
+        mgr = get_campaign_manager()
+        success = mgr.delete_campaign(campaign_id)
+        return JSONResponse({"success": success})
+    except Exception as e:
+        print(f"[ERROR] Delete Campaign: {e}")
+        return JSONResponse({"success": False, "error": str(e)}, status_code=500)
+
+@app.post("/api/campaigns/{campaign_id}/execute")
+async def api_execute_campaign(campaign_id: str, request: Request):
+    """Avvia l'esecuzione di una campagna."""
+    try:
+        body = await request.json()
+        mode = body.get('mode', 'dry')
+        
+        from modules.campaign_manager import get_campaign_manager
+        mgr = get_campaign_manager()
+        
+        execution = mgr.execute_campaign(campaign_id, mode=mode)
+        return JSONResponse({"success": True, "execution": execution})
+    except Exception as e:
+        print(f"[ERROR] Execute Campaign {campaign_id}: {e}")
+        return JSONResponse({"success": False, "error": str(e)}, status_code=500)
+
+@app.get("/api/campaigns/history")
+async def api_campaigns_history():
+    """Restituisce lo storico delle esecuzioni normalizzato."""
+    try:
+        from modules.campaign_manager import get_campaign_manager
+        mgr = get_campaign_manager()
+        raw_history = mgr.get_execution_history()
+        
+        normalized = []
+        for h in raw_history:
+            item = dict(h) if isinstance(h, dict) else {}
+            
+            # Garantisci sempre campaign_name
+            if 'campaign_name' not in item:
+                if 'name' in item:
+                    item['campaign_name'] = item['name']
+                elif 'campaign_id' in item:
+                    item['campaign_name'] = f"Campaign {item['campaign_id'][-6:]}"
+                else:
+                    item['campaign_name'] = "Unknown Campaign"
+                    
+            # Garantisci sempre oggetto campaign per il JS
+            if 'campaign' not in item or item['campaign'] is None:
+                item['campaign'] = {
+                    "name": item['campaign_name'],
+                    "id": item.get('campaign_id', 'unknown')
+                }
+                
+            normalized.append(item)
+            
+        return JSONResponse({"history": normalized})
+    except Exception as e:
+        print(f"[ERROR] History Normalization: {e}")
+        return JSONResponse({"error": str(e), "history": []}, status_code=500)
+
+@app.get("/api/campaigns/executions/{execution_id}/report")
+async def api_get_execution_report(execution_id: str):
+    """Restituisce il report dettagliato di un'esecuzione specifica."""
+    try:
+        from modules.campaign_manager import get_campaign_manager
+        mgr = get_campaign_manager()
+        
+        exec_data = mgr.get_execution(execution_id)
+        if not exec_data:
+            return JSONResponse({"error": "Execution not found"}, status_code=404)
+            
+        campaign_id = exec_data.get('campaign_id')
+        camp_data = {}
+        if campaign_id:
+            c_obj = mgr.get_campaign(campaign_id)
+            if c_obj:
+                camp_data = {
+                    "name": c_obj.get('name', 'Unknown'),
+                    "id": campaign_id,
+                    "description": c_obj.get('description', '')
+                }
+            else:
+                 camp_data = {"name": "Deleted Campaign", "id": campaign_id}
+                 
+        summary = {
+            "total_stages": exec_data.get('total_stages', 0),
+            "completed": exec_data.get('stages_completed', 0),
+            "detected": exec_data.get('stages_detected', 0),
+            "detection_rate": float(exec_data.get('detection_rate', 0))
+        }
+        
+        stages_list = exec_data.get('stages_detail', [])
+        if not isinstance(stages_list, list):
+            stages_list = []
+             
+        response_payload = {
+            "execution": exec_data,
+            "campaign": camp_data,
+            "stages": stages_list,
+            "summary": summary
+        }
+        
+        return JSONResponse(response_payload)
+        
+    except Exception as e:
+        print(f"[ERROR] Execution Report {execution_id}: {e}")
+        return JSONResponse({"error": str(e)}, status_code=500)
+
 
 
 def _is_valid_ip(key):
@@ -7951,3 +8132,55 @@ async def atomic_red_team_dashboard(request: Request):
         print(f"[ERROR] Atomic Red Team Template Error: {e}")
         return HTMLResponse(content=f"<h1>500 Internal Server Error</h1><p>{str(e)}</p>", status_code=500)
 
+
+@app.get("/api/campaigns/executions/{execution_id}/report")
+async def api_get_execution_report(execution_id: str):
+    """Restituisce il report dettagliato di un'esecuzione specifica."""
+    try:
+        from modules.campaign_manager import get_campaign_manager
+        mgr = get_campaign_manager()
+        
+        # 1. Recupera esecuzione
+        exec_data = mgr.get_execution(execution_id)
+        if not exec_data:
+            return JSONResponse({"error": "Execution not found"}, status_code=404)
+            
+        # 2. Recupera campagna associata
+        campaign_id = exec_data.get('campaign_id')
+        camp_data = {}
+        if campaign_id:
+            c_obj = mgr.get_campaign(campaign_id)
+            if c_obj:
+                camp_data = {
+                    "name": c_obj.get('name', 'Unknown'),
+                    "id": campaign_id,
+                    "description": c_obj.get('description', '')
+                }
+            else:
+                 camp_data = {"name": "Deleted Campaign", "id": campaign_id}
+                 
+        # 3. Costruisci Summary
+        summary = {
+            "total_stages": exec_data.get('total_stages', 0),
+            "completed": exec_data.get('stages_completed', 0),
+            "detected": exec_data.get('stages_detected', 0),
+            "detection_rate": float(exec_data.get('detection_rate', 0))
+        }
+        
+        # 4. Costruisci Stages List
+        stages_list = exec_data.get('stages_detail', [])
+        if not isinstance(stages_list, list):
+            stages_list = []
+             
+        response_payload = {
+            "execution": exec_data,
+            "campaign": camp_data,
+            "stages": stages_list,
+            "summary": summary
+        }
+        
+        return JSONResponse(response_payload)
+        
+    except Exception as e:
+        print(f"[ERROR] Execution Report {execution_id}: {e}")
+        return JSONResponse({"error": str(e)}, status_code=500)

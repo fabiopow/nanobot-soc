@@ -292,12 +292,12 @@ async function createFromTemplate(templateName) {
         const res = await fetch('/api/campaigns/from-template', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ template_name: templateName })
+            body: JSON.stringify({ template_id: templateName })
         });
         const data = await res.json();
         
         if (data.success) {
-            showToast(`✅ Campaign created: ${data.campaign.name}`, 'success');
+            showToast(`✅ Campaign created: ${data.campaign ? data.campaign.name : 'Success'}`, 'success');
             loadCampaigns();
             loadStats();
         } else {
@@ -405,7 +405,7 @@ async function loadHistory() {
             return `
                 <div class="history-item" onclick="showExecutionDetails('${h.execution_id}')">
                     <div style="display: flex; justify-content: space-between; margin-bottom: 6px;">
-                        <span style="color: #ff6600; font-weight: bold;">${h.campaign_name}</span>
+                        <span style="color: #ff6600; font-weight: bold;">${h.campaign_name || (h.campaign && h.campaign.name) || 'Campaign' }</span>
                         <span class="status-badge status-${h.status}">${h.status}</span>
                     </div>
                     <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; font-size: 11px; color: #c9d1d9; margin-bottom: 6px;">
