@@ -7,6 +7,7 @@ import json
 import threading
 from datetime import datetime
 
+
 router = APIRouter(prefix="/api/art", tags=["Atomic Red Team"])
 ART_DATA_DIR = "/opt/nanobot/data/atomic-red-team"
 CRON_FILE = "/opt/nanobot/data/art_cron.json"
@@ -81,15 +82,19 @@ def load_art_techniques():
 # --- STARTUP EVENT: Warm up cache immediately upon boot ---
 @router.on_event("startup")
 async def warm_up_art_cache():
-    """Precarica le tecniche in RAM all'avvio del server per evitare lag iniziale."""
-    print("[ART INFO] Starting background cache warm-up...")
-    try:
-        # Chiamiamo load_art_techniques() una volta sola
-        # Questo popolerà _techniques_cache globalmente
-        techs = load_art_techniques()
-        print(f"[ART INFO] Cache warmed up successfully with {len(techs)} techniques.")
-    except Exception as e:
-        print(f"[ART ERROR] Failed to warm up cache: {e}")
+    """Precarica la cache in BACKGROUND senza bloccare l'avvio del server."""
+    import asyncio
+    
+    async def _do_warmup():
+        try:
+            print("[ART INFO] Starting background cache warm-up...")
+            techs = load_art_techniques()
+            print(f"[ART INFO] Cache warmed up successfully with {len(techs)} techniques.")
+        except Exception as e:
+            print(f"[ART ERROR] Failed to warm up cache: {e}")
+    
+    # Lancia il warm-up come task separato, NON bloccante
+    asyncio.create_task(_do_warmup())
 
 
 @router.get("/status")

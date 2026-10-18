@@ -1,5 +1,38 @@
 {% extends "base.html" %}
 
+{% raw %}
+<div id="art-guide-modal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.85); z-index:99999; justify-content:center; align-items:center;">
+    <div style="background:#0d1117; border:1px solid #30363d; border-radius:12px; max-width:600px; width:90%; padding:25px; box-shadow:0 10px 40px rgba(0,0,0,0.7); overflow-y:auto; max-height:85vh;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:20px; border-bottom:1px solid #21262d; padding-bottom:15px;">
+            <h2 style="color:#c9d1d9; margin:0; font-size:20px;">🚀 Atomic Red Team Guide</h2>
+            <button onclick="document.getElementById('art-guide-modal').style.display='none'" style="background:none; border:none; color:#8b949e; font-size:24px; cursor:pointer; line-height:1;">&times;</button>
+        </div>
+        <div style="color:#8b949e; font-size:14px; line-height:1.7;">
+            <p><strong style="color:#58a6ff;">Cos'è questa pagina?</strong></p>
+            <p>Dashboard integrata con <em>Atomic Red Team</em> (MITRE ATT&CK) per esplorare tecniche offensive e test atomici.</p>
+            <hr style="border-color:#21262d; margin:20px 0;">
+            <p><strong style="color:#ffaa00;">⚠️ Stato Sicurezza: Run Real Bloccato</strong></p>
+            <ul style="padding-left:20px; margin:10px 0;">
+                <li><strong>🧪 Dry Run:</strong> Simula esecuzione. Logga comandi nei log Docker. Sicuro al 100%.</li>
+                <li><strong>🔥 Run Real:</strong> <span style="color:#ff3300; font-weight:bold;">DISABILITATO</span>. Richiede Sandbox isolata (VM o container effimero).</li>
+                <li><strong>⏰ Cron Jobs:</strong> Salvati in <code>data/art_cron.json</code>. Nessuna auto-esecuzione senza scheduler esterno configurato.</li>
+            </ul>
+            <hr style="border-color:#21262d; margin:20px 0;">
+            <p><strong style="color:#00cc66;">Come usarla:</strong></p>
+            <ol style="padding-left:20px; margin:10px 0;">
+                <li>Filtra le tecniche (es. T1059 PowerShell).</li>
+                <li>Clicca su una tecnica per vedere i test specifici.</li>
+                <li>Clicca 👁️ per dettagli completi (Comando, Descrizione, Piattaforme).</li>
+                <li>Usa <strong>Add to Cron</strong> per pianificare test difensivi.</li>
+            </ol>
+        </div>
+        <div style="margin-top:25px; text-align:right;">
+            <button onclick="document.getElementById('art-guide-modal').style.display='none'" style="background:#238636; color:white; border:none; padding:10px 20px; border-radius:6px; cursor:pointer; font-weight:bold; font-size:14px;">Ho Capito</button>
+        </div>
+    </div>
+</div>
+{% endraw %}
+
 {% block title %}🟥 Atomic Red Team{% endblock %}
 
 {% block content %}
@@ -9,6 +42,8 @@
     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 25px;">
         <div>
             <h1 style="color: #ff3300; margin: 0; font-size: 28px;">🟥 ATOMIC RED TEAM</h1>
+<button onclick="document.getElementById('art-guide-modal').style.display='flex'" style="background: #0d1117; border: 1px solid #30363d; color: #58a6ff; padding: 4px 10px; border-radius: 6px; font-size: 12px; cursor: pointer; margin-left: 10px;">ℹ️ Guida & Stato Sicurezza</button>
+
             <p style="color: #8b949e; margin: 5px 0 0 0; font-size: 14px;">MITRE ATT&CK Laboratory & Advanced Red Teaming</p>
         </div>
         <div style="display: flex; gap: 10px;">
@@ -953,4 +988,40 @@ function showToast(message, type) {
 console.log('🟥 Atomic Red Team EVOLVED page loaded');
 console.log('📊 Features: search, platform filter, batch ops, cron, report, coverage chart');
 </script>
+
+<!-- ART GUIDE MODAL (Injected Cleanly) -->
+{% raw %}
+<div id="art-guide-modal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.85); z-index:99999; justify-content:center; align-items:center;">
+    <div style="background:#0d1117; border:1px solid #30363d; border-radius:12px; max-width:600px; width:90%; padding:25px; box-shadow:0 10px 40px rgba(0,0,0,0.7); overflow-y:auto; max-height:85vh;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:20px; border-bottom:1px solid #21262d; padding-bottom:15px;">
+            <h2 style="color:#c9d1d9; margin:0; font-size:20px;">🚀 Atomic Red Team Guide</h2>
+            <button onclick="document.getElementById('art-guide-modal').style.display='none'" style="background:none; border:none; color:#8b949e; font-size:24px; cursor:pointer; line-height:1;">&times;</button>
+        </div>
+        <div style="color:#8b949e; font-size:14px; line-height:1.7;">
+            <p><strong style="color:#58a6ff;">Cos'è questa pagina?</strong></p>
+            <p>Dashboard integrata con <em>Atomic Red Team</em> (MITRE ATT&CK) per esplorare tecniche offensive e test atomici.</p>
+            <hr style="border-color:#21262d; margin:20px 0;">
+            <p><strong style="color:#ffaa00;">⚠️ Stato Sicurezza: Run Real Bloccato</strong></p>
+            <ul style="padding-left:20px; margin:10px 0;">
+                <li><strong>🧪 Dry Run:</strong> Simula esecuzione. Logga comandi nei log Docker. Sicuro al 100%.</li>
+                <li><strong>🔥 Run Real:</strong> <span style="color:#ff3300; font-weight:bold;">DISABILITATO</span>. Richiede Sandbox isolata (VM o container effimero).</li>
+                <li><strong>⏰ Cron Jobs:</strong> Salvati in <code>data/art_cron.json</code>. Nessuna auto-esecuzione senza scheduler esterno configurato.</li>
+            </ul>
+            <hr style="border-color:#21262d; margin:20px 0;">
+            <p><strong style="color:#00cc66;">Come usarla:</strong></p>
+            <ol style="padding-left:20px; margin:10px 0;">
+                <li>Filtra le tecniche (es. T1059 PowerShell).</li>
+                <li>Clicca su una tecnica per vedere i test specifici.</li>
+                <li>Clicca 👁️ per dettagli completi (Comando, Descrizione, Piattaforme).</li>
+                <li>Usa <strong>Add to Cron</strong> per pianificare test difensivi.</li>
+            </ol>
+        </div>
+        <div style="margin-top:25px; text-align:right;">
+            <button onclick="document.getElementById('art-guide-modal').style.display='none'" style="background:#238636; color:white; border:none; padding:10px 20px; border-radius:6px; cursor:pointer; font-weight:bold; font-size:14px;">Ho Capito</button>
+        </div>
+    </div>
+</div>
+{% endraw %}
+
+
 {% endblock %}
