@@ -871,6 +871,195 @@ app.include_router(deception_router)
 
 
 # ==========================================
+# SOAR DASHBOARD API ENDPOINTS
+# ==========================================
+
+@app.get("/api/soar/threat_actors")
+async def api_soar_threat_actors(hours: int = 720):
+    """Restituisce la lista degli attori con struttura compatibile col Frontend."""
+    try:
+        import sqlite3
+        import json
+        import os
+        
+        # 1. Leggi cache TI per ottenere IP, Country, ASN recenti
+        db_path = "/opt/nanobot/data/ti_cache.db"
+        actors_map = {} # Key: actor_id/family, Value: {ips, countries, asns, vectors}
+        
+        if os.path.exists(db_path):
+            conn = sqlite3.connect(db_path)
+            cursor = conn.cursor()
+            # Query semplice: prendi gli ultimi N record dalla cache
+            # Assumiamo che la tabella abbia colonne: ip, country, asn, timestamp, mitre_ids
+            try:
+                cursor.execute("""
+                    SELECT ip, country, asn, mitre_ids 
+                    FROM ti_cache 
+                    ORDER BY timestamp DESC 
+                    LIMIT 500
+                """)
+                rows = cursor.fetchall()
+                
+                for row in rows:
+                    ip, country, asn, mitre_str = row
+                    
+                    # Genera un Actor ID basato sull'ASN o su un hash dell'IP se manca ASN
+                    actor_id = f"ASN_{asn}" if asn else f"IP_{ip.split('.')[0]}"
+                    
+                    if actor_id not in actors_map:
+                        actors_map[actor_id] = {
+                            "actor_id": actor_id,
+                            "countries": set(),
+                            "asns": set(),
+                            "vectors": set(),
+                            "risk_score_sum": 0,
+                            "count": 0
+                        }
+                    
+                    if country: actors_map[actor_id]["countries"].add(country)
+                    if asn: actors_map[actor_id]["asns"].add(str(asn))
+                    if mitre_str:
+                        # Parseggia la stringa JSON dei MITRE IDs
+                        try:
+                            mitres = json.loads(mitre_str)
+                            if isinstance(mitres, list):
+                                for m in mitres:
+                                    if isinstance(m, dict) and 'id' in m:
+                                        actors_map[actor_id]["vectors"].add(m['id'])
+                                    elif isinstance(m, str):
+                                        actors_map[actor_id]["vectors"].add(m)
+                        except: pass
+                        
+                    actors_map[actor_id]["count"] += 1
+                    # Stima rischio base (potrebbe essere raffinato)
+                    actors_map[actor_id]["risk_score_sum"] += 70 
+                    
+                conn.close()
+            except Exception as q_err:
+                print(f"[WARN] TiCache query error: {q_err}")
+
+        # 2. Fallback/Legacy: Integra anche da threat_campaigns.json se necessario
+        camp_path = "/opt/nanobot/data/threat_campaigns.json"
+        if os.path.exists(camp_path):
+            with open(camp_path, 'r') as f:
+                camps_data = json.load(f)
+            
+            for fam_id, details in camps_data.items():
+                family_name = details.get("family", "Unknown")
+                ips_list = details.get("ips", [])
+                
+                # Usa l'ID campagna come Actor ID unico
+                aid = f"CAMP_{fam_id[:8]}"
+                
+                if aid not in actors_map:
+                     actors_map[aid] = {
+                        "actor_id": aid,
+                        "countries": {"Local"}, # Default
+                        "asns": {"N/A"},
+                        "vectors": set(),
+                        "risk_score_sum": 0,
+                        "count": len(ips_list)
+                    }
+                
+                # Estrai vettori dalla descrizione della famiglia se possibile
+                if "|" in family_name:
+                    parts = family_name.split("|")
+                    for p in parts:
+                        if p.startswith("T"): actors_map[aid]["vectors"].add(p.strip())
+
+        # 3. Costruisci la risposta finale normalizzata
+        final_actors = []
+        for aid, data in actors_map.items():
+            avg_risk = int(data["risk_score_sum"] / max(1, data["count"]))
+            
+            final_actors.append({
+                "actor_id": data["actor_id"],
+                "risk_avg": avg_risk,
+                "countries": list(data["countries"])[:5], # Limita a 5 per UI
+                "asns": list(data["asns"])[:5],
+                "vectors": list(data["vectors"])[:10]
+            })
+            
+        # Ordina per rischio decrescente
+        final_actors.sort(key=lambda x: x["risk_avg"], reverse=True)
+
+        return JSONResponse({"actors": final_actors, "total": len(final_actors)})
+
+    except Exception as e:
+        print(f"[ERROR] SOAR Threat Actors: {e}")
+        return JSONResponse({"error": str(e), "actors": [], "total": 0}, status_code=500)
+
+@app.get("/api/soar/campaigns")
+async def api_soar_campaigns():
+    """Restituisce le campagne con struttura compatibile col Frontend."""
+    try:
+        import json
+        import os
+        
+        camp_path = "/opt/nanobot/data/threat_campaigns.json"
+        campaigns_out = []
+        
+        if os.path.exists(camp_path):
+            with open(camp_path, 'r') as f:
+                raw_data = json.load(f)
+            
+            for cid, det in raw_data.items():
+                family = det.get("family", "")
+                members = det.get("members", [])
+                ips = det.get("ips", [])
+                
+                # Estrai vettori dalla famiglia
+                vectors = []
+                if "|" in family:
+                    parts = family.split("|")
+                    for p in parts:
+                        if p.strip().startswith("T"): vectors.append(p.strip())
+                        
+                # Mock Countries/Asns since we don't have them directly linked here easily without DB join
+                # We'll use placeholders or extract from IPs if possible (too heavy for this quick fix)
+                
+                campaigns_out.append({
+                    "campaign_id": cid,
+                    "confidence": "HIGH" if "HIGH-RISK" in family else "MEDIUM",
+                    "total_actors": len(members) if members else 1,
+                    "countries": ["Global"], # Placeholder
+                    "vectors": vectors if vectors else ["Generic"]
+                })
+                
+        return JSONResponse({"campaigns": campaigns_out, "total": len(campaigns_out)})
+
+    except Exception as e:
+        print(f"[ERROR] SOAR Campaigns: {e}")
+        return JSONResponse({"error": str(e), "campaigns": [], "total": 0}, status_code=500)
+
+@app.get("/api/soar/autonomous_defense")
+async def api_soar_autonomous_defense():
+    """Restituisce lo stato della difesa autonoma dal SOAR Engine."""
+    try:
+        from modules.soar_engine import get_status
+        status = get_status()
+        
+        # Il frontend potrebbe aspettarsi campi specifici. 
+        # Restituiamo lo stato grezzo arricchito con qualche alias utile
+        response = {
+            "enabled": status.get("enabled", False),
+            "auto_ban_threshold": status.get("auto_ban_threshold", 75),
+            "ban_duration_hours": status.get("ban_duration_hours", 24),
+            "active_bans": status.get("active_bans", 0),
+            "whitelist_count": status.get("whitelist_count", 0),
+            "total_actions": status.get("total_actions", 0),
+            "recent_bans": status.get("bans", [])[:10], # Limita a 10 per performance
+            "notifications_active": status.get("notifications", {}).get("telegram_enabled", False) or status.get("notifications", {}).get("webhook_url", "") != ""
+        }
+        
+        return JSONResponse(response)
+    except Exception as e:
+        print(f"[ERROR] SOAR Autonomous Defense: {e}")
+        return JSONResponse({"error": str(e)}, status_code=500)
+
+
+
+# ==========================================
 # THREAT HUNT / RULES ENGINE API ENDPOINTS
 # ==========================================
 
