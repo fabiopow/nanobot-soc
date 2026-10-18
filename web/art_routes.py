@@ -162,26 +162,46 @@ async def art_status():
     })
 @router.get("/coverage-by-tactic")
 async def coverage_by_tactic():
+    """Aggregazione copertura per tattica nel formato atteso dal Chart.js."""
     techs = load_art_techniques()
-    tactics = {}
+    tactics_data = {}
+    
     for t in techs:
         tac = t['tactic']
-        if tac not in tactics:
-            tactics[tac] = {"total": 0, "covered": 0}
-        tactics[tac]["total"] += 1
-        if t['tests_count'] > 0:
-            tactics[tac]["covered"] += 1
+        if tac not in tactics_data:
+            tactics_data[tac] = {"total": 0, "covered": 0}
+        
+        tactics_data[tac]["total"] += 1
+        tc_val = t.get('test_count') or t.get('tests_count') or 0
+        if tc_val > 0: # Considera coperto se ha test
+            tactics_data[tac]["covered"] += 1
             
-    result = [{"tactic": k, **v} for k, v in tactics.items()]
-    return JSONResponse(result)
+    # Calcola percentage per ogni tattica
+    result_tactics = {}
+    for name, stats in tactics_data.items():
+        pct = round((stats["covered"] / stats["total"] * 100), 1) if stats["total"] > 0 else 0
+        result_tactics[name] = {
+            "coverage_pct": pct,
+            "total": stats["total"],
+            "covered": stats["covered"]
+        }
+        
+    return JSONResponse({"tactics": result_tactics})
 
 @router.get("/coverage")
 async def overall_coverage():
+    """Percentuale globale di copertura."""
     techs = load_art_techniques()
     total = len(techs)
-    covered = sum(1 for t in techs if t['tests_count'] > 0)
+    covered = sum(1 for t in techs if (t.get('test_count') or t.get('tests_count') or 0) > 0)
     pct = round((covered / total * 100), 1) if total > 0 else 0
-    return JSONResponse({"total_techniques": total, "covered": covered, "percentage": pct})
+    
+    # Il JS cerca covData.coverage_pct
+    return JSONResponse({
+        "coverage_pct": pct, 
+        "total_techniques": total, 
+        "covered": covered
+    })
 
 @router.get("/techniques")
 async def get_techniques():
