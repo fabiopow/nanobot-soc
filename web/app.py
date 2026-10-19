@@ -249,7 +249,7 @@ except ImportError as e:
 async def auth_middleware(request: Request, call_next):
     """Protegge tutti gli endpoint con HTTP Basic Auth + Rate Limiting"""
     # Permetti accesso senza auth solo a health check, static files e canary traps
-    if (request.url.path in ["/health", "/api/health"] or 
+    if (request.url.path in ["/health", "/api/health"] or request.url.path.startswith("/auto-investigate/") or 
         request.url.path.startswith("/static/") or 
         request.url.path.startswith("/canary/")):
         return await call_next(request)
@@ -868,6 +868,18 @@ app.include_router(ai_router)
 app.include_router(evidence_router, prefix="/api/evidence", tags=["evidence"])
 app.include_router(rasp_router)
 app.include_router(deception_router)
+
+
+@app.get("/threat-tracking", response_class=HTMLResponse)
+async def threat_tracking_page(request: Request):
+    """Serve la dashboard Threat Tracking."""
+    return templates.TemplateResponse("threat_tracking_dashboard.html", {"request": request})
+
+@app.get("/auto-investigate/threat-tracking", response_class=HTMLResponse)
+async def threat_tracking_page(request: Request):
+    """Serve la dashboard Threat Tracking."""
+    return templates.TemplateResponse("threat_tracking_dashboard.html", {"request": request})
+
 
 
 # ==========================================
@@ -2078,6 +2090,16 @@ def geoip_enrich(bans):
     enriched = []
     for b in bans:
         ip = b.get("ip")
+        # Skip non-IP strings and private/reserved IPs
+        import ipaddress as _ipaddr
+        try:
+            _obj = _ipaddr.ip_address(str(ip).strip())
+            if not _obj.is_global:
+                enriched.append(geo)
+                continue
+        except (ValueError, TypeError):
+            enriched.append(geo)
+            continue
         geo = {**b, "country": None, "lat": None, "lon": None}
         try:
             city = city_reader.city(ip)
