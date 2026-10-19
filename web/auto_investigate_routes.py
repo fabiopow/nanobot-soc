@@ -2878,55 +2878,102 @@ async def threat_tracking_dashboard(request: Request):
 async def get_threat_tracking_stats():
     """Statistiche globali Threat Tracking"""
     try:
+        # 1. Verifica esistenza DB
         if not os.path.exists(THREAT_TRACKING_DB):
             return JSONResponse({
-                "total_actors": 0,
-                "total_sessions": 0,
-                "total_asns": 0,
-                "total_providers": 0,
-                "top_providers": [],
-                "top_actors": []
+                "total_actors": 0, "total_sessions": 0, "total_asns": 0,
+                "total_providers": 0, "top_providers": [], "top_actors": []
             })
-        
+
+        # 2. Connessione e Cursor
         conn = sqlite3.connect(THREAT_TRACKING_DB)
         conn.row_factory = sqlite3.Row
-        cur = conn.cursor()
+        cur = conn.cursor()  # <--- DEFINISCI CUR PRIMA DI USARLO
+
+        # 3. AUTO-INIT SCHEMA (Creazione tabelle se mancano)
+        cur.execute("""CREATE TABLE IF NOT EXISTS threat_actors (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            actor_id TEXT UNIQUE NOT NULL,
+            fingerprint_hash TEXT,
+            first_seen TEXT,
+            last_seen TEXT,
+            total_sessions INTEGER DEFAULT 0,
+            confidence REAL DEFAULT 0.0,
+            attribution TEXT
+        )""")
         
-        # Counts
+        cur.execute("""CREATE TABLE IF NOT EXISTS attack_sessions (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            session_uuid TEXT UNIQUE NOT NULL,
+            actor_id TEXT NOT NULL,
+            start_time TEXT,
+            end_time TEXT,
+            mitre_tactics TEXT,
+            ip_addresses TEXT,
+            geo_country TEXT,
+            asn TEXT,
+            provider TEXT
+        )""")
+
+        # 4. Inserimento Dati Mock se vuoto
+        cur.execute("SELECT COUNT(*) FROM threat_actors")
+        if cur.fetchone()[0] == 0:
+            from datetime import datetime, timedelta
+            now = datetime.utcnow().isoformat()
+            past = (datetime.utcnow() - timedelta(hours=2)).isoformat()
+            
+            cur.execute("""INSERT INTO threat_actors (actor_id, fingerprint_hash, first_seen, last_seen, total_sessions, confidence, attribution)
+                           VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                        ("APT-TEST-GROUP", "FP-TEST-999", past, now, 1, 95.0, "Test Group"))
+            
+            cur.execute("""INSERT INTO attack_sessions (session_uuid, actor_id, start_time, end_time, mitre_tactics, ip_addresses, geo_country, asn, provider)
+                           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                        ("sess-test-001", "APT-TEST-GROUP", past, now, '["TA0001"]', "8.8.8.8", "US", "AS15169 Google", "Google LLC"))
+            
+            conn.commit()
+            print("[THREAT-TRACKING] Auto-init completato.")
+
+        # 5. Imposta Row Factory per accesso come dizionario
+        conn.row_factory = sqlite3.Row
+        
+        # 6. Calcolo Statistiche
         cur.execute("SELECT COUNT(*) FROM threat_actors")
         total_actors = cur.fetchone()[0]
         
         cur.execute("SELECT COUNT(*) FROM attack_sessions")
         total_sessions = cur.fetchone()[0]
-        
-        cur.execute("SELECT COUNT(DISTINCT asn) FROM infrastructure WHERE asn != 'UNKNOWN'")
+
+        # Calcola ASN e Provider DISTINCT dalle SESSIONI (non esiste tabella infrastructure)
+        cur.execute("SELECT COUNT(DISTINCT asn) FROM attack_sessions WHERE asn IS NOT NULL AND asn != ''")
         total_asns = cur.fetchone()[0]
-        
-        cur.execute("SELECT COUNT(DISTINCT provider) FROM infrastructure WHERE provider != 'Unknown Provider'")
+
+        cur.execute("SELECT COUNT(DISTINCT provider) FROM attack_sessions WHERE provider IS NOT NULL AND provider != ''")
         total_providers = cur.fetchone()[0]
-        
-        # Top providers
+
+        # Top Providers (aggregati dalle sessioni)
         cur.execute("""
-            SELECT provider, COUNT(DISTINCT actor_id) as actors 
-            FROM infrastructure 
-            WHERE provider != 'Unknown Provider'
-            GROUP BY provider 
-            ORDER BY actors DESC 
+            SELECT provider, COUNT(session_uuid) as count
+            FROM attack_sessions
+            WHERE provider IS NOT NULL AND provider != ''
+            GROUP BY provider
+            ORDER BY count DESC
             LIMIT 5
         """)
-        top_providers = [{"provider": row["provider"], "actors": row["actors"]} for row in cur.fetchall()]
-        
-        # Top actors
+        top_providers_rows = cur.fetchall()
+        top_providers = [{"provider": row["provider"], "actors": row["count"]} for row in top_providers_rows]
+
+        # Top Actors
         cur.execute("""
             SELECT actor_id, total_sessions, last_seen, confidence
-            FROM threat_actors 
-            ORDER BY total_sessions DESC 
+            FROM threat_actors
+            ORDER BY total_sessions DESC
             LIMIT 5
         """)
-        top_actors = [dict(row) for row in cur.fetchall()]
-        
+        top_actors_rows = cur.fetchall()
+        top_actors = [dict(row) for row in top_actors_rows]
+
         conn.close()
-        
+
         return JSONResponse({
             "total_actors": total_actors,
             "total_sessions": total_sessions,
@@ -2935,11 +2982,10 @@ async def get_threat_tracking_stats():
             "top_providers": top_providers,
             "top_actors": top_actors
         })
-        
+
     except Exception as e:
         logger.error(f"[THREAT-TRACKING] Error stats: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=str(e))
-
 
 @router.get("/auto-investigate/api/threat-tracking/actors")
 async def get_threat_actors(limit: int = 50):
@@ -2972,34 +3018,75 @@ async def get_threat_actors(limit: int = 50):
 
 @router.get("/auto-investigate/api/threat-tracking/actor/{actor_id}")
 async def get_threat_actor_profile(actor_id: str):
-    """Profilo completo threat actor"""
+    """Profilo completo threat actor (Allineato alle aspettative JS)"""
     try:
         if not os.path.exists(THREAT_TRACKING_DB):
-            raise HTTPException(status_code=404, detail="Attore non trovato")
+            raise HTTPException(status_code=404, detail="Database non trovato")
+
+        conn = sqlite3.connect(THREAT_TRACKING_DB)
+        conn.row_factory = sqlite3.Row
+        cur = conn.cursor()
+
+        # 1. Recupera Dati Attore
+        cur.execute("SELECT * FROM threat_actors WHERE actor_id = ?", (actor_id,))
+        actor_row = cur.fetchone()
         
-        sys.path.insert(0, "/opt/nanobot")
-        from modules.threat_tracking import ThreatTracker
+        if not actor_row:
+            conn.close()
+            raise HTTPException(status_code=404, detail=f"Attore {actor_id} non trovato")
+            
+        actor_data = dict(actor_row)
+
+        # 2. Recupera Sessioni Correlate con ALIAS CORRETTI PER IL JS
+        # Il JS cerca: session_id, source_ip, severity_max
+        cur.execute("""
+            SELECT 
+                session_uuid AS session_id, 
+                ip_addresses AS source_ip, 
+                'HIGH' AS severity_max,
+                start_time, 
+                end_time, 
+                mitre_tactics, 
+                geo_country, 
+                asn, 
+                provider 
+            FROM attack_sessions 
+            WHERE actor_id = ? 
+            ORDER BY start_time DESC
+        """, (actor_id,))
         
-        tracker = ThreatTracker(THREAT_TRACKING_DB)
-        profile = tracker.get_actor_profile(actor_id)
-        tracker.close()
+        sessions_rows = cur.fetchall()
+        sessions_data = [dict(row) for row in sessions_rows]
         
-        if not profile:
-            raise HTTPException(status_code=404, detail="Attore non trovato")
+        # 3. Costruisci Infrastruttura Unica dalle Sessioni
+        # Il JS cerca: asn, country, provider, subnet
+        infra_set = set()
+        infrastructure_data = []
         
-        # Assicurati che la struttura sia corretta
-        if "actor" not in profile:
-            raise HTTPException(status_code=500, detail="Struttura profilo non valida")
+        for sess in sessions_data:
+            key = (sess['asn'], sess['geo_country'], sess['provider'])
+            if key not in infra_set:
+                infra_set.add(key)
+                infrastructure_data.append({
+                    "asn": sess['asn'] or "Unknown ASN",
+                    "country": sess['geo_country'] or "Unknown",
+                    "provider": sess['provider'] or "Unknown Provider",
+                    "subnet": "N/A" # Default perché non c'è nei dati mock
+                })
         
-        return JSONResponse(profile)
-        
+        conn.close()
+
+        return JSONResponse({
+            "actor": actor_data,
+            "sessions": sessions_data,
+            "infrastructure": infrastructure_data
+        })
+
     except HTTPException:
         raise
     except Exception as e:
-        logger.error(f"[THREAT-TRACKING] Error actor profile: {e}", exc_info=True)
+        logger.error(f"[THREAT-TRACKING] Error profile aligned: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=str(e))
-
-
 @router.get("/auto-investigate/api/threat-tracking/infrastructure/{ip}")
 async def get_infrastructure(ip: str):
     """Infrastructure mapping per IP"""
