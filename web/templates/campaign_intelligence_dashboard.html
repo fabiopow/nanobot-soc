@@ -580,9 +580,85 @@ async function loadGeoMap() {
             marker.node = node;
             markers.push(marker);
         });
+
+        // ============================================
+        // LOGICA LINEE DI CORRELAZIONE E ATTACK PATHS (INLINE & CLEAN)
+        // ============================================
+        
+        // 1. Raggruppa nodi per campagna
+        const campaignNodes = {};
+        allNodes.forEach(n => {
+            if (!n.campaign_id) return;
+            if (!campaignNodes[n.campaign_id]) campaignNodes[n.campaign_id] = [];
+            campaignNodes[n.campaign_id].push(n);
+        });
+
+        // 2. Disegna linee tra attaccanti della stessa campagna
+        Object.entries(campaignNodes).forEach(([cid, nodes]) => {
+            if (nodes.length < 2) return; 
+            
+            const color = getClusterColor(nodes[0].cluster_type || 'UNKNOWN');
+            
+            for (let i = 0; i < nodes.length - 1; i++) {
+                const line = L.polyline(
+                    [[nodes[i].lat, nodes[i].lon], [nodes[i+1].lat, nodes[i+1].lon]],
+                    {
+                        color: color,
+                        weight: 2,
+                        opacity: 0.7,
+                        dashArray: '5, 5',
+                        className: 'correlation-line animated-dash'
+                    }
+                ).addTo(geomap);
+
+                line.bindPopup(`
+                    <div style="min-width: 180px;">
+                        <h4 style="margin: 0 0 8px 0; color: ${color};">🔗 Correlazione</h4>
+                        <p style="margin: 3px 0;"><strong>From:</strong> ${nodes[i].ip}</p>
+                        <p style="margin: 3px 0;"><strong>To:</strong> ${nodes[i+1].ip}</p>
+                        <p style="margin: 3px 0; font-size: 11px; color: #8b949e;">Campagna: ${cid}</p>
+                    </div>
+                `);
+                
+                routeLines.push(line);
+            }
+        });
+        
+        // 3. Disegna linee rosse verso HOME BASE (Attack Paths)
+        if (HOME_BASE && HOME_BASE.lat && HOME_BASE.lon) {
+            allNodes.forEach(node => {
+                if (!node.lat || !node.lon) return;
+                
+                // Evita linee troppo corte (dalla stessa posizione)
+                const dist = Math.sqrt(Math.pow(node.lat - HOME_BASE.lat, 2) + Math.pow(node.lon - HOME_BASE.lon, 2));
+                if (dist < 0.1) return; 
+
+                const attackLine = L.polyline(
+                    [[node.lat, node.lon], [HOME_BASE.lat, HOME_BASE.lon]],
+                    {
+                        color: '#e74c3c', 
+                        weight: 1.5,
+                        opacity: 0.5,
+                        dashArray: '4, 4',
+                        className: 'attack-path-line'
+                    }
+                ).addTo(geomap);
+
+                attackLine.bindPopup(`
+                    <div style="min-width: 150px;">
+                        <h4 style="margin: 0 0 5px 0; color: #e74c3c;">⚠️ Attack Path</h4>
+                        <p style="margin: 2px 0;"><strong>Source:</strong> ${node.ip}</p>
+                        <p style="margin: 2px 0;"><strong>Target:</strong> Your Infrastructure</p>
+                    </div>
+                `);
+                
+                routeLines.push(attackLine);
+            });
+        }
+
         
         if (HOME_BASE) addHomeBaseMarker();
-        drawCampaignRoutes();
+        // drawCampaignRoutes(); // REMOVED
         loadClusters();
         
         // Heatmap avanzata con dati aggregati
@@ -659,140 +735,8 @@ async function loadGeoMap() {
     } catch (e) { console.error('Geomap error:', e); }
 }
 
-function drawCampaignRoutes() {
-    console.log('[ROUTES] drawCampaignRoutes chiamata');
-    
-    // Pulisci linee esistenti
-    if (routeLines && routeLines.length > 0) {
-        routeLines.forEach(l => geomap.removeLayer(l));
-    }
-    routeLines = [];
 
-    // ============================================
-    // PARTE 1: Linee di correlazione tra attaccanti (stessa campagna)
-    // ============================================
-    const byCampaign = {};
-    allNodes.forEach(n => {
-        if (!byCampaign[n.campaign_id]) byCampaign[n.campaign_id] = [];
-        byCampaign[n.campaign_id].push(n);
-    });
-    
-    let correlationLines = 0;
-    Object.entries(byCampaign).forEach(([cid, nodes]) => {
-        if (nodes.length < 2) return;
-        const color = getClusterColor(nodes[0].cluster_type);
-        
-        for (let i = 0; i < nodes.length - 1; i++) {
-            const line = L.polyline(
-                [[nodes[i].lat, nodes[i].lon], [nodes[i+1].lat, nodes[i+1].lon]],
-                { 
-                    color: color, 
-                    weight: 1.5, 
-                    opacity: 0.5, 
-                    dashArray: '4, 4',
-                    className: 'correlation-line'
-                }
-            ).addTo(geomap);
-            
-            line.bindPopup(`
-                <div style="min-width: 180px;">
-                    <h4 style="margin: 0 0 8px 0; color: ${color};">🔗 Correlazione Campagna</h4>
-                    <p style="margin: 3px 0;"><strong>IP:</strong> ${nodes[i].ip} → ${nodes[i+1].ip}</p>
-                    <p style="margin: 3px 0;"><strong>Tipo:</strong> ${nodes[0].cluster_type}</p>
-                    <p style="margin: 3px 0; color: #8b949e; font-size: 11px;">Stessa campagna: ${cid}</p>
-                </div>
-            `);
-            
-            routeLines.push(line);
-            correlationLines++;
-        }
-    });
-    
-    console.log(`[ROUTES] ✅ Disegnate ${correlationLines} linee di correlazione tra attaccanti`);
-
-    // ============================================
-    // PARTE 2: Linee di attacco verso HOME_BASE (Bari)
-    // ============================================
-    if (!HOME_BASE || !HOME_BASE.lat || !HOME_BASE.lon) {
-        console.log('[ROUTES] ⚠️ HOME_BASE non disponibile, skip linee verso Bari');
-        return;
-    }
-
-    fetch('/auto-investigate/api/threat-tracking/geomap/routes')
-        .then(response => response.json())
-        .then(data => {
-            if (!data.routes || data.routes.length === 0) {
-                console.log('[ROUTES] Nessuna route verso Bari da disegnare');
-                return;
-            }
-
-            console.log(`[ROUTES] 🎯 Disegno ${data.routes.length} linee verso ${HOME_BASE.city}`);
-            
-            let attackLines = 0;
-            data.routes.forEach(route => {
-                let attackerLatLng = null;
-
-                if (route.type === 'actor_to_ip' && route.to && route.to.lat) {
-                    attackerLatLng = [route.to.lat, route.to.lon];
-                } else if (route.type === 'ip_to_campaign' && route.from && route.from.lat) {
-                    attackerLatLng = [route.from.lat, route.from.lon];
-                }
-
-                if (attackerLatLng && attackerLatLng[0] && attackerLatLng[1]) {
-                    // Evita linee dalla stessa posizione
-                    if (Math.abs(attackerLatLng[0] - HOME_BASE.lat) < 0.01 && 
-                        Math.abs(attackerLatLng[1] - HOME_BASE.lon) < 0.01) {
-                        return;
-                    }
-
-                    const targetLatLng = [HOME_BASE.lat, HOME_BASE.lon];
-                    const color = getRiskColor(route.risk_score || 50);
-
-                    // Linea attaccante → Bari
-                    const line = L.polyline([attackerLatLng, targetLatLng], {
-                        color: color,
-                        weight: 2,
-                        opacity: 0.6,
-                        dashArray: '8, 8'
-                    }).addTo(geomap);
-
-                    // Freccia direzionale
-                    const midLat = (attackerLatLng[0] + targetLatLng[0]) / 2;
-                    const midLon = (attackerLatLng[1] + targetLatLng[1]) / 2;
-                    
-                    const arrowIcon = L.divIcon({
-                        className: 'route-arrow',
-                        html: `<div style="color:${color};font-size:16px;text-shadow:0 0 3px black;">➤</div>`,
-                        iconSize: [16, 16],
-                        iconAnchor: [8, 8]
-                    });
-                    
-                    const arrowMarker = L.marker([midLat, midLon], {
-                        icon: arrowIcon,
-                        interactive: false
-                    }).addTo(geomap);
-
-                    line.bindPopup(`
-                        <div style="min-width: 200px;">
-                            <h4 style="margin: 0 0 8px 0; color: #58a6ff;">⚠️ Attack Route</h4>
-                            <p style="margin: 3px 0;"><strong>🎯 From:</strong> ${route.from?.label || route.to?.label || 'Unknown'}</p>
-                            <p style="margin: 3px 0;"><strong>🏠 To:</strong> ${HOME_BASE.city}</p>
-                            <p style="margin: 3px 0;"><strong>⚡ Risk:</strong> <span style="color: ${color};">${route.risk_score || 'N/A'}</span></p>
-                        </div>
-                    `);
-
-                    routeLines.push(line);
-                    routeLines.push(arrowMarker);
-                    attackLines++;
-                }
-            });
-
-            console.log(`[ROUTES] ✅ Disegnate ${attackLines} linee di attacco verso ${HOME_BASE.city}`);
-        })
-        .catch(error => {
-            console.error('[ROUTES] ❌ Errore caricamento routes:', error);
-        });
-}
+// [REMOVED OLD ROUTES FUNCTION]
 
 function toggleHeatmap() {
     heatmapVisible = !heatmapVisible;
