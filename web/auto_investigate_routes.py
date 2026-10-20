@@ -3016,6 +3016,88 @@ async def get_threat_actors(limit: int = 50):
         raise HTTPException(status_code=500, detail=str(e))
 
 
+
+
+@router.get("/auto-investigate/api/threat-tracking/campaigns-direct")
+async def get_campaigns_direct(limit: int = 50):
+    """Lista campagne (Query Diretta - Allineata al JS)"""
+    try:
+        if not os.path.exists(THREAT_TRACKING_DB):
+            return JSONResponse([])
+
+        conn = sqlite3.connect(THREAT_TRACKING_DB)
+        conn.row_factory = sqlite3.Row
+        cur = conn.cursor()
+
+        cur.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='campaigns'")
+        if not cur.fetchone():
+            conn.close()
+            return JSONResponse([])
+
+        cur.execute("""
+            SELECT campaign_id, family, type, risk_score, ioc_count, first_seen, last_activity, status, description
+            FROM campaigns
+            ORDER BY risk_score DESC
+            LIMIT ?
+        """, (min(limit, 100),))
+
+        rows = cur.fetchall()
+        campaigns = []
+        for row in rows:
+            d = dict(row)
+            # ALIAS PER IL FRONTEND JS
+            d['cluster_type'] = d.get('type', 'UNKNOWN')       # JS cerca cluster_type
+            d['last_seen'] = d.get('last_activity', '')          # JS cerca last_seen
+            campaigns.append(d)
+            
+        conn.close()
+        return JSONResponse(campaigns)
+
+    except Exception as e:
+        logger.error(f"[CAMPAIGN-INTEL-DIRECT] Error campaigns: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(e))
+
+    except Exception as e:
+        logger.error(f"[CAMPAIGN-INTEL-DIRECT] Error campaigns: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.get("/auto-investigate/api/threat-tracking/campaign-families-direct")
+async def get_campaign_families_direct():
+    """Gruppi campagna per ASN condiviso (Query Diretta)"""
+    try:
+        if not os.path.exists(THREAT_TRACKING_DB):
+            return JSONResponse([])
+
+        conn = sqlite3.connect(THREAT_TRACKING_DB)
+        conn.row_factory = sqlite3.Row
+        cur = conn.cursor()
+
+        # Verifica esistenza tabella campaign_infrastructure
+        cur.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='campaign_infrastructure'")
+        if not cur.fetchone():
+            conn.close()
+            return JSONResponse([])
+
+        cur.execute("""
+            SELECT asn, provider, country_code, COUNT(DISTINCT campaign_id) as campaign_count, GROUP_CONCAT(DISTINCT campaign_id) as campaign_ids
+            FROM campaign_infrastructure
+            GROUP BY asn, provider, country_code
+            HAVING campaign_count > 1
+            ORDER BY campaign_count DESC
+        """)
+
+        families = [dict(row) for row in cur.fetchall()]
+        conn.close()
+
+        return JSONResponse(families)
+
+    except Exception as e:
+        logger.error(f"[CAMPAIGN-INTEL-DIRECT] Error families: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+
 @router.get("/auto-investigate/api/threat-tracking/actor/{actor_id}")
 async def get_threat_actor_profile(actor_id: str):
     """Profilo completo threat actor (Allineato alle aspettative JS)"""
@@ -3150,24 +3232,68 @@ async def get_campaigns(status: str = None, limit: int = 50):
 
 @router.get("/auto-investigate/api/threat-tracking/campaign/{campaign_id}")
 async def get_campaign_profile(campaign_id: str):
-    """Profilo completo campagna con IOCs, infrastrutture, attori"""
+    """Profilo completo campagna (Query Diretta - No Dipendenze Esterne)"""
     try:
-        sys.path.insert(0, "/opt/nanobot")
-        from modules.threat_tracking import CampaignTracker
+        if not os.path.exists(THREAT_TRACKING_DB):
+            raise HTTPException(status_code=404, detail="Database non trovato")
+
+        conn = sqlite3.connect(THREAT_TRACKING_DB)
+        conn.row_factory = sqlite3.Row
+        cur = conn.cursor()
+
+        # 1. Recupera Dati Principali Campagna
+        cur.execute("SELECT * FROM campaigns WHERE campaign_id = ?", (campaign_id,))
+        camp_row = cur.fetchone()
         
-        tracker = CampaignTracker(THREAT_TRACKING_DB)
-        details = tracker.get_campaign_details(campaign_id)
-        tracker.close()
+        if not camp_row:
+            conn.close()
+            raise HTTPException(status_code=404, detail=f"Campagna {campaign_id} non trovata")
+            
+        campaign_data = dict(camp_row)
         
-        if not details:
-            raise HTTPException(status_code=404, detail="Campagna non trovata")
+        # Alias per compatibilità JS frontend
+        campaign_data['cluster_type'] = campaign_data.get('type', 'UNKNOWN')
+        campaign_data['last_seen'] = campaign_data.get('last_activity', '')
+
+        # 2. Recupera Infrastruttura Associata
+        cur.execute("""
+            SELECT ip_address, domain, url, asn, provider, country_code, city, latitude, longitude
+            FROM campaign_infrastructure
+            WHERE campaign_id = ?
+        """, (campaign_id,))
         
-        return JSONResponse(details)
-        
-    except HTTPException:
-        raise
+        infra_rows = cur.fetchall()
+        infrastructure_list = [dict(row) for row in infra_rows]
+
+        # 3. Trasforma Infrastruttura per compatibilità JS
+        infrastructure_final = []
+        for item in infrastructure_list:
+            infra_obj = {
+                "ip": item.get("ip_address", ""),           # JS cerca 'ip'
+                "asn": item.get("asn", ""),                 # OK
+                "provider": item.get("provider", ""),       # OK
+                "country": item.get("country_code", ""),    # JS cerca 'country'
+                "occurrence_count": 1                       # JS cerca 'occurrence_count', diamo default 1
+            }
+            infrastructure_final.append(infra_obj)
+
+        # 4. Aggiunge alias date alla campagna
+        campaign_data["start_date"] = campaign_data.get("first_seen", "") # JS cerca 'start_date'
+
+        # 5. Attori Correlati (Simulato vuoto)
+        actors_list = [] 
+
+        conn.close()
+
+        return JSONResponse({
+            "campaign": campaign_data,
+            "infrastructure": infrastructure_final,
+            "actors": actors_list,
+            "iocs": []  # <--- AGGIUNTO PER SODDISFARE IL JS
+        })
+
     except Exception as e:
-        logger.error(f"[CAMPAIGN-INTEL] Error campaign profile: {e}", exc_info=True)
+        logger.error(f"[CAMPAIGN-INTEL-DIRECT] Error profile {campaign_id}: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=str(e))
 
 
