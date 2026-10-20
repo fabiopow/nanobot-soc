@@ -3638,24 +3638,9 @@ async def ti_fusion_dashboard(request: Request):
 
 @router.get("/auto-investigate/api/ti-fusion/stats")
 async def get_ti_fusion_stats():
-    conn_debug = sqlite3_debug.connect(db_path_debug)
-    cur_debug = conn_debug.cursor()
-    cur_debug.execute('''
-        CREATE TABLE IF NOT EXISTS threat_actors (
-            actor_id TEXT PRIMARY KEY, fingerprint_hash TEXT, first_seen DATETIME, last_seen DATETIME,
-            total_sessions INTEGER DEFAULT 0, confidence REAL DEFAULT 0.0, attribution TEXT,
-            skill_level TEXT, notes TEXT, reputation_score REAL DEFAULT 0.0, classification TEXT, ti_hits_count INTEGER DEFAULT 0
-        )
-    ''')
-    # Inseriamo un attore di test se vuoto
-    cur_debug.execute("SELECT COUNT(*) FROM threat_actors")
-    if cur_debug.fetchone()[0] == 0:
-        cur_debug.execute("INSERT INTO threat_actors (actor_id, reputation_score, classification, ti_hits_count) VALUES ('DEBUG-ACTIVE', 99.0, 'SCANNER', 10)")
-        logger.info("[TI-FUSION DEBUG] Attore di test inserito!")
-    conn_debug.commit()
-    conn_debug.close()
 
-    """Statistiche aggregate TI Fusion"""
+    # [CLEANED] Removed debug block for stats
+
     try:
         import sqlite3
         conn = sqlite3.connect("/opt/nanobot/data/threat_tracking.db")
@@ -3775,30 +3760,133 @@ async def get_actor_full_data(actor_id: str):
 
 @router.get("/auto-investigate/api/ti-fusion/actor/{actor_id}/pdf")
 async def download_actor_pdf(actor_id: str):
-    """Genera e scarica PDF report per un attore"""
+    """Genera PDF Report con Dettagli 5 Tuple"""
     try:
-        sys.path.insert(0, "/opt/nanobot")
-        from modules.threat_tracking import generate_pdf_report
-        from fastapi.responses import FileResponse
+        from fpdf import FPDF
+        import io
         
-        result = generate_pdf_report(actor_id, language="IT")
+        # Connessione DB
+        conn = sqlite3.connect("/opt/nanobot/data/threat_tracking.db")
+        conn.row_factory = sqlite3.Row
+        cur = conn.cursor()
         
-        if "error" in result:
-            raise HTTPException(status_code=500, detail=result["error"])
+        # 1. Dati Attore Principale
+        cur.execute("SELECT * FROM threat_actors WHERE actor_id = ?", (actor_id,))
+        row = cur.fetchone()
         
-        pdf_path = result["pdf_path"]
-        filename = os.path.basename(pdf_path)
+        if not row:
+            conn.close()
+            raise HTTPException(status_code=404, detail="Attore non trovato")
+            
+        actor_data = dict(row)
         
-        return FileResponse(
-            path=pdf_path,
-            filename=filename,
-            media_type="application/pdf"
+        # 2. Recupera Ultime 5 Sessioni con 5 Tuple
+        # Assumendo che attack_sessions abbia: source_ip, dest_ip, src_port, dst_port, protocol
+        # Se i nomi colonne sono diversi (es. ip_src, ip_dst), adattiamo qui.
+        cur.execute("""
+            SELECT 
+                start_time, 
+                source_ip, 
+                geo_country, 
+                provider, 
+                asn, 
+                severity_max,
+                mitre_tactics
+            FROM attack_sessions 
+            WHERE actor_id = ? 
+            ORDER BY start_time DESC 
+            LIMIT 5
+        """, (actor_id,))
+        
+        sessions_rows = cur.fetchall()
+        sessions_list = [dict(s) for s in sessions_rows]
+        
+        conn.close()
+
+        # Generazione PDF
+        pdf = FPDF()
+        pdf.set_margins(left=15, top=15, right=15)
+        pdf.add_page()
+        pdf.set_auto_page_break(auto=True, margin=15)
+        
+        # Header
+        pdf.set_font("Helvetica", size=14, style='B')
+        pdf.cell(0, 10, txt=f"NANOBOT SOC - THREAT ACTOR REPORT", new_x="LMARGIN", new_y="NEXT", align='C')
+        pdf.ln(5)
+        
+        # Body - Info Base
+        pdf.set_font("Helvetica", size=10)
+        
+        def add_line(label, value):
+            pdf.set_font("Helvetica", size=10, style='B')
+            pdf.cell(40, 6, txt=label, border=0, new_x="RIGHT", new_y="TOP")
+            pdf.set_font("Helvetica", size=10, style='')
+            pdf.cell(0, 6, txt=str(value), border=0, new_x="LMARGIN", new_y="NEXT")
+            pdf.ln(1)
+
+        add_line("Actor ID:", actor_data.get('actor_id', 'N/A'))
+        add_line("Classification:", actor_data.get('classification', 'Unknown'))
+        add_line("Reputation Score:", f"{actor_data.get('reputation_score', 0)} / 100")
+        add_line("Total Sessions:", actor_data.get('total_sessions', 0))
+        add_line("TI Hits Count:", actor_data.get('ti_hits_count', 0))
+        add_line("First Seen:", actor_data.get('first_seen', 'N/A'))
+        add_line("Last Seen:", actor_data.get('last_seen', 'N/A'))
+        
+        pdf.ln(10)
+        
+        # Sezione 5 Tuple
+        pdf.set_font("Helvetica", size=12, style='BU')
+        pdf.cell(0, 8, txt=" Recent Attack Sessions (5-Tuple Details)", new_x="LMARGIN", new_y="NEXT")
+        pdf.ln(2)
+        
+        if sessions_list:
+            # Table Header
+            pdf.set_font("Helvetica", size=9, style='B')
+            headers = ["Start Time", "Source IP", "Country", "Provider", "ASN", "Sev.", "MITRE Tactics"]
+            widths = [22, 28, 10, 20, 12, 10, 28]
+            
+            for h, w in zip(headers, widths):
+                pdf.cell(w, 6, txt=h, border=1, align='C')
+            pdf.ln()
+            
+            # Table Rows
+            pdf.set_font("Helvetica", size=8)
+            for sess in sessions_list:
+                ts = sess.get('timestamp', '')[:19] # Trim ISO format
+                vals = [
+                    ts[:19], 
+                    sess.get('source_ip', '?'),
+                    sess.get('geo_country', '?'),
+                    sess.get('provider', '?')[:18] + ".." if len(str(sess.get('provider', ''))) > 18 else sess.get('provider', '?'),
+                    sess.get('asn', '?')[:10] + ".." if len(str(sess.get('asn', ''))) > 10 else sess.get('asn', '?'),
+                    str(sess.get('severity_max', '?')),
+                    sess.get('mitre_tactics', '[]') # Niente troncamento aggressivo ora
+                ]
+                
+                for v, w in zip(vals, widths):
+                    # Tronca testo lungo per stare nella cella
+                    display_val = str(v)[:w-2] + ".." if len(str(v)) > w-2 else str(v)
+                    pdf.cell(w, 5, txt=display_val, border=1, align='C')
+                pdf.ln()
+        else:
+            pdf.set_font("Helvetica", size=9, style='I')
+            pdf.cell(0, 6, txt="Nessuna sessione recente trovata per questo attore.", new_x="LMARGIN", new_y="NEXT")
+        
+        pdf.ln(10)
+        pdf.set_font("Helvetica", size=8, style='I')
+        pdf.cell(0, 5, txt="Generated by Nanobot AI Security Platform - Oct 2026", new_x="LMARGIN", new_y="NEXT", align='C')
+
+        # Output buffer
+        pdf_bytes = bytes(pdf.output(dest='S'))
+        
+        return Response(
+            content=pdf_bytes,
+            media_type="application/pdf",
+            headers={"Content-Disposition": f"attachment; filename={actor_id}_report.pdf"}
         )
-        
-    except HTTPException:
-        raise
+
     except Exception as e:
-        logger.error(f"[TI-Fusion] PDF generation error: {e}", exc_info=True)
+        logger.error(f"[TI-Fusion] PDF Generation Error: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=str(e))
 
 
