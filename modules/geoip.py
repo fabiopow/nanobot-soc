@@ -76,4 +76,46 @@ def _get_flag(code):
         return "🏳️"
 
 def geoip_lookup(ip):
-    return get_params(ip)
+    """
+    Wrapper sicuro per geolocalizzazione.
+    Restituisce None immediatamente se l'input non è un IP pubblico valido.
+    Evita eccezioni costose da get_params per IP privati/domini.
+    """
+    import ipaddress
+    
+    # 1. Controllo tipo base
+    if not isinstance(ip, str):
+        return None
+        
+    # 2. Rimuovi spazi bianchi inutili
+    ip_clean = ip.strip()
+    
+    # 3. Se contiene caratteri tipici dei domini/URL e non sembra un IP numerico puro
+    # (Nota: Questa è una euristica veloce. Il check successivo con ipaddress è definitivo)
+    if any(c.isalpha() for c in ip_clean) and ':' not in ip_clean:
+        # Potrebbe essere un dominio come google.com -> Non è un IP
+        # Ma attenzione: IPv6 ha lettere. Dobbiamo distinguere.
+        pass 
+
+    try:
+        # 4. Validazione rigorosa con modulo standard python
+        obj = ipaddress.ip_address(ip_clean)
+        
+        # 5. Ignora silenziosamente IP Privati, Loopback, Multicast, Riservati
+        if not obj.is_global:
+            return None
+            
+    except ValueError:
+        # Non è un indirizzo IP valido (es. è un dominio o stringa spazzatura)
+        return None
+
+    # Solo se siamo qui, l'IP è valido E PUBBLICO. Chiamiamo la logica pesante.
+    try:
+        params = get_params(ip_clean)
+        return params
+    except Exception as e:
+        # Logga solo errori veri e propri (non previsti), non i normali miss
+        print(f"[GEOIP ERROR] Unexpected error for public IP {ip_clean}: {e}")
+        return None
+
+

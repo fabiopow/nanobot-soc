@@ -49,6 +49,26 @@
     <div id="validation-status" style="margin-top: 15px;"></div>
 </div>
 
+<!-- Main Whitelist Table -->
+<div class="section" style="background: #161b22; border-radius: 8px; padding: 20px; margin-bottom: 25px; border-left: 4px solid #58a6ff; color: #c9d1d9;">
+    <h2 style="color: #58a6ff; margin-top: 0; font-size: 1.3em;">📋 Active Whitelist Entries</h2>
+    <div id="wl-count-badge" style="float:right; background:#21262d; padding:2px 8px; border-radius:4px; font-size:0.8em; color:#8b949e;">Loading...</div>
+    <table class="wl-table" style="width: 100%; border-collapse: collapse; margin-top: 15px;">
+        <thead>
+            <tr style="border-bottom: 2px solid #30363d;">
+                <th style="padding: 10px; text-align: left; color: #8b949e;">IP / Domain</th>
+                <th style="padding: 10px; text-align: left; color: #8b949e;">Source</th>
+                <th style="padding: 10px; text-align: left; color: #8b949e;">Reason</th>
+                <th style="padding: 10px; text-align: left; color: #8b949e;">Category</th>
+                <th style="padding: 10px; text-align: right; color: #8b949e;">Actions</th>
+            </tr>
+        </thead>
+        <tbody id="whitelist-table-body">
+            <tr><td colspan="5" style="padding: 20px; text-align: center; color: #8b949e;">Caricamento dati...</td></tr>
+        </tbody>
+    </table>
+</div>
+
 <!-- Stats Section -->
 <div class="section" id="stats-section" style="display:none; background: #161b22; border-radius: 8px; padding: 20px; margin-bottom: 25px; border-left: 4px solid #58a6ff; color: #c9d1d9;">
     <h2 style="color: #58a6ff; margin-top: 0; font-size: 1.3em;">📊 Statistiche</h2>
@@ -353,6 +373,89 @@
     // Load initial data
     loadBackups();
     validateWhitelists();
+
+    // ============================================
+    // INITIALIZATION: LOAD DATA ON PAGE READY
+    // ============================================
+    document.addEventListener('DOMContentLoaded', async () => {
+        console.log('[WHITELIST] Initializing page...');
+        
+        // 1. Load Unified List (Uses your existing backend logic)
+        try {
+            const res = await fetch('/api/whitelist/unified');
+            const data = await res.json();
+            
+            if (data.status === 'ok' && data.whitelist) {
+                renderWhitelistTable(data.whitelist);
+                updateStats(data.count || data.whitelist.length);
+                console.log(`[WHITELIST] Loaded ${data.whitelist.length} entries.`);
+            } else {
+                console.warn('[WHITELIST] No data returned or error:', data);
+            }
+        } catch (err) {
+            console.error('[WHITELIST] Fetch error:', err);
+        }
+
+        // 2. Helper to Render Table
+        function renderWhitelistTable(entries) {
+            const tbody = document.querySelector('#whitelist-table-body') || document.querySelector('.wl-table tbody');
+            if (!tbody) {
+                console.error('[WHITELIST] Table body not found! Check HTML ID.');
+                return;
+            }
+            
+            tbody.innerHTML = ''; // Clear loading
+            
+            if (entries.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; color:#8b949e;">Nessuna voce in whitelist</td></tr>';
+                return;
+            }
+
+            entries.forEach(entry => {
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td><code>${entry.ip}</code></td>
+                    <td>${entry.source || 'Manual'}</td>
+                    <td>${entry.reason || '-'}</td>
+                    <td><span class="badge badge-info">${entry.category || 'general'}</span></td>
+                    <td>
+                        <button class="wl-btn wl-btn-danger" onclick="removeEntry('${entry.ip}')">❌ Rimuovi</button>
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        // 3. Helper to Update Stats
+        function updateStats(count) {
+            const statEl = document.getElementById('stat-total') || document.querySelector('.kpi-value');
+            if (statEl) statEl.textContent = count;
+        }
+
+        // 4. Global Remove Function
+        window.removeEntry = async (ip) => {
+            if (!confirm(`Rimuovere ${ip} dalla whitelist?`)) return;
+            
+            try {
+                const res = await fetch(`/api/soar/whitelist-remove`, {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ ip: ip })
+                });
+                const data = await res.json();
+                
+                if (data.success || data.status === 'ok') {
+                    alert('Rimosso con successo!');
+                    location.reload(); // Reload to refresh list
+                } else {
+                    alert('Errore: ' + (data.message || data.error));
+                }
+            } catch (err) {
+                alert('Network Error: ' + err);
+            }
+        };
+    });
+
 </script>
 
 {% endblock %}

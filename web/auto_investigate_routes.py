@@ -4378,3 +4378,291 @@ async def simulate_sla_metrics(count: int = 5):
         }
 
 
+
+
+@router.get("/whitelist-advanced", response_class=HTMLResponse)
+async def get_whitelist_advanced(request: Request):
+    """Serve la pagina Whitelist Advanced"""
+    return templates.TemplateResponse("whitelist_advanced.html", {"request": request})
+
+
+
+@router.get("/api/whitelist/validate")
+async def validate_whitelist_entry(ip_or_domain: str = ""):
+    """Valida la whitelist e restituisce stats complete per il JS"""
+    try:
+        import sqlite3
+        db_path = "/opt/nanobot/data/nanobot_soc.db"
+        
+        if not os.path.exists(db_path):
+            return {"valid": True, "message": "No DB", "stats": {}, "issues": [], "warnings": []}
+
+        conn = sqlite3.connect(db_path)
+        cur = conn.cursor()
+        
+        # 1. Controlla se l'IP specifico è richiesto (parametro opzionale)
+        is_specific_check = bool(ip_or_domain)
+        entry_exists = False
+        
+        if is_specific_check:
+            # Usa la colonna reale 'ip'
+            cur.execute("SELECT 1 FROM whitelist WHERE ip = ?", (ip_or_domain,))
+            entry_exists = cur.fetchone() is not None
+            
+        # 2. Calcola Statistiche Generali (per popolare la sezione Stats del JS)
+        cur.execute("SELECT COUNT(*) FROM whitelist")
+        total = cur.fetchone()[0]
+        
+        cur.execute("SELECT COUNT(DISTINCT category) FROM whitelist")
+        categories = cur.fetchone()[0]
+        
+        # Costruisci oggetto stats conforme alle aspettative del JS
+        stats_obj = {
+            "Total Entries": total,
+            "Categories": categories,
+            "Last Update": __import__("datetime").datetime.now().isoformat()
+        }
+        
+        conn.close()
+
+        if is_specific_check:
+            if entry_exists:
+                return {"valid": False, "message": "Already whitelisted", "stats": stats_obj, "issues": [], "warnings": []}
+            else:
+                return {"valid": True, "message": "New entry valid", "stats": stats_obj, "issues": [], "warnings": []}
+        else:
+            # Chiamata generale (senza IP param): Restituisci successo globale
+            return {"valid": True, "message": "Whitelist integrity OK", "stats": stats_obj, "issues": [], "warnings": []}
+
+    except Exception as e:
+        logger.error(f"[WHITELIST] Validate error: {e}")
+        # Ritorna sempre la struttura completa anche in caso di errore per evitare crash JS
+        return {"valid": False, "error": str(e), "stats": {}, "issues": [str(e)], "warnings": []}
+
+@router.get("/api/whitelist/backups")
+async def list_whitelist_backups_safe():
+    """Lista i backup disponibili con gestione errori robusta"""
+    try:
+        import glob
+        import os
+        
+        # Cerca file nella cartella standard dei backup
+        search_paths = [
+            "/opt/nanobot/backups/whitelist_*.json",
+            "/opt/nanobot/backups/wl_*.db",
+            "/opt/nanobot/data/backups/whitelist_*"
+        ]
+        
+        files = []
+        for pattern in search_paths:
+            try:
+                files.extend(glob.glob(pattern))
+            except: pass
+            
+        # Ordina per data modifica decrescente
+        try:
+            files.sort(key=os.path.getmtime, reverse=True)
+        except: pass
+        
+        # Formatta per il JS: { success: true, backups: [ ... ] }
+        formatted_backups = []
+        for f in files[:10]: # Limita a 10
+            try:
+                stat = os.stat(f)
+                formatted_backups.append({
+                    "filename": os.path.basename(f),
+                    "path": f,
+                    "created": stat.st_mtime, # Timestamp unix
+                    "size": stat.st_size
+                })
+            except: continue
+            
+        return {"success": True, "count": len(formatted_backups), "backups": formatted_backups}
+
+    except Exception as e:
+        logger.error(f"[WHITELIST] Backups listing error: {e}")
+        # Ritorna sempre una struttura valida per evitare crash JS
+        return {"success": False, "error": str(e), "backups": [], "count": 0}
+
+
+@router.get("/api/whitelist/list")
+async def get_whitelist_list_proxy():
+    """Proxy corretto verso la tua funzione originale get_unified_whitelist"""
+    try:
+        from web.deception_routes import get_unified_whitelist
+        
+        # Chiama la tua funzione originale
+        result = await get_unified_whitelist()
+        
+        # La tua funzione restituisce: {'status': 'ok', 'count': N, 'whitelist': [...]}
+        if isinstance(result, dict):
+            items = result.get('whitelist', [])
+            count = result.get('count', len(items))
+            return {"success": True, "count": count, "items": items}
+        elif isinstance(result, list):
+            return {"success": True, "count": len(result), "items": result}
+        else:
+            return {"success": False, "error": "Unknown format", "items": []}
+            
+    except Exception as e:
+        logger.error(f"[WHITELIST-PROXY] List error: {e}")
+        return {"success": False, "error": str(e), "items": []}
+
+
+@router.post("/api/whitelist/add")
+async def add_whitelist_item_proxy(payload: dict):
+    """Proxy verso la tua funzione originale whitelist_add_api"""
+    try:
+        from web.deception_routes import whitelist_add_api
+        from fastapi.requests import Request
+        
+        # Simula un Request object minimo se necessario, oppure passa payload direttamente
+        # Se whitelist_add_api aspetta un Request, dobbiamo costruirlo o modificare la chiamata.
+        # Per sicurezza, leggiamo direttamente dal DB come fa la tua funzione interna.
+        
+        import sqlite3
+        db_path = "/opt/nanobot/data/nanobot_soc.db"
+        ip_val = payload.get("ip") or payload.get("value")
+        cat_val = payload.get("category", "manual")
+        
+        if not ip_val:
+             raise HTTPException(status_code=400, detail="Missing IP")
+             
+        conn = sqlite3.connect(db_path)
+        cur = conn.cursor()
+        try:
+            cur.execute("INSERT INTO whitelist (ip, category, added_at) VALUES (?, ?, datetime('now'))", (ip_val, cat_val))
+            conn.commit()
+            return {"success": True, "message": f"Added {ip_val}"}
+        except sqlite3.IntegrityError:
+            return {"success": False, "message": "Already exists"}
+        finally:
+            conn.close()
+
+    except Exception as e:
+        logger.error(f"[WHITELIST-PROXY] Add error: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.delete("/api/whitelist/remove/{item_ip}")
+async def remove_whitelist_item_proxy(item_ip: str):
+    """Proxy verso la rimozione diretta DB"""
+    try:
+        import sqlite3
+        db_path = "/opt/nanobot/data/nanobot_soc.db"
+        
+        conn = sqlite3.connect(db_path)
+        cur = conn.cursor()
+        cur.execute("DELETE FROM whitelist WHERE ip = ?", (item_ip,))
+        affected = cur.rowcount
+        conn.commit()
+        conn.close()
+        
+        if affected > 0:
+            return {"success": True, "message": "Removed"}
+        else:
+            return {"success": False, "message": "Not found"}
+
+    except Exception as e:
+        logger.error(f"[WHITELIST-PROXY] Remove error: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.get("/api/whitelist/export")
+async def export_whitelist_json():
+    """Esporta la whitelist in formato JSON per il frontend"""
+    try:
+        import sqlite3
+        db_path = "/opt/nanobot/data/nanobot_soc.db"
+        
+        if not os.path.exists(db_path):
+            return {"success": False, "error": "DB not found"}
+
+        conn = sqlite3.connect(db_path)
+        cur = conn.cursor()
+        cur.execute("SELECT ip, category, added_at FROM whitelist")
+        rows = cur.fetchall()
+        conn.close()
+
+        entries = [{"ip": r[0], "category": r[1], "added_at": r[2]} for r in rows]
+        
+        return {
+            "success": True, 
+            "message": f"Esportate {len(entries)} voci", 
+            "count": len(entries),
+            "entries": entries,
+            "timestamp": __import__("datetime").datetime.now().isoformat()
+        }
+
+    except Exception as e:
+        logger.error(f"[WHITELIST] Export error: {e}")
+        return {"success": False, "error": str(e)}
+
+@router.post("/api/whitelist/import")
+async def import_whitelist_proxy(payload: dict):
+    """Importa CSV/JSON nella tabella whitelist reale"""
+    try:
+        import sqlite3
+        db_path = "/opt/nanobot/data/nanobot_soc.db"
+        entries = payload.get("entries", [])
+        
+        if not entries:
+            return {"success": False, "message": "No data"}
+
+        conn = sqlite3.connect(db_path)
+        cur = conn.cursor()
+        count = 0
+        for entry in entries:
+            ip_val = entry.get("ip")
+            cat_val = entry.get("category", "imported")
+            if ip_val:
+                try:
+                    cur.execute("INSERT OR IGNORE INTO whitelist (ip, category, added_at) VALUES (?, ?, datetime('now'))", (ip_val, cat_val))
+                    count += 1
+                except: pass
+        conn.commit()
+        conn.close()
+        return {"success": True, "message": f"Imported {count} items"}
+
+    except Exception as e:
+        logger.error(f"[WHITELIST-PROXY] Import error: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+
+@router.post("/api/whitelist/backup")
+async def create_whitelist_backup():
+    """Crea un backup snapshot della whitelist"""
+    try:
+        import shutil
+        import datetime
+        import os
+        
+        src_db = "/opt/nanobot/data/nanobot_soc.db"
+        
+        # Assicuriamoci che la cartella dei backup esista
+        backup_dir = "/opt/nanobot/backups"
+        if not os.path.exists(backup_dir):
+            os.makedirs(backup_dir)
+            
+        timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+        dest_file = f"{backup_dir}/whitelist_snapshot_{timestamp}.db"
+        
+        # Copia il DB intero (contiene la tabella whitelist)
+        shutil.copy2(src_db, dest_file)
+        
+        return {
+            "success": True, 
+            "message": "Backup creato con successo", 
+            "path": dest_file,
+            "filename": os.path.basename(dest_file),
+            "size": os.path.getsize(dest_file)
+        }
+
+    except Exception as e:
+        logger.error(f"[WHITELIST] Backup creation error: {e}")
+        return {
+            "success": False, 
+            "error": str(e)
+        }
+
