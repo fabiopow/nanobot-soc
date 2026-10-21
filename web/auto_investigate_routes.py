@@ -4441,32 +4441,49 @@ async def validate_whitelist_entry(ip_or_domain: str = ""):
 
 @router.get("/api/whitelist/backups")
 async def list_whitelist_backups_safe():
-    """Lista i backup disponibili con gestione errori robusta"""
+    """Lista i backup disponibili cercando in tutte le sedi note"""
     try:
         import glob
         import os
         
-        # Cerca file nella cartella standard dei backup
-        search_paths = [
-            "/opt/nanobot/backups/whitelist_*.json",
-            "/opt/nanobot/backups/wl_*.db",
-            "/opt/nanobot/data/backups/whitelist_*"
+        files = []
+        
+        # 1. Cerca nella cartella storica (/opt/nanobot/backups/whitelist/)
+        search_dirs = [
+            "/opt/nanobot/backups/whitelist/",
+            "/opt/nanobot/backups/"
         ]
         
-        files = []
-        for pattern in search_paths:
-            try:
-                files.extend(glob.glob(pattern))
-            except: pass
-            
+        patterns = [
+            "*.db",       # I nostri nuovi snapshot
+            "*.json"      # I vecchi backup cron
+        ]
+        
+        for dir_path in search_dirs:
+            if os.path.exists(dir_path):
+                for pat in patterns:
+                    full_pattern = os.path.join(dir_path, pat)
+                    matched_files = glob.glob(full_pattern)
+                    files.extend(matched_files)
+                    
+        # Rimuovi duplicati (se un file è in entrambi, prendilo una volta sola)
+        unique_files = list(set(files))
+        
+        # Filtra solo i file rilevanti (evita di prendere tutti i db nella root se ce ne sono altri)
+        relevant_files = []
+        for f in unique_files:
+            basename = os.path.basename(f)
+            if basename.startswith("whitelist_"):
+                relevant_files.append(f)
+                
         # Ordina per data modifica decrescente
         try:
-            files.sort(key=os.path.getmtime, reverse=True)
+            relevant_files.sort(key=os.path.getmtime, reverse=True)
         except: pass
         
-        # Formatta per il JS: { success: true, backups: [ ... ] }
+        # Formatta per il JS
         formatted_backups = []
-        for f in files[:10]: # Limita a 10
+        for f in relevant_files[:20]: # Limita a 20 risultati recenti
             try:
                 stat = os.stat(f)
                 formatted_backups.append({
@@ -4481,9 +4498,7 @@ async def list_whitelist_backups_safe():
 
     except Exception as e:
         logger.error(f"[WHITELIST] Backups listing error: {e}")
-        # Ritorna sempre una struttura valida per evitare crash JS
         return {"success": False, "error": str(e), "backups": [], "count": 0}
-
 
 @router.get("/api/whitelist/list")
 async def get_whitelist_list_proxy():
@@ -4632,7 +4647,7 @@ async def import_whitelist_proxy(payload: dict):
 
 @router.post("/api/whitelist/backup")
 async def create_whitelist_backup():
-    """Crea un backup snapshot della whitelist"""
+    """Crea un backup snapshot della whitelist nella cartella storica"""
     try:
         import shutil
         import datetime
@@ -4640,15 +4655,15 @@ async def create_whitelist_backup():
         
         src_db = "/opt/nanobot/data/nanobot_soc.db"
         
-        # Assicuriamoci che la cartella dei backup esista
-        backup_dir = "/opt/nanobot/backups"
+        # Usa la cartella storica dove c'erano i json
+        backup_dir = "/opt/nanobot/backups/whitelist"
         if not os.path.exists(backup_dir):
             os.makedirs(backup_dir)
             
         timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
         dest_file = f"{backup_dir}/whitelist_snapshot_{timestamp}.db"
         
-        # Copia il DB intero (contiene la tabella whitelist)
+        # Copia il DB intero
         shutil.copy2(src_db, dest_file)
         
         return {
@@ -4665,4 +4680,5 @@ async def create_whitelist_backup():
             "success": False, 
             "error": str(e)
         }
+
 
