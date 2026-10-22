@@ -4,64 +4,85 @@
 
 {% block extra_styles %}
 <style>
-    /* === OVERRIDE BASE STYLES PER SLA DASHBOARD === */
+    /* === RESET & BASE PER EVITARE SCROLL ORIZZONTALE === */
     body {
         background: #0d1117 !important;
+        overflow-x: hidden; /* Blocca scroll orizzontale globale */
     }
 
     .sla-wrapper {
         max-width: 100%;
         width: 100%;
-        padding: 20px 30px;
-        margin: 0;
+        padding: 20px; /* Ridotto da 30px a 20px per sicurezza */
+        margin: 0 auto;
+        box-sizing: border-box;
+        overflow-x: hidden;
     }
 
-    /* === HEADER === */
+    /* === HEADER FLESSIBILE === */
     .sla-header {
         background: linear-gradient(135deg, #161b22 0%, #1a2332 50%, #0f1a2e 100%);
         color: #c9d1d9;
-        padding: 35px 40px;
+        padding: 25px 30px;
         border-radius: 16px;
         margin-bottom: 30px;
         border: 1px solid #30363d;
         box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
-        width: 100%;
-        position: relative;
-        overflow: hidden;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap; /* Permette al bottone di andare sotto se schermata stretta */
+        gap: 15px;
     }
 
-    .sla-header::before {
-        content: '';
-        position: absolute;
-        top: 0;
-        right: 0;
-        width: 400px;
-        height: 100%;
-        background: radial-gradient(circle, rgba(88, 166, 255, 0.15) 0%, transparent 70%);
-        pointer-events: none;
+    .sla-header-left {
+        flex: 1;
+        min-width: 300px;
     }
 
     .sla-header h1 {
-        margin: 0 0 10px 0;
-        font-size: 30px;
+        margin: 0 0 5px 0;
+        font-size: 28px;
         font-weight: 700;
         color: #58a6ff;
-        position: relative;
-        z-index: 1;
+        line-height: 1.2;
     }
 
     .sla-header p {
-        margin: 5px 0;
+        margin: 0;
         color: #8b949e;
-        font-size: 15px;
-        position: relative;
-        z-index: 1;
+        font-size: 14px;
     }
 
     .sla-header .last-update {
-        margin-top: 12px;
-        font-size: 13px;
+        margin-top: 8px;
+        font-size: 12px;
         color: #6e7681;
+    }
+
+    /* BOTTONE GUIDA NEL HEADER */
+    .btn-guide {
+        background: #30363d;
+        border: 1px solid #8b949e;
+        color: #c9d1d9;
+        padding: 8px 16px;
+        border-radius: 8px;
+        cursor: pointer;
+        font-size: 14px;
+        font-weight: 600;
+        transition: all 0.2s ease;
+        white-space: nowrap;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+    }
+
+    .btn-guide:hover {
+        background: #484f58;
+        border-color: #58a6ff;
+        color: #58a6ff;
+        transform: translateY(-1px);
+        box-shadow: 0 4px 12px rgba(88, 166, 255, 0.2);
     }
 
     /* === CONTROLS === */
@@ -125,7 +146,7 @@
         transform: none;
     }
 
-    /* === KPI GRID - FULL WIDTH 4 COLONNE === */
+    /* === KPI GRID === */
     .sla-kpi-grid {
         display: grid;
         grid-template-columns: repeat(4, 1fr);
@@ -136,13 +157,17 @@
 
     .sla-kpi-card {
         background: linear-gradient(145deg, #161b22 0%, #0d1117 100%);
-        padding: 28px;
+        padding: 24px; /* Leggermente ridotto */
         border-radius: 14px;
         border: 1px solid #30363d;
         transition: all 0.3s;
         position: relative;
         overflow: hidden;
         box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+        min-height: 140px;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
     }
 
     .sla-kpi-card::after {
@@ -168,24 +193,24 @@
     }
 
     .sla-kpi-label {
-        font-size: 12px;
+        font-size: 11px;
         color: #8b949e;
         text-transform: uppercase;
         letter-spacing: 1.5px;
-        margin-bottom: 12px;
+        margin-bottom: 10px;
         font-weight: 600;
     }
 
     .sla-kpi-value {
-        font-size: 44px;
+        font-size: 36px; /* Ridotto da 44px per adattarsi meglio */
         font-weight: 800;
         color: #f0f6fc;
-        margin-bottom: 8px;
+        margin-bottom: 6px;
         line-height: 1;
     }
 
     .sla-kpi-sub {
-        font-size: 13px;
+        font-size: 12px;
         color: #6e7681;
     }
 
@@ -196,7 +221,7 @@
     /* === SECTIONS === */
     .sla-section {
         background: linear-gradient(145deg, #161b22 0%, #0d1117 100%);
-        padding: 30px;
+        padding: 25px;
         border-radius: 14px;
         border: 1px solid #30363d;
         margin-bottom: 30px;
@@ -206,65 +231,73 @@
 
     .sla-section h2 {
         color: #c9d1d9;
-        margin: 0 0 25px 0;
-        font-size: 22px;
+        margin: 0 0 20px 0;
+        font-size: 20px;
         font-weight: 600;
         display: flex;
         align-items: center;
-        gap: 12px;
-        padding-left: 15px;
+        gap: 10px;
+        padding-left: 12px;
         border-left: 4px solid #58a6ff;
     }
 
     .sla-chart-container {
         position: relative;
-        height: 400px;
+        height: 350px; /* Ridotto leggermente */
         width: 100%;
     }
 
     /* === TABLE === */
+    .sla-table-wrapper {
+        width: 100%;
+        overflow-x: auto; /* Scroll interno solo per la tabella se necessario */
+    }
+
     .sla-table {
         width: 100%;
         border-collapse: separate;
         border-spacing: 0;
-        margin-top: 20px;
+        margin-top: 10px;
+        min-width: 800px; /* Forza larghezza minima per leggibilità */
     }
 
     .sla-table th {
         background: #21262d;
-        padding: 14px 16px;
+        padding: 12px 14px;
         text-align: left;
         font-weight: 600;
         color: #c9d1d9;
-        font-size: 13px;
+        font-size: 12px;
         text-transform: uppercase;
         letter-spacing: 0.5px;
         border-bottom: 2px solid #30363d;
+        white-space: nowrap;
     }
 
-    .sla-table th:first-child { border-radius: 10px 0 0 0; }
-    .sla-table th:last-child { border-radius: 0 10px 0 0; }
+    .sla-table th:first-child { border-radius: 8px 0 0 0; }
+    .sla-table th:last-child { border-radius: 0 8px 0 0; }
 
     .sla-table td {
-        padding: 14px 16px;
+        padding: 12px 14px;
         border-bottom: 1px solid #21262d;
         color: #c9d1d9;
-        font-size: 14px;
+        font-size: 13px;
+        white-space: nowrap;
     }
 
     .sla-table tr:hover td {
         background: #161b22;
     }
 
-    .sla-table tr:last-child td:first-child { border-radius: 0 0 0 10px; }
-    .sla-table tr:last-child td:last-child { border-radius: 0 0 10px 0; }
+    .sla-table tr:last-child td:first-child { border-radius: 0 0 0 8px; }
+    .sla-table tr:last-child td:last-child { border-radius: 0 0 8px 0; }
 
     /* === BADGES === */
     .sla-badge {
-        padding: 5px 12px;
+        padding: 4px 10px;
         border-radius: 6px;
         font-weight: 600;
-        font-size: 12px;
+        font-size: 11px;
         text-transform: uppercase;
         letter-spacing: 0.5px;
         display: inline-block;
@@ -276,9 +309,9 @@
     .sla-badge-low { background: rgba(63, 185, 80, 0.2); color: #3fb950; border: 1px solid rgba(63, 185, 80, 0.3); }
 
     .sla-status {
-        padding: 5px 12px;
+        padding: 4px 10px;
         border-radius: 6px;
-        font-size: 12px;
+        font-size: 11px;
         font-weight: 600;
         display: inline-block;
     }
@@ -293,6 +326,136 @@
         font-size: 15px;
     }
 
+    /* === MODAL STYLE === */
+    .modal-overlay {
+        display: none;
+        position: fixed;
+        inset: 0;
+        background: rgba(0, 0, 0, 0.85);
+        z-index: 9999;
+        align-items: center;
+        justify-content: center;
+        backdrop-filter: blur(4px);
+    }
+
+    .modal-content {
+        background: #161b22;
+        border: 1px solid #30363d;
+        border-radius: 12px;
+        max-width: 700px;
+        width: 90%;
+        max-height: 85vh;
+        overflow-y: auto;
+        padding: 25px;
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+        animation: modalFadeIn 0.3s ease-out;
+    }
+
+    @keyframes modalFadeIn {
+        from { opacity: 0; transform: scale(0.95); }
+        to { opacity: 1; transform: scale(1); }
+    }
+
+    .modal-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 20px;
+        border-bottom: 1px solid #30363d;
+        padding-bottom: 15px;
+    }
+
+    .modal-header h2 {
+        margin: 0;
+        color: #58a6ff;
+        font-size: 1.5em;
+    }
+
+    .close-modal {
+        background: none;
+        border: none;
+        color: #8b949e;
+        font-size: 1.8em;
+        cursor: pointer;
+        line-height: 1;
+        padding: 0;
+    }
+
+    .close-modal:hover {
+        color: #f0f6fc;
+    }
+
+    .modal-body {
+        color: #c9d1d9;
+        line-height: 1.6;
+    }
+
+    .modal-body h3 {
+        color: #f0f6fc;
+        margin-top: 20px;
+        margin-bottom: 10px;
+        font-size: 1.1em;
+        border-left: 4px solid #58a6ff;
+        padding-left: 10px;
+    }
+
+    .modal-body ul {
+        padding-left: 20px;
+        margin-bottom: 15px;
+    }
+
+    .modal-body li {
+        margin-bottom: 8px;
+    }
+
+    .modal-table {
+        width: 100%;
+        border-collapse: collapse;
+        margin-top: 10px;
+        font-size: 0.9em;
+    }
+
+    .modal-table th, .modal-table td {
+        padding: 8px;
+        text-align: left;
+        border-bottom: 1px solid #30363d;
+    }
+
+    .modal-table th {
+        color: #8b949e;
+        font-weight: 600;
+    }
+
+    .tip-box {
+        margin-top: 20px;
+        padding: 15px;
+        background: #0d1117;
+        border-radius: 8px;
+        border: 1px dashed #30363d;
+        font-size: 0.9em;
+    }
+
+    .modal-footer {
+        text-align: right;
+        margin-top: 20px;
+        padding-top: 15px;
+        border-top: 1px solid #30363d;
+    }
+
+    .btn-close-action {
+        background: #238636;
+        color: white;
+        border: none;
+        padding: 8px 20px;
+        border-radius: 6px;
+        cursor: pointer;
+        font-weight: 600;
+    }
+
+    .btn-close-action:hover {
+        background: #2ea043;
+    }
+
     /* === RESPONSIVE === */
     @media (max-width: 1400px) {
         .sla-kpi-grid { grid-template-columns: repeat(2, 1fr); }
@@ -300,21 +463,31 @@
 
     @media (max-width: 768px) {
         .sla-kpi-grid { grid-template-columns: 1fr; }
-        .sla-header h1 { font-size: 24px; }
+        .sla-header { flex-direction: column; align-items: flex-start; }
+        .sla-header h1 { font-size: 22px; }
         .sla-controls { flex-direction: column; }
         .sla-btn-simulate { margin-left: 0; width: 100%; }
+        .btn-guide { width: 100%; justify-content: center; margin-top: 10px; }
     }
 </style>
 {% endblock %}
 
 {% block content %}
 <div class="sla-wrapper">
+    
+    <!-- HEADER CON BOTTONE GUIDA -->
     <div class="sla-header">
-        <h1>⏱️ SLA & Response Time Dashboard</h1>
-        <p>Mean Time to Respond (MTTR) tracking per severity level</p>
-        <p class="last-update">Ultimo aggiornamento: <span id="lastUpdate">-</span></p>
+        <div class="sla-header-left">
+            <h1>⏱️ SLA & Response Time Dashboard</h1>
+            <p>Mean Time to Respond (MTTR) tracking per severity level</p>
+            <p class="last-update">Ultimo aggiornamento: <span id="lastUpdate">-</span></p>
+        </div>
+        <button class="btn-guide" onclick="toggleGuide(true)">
+            ℹ️ Guida SLA
+        </button>
     </div>
 
+    <!-- CONTROLS -->
     <div class="sla-controls">
         <button class="sla-btn sla-btn-period active" onclick="changePeriod(7, this)">7 Giorni</button>
         <button class="sla-btn sla-btn-period" onclick="changePeriod(30, this)">30 Giorni</button>
@@ -324,10 +497,12 @@
         </button>
     </div>
 
+    <!-- KPI GRID -->
     <div class="sla-kpi-grid" id="kpiGrid">
         <div class="sla-loading">Caricamento KPIs...</div>
     </div>
 
+    <!-- CHARTS -->
     <div class="sla-section">
         <h2>📊 MTTR per Severity</h2>
         <div class="sla-chart-container">
@@ -342,44 +517,122 @@
         </div>
     </div>
 
+    <!-- TABLE -->
     <div class="sla-section">
         <h2>📋 Dettagli per Severity</h2>
-        <table class="sla-table">
-            <thead>
-                <tr>
-                    <th>Severity</th>
-                    <th>Total Risolti</th>
-                    <th>MTTR Medio (min)</th>
-                    <th>Min Response</th>
-                    <th>Max Response</th>
-                    <th>SLA Target</th>
-                    <th>SLA Met</th>
-                    <th>SLA Breached</th>
-                    <th>Compliance %</th>
-                </tr>
-            </thead>
-            <tbody id="metricsTableBody">
-                <tr><td colspan="9" class="sla-loading">Caricamento...</td></tr>
-            </tbody>
-        </table>
+        <div class="sla-table-wrapper">
+            <table class="sla-table">
+                <thead>
+                    <tr>
+                        <th>Severity</th>
+                        <th>Total Risolti</th>
+                        <th>MTTR Medio (min)</th>
+                        <th>Min Response</th>
+                        <th>Max Response</th>
+                        <th>SLA Target</th>
+                        <th>SLA Met</th>
+                        <th>SLA Breached</th>
+                        <th>Compliance %</th>
+                    </tr>
+                </thead>
+                <tbody id="metricsTableBody">
+                    <tr><td colspan="9" class="sla-loading">Caricamento...</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL GUIDA -->
+<div id="slaGuideModal" class="modal-overlay" onclick="handleOutsideClick(event)">
+    <div class="modal-content">
+        <div class="modal-header">
+            <h2>📊 Guida alla Dashboard SLA</h2>
+            <button class="close-modal" onclick="toggleGuide(false)">&times;</button>
+        </div>
+        
+        <div class="modal-body">
+            <p>Questa dashboard monitora l'efficienza operativa nella gestione degli incidenti di sicurezza.</p>
+            
+            <h3>1. Metriche Principali</h3>
+            <ul>
+                <li><strong>MTTR (Mean Time to Respond):</strong> Il tempo medio impiegato dal team SOC per rispondere a un incidente dalla sua creazione alla risoluzione. Un valore basso indica efficienza.</li>
+                <li><strong>SLA Compliance Rate:</strong> La percentuale di incidenti risolti entro i tempi target definiti. L'obiettivo è mantenere questo valore sopra il 95%.</li>
+                <li><strong>Breaches:</strong> Incidenti che hanno superato il tempo massimo consentito. Richiedono analisi post-mortem.</li>
+            </ul>
+
+            <h3>2. Livelli di Severità & Target</h3>
+            <table class="modal-table">
+                <thead>
+                    <tr>
+                        <th>Severità</th>
+                        <th>Target Risposta</th>
+                        <th>Descrizione</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr><td style="color:#f85149; font-weight:bold;">CRITICAL</td><td>15 Minuti</td><td>Attacco attivo, data breach imminente.</td></tr>
+                    <tr><td style="color:#d29922; font-weight:bold;">HIGH</td><td>60 Minuti</td><td>Compromissione significativa, ma contenuta.</td></tr>
+                    <tr><td style="color:#58a6ff;">MEDIUM</td><td>4 Ore</td><td>Rischio moderato, richiede indagine.</td></tr>
+                    <tr><td style="color:#8b949e;">LOW</td><td>24 Ore</td><td>Falso positivo probabile o rischio minimo.</td></tr>
+                </tbody>
+            </table>
+
+            <h3>3. Come Leggere i Grafici</h3>
+            <p>I grafici mostrano la distribuzione dei tempi di risposta per severità. 
+            <br>- Le barre <span style="color:#3fb950">Verdi</span> indicano conformità SLA.
+            <br>- Le barre <span style="color:#f85149">Rosse</span> indicano violazioni (breach).</p>
+            
+            <div class="tip-box">
+                <strong>💡 Suggerimento:</strong> Usa il filtro temporale (7/30/90 giorni) per analizzare trend stagionali o valutare l'impatto di nuovi playbook automatizzati. Il pulsante "Simula Risoluzione" genera dati demo per testare la visualizzazione.
+            </div>
+        </div>
+        
+        <div class="modal-footer">
+            <button class="btn-close-action" onclick="toggleGuide(false)">Chiudi</button>
+        </div>
     </div>
 </div>
 
 <script>
-
-
-
     let mttrChart = null;
     let complianceChart = null;
     let currentPeriod = 7;
 
+    // --- GESTIONE MODALE ---
+    function toggleGuide(show) {
+        const modal = document.getElementById('slaGuideModal');
+        if (show) {
+            modal.style.display = 'flex';
+            document.body.style.overflow = 'hidden'; // Previeni scroll dietro la modale
+        } else {
+            modal.style.display = 'none';
+            document.body.style.overflow = ''; // Ripristina scroll
+        }
+    }
+
+    function handleOutsideClick(event) {
+        const modal = document.getElementById('slaGuideModal');
+        if (event.target === modal) {
+            toggleGuide(false);
+        }
+    }
+
+    // Chiudi con ESC
+    document.addEventListener('keydown', function(e) {
+        if (e.key === 'Escape') {
+            toggleGuide(false);
+        }
+    });
+
+    // --- LOGICA DASHBOARD ---
     document.addEventListener('DOMContentLoaded', () => {
         loadSLAMetrics();
     });
 
     function changePeriod(days, btn) {
         currentPeriod = days;
-        document.querySelectorAll('.period-btn').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('.sla-btn-period').forEach(b => b.classList.remove('active'));
         btn.classList.add('active');
         loadSLAMetrics();
     }
@@ -397,21 +650,21 @@
             renderMTTRChart(data.metrics_by_severity);
             renderComplianceChart(data.metrics_by_severity);
             renderMetricsTable(data.metrics_by_severity);
-            
+
             document.getElementById('lastUpdate').textContent = new Date().toLocaleString('it-IT');
         } catch (error) {
             console.error('Errore:', error);
-            document.getElementById('kpiGrid').innerHTML = 
+            document.getElementById('kpiGrid').innerHTML =
                 `<div class="sla-loading">❌ Errore caricamento: ${error.message}</div>`;
         }
     }
 
     function renderKPIs(data) {
         const grid = document.getElementById('kpiGrid');
-        
-        let complianceClass = data.overall_sla_compliance >= 90 ? 'compliance-high' :
-                               data.overall_sla_compliance >= 70 ? 'compliance-medium' : 'compliance-low';
-        
+
+        let complianceClass = data.overall_sla_compliance >= 90 ? 'sla-text-green' :
+                              data.overall_sla_compliance >= 70 ? 'sla-text-yellow' : 'sla-text-red';
+
         grid.innerHTML = `
             <div class="sla-kpi-card">
                 <div class="sla-kpi-label">SLA Compliance</div>
@@ -441,7 +694,7 @@
 
     function renderMTTRChart(metrics) {
         const ctx = document.getElementById('mttrChart').getContext('2d');
-        
+
         if (mttrChart) {
             mttrChart.destroy();
         }
@@ -502,22 +755,17 @@
     }
 
     function renderComplianceChart(metrics) {
-        
         const canvas = document.getElementById('complianceChart');
-        if (!canvas) {
-            console.error('❌ Canvas complianceChart non trovato!');
-            return;
-        }
-        
+        if (!canvas) return;
+
         const ctx = canvas.getContext('2d');
-        
+
         if (complianceChart) {
-                complianceChart.destroy();
+            complianceChart.destroy();
         }
 
         const labels = metrics.map(m => m.severity);
         const complianceData = metrics.map(m => m.sla_compliance_rate);
-        
 
         const colors = metrics.map(m => {
             if (m.sla_compliance_rate >= 90) return '#3fb950';
@@ -567,20 +815,20 @@
 
     function renderMetricsTable(metrics) {
         const tbody = document.getElementById('metricsTableBody');
-        
+
         if (metrics.length === 0) {
             tbody.innerHTML = '<tr><td colspan="9" style="text-align: center; color: #8b949e;">Nessun incidente risolto nel periodo selezionato</td></tr>';
             return;
         }
 
         tbody.innerHTML = metrics.map(m => {
-            const severityClass = 'severity-' + m.severity.toLowerCase();
-            const complianceClass = m.sla_compliance_rate >= 90 ? 'compliance-high' :
-                                   m.sla_compliance_rate >= 70 ? 'compliance-medium' : 'compliance-low';
-            
+            const severityClass = 'sla-badge-' + m.severity.toLowerCase();
+            const complianceColor = m.sla_compliance_rate >= 90 ? '#3fb950' :
+                                    m.sla_compliance_rate >= 70 ? '#d29922' : '#f85149';
+
             return `
                 <tr>
-                    <td><span class="severity-badge ${severityClass}">${m.severity}</span></td>
+                    <td><span class="${severityClass}">${m.severity}</span></td>
                     <td>${m.total_resolved}</td>
                     <td>${m.avg_mttr_minutes} min</td>
                     <td>${m.min_response_minutes} min</td>
@@ -588,7 +836,7 @@
                     <td>${m.sla_target_minutes} min</td>
                     <td><span class="sla-status sla-status-met">${m.sla_compliant}</span></td>
                     <td><span class="sla-status sla-status-breached">${m.sla_breached}</span></td>
-                    <td class="${complianceClass}" style="font-weight: bold;">${m.sla_compliance_rate}%</td>
+                    <td style="font-weight: bold; color: ${complianceColor};">${m.sla_compliance_rate}%</td>
                 </tr>
             `;
         }).join('');
@@ -597,29 +845,22 @@
     async function simulateResolution() {
         const btn = document.getElementById('simulateBtn');
         const originalText = btn.innerHTML;
-        
+
         try {
             btn.innerHTML = '⏳ Simulazione...';
             btn.disabled = true;
 
-            // Chiama endpoint simulate diretto (inserisce dati nel DB senza bisogno di incidenti)
             const res = await fetch('/auto-investigate/api/sla/simulate?count=10', {
                 method: 'POST'
             });
-            
+
             const data = await res.json();
-            
+
             if (!data.success) {
                 throw new Error(data.error || 'Errore simulazione');
             }
 
-            const summary = data.inserted.slice(0, 5).map(i => 
-                `${i.severity}: ${i.response_time} min ${i.sla_met ? '✅' : '❌'}`
-            ).join('\n');
-
-            alert(`✅ Simulazione completata!\n\n${data.total_inserted} incidenti generati\n\nEsempi:\n${summary}\n\nLa dashboard si aggiornerà automaticamente.`);
-            
-            // Ricarica dashboard
+            alert(`✅ Simulazione completata!\n\n${data.total_inserted} incidenti generati.\nLa dashboard si aggiornerà automaticamente.`);
             await loadSLAMetrics();
 
         } catch (error) {
