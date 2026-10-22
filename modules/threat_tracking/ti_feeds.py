@@ -104,35 +104,17 @@ def _make_request(url: str, headers: Dict = None, timeout: int = 30) -> Optional
 
 def fetch_urlhaus() -> Dict:
     """
-    URLHaus - Database di URL malevoli
-    https://urlhaus.abuse.ch/
-    
-    L'endpoint /v1/urls/recent/ richiede POST con body
+    Feed disabilitato per policy Abuse.ch (richiede API Key/Contributi).
+    Dati equivalenti forniti da MISP e AlienVault OTX.
     """
-    try:
-        url = "https://urlhaus-api.abuse.ch/v1/urls/recent/"
-        payload = {"limit": "1000"}
-        
-        response = requests.post(url, data=payload, timeout=15)
-        response.raise_for_status()
-        
-        data = response.json()
-        urls = data.get("urls", [])
-        
-        return {
-            "urls": urls[:1000],  # Limita a 1000 per performance
-            "count": len(urls),
-            "source": "urlhaus",
-            "last_updated": datetime.now().isoformat()
-        }
-        
-    except requests.exceptions.RequestException as e:
-        logger.warning(f"[TI-Feeds] URLHaus request failed: {e}")
-        return {"urls": [], "count": 0, "error": str(e)}
-    except Exception as e:
-        logger.error(f"[TI-Feeds] URLHaus error: {e}")
-        return {"urls": [], "count": 0, "error": str(e)}
-
+    return {
+        "urls": [],
+        "count": 0,
+        "source": "urlhaus",
+        "status": "skipped",
+        "message": "Disabilitato: richiede Auth Key. Usa MISP/OTX.",
+        "last_updated": datetime.now().isoformat()
+    }
 
 def fetch_phishtank() -> Dict:
     """
@@ -409,6 +391,35 @@ def fetch_opencti_indicators(opencti_url: str = None, api_key: str = None) -> Di
 # FUNZIONE UNIFICATA: fetch_all_feeds
 # ═══════════════════════════════════════════════════════════
 
+
+def fetch_threatfox() -> Dict:
+    """
+    Feed disabilitato per policy Abuse.ch (richiede API Key/Contributi).
+    Dati equivalenti forniti da MISP e AlienVault OTX.
+    """
+    return {
+        "indicators": [],
+        "count": 0,
+        "source": "threatfox",
+        "status": "skipped",
+        "message": "Disabilitato: richiede Auth Key. Usa MISP/OTX.",
+        "last_updated": datetime.now().isoformat()
+    }
+
+def fetch_malwarebazaar() -> Dict:
+    """
+    Feed disabilitato per policy Abuse.ch (richiede API Key/Contributi).
+    Dati equivalenti forniti da MISP e AlienVault OTX.
+    """
+    return {
+        "samples": [],
+        "count": 0,
+        "source": "malwarebazaar",
+        "status": "skipped",
+        "message": "Disabilitato: richiede Auth Key. Usa MISP/OTX.",
+        "last_updated": datetime.now().isoformat()
+    }
+
 def fetch_all_feeds(include_private: bool = False) -> Dict:
     """
     Scarica tutti i feed configurati.
@@ -424,6 +435,8 @@ def fetch_all_feeds(include_private: bool = False) -> Dict:
     # Feed pubblici (sempre)
     logger.info("[TI-Feeds] Fetching public feeds...")
     feeds["urlhaus"] = fetch_urlhaus()
+    feeds["threatfox"] = fetch_threatfox()
+    feeds["malwarebazaar"] = fetch_malwarebazaar()
     feeds["phishtank"] = fetch_phishtank()
     feeds["spamhaus_drop"] = fetch_spamhaus_drop()
     feeds["emergingthreats"] = fetch_emergingthreats()
