@@ -455,6 +455,43 @@
 }
 
 
+
+/* CUSTOM MODAL STYLES - NO BOOTSTRAP */
+.custom-modal-overlay {
+    display: none;
+    position: fixed;
+    top: 0; left: 0; width: 100vw; height: 100vh;
+    background: rgba(0,0,0,0.8);
+    z-index: 9999;
+    overflow-y: auto; /* Permette scroll interno alla modale se lunga */
+}
+.custom-modal-content {
+    background: #0d1117;
+    color: #fff;
+    max-width: 90%;
+    margin: 50px auto;
+    border-radius: 8px;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.5);
+    position: relative;
+}
+.custom-modal-header {
+    padding: 15px 20px;
+    border-bottom: 1px solid #30363d;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+.custom-modal-body {
+    padding: 20px;
+}
+.close-custom-modal {
+    cursor: pointer;
+    font-size: 24px;
+    color: #8b949e;
+    background: none;
+    border: none;
+}
+.close-custom-modal:hover { color: #fff; }
 </style>
 
 <div class="container-fluid py-4">
@@ -567,19 +604,19 @@
 </div>
 
 <!-- MODAL POPUP - TUTTO DENTRO QUI -->
-<div class="modal fade" id="incidentModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-xl modal-dialog-scrollable">
+<div class="custom-modal-overlay" id="incidentModal">
+    <div class="custom-modal-content">
         <div class="modal-content">
-            <div class="modal-header">
+            <div class="custom-modal-header">
                 <h5 class="modal-title" id="modalTitle"></h5>
                 <div>
                     <button type="button" class="btn-pdf btn-sm me-2" onclick="downloadPDF()">
                         <i class="fas fa-file-pdf"></i> PDF
                     </button>
-                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                    <button type="button" class="close-custom-modal" onclick="closeIncidentModal()">&times;</button>
                 </div>
             </div>
-            <div class="modal-body">
+            <div class="custom-modal-body">
                 <div id="modalBadge" class="mb-3"></div>
                 
                 <!-- TABS DENTRO IL MODAL -->
@@ -819,7 +856,7 @@ function openIncidentModal(incidentId) {
             switchTab('overview', document.querySelector('.nav-tabs .nav-link'));
             
             // Apri modal
-            new bootstrap.Modal(document.getElementById('incidentModal')).show();
+            openIncidentModalCustom();
         })
         .catch(e => alert(`Errore: ${e.message}`));
 }
@@ -1103,6 +1140,31 @@ function downloadPDF() {
 
 // Carica incidenti all'avvio
 loadIncidents();
+
+function openIncidentModalCustom() {
+    const modal = document.getElementById('incidentModal');
+    if (modal) {
+        modal.style.display = 'block';
+        document.body.style.overflow = 'hidden'; // Blocca scroll sfondo
+    }
+}
+
+function closeIncidentModal() {
+    const modal = document.getElementById('incidentModal');
+    if (modal) {
+        modal.style.display = 'none';
+        document.body.style.overflow = ''; // Ripristina scroll sfondo
+    }
+}
+
+// Chiudi cliccando fuori dal contenuto
+document.addEventListener('click', function(event) {
+    const modal = document.getElementById('incidentModal');
+    if (event.target === modal) {
+        closeIncidentModal();
+    }
+});
+
 </script>
 
 {% endblock %}
