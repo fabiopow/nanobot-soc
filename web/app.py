@@ -1928,6 +1928,7 @@ async def parse_logs():
         # Ottimizzazione: leggi solo le ultime 1000 righe per evitare rallentamenti
         lines = await asyncio.to_thread(_read_log_file_tail, LOG_PATH, 1000)
 
+        disk_sys_val = await get_disk_system()
         current = None
 
         for line in lines:
@@ -1948,7 +1949,7 @@ async def parse_logs():
                     "ram": "N/A",
                     "cpu": "N/A",
                     "disk": 0,
-                    "disk_system": await get_disk_system(),
+                    "disk_system": disk_sys_val,
                     "status": "REACHABLE",
                     "latency": None,
                 }
@@ -2154,6 +2155,14 @@ def geoip_lookup_single(ip: str):
     }
 
     # Lookup City
+    # Skip non-public IPs
+    import ipaddress as _ipaddr
+    try:
+        _obj = _ipaddr.ip_address(str(ip).strip())
+        if not _obj.is_global:
+            return geo
+    except (ValueError, TypeError):
+        return geo
     try:
         city = city_reader.city(ip)
         geo.update({
@@ -2287,7 +2296,7 @@ async def query_elasticsearch_for_ip(ip: str):
 @app.get("/api/health")
 async def api_health():
     cache_key = "api_health"
-    cached = api_throttle(cache_key, ttl=5)
+    cached = api_throttle(cache_key, ttl=30)
     if cached is not None:
         return cached
 
@@ -4043,9 +4052,10 @@ async def api_get_releases():
     
     # === TENTATIVO: Gitea API (URL corretti) ===
     gitea_urls = [
-        "https://gitea.powerhouse.ddns.net:444",
-        "https://localhost:444",
-        "http://localhost:3000",
+        "http://192.168.1.195:3000",  # IP Reale Gitea (Priorità Interna)
+        "https://gitea.powerhouse.ddns.net:444", # DNS Pubblico
+        "https://localhost:444",      # Fallback Locale HTTPS
+        "http://localhost:3000",      # Fallback Locale HTTP
     ]
     
     GITEA_USER = "fabiopow"
