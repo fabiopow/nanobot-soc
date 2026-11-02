@@ -2331,21 +2331,35 @@ async def api_health():
         conn = sqlite3.connect("/opt/nanobot/data/nanobot_soc.db")
         conn.row_factory = sqlite3.Row
         cur = conn.cursor()
-        cur.execute("SELECT * FROM system_metrics ORDER BY id DESC LIMIT 10")
+        cur.execute("SELECT * FROM system_metrics ORDER BY id DESC LIMIT 20")
         rows = cur.fetchall()
         metrics = []
+        last_valid_disk = None
+        
         for row in rows:
             ts = row['timestamp']
             if 'T' in ts: ts = ts.split('T')[1].split('.')[0]
+            
+            disk_val = int(row['disk_percent'])
+            
+            # LOGICA DI SICUREZZA: Se arriva uno 0 anomalo, usa l'ultimo valore valido noto
+            if disk_val == 0 and last_valid_disk is not None:
+                disk_val = last_valid_disk
+            elif disk_val > 0:
+                last_valid_disk = disk_val
+                
             metrics.append({
                 "timestamp": ts,
                 "ram": f"{int(row['ram_mb'])}MB",
                 "cpu": str(round(row['cpu_percent'], 2)),
-                "disk": int(row['disk_percent']),
-                "disk_system": int(row['disk_percent']),
+                "disk": disk_val,
+                "disk_system": disk_val,
                 "status": row['gateway_status'] or "REACHABLE",
                 "latency": row['latency_ms']
             })
+        
+        # Tagliamo a 10 elementi per la risposta finale
+        metrics = metrics[:10]
         conn.close()
         return api_store(cache_key, JSONResponse(content=metrics))
     except:
@@ -4970,6 +4984,9 @@ async def get_geo_heatmap():
         return {"heatmap": geo_data[:200], "total_sources": len(ip_events)}
     except Exception as e:
         logger.error(f"[GEO_HEATMAP] Error: {e}", exc_info=True)
+        import traceback
+        tb_str = traceback.format_exc()
+        print(f"[FULL TRACEBACK LOGGED]\n{tb_str}")
         return {"heatmap": [], "error": str(e)}
 
 
@@ -8099,6 +8116,9 @@ async def export_decision_pdf(decision_id: str):
         )
     except Exception as e:
         logger.error(f"[PDF_EXPORT] Error for {decision_id}: {e}", exc_info=True)
+        import traceback
+        tb_str = traceback.format_exc()
+        print(f"[FULL TRACEBACK LOGGED]\n{tb_str}")
         return {"error": str(e)}
 
 
@@ -8128,6 +8148,9 @@ async def export_playbook_pdf(playbook_id: str):
         )
     except Exception as e:
         logger.error(f"[PDF_EXPORT] Error for playbook {playbook_id}: {e}", exc_info=True)
+        import traceback
+        tb_str = traceback.format_exc()
+        print(f"[FULL TRACEBACK LOGGED]\n{tb_str}")
         return {"error": str(e)}
 
 
@@ -8157,6 +8180,9 @@ async def export_execution_pdf(decision_id: str):
         )
     except Exception as e:
         logger.error(f"[PDF_EXPORT] Error for execution {decision_id}: {e}", exc_info=True)
+        import traceback
+        tb_str = traceback.format_exc()
+        print(f"[FULL TRACEBACK LOGGED]\n{tb_str}")
         return {"error": str(e)}
 
 

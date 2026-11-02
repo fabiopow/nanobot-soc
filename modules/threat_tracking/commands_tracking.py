@@ -107,12 +107,15 @@ def _handle_track_actor(parts) -> str:
         lines.append(f"⏱️ **Ultime sessioni ({len(sessions)}):**")
         
         for s in sessions[:5]:  # Max 5
-            lines.append(f"• `{s['session_id'][:30]}...` ({s['severity_max']}) - {s['source_ip']}")
-        
+            sid = s.get('session_id') or ''
+            sev = s.get('severity_max') or 'N/A'
+            ip_src = s.get('source_ip') or 'N/A'
+            lines.append(f"• `{sid[:30]}...` ({sev}) - {ip_src}")
         if fp:
             lines.append(f"")
             lines.append(f"🔬 **Fingerprint:**")
-            lines.append(f"• Hash: `{actor['fingerprint_hash'][:16]}...`")
+            fp_hash = actor.get('fingerprint_hash') or ''
+            lines.append(f"• Hash: `{fp_hash[:16]}...`")
             try:
                 import json
                 ttps = json.loads(fp['ttp_patterns']) if fp['ttp_patterns'] else []
