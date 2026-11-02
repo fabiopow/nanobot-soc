@@ -2508,7 +2508,6 @@ async def soar_dashboard(request: Request):
             "active_cooldowns": active_cooldowns
         })
     except Exception as e:
-        import traceback
         traceback.print_exc()
         return {"error": str(e)}
 
@@ -3133,7 +3132,6 @@ async def dashboard_stats():
             elastic_status = "DOWN"
 
     except Exception as e:
-        import traceback
         print(f"[ELASTIC CHECK ERROR] {type(e).__name__}: {e}")
         traceback.print_exc()
         elastic_status = "DOWN"
@@ -3227,7 +3225,6 @@ def api_wl_list():
         return {"status": "ok", "data": list_all()}
     except Exception as e:
         print(f"❌ ERRORE in execute_query: {type(e).__name__}: {e}")
-        import traceback
         traceback.print_exc()
         return {"status": "error", "error": str(e)}
 
@@ -3243,7 +3240,6 @@ async def api_wl_check(request: Request):
 
     except Exception as e:
         print(f"❌ ERRORE in execute_query: {type(e).__name__}: {e}")
-        import traceback
         traceback.print_exc()
         return {"status": "error", "error": str(e)}
 
@@ -3262,7 +3258,6 @@ async def api_wl_add(request: Request):
 
     except Exception as e:
         print(f"❌ ERRORE in execute_query: {type(e).__name__}: {e}")
-        import traceback
         traceback.print_exc()
         return {"status": "error", "error": str(e)}
 
@@ -3281,7 +3276,6 @@ async def api_wl_remove(request: Request):
 
     except Exception as e:
         print(f"❌ ERRORE in execute_query: {type(e).__name__}: {e}")
-        import traceback
         traceback.print_exc()
         return {"status": "error", "error": str(e)}
 
@@ -3533,7 +3527,6 @@ async def execute_query(req: QueryRequest):
         
     except Exception as e:
         print(f"❌ ERRORE in execute_query: {type(e).__name__}: {e}")
-        import traceback
         traceback.print_exc()
         return api_store(cache_key, {"status": "error", "error": str(e)})
 
@@ -3617,7 +3610,6 @@ async def execute_dsl_query(req: DSLQueryRequest):
         
     except Exception as e:
         print(f"❌ ERRORE in execute_dsl_query: {type(e).__name__}: {e}")
-        import traceback
         traceback.print_exc()
         return api_store(cache_key, {"status": "error", "error": str(e)})
 
@@ -4672,7 +4664,6 @@ async def api_defense_active_bans():
             
         return {"bans": normalized_bans, "count": len(normalized_bans)}
     except Exception as e:
-        import traceback
         traceback.print_exc()
         return {"error": str(e), "bans": [], "count": 0}
 
@@ -4984,9 +4975,6 @@ async def get_geo_heatmap():
         return {"heatmap": geo_data[:200], "total_sources": len(ip_events)}
     except Exception as e:
         logger.error(f"[GEO_HEATMAP] Error: {e}", exc_info=True)
-        import traceback
-        tb_str = traceback.format_exc()
-        print(f"[FULL TRACEBACK LOGGED]\n{tb_str}")
         return {"heatmap": [], "error": str(e)}
 
 
@@ -5918,7 +5906,6 @@ async def anomaly_dashboard(request: Request):
         computed_at_val = datetime.now(timezone.utc).isoformat()
         
     except Exception as e:
-        import traceback
         traceback.print_exc()
         print(f"[ERROR] Anomaly Dashboard: {e}")
         score_val = 0
@@ -6083,7 +6070,6 @@ async def pt_mitre_coverage():
         
     except Exception as e:
         print(f"[ERROR] PT Coverage: {e}")
-        import traceback
         traceback.print_exc()
         return {
             "overall_coverage_pct": 0,
@@ -6253,7 +6239,6 @@ async def execute_hunt_api(hunt_type: str):
         return JSONResponse(content={"findings": findings})
     except Exception as e:
         print(f"Errore hunt API: {e}")
-        import traceback
         traceback.print_exc()
         return JSONResponse(content={"error": str(e), "findings": []}, status_code=500)
 
@@ -6280,7 +6265,6 @@ async def execute_custom_query(request: Request):
         result = engine.execute_query(query, limit=limit)
         return JSONResponse(content=result)
     except Exception as e:
-        import traceback
         traceback.print_exc()
         return JSONResponse(content={"error": str(e), "findings": []}, status_code=500)
 
@@ -6349,7 +6333,6 @@ async def generate_timeline_api(request: Request):
         timeline = engine.generate_timeline(query=query, hours=hours, max_events=max_events)
         return JSONResponse(content=timeline)
     except Exception as e:
-        import traceback
         traceback.print_exc()
         return JSONResponse(content={"error": str(e)}, status_code=500)
 
@@ -6390,7 +6373,6 @@ async def export_csv_api(query: Optional[str] = None, hours: int = 24):
             }
         )
     except Exception as e:
-        import traceback
         traceback.print_exc()
         return JSONResponse(content={"error": str(e)}, status_code=500)
 
@@ -6413,7 +6395,6 @@ async def export_json_api(query: Optional[str] = None, hours: int = 24):
             }
         )
     except Exception as e:
-        import traceback
         traceback.print_exc()
         return JSONResponse(content={"error": str(e)}, status_code=500)
 
@@ -6433,7 +6414,6 @@ async def export_html_api(query: Optional[str] = None, hours: int = 24):
             media_type="text/html"
         )
     except Exception as e:
-        import traceback
         traceback.print_exc()
         return JSONResponse(content={"error": str(e)}, status_code=500)
 
@@ -6547,7 +6527,6 @@ async def run_compliance_assessment():
             "results": results
         })
     except Exception as e:
-        import traceback
         traceback.print_exc()
         return JSONResponse(content={"error": str(e)}, status_code=500)
 
@@ -6704,7 +6683,6 @@ async def get_latest_devsecops_scan():
         return JSONResponse(response_data)
         
     except Exception as e:
-        import traceback
         traceback.print_exc()
         return JSONResponse({"error": str(e)}, status_code=500)
 
@@ -7101,7 +7079,6 @@ async def check_policy_violations_api():
             "violations": violations
         })
     except Exception as e:
-        import traceback
         traceback.print_exc()
         return JSONResponse(content={"error": str(e)}, status_code=500)
 
@@ -7167,7 +7144,6 @@ async def export_compliance_html_api(framework: Optional[str] = None, hours: int
             media_type="text/html"
         )
     except Exception as e:
-        import traceback
         traceback.print_exc()
         return JSONResponse(content={"error": str(e)}, status_code=500)
 
@@ -7215,7 +7191,6 @@ async def export_stix_bundle(
             }
         )
     except Exception as e:
-        import traceback
         traceback.print_exc()
         return JSONResponse(content={"error": str(e)}, status_code=500)
 
@@ -7507,7 +7482,6 @@ async def import_stix_bundle_api(request: Request, source: str = "stix_import"):
         result = engine.import_stix_bundle(bundle_json, source=source)
         return JSONResponse(content=result)
     except Exception as e:
-        import traceback
         traceback.print_exc()
         return JSONResponse(content={"error": str(e)}, status_code=500)
 
@@ -8116,9 +8090,6 @@ async def export_decision_pdf(decision_id: str):
         )
     except Exception as e:
         logger.error(f"[PDF_EXPORT] Error for {decision_id}: {e}", exc_info=True)
-        import traceback
-        tb_str = traceback.format_exc()
-        print(f"[FULL TRACEBACK LOGGED]\n{tb_str}")
         return {"error": str(e)}
 
 
@@ -8148,9 +8119,6 @@ async def export_playbook_pdf(playbook_id: str):
         )
     except Exception as e:
         logger.error(f"[PDF_EXPORT] Error for playbook {playbook_id}: {e}", exc_info=True)
-        import traceback
-        tb_str = traceback.format_exc()
-        print(f"[FULL TRACEBACK LOGGED]\n{tb_str}")
         return {"error": str(e)}
 
 
@@ -8180,9 +8148,6 @@ async def export_execution_pdf(decision_id: str):
         )
     except Exception as e:
         logger.error(f"[PDF_EXPORT] Error for execution {decision_id}: {e}", exc_info=True)
-        import traceback
-        tb_str = traceback.format_exc()
-        print(f"[FULL TRACEBACK LOGGED]\n{tb_str}")
         return {"error": str(e)}
 
 
