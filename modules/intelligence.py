@@ -159,6 +159,8 @@ def load_events(ip_filter=None, include_flows=False, hours=24, minutes=None, lim
                         "info": signature,
                         "event_type": etype,
                         "app_proto": ev.get("app_proto"),
+                        "src_port": ev.get("flow", {}).get("src_port") or ev.get("packet", {}).get("src_port"),
+                        "dst_port": ev.get("flow", {}).get("dst_port") or ev.get("packet", {}).get("dst_port"),
                         "src_ip": src,
                         "dest_ip": dst,
                         "signature": signature,

@@ -183,10 +183,18 @@ def _build_mini_timeline(events, limit=15):
         ts = e.get("timestamp", "")
         src = e.get("src_ip", "")
         dst = e.get("dest_ip", "")
+        # ESTRAZIONE SICURA DELLE PORTE E PROTOCOLLO (5-TUPLE)
+        sport = e.get("src_port") or "?"
+        dport = e.get("dst_port") or "?"
+        proto = e.get("app_proto") or e.get("protocol") or "TCP"
+        
         sig = str(e.get("signature", "") or "")
-        if len(sig) > 80:
-            sig = sig[:77] + "..."
-        lines.append(f"- {ts} | {src} → {dst} | {sig}")
+        if len(sig) > 60: # Ridotto leggermente per far spazio alle porte
+            sig = sig[:57] + "..."
+            
+        # FORMATO AGGIORNATO: Timestamp | Proto SrcIP:Port -> DstIP:Port | Signature
+        flow_str = f"{proto} {src}:{sport}→{dst}:{dport}"
+        lines.append(f"- {ts} | {flow_str} | {sig}")
 
     return "\n".join(lines)
 
