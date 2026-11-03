@@ -632,17 +632,38 @@ document.addEventListener("DOMContentLoaded", function() {
                 'Defense Evasion': 'mitre_def_evasion', 'Discovery': 'mitre_discovery'
             };
             
+            // Helper per calcolare differenza temporale
+            function isRecent(timestampStr) {
+                if (!timestampStr) return false;
+                try {
+                    const eventTime = new Date(timestampStr.replace(' ', 'T'));
+                    const now = new Date();
+                    const diffHours = (now - eventTime) / (1000 * 60 * 60);
+                    return diffHours <= 1; // Considera critica se < 1 ora
+                } catch(e) {
+                    return false;
+                }
+            }
+
             for (const [tactic, info] of Object.entries(data.tactics)) {
                 const id = map[tactic];
                 if (id && info.count > 0) {
                     const el = document.getElementById(id);
                     if (el) {
-                        el.style.backgroundColor = '#dc2626';
-                        el.style.color = '#ffffff';
-                        el.style.cursor = 'pointer';
-                        el.style.border = '1px solid #ef4444';
-                        el.style.fontWeight = 'bold';
-                        el.innerHTML = `${el.innerText.split(' <')[0]} <span style="background:#000; color:#fff; padding:2px 6px; border-radius:4px; font-size:0.75em; margin-left:5px;">${info.count}</span>`;
+                        // Reset classi precedenti
+                        el.classList.remove('critical-threat', 'recent-activity');
+                        
+                        // Determina severità basata su last_seen
+                        const isCritical = isRecent(info.last_seen);
+                        
+                        if (isCritical) {
+                            el.classList.add('critical-threat');
+                        } else {
+                            el.classList.add('recent-activity');
+                        }
+
+                        // Aggiorna badge conteggio
+                        el.innerHTML = `${el.innerText.split(' <')[0]} <span style="background:${isCritical ? '#000' : '#333'}; color:#fff; padding:2px 6px; border-radius:4px; font-size:0.75em; margin-left:5px;">${info.count}</span>`;
                         
                         // Click apre il modale con i dati reali
                         el.onclick = function() {
@@ -680,3 +701,27 @@ document.addEventListener("DOMContentLoaded", function() {
 
     <script>
     </script>
+
+<style>
+/* MITRE Live Threat Styles */
+.mitre-cell.critical-threat {
+    background-color: #ef4444 !important; /* Red-500 */
+    color: white !important;
+    border: 2px solid #b91c1c !important;
+    animation: pulse-red 2s infinite;
+    font-weight: bold;
+}
+
+.mitre-cell.recent-activity {
+    background-color: #f59e0b !important; /* Amber-500 */
+    color: black !important;
+    border: 1px solid #d97706 !important;
+    font-weight: normal;
+}
+
+@keyframes pulse-red {
+    0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7); }
+    70% { box-shadow: 0 0 0 10px rgba(239, 68, 68, 0); }
+    100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
+}
+</style>

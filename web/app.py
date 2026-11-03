@@ -2091,17 +2091,19 @@ def geoip_enrich(bans):
     enriched = []
     for b in bans:
         ip = b.get("ip")
+        # Inizializza geo SUBITO per evitare UnboundLocalError negli skip
+        geo = {**b, "country": None, "lat": None, "lon": None}
+        
         # Skip non-IP strings and private/reserved IPs
         import ipaddress as _ipaddr
         try:
             _obj = _ipaddr.ip_address(str(ip).strip())
             if not _obj.is_global:
-                enriched.append(geo)
+                enriched.append(geo) # Ora geo esiste sempre
                 continue
         except (ValueError, TypeError):
-            enriched.append(geo)
+            enriched.append(geo)     # Ora geo esiste sempre
             continue
-        geo = {**b, "country": None, "lat": None, "lon": None}
         try:
             city = city_reader.city(ip)
             geo["country"] = city.country.iso_code
@@ -2657,7 +2659,7 @@ async def api_geoip_bans(request: Request):
         return JSONResponse(content=[])
 
     enriched = geoip_enrich(bans)
-    filtered = [e for e in enriched if int(e.get("score", 0)) >= min_score]
+    filtered = [e for e in enriched if int(e.get("score") or 0) >= min_score]
 
     result = JSONResponse(content=filtered)
     
@@ -3022,7 +3024,7 @@ async def get_mitre_stats():
     from datetime import datetime, timedelta
     
     try:
-        tactics_data = defaultdict(lambda: {"count": 0, "details": []})
+        tactics_data = defaultdict(lambda: {"count": 0, "details": [], "last_seen": None})
         total_alerts = 0
         
         conn = sqlite3.connect(f"file:{DATABASE_PATH}?mode=ro", uri=True)
@@ -3050,26 +3052,64 @@ async def get_mitre_stats():
             
             total_alerts += 1
             
-            # Mappatura reason -> Tattica MITRE
+            # Mappatura reason -> Tattica MITRE (V2 - Expanded Coverage)
             matched_tactics = []
-            if "scan" in reason or "recon" in reason or "nmap" in reason:
+            
+            # 1. Reconnaissance: Scanning, Probing, Enumeration
+            if any(k in reason for k in ["scan", "recon", "nmap", "probe", "enumerat", "portscan", "masscan"]):
                 matched_tactics.append("Reconnaissance")
-            if "bruteforce" in reason or "login" in reason or "auth" in reason or "ssh" in reason:
+            
+            # 2. Credential Access / Initial Access: Brute Force, Auth Failures, Phishing
+            if any(k in reason for k in ["bruteforce", "brute_force", "login", "auth", "credential", "password", "phish", "spoof", "impersonation"]):
                 matched_tactics.extend(["Initial Access", "Credential Access"])
-            if "dns" in reason or "c2" in reason or "beacon" in reason or "malware" in reason or "botnet" in reason:
+            
+            # 3. Command & Control: Malware, Botnets, C2 Channels, DNS Tunneling
+            if any(k in reason for k in ["c2", "command_and_control", "beacon", "malware", "botnet", "trojan", "rat", "dns_tunnel", "ghost_domain"]):
                 matched_tactics.append("Command and Control")
-            if "lateral" in reason or "smb" in reason or "rdp" in reason:
-                matched_tactics.append("Lateral Movement")
-            if "exfil" in reason or "leak" in reason:
-                matched_tactics.append("Exfiltration")
-            if "ransom" in reason or "encrypt" in reason or "wipe" in reason:
-                matched_tactics.append("Impact")
-            if "exploit" in reason or "vuln" in reason:
+            
+            # 4. Execution: Exploits, Vulnerabilities, Code Injection
+            if any(k in reason for k in ["exploit", "vuln", "injection", "code_exec", "shell", "reverse_shell"]):
                 matched_tactics.append("Execution")
+            
+            # 5. Lateral Movement: SMB, RDP, Remote Services abuse
+            if any(k in reason for k in ["lateral", "smb", "rdp", "remote_desktop", "psexec", "wmi"]):
+                matched_tactics.append("Lateral Movement")
+            
+            # 6. Exfiltration: Data Leak, Upload Large Files
+            if any(k in reason for k in ["exfil", "leak", "upload_large", "data_transfer_out"]):
+                matched_tactics.append("Exfiltration")
+            
+            # 7. Impact: Ransomware, Wiping, DDoS
+            if any(k in reason for k in ["ransom", "encrypt", "wipe", "ddos", "dos_attack", "destructive"]):
+                matched_tactics.append("Impact")
+            
+            # 8. Defense Evasion: Obfuscation, Anti-analysis
+            if any(k in reason for k in ["obfuscat", "anti_vm", "packer", "evasion"]):
+                matched_tactics.append("Defense Evasion")
+            
+            # 9. Discovery: System Info Gathering
+            if any(k in reason for k in ["discovery", "systeminfo", "whoami", "netstat"]):
+                matched_tactics.append("Discovery")
+
+            # FALLBACK INTELLIGENTE: Se nessuna keyword matcha ma è un alert Suricata/CrowdSec grave,
+            # assumiamo sia almeno Recon o Execution (comportamento default per high severity)
+            if not matched_tactics:
+                if "suricata" in reason or "major-severity" in reason or "high-risk" in reason:
+                    # Default prudente: consideralo come tentativo di accesso o scan non classificato
+                    matched_tactics.append("Reconnaissance") 
+                elif "manual_ban" in reason or "recidivo" in reason:
+                    # Ban manuale spesso segue attività sospette varie
+                    matched_tactics.append("Initial Access")
             
             for tactic in matched_tactics:
                 tactics_data[tactic]["count"] += 1
-                # Salviamo max 5 dettagli per tattica per non appesantire
+                
+                # Traccia l'ultimo evento visto per questa tattica
+                current_last_seen = tactics_data[tactic].get("last_seen")
+                if not current_last_seen or ts_str > current_last_seen:
+                    tactics_data[tactic]["last_seen"] = ts_str
+                
+                # Salviamo max 5 dettagli per tattica
                 if len(tactics_data[tactic]["details"]) < 5:
                     tactics_data[tactic]["details"].append({
                         "ip": ip,
