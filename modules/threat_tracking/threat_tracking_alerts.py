@@ -209,11 +209,28 @@ def alert_new_campaign(campaign_id: str, campaign_data: Dict) -> bool:
 # 4. ALERT INFRASTRUTTURA RICORRENTE
 # ═══════════════════════════════════════════════════════════
 def alert_shared_infrastructure(asn: str, campaign_ids: List[str], campaigns_info: List[Dict]) -> bool:
-    """Notifica quando multiple campagne condividono stessa infrastruttura."""
+    """Notifica quando multiple campagne condividono stessa infrastruttura (con filtri anti-noise)."""
     config = _load_config()
     if not config.get("enabled", False): return False
     if not config.get("shared_infrastructure", True): return False
     if len(campaign_ids) < 2: return False
+    
+    # --- FILTRO ANTI-NOISE DINAMICO DA CONFIG ---
+    # Legge la lista di ASN rumorosi dalla config YAML (chiave 'noise_asns')
+    # Default vuoto se non specificato
+    noise_list = config.get("noise_asns", [])
+    
+    if not noise_list:
+        # Fallback sicuro: se non configurato, non filtriamo nulla (comportamento originale)
+        pass
+    else:
+        asn_upper = asn.upper()
+        # Controllo se l'ASN corrente contiene uno dei pattern rumorosi
+        is_public_cloud = any(noise in asn_upper for noise in noise_list)
+        
+        if is_public_cloud:
+            logger.debug(f"[TT-Alerts] Ignorato ASN rumoroso {asn} (in whitelist config).")
+            return False
 
     sent = _load_sent_alerts()
     cooldown_hours = config.get("infra_cooldown_hours", 24)
