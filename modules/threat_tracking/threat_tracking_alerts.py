@@ -145,6 +145,31 @@ def alert_recurring_actor(actor_id: str, session_count: int, days_since_first: i
     cooldown_hours = config.get("recurring_cooldown_hours", 24)
     if _is_recently_alerted(sent, "recurring", actor_id, hours=cooldown_hours): return False
 
+    # --- FILTRO ANTI-NOISE PER ATTORI RECIDIVI ---
+    # Verifica se l'IP sorgente appartiene a un ASN rumoroso (Cloud Provider)
+    noise_list = config.get("noise_asns", [])
+    if noise_list and source_ip and source_ip != "N/A":
+        try:
+            # Import locale per evitare dipendenze globali pesanti se non serve
+            import geoip2.database
+            city_reader = geoip2.database.Reader(GEOIP_CITY_DB)
+            resp = city_reader.city(source_ip)
+            asn_num = resp.autonomous_system_number
+            asn_org = resp.autonomous_system_organization or ""
+            
+            # Costruiamo lo stringa ASN tipo "AS24940" per matchare con la lista
+            asn_str = f"AS{asn_num}"
+            
+            is_noise = any(noise in asn_str for noise in noise_list)
+            
+            if is_noise:
+                logger.debug(f"[TT-Alerts] Ignorato attore recidivo {actor_id} su ASN rumoroso {asn_str} ({source_ip}).")
+                return False
+                
+        except Exception as e:
+            # Se GeoIP fallisce, procediamo comunque (fail-open per sicurezza operativa)
+            logger.warning(f"[TT-Alerts] Errore lookup GeoIP per filtro recidivo: {e}")
+
     msg = (
         f"⚠️ <b>Attore RECIDIVO</b>\n\n"
         f"🎯 <b>Actor ID:</b> <code>{actor_id}</code>\n"
