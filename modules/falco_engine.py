@@ -233,10 +233,67 @@ def falco_watch(keyword):
     return get_falco_alerts(limit=50, filter_keyword=keyword)
 
 def get_falco_rules():
-    alerts = run_journalctl(limit=300)
-    rules = sorted(set(a.get("rule", "Sconosciuta") for a in alerts))
-    return "📘 **FALCO RULES ATTIVE**\n\n" + "\n".join([f"• `{r}`" for r in rules]) if rules else "Nessuna regola rilevata."
+    """Legge le regole Falco dai file YAML montati localmente."""
+    import yaml
+    import os
+    
+    all_rules = set()
+    
+    # Percorsi da controllare (montati via docker-compose)
+    paths_to_check = [
+        "/etc/falco/falco_rules.yaml",
+        "/etc/falco/rules.d/" 
+    ]
+    
+    for path in paths_to_check:
+        if not os.path.exists(path):
+            continue
+            
+        try:
+            if os.path.isdir(path):
+                # Scorri tutti i .yaml nella cartella rules.d
+                for filename in os.listdir(path):
+                    if filename.endswith('.yaml'):
+                        full_path = os.path.join(path, filename)
+                        with open(full_path, 'r') as f_yaml:
+                            data = yaml.safe_load(f_yaml)
+                            _extract_rules_from_data(data, all_rules)
+            else:
+                # Leggi il singolo file principale
+                with open(path, 'r') as f_yaml:
+                    data = yaml.safe_load(f_yaml)
+                    _extract_rules_from_data(data, all_rules)
+                    
+        except Exception as e:
+            logger.warning(f"[Falco] Errore lettura {path}: {e}")
 
+    if not all_rules:
+        return "🚫 Nessuna regola trovata nei file YAML montati."
+
+    sorted_rules = sorted(list(all_rules))
+    display_limit = 50
+    shown = sorted_rules[:display_limit]
+    
+    header = f"📘 **FALCO RULES CARICATE ({len(sorted_rules)} totali)**\n\n"
+    body = "\n".join([f"• `{r}`" for r in shown])
+    
+    footer = ""
+    if len(sorted_rules) > display_limit:
+        footer = f"\n... e altre {len(sorted_rules) - display_limit} regole non mostrate."
+        
+    return header + body + footer
+
+def _extract_rules_from_data(data, rule_set):
+    """Helper per estrarre nomi di regole da strutture YAML miste (list/dict)."""
+    if isinstance(data, list):
+        for item in data:
+            if isinstance(item, dict):
+                if 'rule' in item and item['rule']:
+                    rule_set.add(str(item['rule']))
+    elif isinstance(data, dict):
+        # Caso raro: dizionario radice con chiave 'rules'
+        if 'rules' in data and isinstance(data['rules'], list):
+            _extract_rules_from_data(data['rules'], rule_set)
 def falco_help():
     return (
         "🛡️ **FALCO RUNTIME SECURITY — HELP CENTER**\n\n"
