@@ -33,7 +33,7 @@ DB_PATH = "/opt/nanobot/data/ti_feeds.db"
 FEED_URLS = {
     "urlhaus_csv": "https://urlhaus.abuse.ch/downloads/csv_recent/",
     "threatfox_json": "https://threatfox.abuse.ch/export/json/recent/",
-    "malwarebazaar_sha256": "https://bazaar.abuse.ch/export/txt/sha256/recent/",
+    "malwarebazaar_sha256": "https://mb-api.abuse.ch/api/v1/",
 }
 
 # Timeout per download feed
@@ -169,52 +169,64 @@ def update_urlhaus() -> Dict:
 # FEED: ThreatFox (IOC malware multi-tipo)
 # ============================================================
 def update_threatfox() -> Dict:
-    """Scarica JSON recente ThreatFox"""
+    """Scarica IOC recenti da ThreatFox usando API v1"""
     conn = _get_conn()
     count = 0
     try:
+        # Carica la chiave Auth-Key universale di Abuse.ch
+        auth_key = None
+        try:
+            with open('/opt/nanobot/config/api_keys.json', 'r') as f:
+                auth_key = json.load(f).get('abuse_auth_key')
+        except: pass
+
+        headers = {"Auth-Key": auth_key} if auth_key else {}
+        
+        # Usa la query che funziona: get_iocs degli ultimi 1 giorno
+        payload = {"query": "get_iocs", "days": 1}
+
         with httpx.Client(timeout=TIMEOUT, follow_redirects=True) as client:
-            r = client.get(FEED_URLS["threatfox_json"])
+            r = client.post(
+                "https://threatfox-api.abuse.ch/api/v1/", 
+                json=payload, # Usa json= per inviare come application/json
+                headers=headers
+            )
             r.raise_for_status()
             data = r.json()
 
-        # ThreatFox JSON: dict con date -> list di IOC
-        for date_key, iocs in data.items():
-            if not isinstance(iocs, list):
-                continue
-            for ioc in iocs:
-                ioc_value = ioc.get("ioc_value", "")
-                ioc_type_raw = ioc.get("ioc_type", "")
-                threat_type = ioc.get("threat_type", "")
-                malware = ioc.get("malware_printable", "")
-                confidence = (ioc.get("confidence_level") or 50) / 100.0
+        # ThreatFox restituisce una lista diretta di IOC nel campo "data" o alla radice
+        iocs = data.get("data", []) if isinstance(data, dict) else []
+        
+        for ioc in iocs:
+            ioc_value = ioc.get("ioc", "")
+            ioc_type_raw = ioc.get("ioc_type", "")
+            threat_type = ioc.get("threat_type", "")
+            malware = ioc.get("malware_printable", "")
+            
+            # Mappa tipi
+            type_map = {
+                "ip:port": "ip",
+                "domain": "domain",
+                "url": "url",
+                "md5_hash": "hash_md5",
+                "sha256_hash": "hash_sha256",
+            }
+            ioc_type = type_map.get(ioc_type_raw, ioc_type_raw)
+            
+            # Pulizia IP:port
+            if ioc_type == "ip" and ":" in ioc_value:
+                ioc_value = ioc_value.split(":")[0]
 
-                # Mappa tipi ThreatFox -> nostri tipi
-                type_map = {
-                    "ip:port": "ip",
-                    "domain": "domain",
-                    "url": "url",
-                    "md5_hash": "hash_md5",
-                    "sha1_hash": "hash_sha1",
-                    "sha256_hash": "hash_sha256",
-                }
-                ioc_type = type_map.get(ioc_type_raw, ioc_type_raw)
-
-                # Per ip:port estrai solo IP
-                if ioc_type == "ip" and ":" in ioc_value:
-                    ioc_value = ioc_value.split(":")[0]
-
-                if ioc_value and ioc_type:
-                    tags = [malware] if malware else []
-                    if _upsert_ioc(conn, ioc_value, ioc_type, "threatfox",
-                                   confidence, tags, threat_type):
-                        count += 1
+            if ioc_value and ioc_type:
+                tags = [malware] if malware else []
+                if _upsert_ioc(conn, ioc_value, ioc_type, "threatfox", 0.8, tags, threat_type):
+                    count += 1
 
         conn.commit()
         _set_feed_status(conn, "threatfox", "ok", count)
-        conn.commit()
         logger.info(f"[TI] ThreatFox: {count} IOC aggiornati")
         return {"source": "threatfox", "status": "ok", "count": count}
+
     except Exception as e:
         logger.error(f"[TI] ThreatFox errore: {e}")
         _set_feed_status(conn, "threatfox", "error", count, str(e)[:200])
@@ -222,7 +234,6 @@ def update_threatfox() -> Dict:
         return {"source": "threatfox", "status": "error", "error": str(e)}
     finally:
         conn.close()
-
 
 # ============================================================
 # FEED: MalwareBazaar (hash SHA256)
@@ -233,19 +244,27 @@ def update_malwarebazaar() -> Dict:
     count = 0
     try:
         with httpx.Client(timeout=TIMEOUT, follow_redirects=True) as client:
-            r = client.get(FEED_URLS["malwarebazaar_sha256"])
+            # Carica la chiave
+            auth_key = None
+            try:
+                with open('/opt/nanobot/config/api_keys.json', 'r') as f:
+                    auth_key = json.load(f).get('abuse_auth_key')
+            except: pass
+            
+            headers = {"Auth-Key": auth_key} if auth_key else {}
+            
+            # Usa POST con selector=100 come da documentazione ufficiale
+            payload = {"query": "get_recent", "selector": "100"}
+            r = client.post(FEED_URLS["malwarebazaar_sha256"], data=payload, headers=headers)
             r.raise_for_status()
-            lines = r.text.splitlines()
+            data = r.json()
 
-        for line in lines:
-            line = line.strip()
-            if not line or line.startswith("#"):
-                continue
-            # SHA256 = 64 caratteri esadecimali
-            if len(line) == 64:
-                if _upsert_ioc(conn, line.lower(), "hash_sha256", "malwarebazaar",
-                               0.95, [], "malware"):
-                    count += 1
+            if data.get("query_status") == "ok":
+                for item in data.get("data", []):
+                    sha256 = item.get("sha256_hash")
+                    if sha256 and len(sha256) == 64:
+                        if _upsert_ioc(conn, sha256.lower(), "hash_sha256", "malwarebazaar", 0.95, [], "malware"):
+                            count += 1
 
         conn.commit()
         _set_feed_status(conn, "malwarebazaar", "ok", count)
