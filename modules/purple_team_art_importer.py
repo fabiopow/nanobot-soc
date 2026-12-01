@@ -775,6 +775,51 @@ def get_art_coverage_by_tactic() -> dict:
     return result
 
 
+from elasticsearch import Elasticsearch
+from config import get_es_client
+
+from elasticsearch import Elasticsearch
+from config import get_es_client
+
+def get_suricata_5tuples_for_art(executions_history, hours_lookback=24):
+    """Estrae le 5-tuple uniche da Suricata durante i test ART."""
+    try:
+        es = get_es_client()
+        if not es.ping(): return {"error": "ES down"}
+        
+        latest_exec = None
+        for e in executions_history:
+            try:
+                t = datetime.fromisoformat(e["started_at"])
+                if not latest_exec or t > latest_exec: latest_exec = t
+            except: continue
+        
+        if not latest_exec: return {"info": "No recent execs"}
+        
+        start_time = latest_exec - timedelta(hours=hours_lookback)
+        query = {
+            "query": {
+                "bool": {
+                    "must": [{"range": {"@timestamp": {"gte": start_time.isoformat(), "lte": latest_exec.isoformat()}}}],
+                    "should": [{"term": {"event_type": "flow"}}, {"term": {"event_type": "alert"}}]
+                }
+            },
+            "_source": ["src_ip", "dest_ip", "src_port", "dest_port", "proto"],
+            "size": 1000
+        }
+        
+        response = es.search(index="logs-suricata.eve-*", body=query)
+        tuples = set()
+        for hit in response['hits']['hits']:
+            s = hit['_source']
+            src, dst = s.get('src_ip'), s.get('dest_ip')
+            if src and dst:
+                tuples.add(f"{src}:{s.get('src_port')} -> {dst}:{s.get('dest_port')} ({s.get('proto')})")
+        
+        return {"count": len(tuples), "samples": list(tuples)[:5]}
+    except Exception as e:
+        return {"error": str(e)}
+
 def generate_art_report() -> dict:
     """
     Report completo ART (esecuzioni + coverage + statistiche).
@@ -831,45 +876,47 @@ def generate_art_report() -> dict:
 
 
 def format_art_report_telegram(report: dict) -> str:
-    """Formatta report ART per Telegram"""
+    """Formatta report ART per Telegram con 5-tuple"""
     cov = report["coverage"]
     execs = report["executions"]
     repo = report["repository"]
     
-    msg = f"🟥 *Atomic Red Team Weekly Report*\n"
-    msg += f"_{datetime.fromisoformat(report['generated_at']).strftime('%d/%m/%Y %H:%M')}_\n\n"
-    
-    msg += f"*📦 Repository:*\n"
-    msg += f"• YAML: {repo['yaml_count']} | Tests: {repo['available_tests']}\n"
-    msg += f"• Size: {repo['size_mb']} MB\n\n"
-    
-    msg += f"*📊 Coverage:*\n"
-    msg += f"• Overall: *{cov['overall_pct']}%*\n"
-    msg += f"• Tested: {cov['tested_techniques']}/{cov['total_techniques']} techniques\n\n"
-    
-    msg += f"*🔥 Executions (total):*\n"
-    msg += f"• Totale: {execs['total']}\n"
-    msg += f"• Ultime 7gg: {execs['recent_7days']}\n"
-    msg += f"• Dry run: {execs['dry_run']} | Real: {execs['real_run']}\n"
+    msg = "🟥 *Atomic Red Team Weekly Report*\n"
+    msg += "_" + datetime.fromisoformat(report['generated_at']).strftime('%d/%m/%Y %H:%M') + "_\n\n"
+    msg += "*📦 Repository:*\n"
+    msg += "• YAML: " + str(repo['yaml_count']) + " | Tests: " + str(repo['available_tests']) + "\n"
+    msg += "• Size: " + str(repo['size_mb']) + " MB\n\n"
+    msg += "*📊 Coverage:*\n"
+    msg += "• Overall: *" + str(cov['overall_pct']) + "%*\n"
+    msg += "• Tested: " + str(cov['tested_techniques']) + "/" + str(cov['total_techniques']) + " techniques\n\n"
+    msg += "*🔥 Executions (total):*\n"
+    msg += "• Totale: " + str(execs['total']) + "\n"
+    msg += "• Ultime 7gg: " + str(execs['recent_7days']) + "\n"
+    msg += "• Dry run: " + str(execs['dry_run']) + " | Real: " + str(execs['real_run']) + "\n"
     
     if execs['by_technique']:
-        msg += f"\n*🎯 Top 5 tecniche testate:*\n"
+        msg += "\n*🎯 Top 5 tecniche testate:*\n"
         for tech, count in list(execs['by_technique'].items())[:5]:
-            msg += f"• {tech}: {count}\n"
-    
-    # Top 3 tactic per coverage
-    if cov['by_tactic']:
-        sorted_tactics = sorted(
-            cov['by_tactic'].items(),
-            key=lambda x: x[1]['coverage_pct'],
-            reverse=True
-        )[:3]
-        msg += f"\n*🏆 Top 3 tactic coverage:*\n"
-        for tactic, stats in sorted_tactics:
-            msg += f"• {tactic}: {stats['coverage_pct']}%\n"
-    
-    return msg
+            msg += "• " + tech + ": " + str(count) + "\n"
 
+    # --- 5-TUPLE SECTION ---
+    net_data = get_suricata_5tuples_for_art(report.get("recent_history", []))
+    msg += "\n*🕸️ Network Footprint (Last 24h):*\n"
+    if "error" in net_data: msg += "• ⚠️ Error: " + net_data['error'] + "\n"
+    elif "info" in net_data: msg += "• ℹ️ " + net_data['info'] + "\n"
+    else:
+        msg += "• Unique Flows: *" + str(net_data['count']) + "*\n"
+        if net_data['samples']:
+            for s in net_data['samples']: msg += "  `" + s + "`\n"
+    msg += "\n"
+    # -----------------------
+
+    if cov['by_tactic']:
+        sorted_tactics = sorted(cov['by_tactic'].items(), key=lambda x: x[1]['coverage_pct'], reverse=True)[:3]
+        msg += "*🏆 Top 3 tactic coverage:*\n"
+        for tactic, stats in sorted_tactics:
+            msg += "• " + tactic + ": " + str(stats['coverage_pct']) + "%\n"
+    return msg
 
 def send_art_report_telegram() -> bool:
     """Invia report ART via Telegram"""
