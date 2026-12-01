@@ -821,58 +821,61 @@ def get_suricata_5tuples_for_art(executions_history, hours_lookback=24):
         return {"error": str(e)}
 
 def generate_art_report() -> dict:
-    """
-    Report completo ART (esecuzioni + coverage + statistiche).
-    """
+    """Report completo ART con gestione errori robusta"""
     from datetime import datetime, timedelta
     
-    history = get_art_history(limit=500)
-    coverage = get_art_coverage()
-    coverage_by_tactic = get_art_coverage_by_tactic()
-    status = get_art_status()
-    
-    # Filtra ultime 7 giorni
-    week_ago = datetime.now() - timedelta(days=7)
-    recent_execs = []
-    for exec_data in history:
-        try:
-            exec_time = datetime.fromisoformat(exec_data["started_at"])
-            if exec_time >= week_ago:
-                recent_execs.append(exec_data)
-        except:
-            continue
-    
-    # Statistiche per mode
-    dry_count = sum(1 for e in history if e.get("mode") == "dry")
-    real_count = sum(1 for e in history if e.get("mode") == "real")
-    
-    # Statistiche per tecnica
-    from collections import Counter
-    tech_counter = Counter(e["technique_id"] for e in history)
-    
-    return {
+    # Valori di default per evitare crash frontend
+    default_report = {
         "generated_at": datetime.now().isoformat(),
-        "repository": {
-            "cloned": status["cloned"],
-            "yaml_count": status["yaml_count"],
-            "size_mb": status["size_mb"],
-            "available_tests": status["test_count"]
-        },
-        "coverage": {
-            "overall_pct": coverage["coverage_pct"],
-            "tested_techniques": coverage["total_tested"],
-            "total_techniques": coverage["total_available"],
-            "by_tactic": coverage_by_tactic
-        },
-        "executions": {
-            "total": len(history),
-            "recent_7days": len(recent_execs),
-            "dry_run": dry_count,
-            "real_run": real_count,
-            "by_technique": dict(tech_counter.most_common(10))
-        },
-        "recent_history": recent_execs[:20]
+        "repository": {"yaml_count": 0, "size_mb": 0, "available_tests": 0},
+        "coverage": {"overall_pct": 0, "tested_techniques": 0, "total_techniques": 0, "by_tactic": {}},
+        "executions": {"total": 0, "recent_7days": 0, "dry_run": 0, "real_run": 0, "by_technique": {}},
+        "recent_history": []
     }
+
+    try:
+        history = get_art_history(limit=500)
+        coverage = get_art_coverage()
+        coverage_by_tactic = get_art_coverage_by_tactic()
+        status = get_art_status()
+        
+        # ... (resto della logica esistente) ...
+        week_ago = datetime.now() - timedelta(days=7)
+        recent_execs = [e for e in history if datetime.fromisoformat(e["started_at"]) >= week_ago]
+        
+        dry_count = sum(1 for e in history if e.get("mode") == "dry")
+        real_count = sum(1 for e in history if e.get("mode") == "real")
+        
+        from collections import Counter
+        tech_counter = Counter(e["technique_id"] for e in history)
+
+        return {
+            "generated_at": datetime.now().isoformat(),
+            "repository": {
+                "cloned": status["cloned"],
+                "yaml_count": status["yaml_count"],
+                "size_mb": status["size_mb"],
+                "available_tests": status["test_count"]
+            },
+            "coverage": {
+                "overall_pct": coverage["coverage_pct"],
+                "tested_techniques": coverage["total_tested"],
+                "total_techniques": coverage["total_available"],
+                "by_tactic": coverage_by_tactic
+            },
+            "executions": {
+                "total": len(history),
+                "recent_7days": len(recent_execs),
+                "dry_run": dry_count,
+                "real_run": real_count,
+                "by_technique": dict(tech_counter.most_common(10))
+            },
+            "recent_history": recent_execs[:20]
+        }
+    except Exception as e:
+        print(f"[ART REPORT ERROR] {e}")
+        return default_report
+
 
 
 def format_art_report_telegram(report: dict) -> str:
