@@ -319,8 +319,10 @@ async def send_telegram_report():
     return JSONResponse({"success": True})
 
 @router.get("/report")
-async def get_report():
-    return JSONResponse({"generated_at": datetime.utcnow().isoformat(), "summary": "No recent runs."})
+def get_art_report():
+    """Restituisce il report completo ART aggiornato con 5-tuple"""
+    from modules.purple_team_art_importer import generate_art_report
+    return generate_art_report()
 
 @router.get("/cron/status")
 async def cron_status():
