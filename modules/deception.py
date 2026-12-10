@@ -319,6 +319,10 @@ class DeceptionEngine:
             conn.commit()
             conn.close()
             
+            # --- FIX: IGNORA TRAFFICO LOOPBACK INTERNO ---
+            if source_ip in ['127.0.0.1', '::1', 'localhost']:
+                        return
+            # ----------------------------------------------
             self.logger.info(f"🍯 Honeyport hit: {source_ip} → :{dest_port} ({protocol})")
         except Exception as e:
             self.logger.error(f"Errore logging honeyport hit: {e}")
