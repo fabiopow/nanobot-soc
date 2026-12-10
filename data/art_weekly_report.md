@@ -1,5 +1,5 @@
 🟥 *Atomic Red Team Weekly Report*
-_29/11/2026 20:01_
+_06/12/2026 20:01_
 
 *📦 Repository:*
 • YAML: 358 | Tests: 356
@@ -10,14 +10,17 @@ _29/11/2026 20:01_
 • Tested: 3/342 techniques
 
 *🔥 Executions (total):*
-• Totale: 348
+• Totale: 363
 • Ultime 7gg: 15
-• Dry run: 348 | Real: 0
+• Dry run: 363 | Real: 0
 
 *🎯 Top 5 tecniche testate:*
-• T1059.004: 273
-• T1059.001: 43
-• T1046: 32
+• T1059.004: 280
+• T1059.001: 50
+• T1046: 33
+
+*🕸️ Network Footprint (Last 24h):*
+• ⚠️ Error: ES down
 
 *🏆 Top 3 tactic coverage:*
 • Network Service Discovery: 100.0%
