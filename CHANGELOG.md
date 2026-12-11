@@ -1,5 +1,19 @@
 # Changelog
 
+## [14.10.157] - 2026-12-11
+
+### Commits
+- b3fb58b chore(art): Auto-update weekly threat report
+- 5744f59 fix(deception): Ignore loopback traffic (127.0.0.1/::1) in honeyport listeners
+- 329d151 chore(soc): Final stabilization of Bot/Falco/Webhook & Link Fixes
+- e3832c9 fix(ti/art): resolve Abuse.ch 410 errors and fix ART report crash
+- 90be593 feat(art): enrich weekly report with Suricata 5-tuples network footprint
+- 20f52b2 fix(ti): update Abuse.ch API endpoints for MB and ThreatFox (post-Oct 2026 migration)
+- 4e722bc feat(soc): comprehensive stability, visibility and noise reduction update
+- 817206d feat(soc): enhance stability, visual alerting and reduce noise
+- 6860772 fix(soc): stabilize dashboard rendering and refine threat alerting logic
+- 08d34a5 fix(ui): replace broken Leaflet.heat CDN with local stable version
+
 ## [14.10.155] - 2026-09-24
 
 ### Added

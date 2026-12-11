@@ -4,7 +4,7 @@ Questo documento descrive l'architettura tecnica, i flussi di dati e i component
 
 
 
-### RASP Engine (Runtime Application Self-Protection) ⭐ *v14.10.149*
+### RASP Engine (Runtime Application Self-Protection) ⭐ *v14.10.158*
 
 Modulo di protezione runtime con dashboard web completa:
 
@@ -17,7 +17,7 @@ Modulo di protezione runtime con dashboard web completa:
 - `web/templates/rasp_dashboard.html` - Dashboard FastAPI + Chart.js + Leaflet
 - `playbooks/rasp_*.yml` - SOAR playbook automatici
 
-**Features v14.10.149**:
+**Features v14.10.158**:
 - SSE (Server-Sent Events) per real-time updates
 - Export CSV/JSON per audit compliance
 - Mappa geografica Leaflet con linee correlazione animate
@@ -25,7 +25,7 @@ Modulo di protezione runtime con dashboard web completa:
 
 
 
-## 🧠 AI/ML & Compliance Layer ⭐ *v14.10.150*
+## 🧠 AI/ML & Compliance Layer ⭐ *v14.10.158*
 
 ### FASE 38: AI/ML Enhancement
 **Flusso**: Alert → Context-Aware Scoring → MITRE Prediction → Beaconing Detection → Autopilot Decision
@@ -127,7 +127,7 @@ Nanobot SOC è progettato come un'architettura a microservizi loosely coupled, o
 ### Entry Point: `nanobot.py`
 
 **Responsabilità**:
-- Command dispatcher (302+ comandi Telegram)
+- Command dispatcher (375 comandi Telegram)
 - Inizializzazione moduli
 - Gestione secrets e configurazione
 - Health monitoring
@@ -640,7 +640,7 @@ Audit system con 12 categorie di analisi eseguito via `/audith`. Report salvato 
 **9 servizi systemd + 3 timer** per gestione nativa:
 
 #### Servizi Persistenti (sempre attivi)
-- `nanobot.service` - Telegram Bot + Orchestrator (302 comandi)
+- `nanobot.service` - Telegram Bot + Orchestrator (375 comandi)
 - `nanobot-dashboard.service` - Web Dashboard (FastAPI, port 8000)
 - `nanobot-soc.service` - Auto-Ban Worker (SOAR)
 - `nanobot-xdr.service` - XDR Fusion Engine
@@ -704,7 +704,7 @@ Configurazione:
 📊 Performance
 Benchmark Tipici
 Operazione                 Tempo              Note
-Import nanobot.py          2.372s             302 comandi caricati
+Import nanobot.py          2.372s             375 comandi caricati
 Fusion Engine init         0.039s             Correlazione multi-sorgente
 Profile Engine init        0.224s             Persona + UBA
 Investigazione FULL           40s             Pipeline completa
@@ -764,12 +764,12 @@ Adding New Trigger
 📚 Riferimenti
 
     README.md: panoramica generale
-    COMMANDS.md: lista completa 302+ comandi
+    COMMANDS.md: lista completa 375 comandi
     snapshot_tecnico.md: snapshot tecnico sistema
     Gitea: https://gitea.powerhouse.ddns.net:444/fabiopow/nanobot
 
 Ultimo aggiornamento: Settembre 2026
-Versione: v14.10.150
+Versione: v14.10.158
 '''
 
                    
