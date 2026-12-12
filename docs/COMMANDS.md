@@ -1,4 +1,4 @@
-# 📘 Nanobot SOC - Reference Comandi Telegram (v14.10.158)
+# 📘 Nanobot SOC - Reference Comandi Telegram (v14.10.159)
 
 Questo documento elenca tutti i **375 comandi** disponibili nel bot Telegram di Nanobot SOC, organizzati per categoria funzionale.
 
@@ -7,7 +7,7 @@ Questo documento elenca tutti i **375 comandi** disponibili nel bot Telegram di 
 ---
 
 
-## ⚖️ Compliance & Reporting ⭐ *v14.10.158*
+## ⚖️ Compliance & Reporting ⭐ *v14.10.159*
 
 Comandi per gestione compliance e report automatici.
 
@@ -42,7 +42,7 @@ Comandi per gestione compliance e report automatici.
 ---
 
 
-## 🔮 Advanced Analytics/ML ⭐ *v14.10.158*
+## 🔮 Advanced Analytics/ML ⭐ *v14.10.159*
 
 API endpoints FASE 41 per forecasting, ML registry e behavioral analytics.
 
@@ -74,7 +74,7 @@ API endpoints FASE 41 per forecasting, ML registry e behavioral analytics.
 | `POST /api/ml/features/extract/{ip}` | Extract features |
 | `GET /api/ml/feature-store/stats` | Store statistics |
 
-## 🤖 Autonomous SOC - Auto-Investigate ⭐ *v14.10.158*
+## 🤖 Autonomous SOC - Auto-Investigate ⭐ *v14.10.159*
 
 SOAR autonomo enterprise-grade con **8 pipeline di investigazione** integrate.
 
@@ -137,7 +137,7 @@ SOAR autonomo enterprise-grade con **8 pipeline di investigazione** integrate.
 
 ---
 
-## 🛡️ RASP Engine ⭐ *v14.10.158*
+## 🛡️ RASP Engine ⭐ *v14.10.159*
 
 Runtime Application Self-Protection con integrazione CrowdSec e dashboard web.
 
@@ -579,4 +579,4 @@ I playbook SOAR automatici triggerano ban in base a:
 
 **Totale comandi**: 375  
 **Ultimo aggiornamento**: Settembre 2026  
-**Versione**: v14.10.158
+**Versione**: v14.10.159

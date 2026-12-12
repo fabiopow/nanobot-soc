@@ -4,7 +4,7 @@ Questo documento descrive l'architettura tecnica, i flussi di dati e i component
 
 
 
-### RASP Engine (Runtime Application Self-Protection) ⭐ *v14.10.158*
+### RASP Engine (Runtime Application Self-Protection) ⭐ *v14.10.159*
 
 Modulo di protezione runtime con dashboard web completa:
 
@@ -17,7 +17,7 @@ Modulo di protezione runtime con dashboard web completa:
 - `web/templates/rasp_dashboard.html` - Dashboard FastAPI + Chart.js + Leaflet
 - `playbooks/rasp_*.yml` - SOAR playbook automatici
 
-**Features v14.10.158**:
+**Features v14.10.159**:
 - SSE (Server-Sent Events) per real-time updates
 - Export CSV/JSON per audit compliance
 - Mappa geografica Leaflet con linee correlazione animate
@@ -25,7 +25,7 @@ Modulo di protezione runtime con dashboard web completa:
 
 
 
-## 🧠 AI/ML & Compliance Layer ⭐ *v14.10.158*
+## 🧠 AI/ML & Compliance Layer ⭐ *v14.10.159*
 
 ### FASE 38: AI/ML Enhancement
 **Flusso**: Alert → Context-Aware Scoring → MITRE Prediction → Beaconing Detection → Autopilot Decision
@@ -769,7 +769,7 @@ Adding New Trigger
     Gitea: https://gitea.powerhouse.ddns.net:444/fabiopow/nanobot
 
 Ultimo aggiornamento: Settembre 2026
-Versione: v14.10.158
+Versione: v14.10.159
 '''
 
                    
