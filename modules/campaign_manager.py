@@ -10,15 +10,13 @@ Autore: Nanobot SOC Team
 Versione: 1.0.0
 """
 
-import json
 import logging
 import sqlite3
 import subprocess
 import time
 import uuid
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import Dict, List, Optional
-from pathlib import Path
 from enum import Enum
 
 logger = logging.getLogger("nanobot.campaign_manager")
@@ -459,13 +457,13 @@ class CampaignManager:
                 stages_completed += 1
                 if result.get("detected"):
                     stages_detected += 1
-                    output_lines.append(f"🚨 STAGE DETECTED by security systems")
+                    output_lines.append("🚨 STAGE DETECTED by security systems")
                 else:
-                    output_lines.append(f"✅ Stage completed (NOT detected)")
+                    output_lines.append("✅ Stage completed (NOT detected)")
                 
                 # Stop on detection?
                 if stage.get("stop_on_detection") and result.get("detected"):
-                    output_lines.append(f"🛑 Stop on detection triggered")
+                    output_lines.append("🛑 Stop on detection triggered")
                     stop_execution = True
             else:
                 stages_failed += 1
@@ -518,7 +516,6 @@ class CampaignManager:
     
     def _execute_stage(self, stage: Dict, mode: str) -> Dict:
         """Esegue singolo stage"""
-        started = datetime.now()
         source = stage["source"]
         ref = stage["reference_id"]
         

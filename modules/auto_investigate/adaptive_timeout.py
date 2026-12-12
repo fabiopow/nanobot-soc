@@ -1,10 +1,8 @@
 """
 Adaptive Timeout: calcola timeout dinamici basati sul carico del sistema
 """
-import asyncio
 import logging
 import psutil
-from typing import Optional
 
 logger = logging.getLogger(__name__)
 

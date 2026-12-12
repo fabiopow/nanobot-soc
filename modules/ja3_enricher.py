@@ -1,7 +1,7 @@
 # modules/ja3_enricher.py
 import sys
 sys.path.insert(0, "/opt/nanobot")
-from modules.ja3_utils import load_ja3_intel, load_cache, save_cache, lookup_ja3_api, check_ja3
+from modules.ja3_utils import load_ja3_intel, load_cache, check_ja3
 
 import subprocess
 import json

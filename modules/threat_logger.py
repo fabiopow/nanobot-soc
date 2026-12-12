@@ -7,7 +7,6 @@ import json
 import os
 import fcntl
 from datetime import datetime
-from pathlib import Path
 
 THREAT_LOG_FILE = "/opt/nanobot/data/threat_actor_events.jsonl"
 
@@ -73,7 +72,7 @@ def log_threat_event(event_data: dict) -> bool:
                 event_data["asn"] = "N/A"
             
             reader.close()
-        except Exception as e:
+        except Exception:
             # Se GeoIP fallisce, usiamo valori di default
             event_data.setdefault("geo", "N/A")
             event_data.setdefault("lat", 0)

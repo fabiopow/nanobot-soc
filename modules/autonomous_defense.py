@@ -5,9 +5,8 @@ Fase 4: Risk Projection, Evolution, MITRE Advanced, Playbooks
 import json
 import os
 from datetime import datetime, timedelta
-from collections import defaultdict, Counter
+from collections import defaultdict
 from typing import Dict, List
-import math
 
 THREAT_EVENTS_FILE = "/opt/nanobot/data/threat_actor_events.jsonl"
 
@@ -317,7 +316,7 @@ def get_autonomous_defense_summary(hours=72) -> Dict:
 if __name__ == "__main__":
     print("🧪 Testing Autonomous Defense Engine...")
     summary = get_autonomous_defense_summary()
-    print(f"\n📊 Summary:")
+    print("\n📊 Summary:")
     print(f"   Actors analyzed: {summary['total_actors_analyzed']}")
     
     for actor in summary['actors'][:3]:

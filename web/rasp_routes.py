@@ -6,7 +6,7 @@ import sqlite3
 import time
 from datetime import datetime, timedelta
 from pathlib import Path
-from fastapi import APIRouter, Query
+from fastapi import APIRouter
 from functools import lru_cache
 
 # GeoIP enrichment
@@ -68,7 +68,7 @@ def get_geo_info(ip: str) -> dict:
             pass
     
     return result
-from fastapi import APIRouter, Request
+from fastapi import Request
 from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
 

@@ -19,7 +19,7 @@ Categorie lure:
 """
 
 import logging
-from typing import Dict, Optional, Any
+from typing import Dict, Any
 from modules.attacker_profiler import get_attacker_profiler
 from modules.canary_tokens import get_canary_engine
 

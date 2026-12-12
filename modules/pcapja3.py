@@ -2,8 +2,6 @@
 # Analisi dedicata ai fingerprint TLS (JA3 / JA3S)
 
 import os
-import json
-from scapy.all import rdpcap
 
 from modules.tls_ja3 import analyze_tls
 
@@ -17,7 +15,6 @@ def handle_pcapja3(pcap_id):
         if not os.path.exists(path):
             return f"❌ File PCAP non trovato: {pcap_id}"
 
-    packets = rdpcap(path)
 
     try:
         result = analyze_tls(path)

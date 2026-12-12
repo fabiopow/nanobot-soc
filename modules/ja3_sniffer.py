@@ -5,7 +5,6 @@ sys.path.insert(0, "/opt/nanobot")
 
 import json
 import hashlib
-import time
 from datetime import datetime, timezone
 from scapy.all import sniff, TCP, IP, IPv6, Raw
 import logging
@@ -42,7 +41,6 @@ def parse_client_hello(payload):
         return None
 
     idx = 5
-    hs_len = int.from_bytes(payload[idx+1:idx+4], "big")
     idx += 4
 
     ssl_version = int.from_bytes(payload[idx:idx+2], "big")

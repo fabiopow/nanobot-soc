@@ -12,13 +12,12 @@ Modulo di analisi phishing:
 ═══════════════════════════════════════════════════════════════
 """
 
-import re
 import sqlite3
 import unicodedata
 # rapidfuzz opzionale (try/except locale nelle funzioni)
 
 from datetime import datetime
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List
 from urllib.parse import urlparse
 import logging
 

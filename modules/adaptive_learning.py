@@ -5,7 +5,7 @@ Registra e consulta i feedback dagli operatori per adattare il risk scoring
 import sqlite3
 import json
 from datetime import datetime, timedelta
-from typing import Dict, List, Optional
+from typing import Dict, List
 
 DB_PATH = "/opt/nanobot/data/nanobot_soc.db"
 

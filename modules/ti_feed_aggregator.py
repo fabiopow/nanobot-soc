@@ -17,11 +17,9 @@ Design: SOLO FLAG (no auto-ban). La decisione spetta a SOAR (FASE 22).
 import sqlite3
 import json
 import logging
-import os
 import time
 from datetime import datetime, timezone
 from typing import Dict, List, Optional
-from pathlib import Path
 
 import httpx
 
@@ -456,7 +454,6 @@ def _parse_misp_event(conn, event: Dict, source: str) -> int:
     count = 0
     
     # Estrai metadati evento
-    event_info = event.get("Event", {}).get("info", "MISP Event")[:100]
     event_tags = []
     for tag in event.get("Event", {}).get("Tag", [])[:5]:
         tag_name = tag.get("name", "")
@@ -469,7 +466,6 @@ def _parse_misp_event(conn, event: Dict, source: str) -> int:
     for attr in attributes:
         attr_type = attr.get("type", "")
         value = attr.get("value", "")
-        comment = attr.get("comment", "")[:50]
         
         # Mappa tipo MISP -> nostro tipo
         ioc_type = MISP_TYPE_MAPPING.get(attr_type)

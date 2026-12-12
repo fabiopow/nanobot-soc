@@ -23,7 +23,7 @@ Version: 1.0.0
 import logging
 import sqlite3
 import os
-from typing import Dict, List, Optional, Any
+from typing import Dict, List, Any
 from dataclasses import dataclass, field
 from datetime import datetime
 
@@ -258,7 +258,7 @@ class ActionExecutor:
 
             # send_alert può essere sync o async
             try:
-                result = send_alert(formatted, severity=priority)
+                send_alert(formatted, severity=priority)
                 success = True
             except Exception:
                 # Fallback: log solo

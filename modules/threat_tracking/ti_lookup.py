@@ -1,10 +1,10 @@
+from typing import Dict
 from pathlib import Path
 """
 Threat Intelligence Unified Lookup - Fase 6a
 Interfaccia unificata per lookup su tutti i feed TI.
 """
 import logging
-from typing import Dict, List
 from urllib.parse import urlparse
 
 from .ti_feeds import (

@@ -2,7 +2,6 @@
 # Esportazione selettiva dei flussi in un nuovo PCAP
 
 import os
-import json
 from scapy.all import rdpcap, wrpcap, IP
 
 

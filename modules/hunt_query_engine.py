@@ -29,8 +29,8 @@ import re
 import sqlite3
 import logging
 from datetime import datetime, timedelta
-from typing import Dict, List, Any, Optional
-from ipaddress import ip_address, ip_network, IPv4Address
+from typing import Dict, List, Any
+from ipaddress import ip_address, ip_network
 
 logger = logging.getLogger("hunt_query_engine")
 
@@ -225,7 +225,7 @@ class HuntQueryEngine:
                             ts = datetime.fromisoformat(ts_str_clean)
                             if ts >= cutoff:
                                 events.append(event)
-                    except (json.JSONDecodeError, ValueError) as e:
+                    except (json.JSONDecodeError, ValueError):
                         continue
         except Exception as e:
             logger.error(f"[QUERY] Errore caricamento eventi: {e}")

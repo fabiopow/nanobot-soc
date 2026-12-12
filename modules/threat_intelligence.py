@@ -5,7 +5,7 @@ import json
 import os
 from datetime import datetime, timedelta
 from collections import defaultdict, Counter
-from typing import Dict, List, Tuple
+from typing import Dict, List
 import hashlib
 
 # Path del file eventi
@@ -215,12 +215,12 @@ if __name__ == "__main__":
     # Test
     print("🧪 Testing Threat Intelligence Engine...")
     summary = get_threat_intelligence_summary()
-    print(f"\n📊 Summary:")
+    print("\n📊 Summary:")
     print(f"   Actors: {summary['total_actors']}")
     print(f"   Campaigns: {summary['total_campaigns']}")
     print(f"   IPs: {summary['total_ips']}")
     print(f"   Countries: {summary['total_countries']}")
     
-    print(f"\n👤 Top Actors:")
+    print("\n👤 Top Actors:")
     for actor_id, actor in list(summary['actors'].items())[:3]:
         print(f"   {actor_id}: {actor['total_events']} events, Risk: {actor['risk_avg']}")

@@ -832,7 +832,6 @@ def audit_stats():
 # Genera file JSON statico nella cache
 # ============================================================
 import json
-import os
 from modules.naming_engine import get_asset_info
 
 CACHE_DIR = "/opt/nanobot/cache"

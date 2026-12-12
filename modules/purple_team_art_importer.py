@@ -15,8 +15,7 @@ import logging
 import sqlite3
 import subprocess
 import uuid
-import re
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Dict, List, Optional
 
@@ -154,7 +153,7 @@ class AtomicRedTeamImporter:
                         "platforms": test.get("supported_platforms", []),
                         "file": str(yaml_file)
                     })
-            except Exception as e:
+            except Exception:
                 continue
         
         # Salva in cache se è richiesta completa
@@ -775,11 +774,8 @@ def get_art_coverage_by_tactic() -> dict:
     return result
 
 
-from elasticsearch import Elasticsearch
 from config import get_es_client
 
-from elasticsearch import Elasticsearch
-from config import get_es_client
 
 def get_suricata_5tuples_for_art(executions_history, hours_lookback=24):
     """Estrae le 5-tuple uniche da Suricata durante i test ART."""
@@ -1003,7 +999,7 @@ def get_art_cron_status() -> dict:
 
 def get_art_due_tests() -> list:
     """Test ART dovuti per esecuzione"""
-    from datetime import datetime, timedelta
+    from datetime import datetime
     
     config = _load_art_cron_config()
     if not config.get("enabled"):

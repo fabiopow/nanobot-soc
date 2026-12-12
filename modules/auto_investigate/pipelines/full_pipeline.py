@@ -2,10 +2,10 @@
 Pipeline Multi-Target - Orchestratore completo
 Combina tutte le pipeline per investigazione SOC autonoma completa
 """
+from typing import Dict
 import asyncio
 import re
 import logging
-from typing import Dict, Optional
 
 logger = logging.getLogger(__name__)
 

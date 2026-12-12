@@ -19,7 +19,6 @@ import json
 import logging
 from datetime import datetime, timezone
 from typing import Dict, List, Any, Optional
-from pathlib import Path
 
 logger = logging.getLogger("stix_export")
 
@@ -474,7 +473,7 @@ if __name__ == "__main__":
     # Mostra primo indicator
     indicators = [obj for obj in bundle['objects'] if obj.get('type') == 'indicator']
     if indicators:
-        print(f"\n   Primo indicator:")
+        print("\n   Primo indicator:")
         ind = indicators[0]
         print(f"      Pattern: {ind['pattern']}")
         print(f"      Confidence: {ind['confidence']}")

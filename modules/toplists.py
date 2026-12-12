@@ -211,7 +211,6 @@ def handle_topip():
     for entity, e_count in top_entities:
         e_perc = (e_count / total) * 100 if total else 0
         # Mini barra orizzontale per il riassunto
-        e_bars = "▬" * max(1, int((e_count / total) * 10))
         msg += f"`{e_perc:4.1f}%` {entity}\n"
 
     return msg
@@ -652,7 +651,7 @@ def handle_top_signatures_ip(ip: str):
     try:
         from modules.mitre import map_mitre
         mitre_enabled = True
-    except Exception as e:
+    except Exception:
         mitre_enabled = False
 
     # --- Raccolta dati ---
@@ -775,7 +774,7 @@ def handle_top_signatures_ip_exec(ip: str):
     try:
         from modules.mitre import map_mitre
         mitre_enabled = True
-    except Exception as e:
+    except Exception:
         mitre_enabled = False
 
     # Raccolta dati
@@ -1062,7 +1061,6 @@ def handle_topports():
 
 def handle_topproto():
     import requests
-    import json
     try:
         # Query di aggregazione diretta a Elasticsearch (istantanea e accurata)
         url = "https://localhost:9200/.ds-logs-suricata.eve-*/_search"

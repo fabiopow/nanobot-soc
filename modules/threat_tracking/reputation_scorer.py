@@ -15,7 +15,7 @@ import sqlite3
 import json
 import logging
 from datetime import datetime
-from typing import Dict, List
+from typing import Dict
 from .ti_alerting import check_and_send_ti_alerts_for_actor
 
 logger = logging.getLogger(__name__)

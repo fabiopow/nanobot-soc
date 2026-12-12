@@ -4,7 +4,6 @@ Gestisce i comandi UBA per il bot e l'invio automatico di alert critici.
 """
 import json
 import os
-from datetime import datetime
 
 DATA_DIR = "/opt/nanobot/data"
 UBA_ALERTS_FILE = os.path.join(DATA_DIR, "uba_alerts.json")
@@ -166,7 +165,7 @@ def check_and_send_uba_alerts():
             
             # Invia alert (max 2 per non spammar troppo)
             for a in new_high_alerts[:2]:
-                msg = f"🚨 *UBA ALERT CRITICO*\n"
+                msg = "🚨 *UBA ALERT CRITICO*\n"
                 msg += f"🔹 *Tipo:* `{a.get('type')}`\n"
                 msg += f"🔹 *User:* `{a.get('user')}` | *IP:* `{a.get('source_ip')}`\n"
                 msg += f"🔹 *Risk:* `{a.get('risk_score')}` ({a.get('severity')})\n"
@@ -191,8 +190,7 @@ def get_persona_high():
         # Tentativo di parsing JSON
         try:
             data = json.loads(file_content)
-        except json.JSONDecodeError as e:
-            error_msg = str(e)[:50]
+        except json.JSONDecodeError:
             return "⚠️ *Dati Persona temporaneamente non leggibili*\n\nIl file di stabilità risulta corrotto o in fase di scrittura.\n\n💡 *Azione:* Il sistema rigenererà automaticamente i dati al prossimo ciclo. Riprova tra pochi minuti."
         
         # Normalizzazione: convertiamo qualsiasi formato in una lista di entry
@@ -408,7 +406,7 @@ def get_threat_map_summary():
         else:
             msg += "✅ Nessun threat actor attivo\n"
         
-        msg += f"\n🔗 [Dashboard Live](http://192.168.1.155:5601/app/threat-map)\n"
+        msg += "\n🔗 [Dashboard Live](http://192.168.1.155:5601/app/threat-map)\n"
         return msg
     except Exception as e:
         return f"❌ Errore threat map: {e}"

@@ -16,8 +16,7 @@ import csv
 import json
 import logging
 from datetime import datetime
-from pathlib import Path
-from typing import List, Dict, Optional
+from typing import List, Dict
 from io import StringIO
 
 logger = logging.getLogger("bulk_analyzer")

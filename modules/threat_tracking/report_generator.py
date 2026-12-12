@@ -11,12 +11,11 @@ Include:
 - Reputation e classification
 - Story narrative
 """
+from typing import Dict
 import os
 import sqlite3
-import json
 import logging
 from datetime import datetime
-from typing import Dict, Optional
 from pathlib import Path
 
 logger = logging.getLogger(__name__)

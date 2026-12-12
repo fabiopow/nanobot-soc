@@ -1,4 +1,3 @@
-from modules.honey_cmd import get_fakehttp_status, get_fakedns_status
 from modules.kernel_watcher import start_kernel_watcher
 import logging
 from modules.ioc_engine import is_ip_blacklisted, get_blacklist_stats
@@ -11,19 +10,12 @@ import logging as lg  # Manteniamo il tuo alias
 import datetime
 import requests
 import threading
-import traceback
 import queue
 from pathlib import Path
-import modules.sentinel_engine
 from modules.traffic_filter import is_alert_noise
-from modules.service_manager import ServiceManager
 from modules.soc_manager import send_telegram_request
-from modules.fusion.fusion_tls import process_tls_event
 from modules.intelligence_alert_es import load_events_alert_es, load_pam_events, load_events_tls_es
 from modules.intelligence_alert_es import extract_suricata_alerts, extract_pam_alerts
-from modules.intel.intel_ja3 import load_ja3_blacklist
-from modules.system_notes import get_last_system_note, set_last_system_note
-from modules.narrative_engine import get_soc_story
 from modules.persona_cmd import (
 
 
@@ -42,13 +34,9 @@ from modules.persona_cmd import (
 from modules.copilot import CopilotAssistant
 copilot_engine = CopilotAssistant()
 #--collegamento al motore XDR 14.1
-from modules.shared_logic import get_risk_map, get_engine_status
 sys.path.append("/opt/nanobot")
 
 # --- IMPORT MODULI SOC ---
-from modules.intel_dns import analyze_suspicious_dns
-from modules.intel_dns import analyze_suspicious_dns, learn_current_baseline
-from modules.anomaly_explainer import AnomalyExplainer
 # --- EMERGENCY FIX PER 'name info is not defined' ---
 #def info(msg): lg.info(msg) if 'lg' in globals() else print(msg)
 # --- INIZIALIZZAZIONE LOGGER GLOBALE ---
@@ -98,7 +86,6 @@ _BOT_LOCKED = False      # <--- INSERISCILO QUI PER FIXARE IL CRASH
 deception_mgr = None     # Inizializzato dopo nel main o alerting_loop
 asn_group_mgr = None     # Inizializzato dopo nel main o alerting_loop
 # Caricamento configurazione da file JSON
-import json
 try:
     with open('/opt/nanobot/config.json', 'r') as _f:
         config = json.load(_f)
@@ -329,47 +316,11 @@ from modules import osint as osint_module
 from modules import telegram_uba
 from modules import analysis as analysis_module
 import modules.threat_hunting as hunting
-from modules.soc_manager import get_enhanced_soc_report
-from modules.soc_notifier import soc_notification_loop
-from modules.soc_manager import get_report_ban
-from modules.soc_manager import handle_soc_callbacks
 
-from modules.hunt import hunt_tunnel
-from modules.hunt import hunt_profile
-from modules.hunt import hunt_generic
-from modules.hunt import hunt_filters
-from modules.hunt import hunt_trace
-from modules.hunt import hunt_summary
-from modules.hunt import hunt_block
-from modules.hunt import hunt_pcap
-from modules.hunt import hunt_session
-from modules.hunt import hunt_graph
-from modules.hunt import hunt_session_plus
-from modules.hunt import hunt_radar
-from modules.hunt import correlate_ip
-from modules.hunt.hunt_radar import get_unified_context, get_live_top_talkers, handle_hunt_radar
-from modules.hunt.hunt_domains import get_top_domains
-from modules.hunt.radar_engine import get_radar_intelligence
 
 from modules.pcap_tools import (
     extract_packets_from_eve,
-    decode_base64_packets,
-    build_pcap,
-    generate_wireshark_filter,
-    summarize_pcap
 )
-from modules.pcap_tools import extract_packets_from_eve
-from modules.pcapgraph import handle_pcapgraph
-from modules.pcaphosts import handle_pcaphosts
-# from modules.pcapstory import handle_pcapstory
-from modules.pcapflows import handle_pcapflows
-from modules.pcapcompare import handle_pcapcompare
-from modules.pcapdns import handle_pcapdns
-from modules.pcaphttp import handle_pcaphttp
-from modules.pcaptls import handle_pcaptls
-from modules.pcapgeo import handle_pcapgeo
-from modules.pcapexport import handle_pcapexport
-from modules.pcapstats import handle_pcapstats
 # --- MODULO PCAP (Caricamento su richiesta) ---
 def get_pcap_handler(module_name):
     """Carica il modulo pcap richiesto solo quando serve."""
@@ -386,76 +337,34 @@ def get_pcap_handler(module_name):
 # Suricata / Intelligence
 from modules.analysis import full_analysis
 
-from modules.intelligence import (
-    load_events,
-    get_stats,
-    top_ip,
-    top_asn,
-    top_country,
-    top_signature,
-    format_top_list
-)
 
 # TOP LISTS — ENTERPRISE
 import modules.toplists as topl
-from modules.stats import (
-    handle_stats,
-    handle_stats_exec,
-    handle_stats_analyst
-)
 
 # Configurazione alerting
 from modules.config_loader import AlertingConfig
 
 # Ban management
-from modules.ban_manager import ban_ip, unban_ip, list_bans, last_ban, last_n_bans, bans_today, bans_last_hour
 
 # Intel & Risk
-from modules.intel_basic import lookup_asn, lookup_whois, detect_ioc
-from modules.asn import asn_lookup
-from modules.risk_score import calculate_risk
-from modules.mem_hunter import scan_memory_process
-from modules.intel_advanced import build_intel_report
-from modules.ipinfo import build_ipinfo_report
-from modules.ipinfo_engine import build_ipinfo_correlate
-from modules.whois_engine import run_whois
 from modules.actor import ActorProfiler
 
 # Auto-ban
-from modules.autoban import autoban_if_needed
 
 # IP Stats & Correlation
-from modules.ipstats import get_ip_stats
-from modules.correlation import correlate_ip, get_ntlm_targets
 from modules.persistence_mgr import get_active_bans_count
 # --- AREA THREAT HUNTING & CAMPAIGN (PULITA) ---
 from modules.threat_hunting import (
-    hunt, 
-    detect_campaigns, 
-    detect_campaigns_v2, 
-    campaign_drilldown,
-    timeline, 
-    correlate, 
-    profile, 
-    summary,
     analyze_signature, 
     explain_signature, 
-    top_signatures, 
-    behavior
 )
 
 # Import dei moduli grafici e handler
-from modules.campaign_graph import build_campaign_graph
-from modules.campaign import campaign_handler
-from modules.campaigndraw import handle_campaigndraw
-from modules.campaigns_advanced import build_campaigns_adv_blocks
 
 # Intelligence — Aggiornamento Firme (NUOVO)
 from modules.update_sigs import update as run_intel_update
 
 # Heatmap & Timeline ASCII
-from modules.heatmap import build_heatmap, format_heatmap
-from modules.timeline_ascii import build_timeline_ascii
 
 # --- NARRATIVE & ORACLE ENGINE (V3.1 FIX) ---
 from modules import narrative_engine
@@ -466,20 +375,15 @@ narrator = narrative_engine
 oracle = oracle_engine	
 
 # Dispatcher TimelineW (nuovo modulo master)
-from modules.timeline import timeline_handler
 
 # Dispatcher Profile (nuovo modulo enterprise)
-from modules.profile import profile_handler
-from modules.profile import build_correlate_narrative
 
 # Dispatcher Summary (nuovo modulo enterprise)
-from modules.summary_enterprise import summary_enterprise
 
 # Story Mode (nuovo modulo ottimizzato)
 from modules.story import cmd_story
 
 # Bot Advisor (Il Mentore SOC)
-from modules.bot_advisor import SOCAdvisor
 
 # Debug & Logging
 # Debug & Logging (Modulo archiviato, sostituito con stub)
@@ -524,7 +428,6 @@ alert_formatter = AlertFormatter(alerting_config)
 # ============================
 # Threat Actor Profiler (CTI)
 # ============================
-from modules.actor import ActorProfiler
 # Inserisci qui la tua chiave Gemini
 GEMINI_KEY = get_openrouter_key()  # Caricata da secret_loader
 # Inizializza l'engine passando la chiave
@@ -564,7 +467,6 @@ def escape_html(text):
 # ---------------------------------------------------------
 from modules.telegram_alert import send_alert
 from modules.rt_commands import handle_rt_commands
-import time
 
 # Throttling memory (IP → timestamp)
 ALERT_STATE = {
@@ -2239,7 +2141,6 @@ def handle_command(text_input, m_obj=None):
             return response
         except Exception as e:
             # Stampiamo l'errore completo per capire chi spacchetta male
-            import traceback
             error_msg = f"❌ Errore in run_pcap_handler: {str(e)}\n{traceback.format_exc()}"
             lg.error(error_msg)
             return error_msg
@@ -2264,12 +2165,11 @@ def handle_command(text_input, m_obj=None):
 
     if cmd in admin_cmds:
         if current_id != AUTHORIZED_ID:
-            import logging
             lg.warning(f"🚨 TENTATIVO VIOLAZIONE: ID {current_id} ha usato {cmd}")
             return "⛔ Accesso negato: Non hai i permessi di Amministratore SOC."
 
     # --- 1. IMPORT MODULI (Inizializzazione dinamica) ---
-    from modules.ban_manager import ban_ip, unban_ip, list_bans, last_ban
+    from modules.ban_manager import ban_ip, unban_ip
     from modules.profile import profile_handler
 
     # --- [AI COPILOT DISPATCHER] ---
@@ -3783,7 +3683,7 @@ def handle_command(text_input, m_obj=None):
 
             if len(parts) == 1:
                 return (
-                    f"⚠️ Uso: `/restart <servizio>`\n\n"
+                    "⚠️ Uso: `/restart <servizio>`\n\n"
                     f"Servizi disponibili:\n`{services_list}`"
                 )
 
@@ -4341,11 +4241,11 @@ def handle_command(text_input, m_obj=None):
             if "error" in stats:
                 send_message(MY_CHAT_ID, f"❌ Errore: {stats['error']}")
             else:
-                msg = f"📊 <b>Stato Blacklist Locale</b>\n\n"
+                msg = "📊 <b>Stato Blacklist Locale</b>\n\n"
                 msg += f"🔢 <b>Entry totali:</b> {stats['total_entries']}\n"
                 msg += f"🕐 <b>Ultimo aggiornamento:</b> {stats['last_update']}\n"
                 msg += f"📁 <b>File:</b> <code>{stats['file']}</code>\n\n"
-                msg += f"💡 Fonti: Abuse.ch Feodo, FireHOL L1, Emerging Threats, Binary Defense"
+                msg += "💡 Fonti: Abuse.ch Feodo, FireHOL L1, Emerging Threats, Binary Defense"
                 send_message(MY_CHAT_ID, msg)
                 return None
         except Exception as e:
@@ -5254,7 +5154,6 @@ def handle_command(text_input, m_obj=None):
 
     # Comandi di diagnostica tecnica
     elif cmd == "/debug":
-        import logging 
         if len(parts) < 2:
             return "Uso: /debug <on|off|status>"
 
@@ -6352,7 +6251,7 @@ def handle_command(text_input, m_obj=None):
                     if match:
                         lines.append(f"- Pulse rilevati: `{match.group(1)}`")
                     else:
-                        lines.append(f"- Info disponibili")
+                        lines.append("- Info disponibili")
                 lines.append("")
             
             lines.append("━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
@@ -6419,7 +6318,7 @@ def handle_command(text_input, m_obj=None):
                 mitre_output = correlate_mitre(ip, correlated_events)
                 if mitre_output:
                     msg += "\n" + mitre_output
-            except Exception as e:
+            except Exception:
                 pass # Silenzioso se fallisce l'overlay
 
         msg += f"\n\n💡 *Analisi Profonda:* `/correlate {ip}`\n"
@@ -7595,7 +7494,6 @@ def run_pcap_handler(mod_name, func_name, pcap_input):
     import sys
     import traceback
     import os
-    import datetime
 
     # IL TUO PATH REALE DI LAVORO
     CORRECT_STORAGE = "/tmp/nanobot/pcap/"
@@ -8118,7 +8016,7 @@ def telegram_loop():
                                 
                                 success = record_false_positive(
                                     ip=source_ip,
-                                    reason=f"Beaconing FP marked by operator",
+                                    reason="Beaconing FP marked by operator",
                                     vectors=json.dumps(["BEACONING", "C2_DETECTION"]),
                                     severity="HIGH",
                                     actor_name="BEACONING-ENGINE",
@@ -8232,7 +8130,7 @@ def telegram_loop():
                                 report, markup = get_enhanced_soc_report()
                                 edit_message(chat_id=chat_id, message_id=msg_id, text=report, reply_markup=markup)
                                 answer_callback_query(cb_id, text="SOC Resettato! 🧹")
-                            except Exception as ex:
+                            except Exception:
                                 answer_callback_query(cb_id, text="Errore durante il reset.")
 
                         # --- GESTIONE PAGINAZIONE (HUNT) ---
@@ -8252,7 +8150,6 @@ def telegram_loop():
                                 log_error(f"Errore callback SOC generica: {ex}")
 
         except Exception as e:
-            import sys as _system_module  
             import traceback
             error_msg = f"🔥 ERRORE CRITICO THREAD TELEGRAM: {str(e)}"
             lg.error(error_msg)
@@ -8317,7 +8214,6 @@ def suricata_loop():
 # ---------------------------------------------------------
 # MONITORAGGIO RESILIENZA (WATCHDOG) - V8.8 Professional
 # ---------------------------------------------------------
-import time
 import threading
 
 # Timestamp globale per l'uptime del sistema
@@ -8391,7 +8287,6 @@ def handle_soc_interaction(update, context=None):
     # Estraiamo i dati dall'update (che è un dict nel tuo sistema)
     cb = update["callback_query"]
     data = cb.get("data", "")
-    cb_id = cb["id"]
     chat_id = cb["message"]["chat"]["id"]
     msg_id = cb["message"]["message_id"]
     old_text = cb["message"].get("text", "")
@@ -8655,8 +8550,6 @@ def main():
         # 2. Import del core engine e dipendenze
         #from modules.alerting_engine import alerting_loop
         import threading
-        import sys
-        import time
         # --- AGGIUNTA SNAPSHOT v3.1 ---
         from modules.intel.intel_ja3 import load_ja3_blacklist
 
@@ -8695,7 +8588,6 @@ def main():
 
             def thread_wrapper():
                 import modules.watchdog_suricata as ws
-                import inspect
                 print(f"DEBUG: File caricato: {ws.__file__}")
                 ws.watchdog_monitor(alert_thread, shared_dispatcher)
 
@@ -8776,10 +8668,7 @@ watcher_thread.start()
 # ---------------------------------------------------------
 if __name__ == "__main__":
     # FIX: Avvia scheduler worker automaticamente all'avvio del bot
-    import modules.auto_investigate  # Questo avvia ScheduleWorker
-    import datetime
     import sys
-    import traceback
     import threading
     import time
 

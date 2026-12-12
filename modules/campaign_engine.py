@@ -1,13 +1,9 @@
-from modules import telegram_playbooks
 """
 Campaign Clustering Engine - FASE 7.2
 Raggruppa eventi in campagne coordinate e genera alert di alto livello.
 """
-import json
 import os
 from datetime import datetime, timedelta
-from collections import defaultdict
-from modules import threat_logger
 from modules import actor_intelligence
 
 # Soglie per definire una "Campagna" degna di alert
@@ -22,7 +18,6 @@ def get_active_campaigns(hours=168):
     Legge dalla tabella campaigns invece che da Elasticsearch.
     """
     import sqlite3
-    from datetime import datetime, timedelta
     
     DB_PATH = "/opt/nanobot/data/threat_tracking.db"
     

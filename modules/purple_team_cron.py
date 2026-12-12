@@ -10,10 +10,9 @@ Autore: Nanobot SOC Team
 
 import json
 import logging
-import time
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Dict, List
 
 logger = logging.getLogger("nanobot.purple_team_cron")
 
@@ -255,7 +254,7 @@ if __name__ == "__main__":
     print("=" * 60)
     
     status = get_cron_status()
-    print(f"\n📊 Status:")
+    print("\n📊 Status:")
     print(f"   • Enabled: {status['enabled']}")
     print(f"   • Scheduled: {status['scheduled_count']}")
     print(f"   • Due now: {status['due_now']}")

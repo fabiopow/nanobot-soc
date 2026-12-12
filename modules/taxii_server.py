@@ -13,11 +13,9 @@ Endpoints:
 Autenticazione: API key (header X-API-Key o query param)
 """
 
-import json
 import logging
 from datetime import datetime, timezone
 from typing import Dict, List, Any, Optional
-from pathlib import Path
 
 logger = logging.getLogger("taxii_server")
 

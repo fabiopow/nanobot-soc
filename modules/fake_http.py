@@ -3,7 +3,6 @@ import http.server
 import socketserver
 import json
 import logging
-import os
 import sys
 from datetime import datetime
 

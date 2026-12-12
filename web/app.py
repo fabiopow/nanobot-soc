@@ -2,6 +2,7 @@ from modules.ai_anomaly_engine import get_anomaly_detector
 get_anomaly_detector()
 
 import os
+import traceback
 # Nanobot SOC Dashboard v14.10
 # Release Manager Integration
 import sys
@@ -96,35 +97,30 @@ def api_store(cache_key: str, data: Any, ttl: int = CACHE_TTL_SECONDS) -> Any:
 import json
 import httpx
 import requests
-from fastapi import Request, FastAPI, Depends, Body
+from fastapi import Request, FastAPI, Depends
 from fastapi.templating import Jinja2Templates
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import JSONResponse, HTMLResponse, StreamingResponse
+from fastapi.responses import JSONResponse, HTMLResponse, Response
 
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from fastapi import HTTPException, status
 import secrets
 # import ipaddress
-import httpx
 
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from collections import defaultdict, Counter
 import logging
 
 
 import sqlite3
-import uvicorn
-import os
 import re
 import subprocess
 import threading
-import time
 # from datetime import datetime, timedelta
 from dotenv import load_dotenv
 from pydantic import BaseModel
 import sys; sys.path.insert(0, "/opt/nanobot/web")
 from threat_intel import get_threat_intel  # FIX: modulo trovato
-from threat_intel import correlate_timeline  # FIX: modulo mancante
 from modules.persistence_mgr import db_count_recent_bans
 # --- CONFIGURAZIONE E CREDENZIALI ---
 
@@ -876,7 +872,7 @@ async def threat_tracking_page(request: Request):
     return templates.TemplateResponse("threat_tracking_dashboard.html", {"request": request})
 
 @app.get("/auto-investigate/threat-tracking", response_class=HTMLResponse)
-async def threat_tracking_page(request: Request):
+async def threat_tracking_auto_investigate_page(request: Request):
     """Serve la dashboard Threat Tracking."""
     return templates.TemplateResponse("threat_tracking_dashboard.html", {"request": request})
 
@@ -1018,7 +1014,6 @@ async def api_soar_campaigns():
             for cid, det in raw_data.items():
                 family = det.get("family", "")
                 members = det.get("members", [])
-                ips = det.get("ips", [])
                 
                 # Estrai vettori dalla famiglia
                 vectors = []
@@ -1351,7 +1346,7 @@ async def dashboard(request: Request):
         help_text = cmd_help()
         commands = parse_help_commands(help_text)
         total_commands = sum(len(cat['commands']) for cat in commands)
-    except Exception as e:
+    except Exception:
         # Fallback in caso di errore
         total_commands = 263
     
@@ -1643,8 +1638,6 @@ def get_host_identity(ip):
     # 3. MAC address da ARP table
     try:
         # Caso speciale: se IP è locale (SOC stesso), prendi MAC dall'interfaccia
-        import socket
-        hostname = socket.gethostname()
         local_ips = []
         try:
             import netifaces
@@ -1793,7 +1786,6 @@ async def api_persona_heatmap():
         return cached
 
     import glob, json
-    from collections import defaultdict
 
     # ⚠️ LIMITI per evitare 449k entries
     MAX_IPS = 30        # Max 30 IP visualizzati
@@ -1875,6 +1867,8 @@ async def get_disk_system():
         return None
 
 def send_telegram_alert(message: str):
+    TELEGRAM_TOKEN = get_secret("TELEGRAM_BOT_TOKEN") or os.getenv("TELEGRAM_TOKEN", "")
+    TELEGRAM_TOKEN = get_secret("TELEGRAM_BOT_TOKEN") or os.getenv("TELEGRAM_TOKEN", "")
     global last_alert_time
     # Throttle: non inviare più di un alert ogni 5 minuti (300 secondi)
     if time.time() - last_alert_time < 300:
@@ -2924,37 +2918,6 @@ async def api_ban_ip(ip: str, request: Request = None):
             content={"status": "error", "message": f"Impossibile completare il ban: {str(e)}"}
         )
 
-async def api_ban_ip(ip: str):
-    # 0) Validazione Input: impedisce iniezioni tramite il parametro ip
-    try:
-        ipaddress.ip_address(ip)
-    except ValueError:
-        return JSONResponse(
-            status_code=400, 
-            content={"status": "error", "message": "Formato IP non valido"}
-        )
-
-    try:
-        # 1) Esecuzione del comando di ban
-        # Rimuovi il commento se vuoi attivare l'azione reale su iptables
-        # subprocess.run(["iptables", "-A", "INPUT", "-s", ip, "-j", "DROP"], check=True)
-        
-        print(f"BANNED IP: {ip}")
-        
-        # 2) Opzionale: inserimento nel DB SQLite
-        # conn = sqlite3.connect(DATABASE_PATH)
-        # conn.execute("INSERT INTO bans ...")
-        # conn.commit()
-        # conn.close()
-
-        return {"status": "success", "ip": ip}
-
-    except Exception as e:
-        print(f"ERROR: Fallito ban per IP {ip}: {e}")
-        return JSONResponse(
-            status_code=500,
-            content={"status": "error", "message": "Impossibile completare il ban"}
-        )
 
 # Timestamp di avvio backend
 START_TIME = time.time()
@@ -3797,8 +3760,6 @@ def background_monitor():
 
     while True:
         # 2. Caricamento credenziali all'interno del loop per garantire che siano sempre aggiornate
-        USER = os.getenv("ELASTIC_USER")
-        PASS = os.getenv("ELASTIC_PASS")
 
         try:
             # Controllo Salute Elasticsearch
@@ -4409,7 +4370,6 @@ async def update_documentation():
 
     """Triggera aggiornamento automatico documentazione"""
     import subprocess
-    import json
     
     try:
         # Esegui lo script update_docs.py
@@ -4464,7 +4424,6 @@ async def get_documentation_status():
         return cached
 
     """Ritorna stato attuale documentazione"""
-    import os
     from pathlib import Path
     
     base_path = Path('/opt/nanobot')
@@ -4781,9 +4740,6 @@ async def api_correlation_events(page: int = 1, size: int = 20):
 @app.get("/api/threat_map/events")
 async def get_threat_map_events():
     """Restituisce eventi reali per la Threat Map con coordinate valide."""
-    import urllib.request
-    import json as json_lib
-    from datetime import datetime, timedelta
     
     try:
         conn = sqlite3.connect(f"file:{DATABASE_PATH}?mode=ro", uri=True)
@@ -4847,7 +4803,6 @@ async def get_threat_map_events():
 @app.get("/api/uba/alerts")
 async def api_uba_alerts():
     import json
-    import os
     try:
         with open("/opt/nanobot/data/uba_alerts.json", "r") as f:
             return json.load(f)
@@ -5293,7 +5248,6 @@ async def get_playbook_yaml(playbook_id: str):
     """Ottieni il contenuto YAML grezzo di un playbook"""
     try:
         from modules.playbook_engine import get_playbook_engine
-        import yaml
         
         engine = get_playbook_engine()
         
@@ -5614,7 +5568,7 @@ async def reports_archive(request: Request, page: int = 1):
                         "countries": meta.get('countries', '0'),
                         "clusters": meta.get('clusters', '0'),
                     })
-                except Exception as e:
+                except Exception:
                     continue
 
     # Paginazione
@@ -5690,8 +5644,6 @@ async def api_unified_report_pdf(period: str, download: bool = False):
     """Genera PDF per report unificato"""
     try:
         from modules.unified_pdf_generator import UnifiedPDFGenerator
-        from fastapi.responses import Response, StreamingResponse
-        import io
         
         gen = UnifiedPDFGenerator()
         pdf_bytes = gen.generate(period)
@@ -5739,7 +5691,6 @@ async def unified_reports_page(request: Request):
 async def threat_intel_dashboard(request: Request):
     """Dashboard Threat Intelligence con feed e correlazioni"""
     from modules.ti_feed_aggregator import get_stats as ti_get_stats
-    from datetime import datetime, timedelta
     
     # Stats TI
     stats = ti_get_stats()
@@ -6122,8 +6073,6 @@ async def pt_mitre_coverage():
 async def download_reports_zip():
     """Scarica tutti i report come archivio ZIP"""
     import zipfile
-    import io
-    from fastapi.responses import StreamingResponse
     
     reports_dir = "/opt/nanobot/data/reports"
     zip_buffer = io.BytesIO()
@@ -6142,7 +6091,6 @@ async def download_report_pdf(filename: str):
     """Scarica il PDF di un report specifico (genera al volo se non esiste)"""
     import os
     from fastapi.responses import FileResponse
-    from modules.daily_report import generate_pdf_report
     
     reports_dir = "/opt/nanobot/data/reports"
     
@@ -6774,7 +6722,6 @@ async def devsecops_ci_webhook(request: Request):
         repo = payload.get('repository', 'unknown')
         branch = payload.get('branch', 'unknown')
         commit = payload.get('commit', 'unknown')[:8]
-        actor = payload.get('actor', 'unknown')
         status = payload.get('status', 'unknown')
         score = payload.get('security_score', 0)
         issues = payload.get('issues_count', 0)
@@ -7878,7 +7825,6 @@ async def api_autopilot_status():
     try:
         from modules.autopilot_engine import get_autopilot_engine
         from modules.autopilot_action_executor import get_action_executor
-        import json
         
         engine = get_autopilot_engine()
         status = engine.get_status()
@@ -8097,7 +8043,6 @@ async def api_autopilot_decide(request: Request):
 # AUTOPILOT EXPORT ENDPOINTS (FASE 31 - Reportistica)
 # ============================================================
 
-from fastapi.responses import Response, StreamingResponse
 import io
 
 
@@ -8147,7 +8092,7 @@ async def export_playbook_pdf(playbook_id: str):
         if not pdf_bytes or not pdf_bytes.startswith(b'%PDF'):
             logger.error(f"[PDF_EXPORT] Invalid playbook PDF for {playbook_id}")
             return Response(
-                content=f"PDF generation failed - invalid output".encode('utf-8'),
+                content="PDF generation failed - invalid output".encode('utf-8'),
                 media_type="text/plain",
                 status_code=500
             )
@@ -8176,7 +8121,7 @@ async def export_execution_pdf(decision_id: str):
         if not pdf_bytes or not pdf_bytes.startswith(b'%PDF'):
             logger.error(f"[PDF_EXPORT] Invalid execution PDF for {decision_id}")
             return Response(
-                content=f"PDF generation failed - invalid output".encode('utf-8'),
+                content="PDF generation failed - invalid output".encode('utf-8'),
                 media_type="text/plain",
                 status_code=500
             )
@@ -8236,7 +8181,6 @@ async def export_history_csv(hours: int = 24):
 @app.get("/api/autopilot/export/zip")
 async def export_everything_zip():
     """Export everything as ZIP (JSON + CSV + last PDFs)"""
-    import io
     import zipfile
     from modules.autopilot_reports import (
         export_stats_json, export_history_json, export_playbooks_json,
@@ -8474,54 +8418,3 @@ async def atomic_red_team_dashboard(request: Request):
         return HTMLResponse(content=f"<h1>500 Internal Server Error</h1><p>{str(e)}</p>", status_code=500)
 
 
-@app.get("/api/campaigns/executions/{execution_id}/report")
-async def api_get_execution_report(execution_id: str):
-    """Restituisce il report dettagliato di un'esecuzione specifica."""
-    try:
-        from modules.campaign_manager import get_campaign_manager
-        mgr = get_campaign_manager()
-        
-        # 1. Recupera esecuzione
-        exec_data = mgr.get_execution(execution_id)
-        if not exec_data:
-            return JSONResponse({"error": "Execution not found"}, status_code=404)
-            
-        # 2. Recupera campagna associata
-        campaign_id = exec_data.get('campaign_id')
-        camp_data = {}
-        if campaign_id:
-            c_obj = mgr.get_campaign(campaign_id)
-            if c_obj:
-                camp_data = {
-                    "name": c_obj.get('name', 'Unknown'),
-                    "id": campaign_id,
-                    "description": c_obj.get('description', '')
-                }
-            else:
-                 camp_data = {"name": "Deleted Campaign", "id": campaign_id}
-                 
-        # 3. Costruisci Summary
-        summary = {
-            "total_stages": exec_data.get('total_stages', 0),
-            "completed": exec_data.get('stages_completed', 0),
-            "detected": exec_data.get('stages_detected', 0),
-            "detection_rate": float(exec_data.get('detection_rate', 0))
-        }
-        
-        # 4. Costruisci Stages List
-        stages_list = exec_data.get('stages_detail', [])
-        if not isinstance(stages_list, list):
-            stages_list = []
-             
-        response_payload = {
-            "execution": exec_data,
-            "campaign": camp_data,
-            "stages": stages_list,
-            "summary": summary
-        }
-        
-        return JSONResponse(response_payload)
-        
-    except Exception as e:
-        print(f"[ERROR] Execution Report {execution_id}: {e}")
-        return JSONResponse({"error": str(e)}, status_code=500)

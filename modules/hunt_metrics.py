@@ -2,7 +2,6 @@
 Hunting Metrics & KPIs
 Statistiche aggregate su attività di threat hunting
 """
-import sqlite3
 from datetime import datetime, timedelta
 from typing import Dict, List
 from pathlib import Path

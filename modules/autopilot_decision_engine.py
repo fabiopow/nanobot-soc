@@ -17,7 +17,7 @@ import json
 import sqlite3
 import os
 from typing import Dict, List, Optional, Tuple
-from datetime import datetime, timedelta
+from datetime import datetime
 from dataclasses import dataclass
 
 logger = logging.getLogger("autopilot.decision")
@@ -76,7 +76,7 @@ class EnhancedDecisionEngine:
         self.db_path = db_path
         self.whitelist = DEFAULT_WHITELIST.copy()
         self._load_whitelist()
-        logger.info(f"[DECISION] Engine initialized")
+        logger.info("[DECISION] Engine initialized")
     
     def _load_whitelist(self):
         """Carica whitelist estesa da DB se presente"""

@@ -2,11 +2,7 @@
 Threat Intel Defense Bridge - FASE 8.1
 Collega l'Intelligence della FASE 7 (campagne, attori, MITRE) con il sistema di difesa esistente (CrowdSec via ban_manager).
 """
-import os
-import json
-from datetime import datetime
 from modules import campaign_engine
-from modules import actor_intelligence
 from modules.ban_manager import ban_ip, is_whitelisted, get_ban_by_ip
 from modules.soar_cooldown import check_and_set_cooldown
 
@@ -78,10 +74,10 @@ def format_defense_alert(ip: str, campaign: dict, ban_result: dict) -> str:
     
     # Risultato dell'azione
     if ban_result.get('status') == 'success':
-        msg += f"\n✅ *IP bloccato via CrowdSec*\n"
+        msg += "\n✅ *IP bloccato via CrowdSec*\n"
         msg += f"Motivo: {ban_result.get('reason', 'Multi-vettore CRITICAL')}\n"
     elif ban_result.get('status') == 'skipped':
-        msg += f"\n⚠️ *IP in whitelist o già bannato*\n"
+        msg += "\n⚠️ *IP in whitelist o già bannato*\n"
         msg += f"{ban_result.get('message', '')}\n"
     else:
         msg += f"\n❌ *Errore blocco:* {ban_result.get('message', 'Unknown')}\n"

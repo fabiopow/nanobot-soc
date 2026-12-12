@@ -6,7 +6,6 @@ Costruisce e salva report in formato testo
 import os
 from datetime import datetime
 from pathlib import Path
-from typing import Dict
 
 from .config import REPORT_DIR, TIMESTAMP_FORMAT
 

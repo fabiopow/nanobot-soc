@@ -20,7 +20,7 @@ Versione: 1.0.0
 
 import logging
 from datetime import datetime
-from typing import Dict, List, Optional
+from typing import List
 
 logger = logging.getLogger("nanobot.rt_commands")
 
@@ -90,7 +90,6 @@ def cmd_rt_list() -> str:
         # Separa campagne per stato
         active = [c for c in campaigns if c.get('status') == 'active']
         completed = [c for c in campaigns if c.get('status') == 'completed']
-        draft = [c for c in campaigns if c.get('status') == 'draft']
         
         # Costruisci output
         lines = []
@@ -178,7 +177,7 @@ def cmd_rt_start(template_name: str) -> str:
         lines.append("")
         lines.append(f"📋 *Template:* `{template_name}`")
         lines.append(f"🆔 *Campaign ID:* `{campaign_id}`")
-        lines.append(f"📊 *Modalità:* DRY-RUN (nessuna esecuzione reale)")
+        lines.append("📊 *Modalità:* DRY-RUN (nessuna esecuzione reale)")
         lines.append("")
         
         # Risultato esecuzione
@@ -230,7 +229,7 @@ def cmd_rt_status(campaign_id: str) -> str:
         
         # Costruisci output
         lines = []
-        lines.append(f"🎯 *RED TEAM — Status Campagna*")
+        lines.append("🎯 *RED TEAM — Status Campagna*")
         lines.append("")
         lines.append(f"🆔 *ID:* `{campaign_id}`")
         lines.append(f"📋 *Nome:* {campaign.get('name', 'unknown')}")

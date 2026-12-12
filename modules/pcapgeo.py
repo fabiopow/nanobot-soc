@@ -2,7 +2,6 @@
 # GeoIP + ASN — compact + full SOC mode
 
 import os
-import json
 from scapy.all import rdpcap, IP
 from modules.geoip import geoip_lookup
 from modules.asn import asn_lookup

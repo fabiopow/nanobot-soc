@@ -27,15 +27,14 @@ import uuid
 import logging
 
 # FASE 36: AI Decision Engine integration
-from modules.autopilot_decision_engine import EnhancedDecisionEngine, get_decision_engine
+from modules.autopilot_decision_engine import get_decision_engine
 import threading
-import time
-from datetime import datetime, timedelta
-from typing import Dict, List, Optional, Any, Callable
+from datetime import datetime
+from typing import Dict, List, Optional, Any
 from pathlib import Path
 
 try:
-    from jinja2 import Template, Environment, BaseLoader, TemplateError
+    from jinja2 import Environment, BaseLoader, TemplateError
     JINJA_AVAILABLE = True
 except ImportError:
     JINJA_AVAILABLE = False
@@ -509,7 +508,6 @@ class AdvancedPlaybookEngine(PlaybookEngine):
         target = self.render_template(target_raw) if "{{" in target_raw else target_raw
         target_type = config.get("target_type", "ip")
         confidence_threshold = float(config.get("confidence_threshold", 0.7))
-        auto_execute = config.get("auto_execute_high", True)
         
         if not target or target.strip() == "":
             return {

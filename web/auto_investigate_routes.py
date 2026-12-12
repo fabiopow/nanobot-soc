@@ -10,9 +10,8 @@ import os
 import json
 import sqlite3
 import sys
+from pathlib import Path
 from datetime import datetime
-from typing import List, Dict
-from fastapi import Request
 
 # Import geospatial API
 from modules.threat_tracking.geospatial_api import router as geospatial_router
@@ -683,7 +682,6 @@ async def get_investigations_trend(days: int = 7):
         if not os.path.exists(REPORTS_DIR):
             return {"success": True, "data": []}
         
-        from datetime import datetime, timedelta
         from collections import defaultdict
         
         # Conta investigazioni per giorno
@@ -722,7 +720,6 @@ async def get_pipelines_trend(days: int = 7):
         if not os.path.exists(REPORTS_DIR):
             return {"success": True, "data": []}
         
-        from datetime import datetime, timedelta
         from collections import defaultdict
         
         # Conta pipeline per tipo per giorno
@@ -770,7 +767,6 @@ async def get_pipelines_trend(days: int = 7):
 async def get_behavioral_trend(target: str = None, days: int = 7):
     """Trend drift/stability/risk per IP"""
     try:
-        from datetime import datetime, timedelta
         
         # Leggi da persona_drift.json
         drift_file = "/opt/nanobot/data/persona_drift.json"
@@ -1036,7 +1032,6 @@ async def get_settings():
     """Leggi configurazione attuale"""
     try:
         from modules.auto_investigate import alert_config
-        from modules.auto_investigate import config
         from modules.auto_investigate.store import is_enabled as store_is_enabled
         
         settings = {
@@ -1693,7 +1688,6 @@ async def search_reports(
     """Ricerca report con filtri avanzati"""
     try:
         import re
-        from datetime import datetime
         
         reports = []
         
@@ -1836,7 +1830,6 @@ async def get_reports_stats():
     try:
         import re
         from collections import Counter
-        from datetime import datetime, timedelta
         
         if not os.path.exists(REPORTS_DIR):
             return {
@@ -2671,7 +2664,6 @@ async def get_incident_graph(incident_id: str):
     """Grafo filtrato per incidente specifico"""
     try:
         import re
-        import json
         
         incidents = detect_incidents()
         incident = next((i for i in incidents if i["id"] == incident_id), None)
@@ -3763,7 +3755,6 @@ async def download_actor_pdf(actor_id: str):
     """Genera PDF Report con Dettagli 5 Tuple"""
     try:
         from fpdf import FPDF
-        import io
         
         # Connessione DB
         conn = sqlite3.connect("/opt/nanobot/data/threat_tracking.db")
@@ -4528,8 +4519,6 @@ async def get_whitelist_list_proxy():
 async def add_whitelist_item_proxy(payload: dict):
     """Proxy verso la tua funzione originale whitelist_add_api"""
     try:
-        from web.deception_routes import whitelist_add_api
-        from fastapi.requests import Request
         
         # Simula un Request object minimo se necessario, oppure passa payload direttamente
         # Se whitelist_add_api aspetta un Request, dobbiamo costruirlo o modificare la chiamata.

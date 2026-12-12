@@ -9,7 +9,6 @@ from datetime import datetime, timedelta
 from typing import Dict, List, Optional
 import logging
 
-from .auto_discovery import get_active_ips
 
 logger = logging.getLogger(__name__)
 

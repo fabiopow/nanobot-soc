@@ -1,6 +1,5 @@
 import os
 import json
-from datetime import datetime
 
 def get_fakehttp_status():
     """Legge gli ultimi 5 hit del fake HTTP server"""

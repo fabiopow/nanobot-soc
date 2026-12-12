@@ -5,7 +5,6 @@ import requests
 import geoip2.database
 from pathlib import Path
 from fastapi import APIRouter
-from typing import Optional
 
 router = APIRouter()
 

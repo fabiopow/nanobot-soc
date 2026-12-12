@@ -17,7 +17,7 @@ import csv
 import sqlite3
 import logging
 from datetime import datetime
-from typing import Optional, Dict, List, Any
+from typing import Dict, List, Any
 
 from fpdf import FPDF
 

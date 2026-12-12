@@ -7,7 +7,6 @@ from modules.profile import calculate_dns_anomaly
 IGNORE_DESTINATIONS = ["149.154.166.110", "149.154.167.91", "149.154.167.92"]
 
 from modules import threat_logger
-from modules.adaptive_learning import get_feedback_for_vectors
 
 def is_local_tor_exit(ip):
     # Se l'IP non è una stringa valida (es. è un int, None o vuoto), non è un Tor Node
@@ -124,7 +123,6 @@ def _finalize_risk(target, score, reasons):
     feedback_reduction = min(feedback_reduction, 0.7)  # Max 70% di riduzione
     
     if feedback_reduction > 0:
-        original_score = score
         score = int(score * (1 - feedback_reduction))
         reasons.append(f"🧠 Adaptive Learning: -{int(feedback_reduction*100)}% (feedback operatori)")
     
@@ -157,7 +155,7 @@ def _finalize_risk(target, score, reasons):
                     reasons.append(f"✅ GreyNoise: Servizio legittimo ({name})")
                 elif classification == "noise":
                     reasons.append(f"📡 GreyNoise: Scanner di massa noto ({name})")
-        except Exception as e:
+        except Exception:
             pass  # Fallback silenzioso per non bloccare il flusso se le API falliscono
     
     score = max(0, min(100, score))  # Clamp finale tra 0 e 100
@@ -179,7 +177,7 @@ def _finalize_risk(target, score, reasons):
                     reasons.append(f"✅ GreyNoise: Servizio legittimo ({name})")
                 elif classification == "noise":
                     reasons.append(f"📡 GreyNoise: Scanner di massa noto ({name})")
-        except Exception as e:
+        except Exception:
             pass  # Fallback silenzioso per non bloccare il flusso se le API falliscono
     
     score = max(0, min(100, score))  # Clamp finale tra 0 e 100

@@ -17,7 +17,7 @@ Version: 1.0.0
 
 import logging
 import json
-from typing import Optional, List, Dict, Any
+from typing import List
 from datetime import datetime
 
 logger = logging.getLogger("autopilot.commands")
@@ -134,7 +134,7 @@ def cmd_status() -> str:
         for action, count in sorted(action_dist.items(), key=lambda x: x[1], reverse=True):
             output += f"{format_action_badge(action)}: {count}\n"
         
-        output += f"""
+        output += """
 *🔗 Hooks Status:*
 """
         for hook in hooks_status.get('available_hooks', []):
@@ -188,7 +188,6 @@ def cmd_simulate(scenario: str, target: str) -> str:
     """Simula scenario senza eseguire azioni"""
     try:
         from modules.autopilot_engine import get_autopilot_engine, RiskAssessment, RiskLevel, Decision, ActionType
-        from modules.autopilot_playbook_generator import get_playbook_generator
         
         # Crea assessment simulato basato su scenario
         scenario_scores = {

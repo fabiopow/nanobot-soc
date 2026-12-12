@@ -2,10 +2,7 @@
 RASP (Runtime Application Self-Protection) Engine
 Integra Falco events con Wazuh Active Response e Telegram notifications
 """
-import json
 import time
-import requests
-import threading
 from typing import Dict, Any, Optional
 from datetime import datetime
 
@@ -197,7 +194,7 @@ def process_falco_event(event: Dict[str, Any], telegram_queue=None) -> Optional[
     for rule in RASP_RULES:
         if rule["pattern"] in rule_name:
             # Crea notifica
-            msg = f"🚨 **RASP ALERT**\n\n"
+            msg = "🚨 **RASP ALERT**\n\n"
             msg += f"🛡️ **Rule:** `{rule_name}`\n"
             msg += f"🚩 **Priority:** `{priority}`\n"
             msg += f"🐳 **Container:** `{container}`\n"
@@ -235,13 +232,13 @@ def process_falco_event(event: Dict[str, Any], telegram_queue=None) -> Optional[
                     )
                     
                     if result.get('active') or result.get('iptables'):
-                        msg += f"✅ Block inviato a CrowdSec\n"
+                        msg += "✅ Block inviato a CrowdSec\n"
                     else:
-                        msg += f"⚠️ Block non confermato da CrowdSec\n"
+                        msg += "⚠️ Block non confermato da CrowdSec\n"
                 except Exception as e:
                     msg += f"❌ Errore block: {e}\n"
             else:
-                msg += f"⏸️ **Action:** Notification only (auto_block disabled)\n"
+                msg += "⏸️ **Action:** Notification only (auto_block disabled)\n"
             
             # Invia a Telegram
             if telegram_queue and RASP_CONFIG["telegram_chat_id"]:
@@ -283,8 +280,8 @@ def process_falco_event(event: Dict[str, Any], telegram_queue=None) -> Optional[
 def start_webhook_server(port: int = 2803):
     """Avvia webhook server per ricevere eventi Falco"""
     from http.server import HTTPServer, BaseHTTPRequestHandler
-    import json
     
+    import json
     class RASPHandler(BaseHTTPRequestHandler):
         def do_POST(self):
             content_length = int(self.headers.get('Content-Length', 0))
@@ -438,7 +435,7 @@ def trigger_soar_from_rasp(src_ip: str, rule: dict, severity: str) -> list:
                         "error": str(e)
                     })
         
-        except Exception as e:
+        except Exception:
             continue
     
     return executed_actions
@@ -455,7 +452,7 @@ def rasp_status() -> str:
     status += f"⏱️ **Block duration:** {RASP_CONFIG['block_duration']}s\n"
     status += f"🚨 **Severity threshold:** {RASP_CONFIG['severity_threshold']}\n"
     status += f"📊 **Cached events:** {len(_event_cache)}\n"
-    status += f"🔌 **Response Engine:** CrowdSec (REST API) ✅\n"
+    status += "🔌 **Response Engine:** CrowdSec (REST API) ✅\n"
     return status
 
 def rasp_rules() -> str:
@@ -534,11 +531,11 @@ def rasp_block(src_ip: str, duration: int = 3600, agent_id: str = "001") -> str:
         )
         
         if result.get('active') or result.get('iptables'):
-            msg = f"🔒 **IP Bloccato via CrowdSec**\n\n"
+            msg = "🔒 **IP Bloccato via CrowdSec**\n\n"
             msg += f"🌐 **IP:** `{src_ip}`\n"
             msg += f"⏱️ **Durata:** {duration}s ({duration//3600}h)\n"
-            msg += f"✅ **Stato:** Attivo\n\n"
-            msg += f"📜 Evento salvato in `/rasp_log`"
+            msg += "✅ **Stato:** Attivo\n\n"
+            msg += "📜 Evento salvato in `/rasp_log`"
             return msg
         else:
             return f"⚠️ **Block fallito**\n\n🌐 IP: `{src_ip}`\n❌ CrowdSec non ha eseguito il ban"
@@ -547,8 +544,6 @@ def rasp_block(src_ip: str, duration: int = 3600, agent_id: str = "001") -> str:
 
 def rasp_test() -> str:
     """Genera evento simulato per test end-to-end."""
-    import socket
-    import json
     
     test_event = {
         "rule": "Terminal shell in container",

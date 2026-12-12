@@ -10,7 +10,7 @@ Enterprise Traffic Filter v1.0
 import ipaddress
 from typing import Optional, Tuple, Dict, Any
 from modules.whitelist_manager import load_whitelist
-from modules.net_utils import is_internal_ip, is_private_ip
+from modules.net_utils import is_internal_ip
 
 def get_whitelist():
     """

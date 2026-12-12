@@ -3,6 +3,8 @@ Worker thread per esecuzione schedulazioni automatiche
 Gira in background e controlla ogni 60 secondi
 FIX v2: anti-loop + timezone guard
 """
+from nanobot import send_message
+from modules.secret_loader import get_telegram_chat_id
 import threading
 import time
 import logging
@@ -68,7 +70,6 @@ class SchedulerWorker:
             if last_dt.tzinfo is None:
                 now = datetime.now()
             else:
-                from datetime import timezone
                 now = datetime.now().astimezone()
             if (now - last_dt) < timedelta(minutes=MIN_INTERVAL_MINUTES):
                 return True
@@ -139,7 +140,6 @@ class SchedulerWorker:
         return []
 
     def _execute_schedule(self, schedule: dict):
-        from nanobot import handle_command, send_message, get_telegram_chat_id
 
         # Dispatch speciale per auto_safe (target=auto_safe, pipeline=auto_safe)
         if schedule.get("pipeline") == "auto_safe" or schedule.get("target") == "auto_safe":

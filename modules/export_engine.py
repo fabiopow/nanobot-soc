@@ -12,7 +12,7 @@ import csv
 import io
 import logging
 from datetime import datetime
-from typing import Dict, List, Any, Optional
+from typing import Dict, List, Any
 
 logger = logging.getLogger("export_engine")
 
@@ -289,4 +289,4 @@ if __name__ == "__main__":
     # Test HTML
     html_data = engine.export_html_report(query="severity:HIGH AND last:24h", hours=24)
     print(f"\n🌐 HTML generato: {len(html_data)} caratteri")
-    print(f"   (Salva come .html e apri nel browser per vedere il report)")
+    print("   (Salva come .html e apri nel browser per vedere il report)")

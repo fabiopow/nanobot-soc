@@ -3,10 +3,9 @@ Feature Engineering Pipeline - FASE 41
 Automated feature extraction + Feature Store SQLite
 """
 import sqlite3
-import json
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Dict
 from collections import Counter
 import hashlib
 import logging

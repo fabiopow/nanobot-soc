@@ -1,6 +1,5 @@
 # modules/persona_stability_v2.py
 
-import math
 from statistics import mean
 
 # ================================

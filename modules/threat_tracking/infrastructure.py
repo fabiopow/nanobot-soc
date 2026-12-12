@@ -2,9 +2,7 @@
 Infrastructure Mapper - Mappa infrastrutture avversarie (ASN, provider, subnets)
 """
 import sqlite3
-import json
-from datetime import datetime
-from typing import Dict, List, Optional
+from typing import Dict, List
 
 
 class InfrastructureMapper:

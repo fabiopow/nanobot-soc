@@ -1,13 +1,13 @@
 from collections import Counter
 from datetime import datetime
-from ipaddress import ip_address, ip_network
+from ipaddress import ip_network
 from scapy.all import Ether
 from modules.intelligence import load_events
 from modules.mitre import map_mitre
 from modules.pcap_tools import extract_packets_from_eve, decode_base64_packets, summarize_pcap
 from modules.osint import osint_lookup
 from modules.osint_normalizer import normalize_osint
-from modules.net_utils import is_internal_ip, is_private_ip
+from modules.net_utils import is_internal_ip
 INTERNAL_NETWORKS = [ip_network('10.0.0.0/8'), ip_network('172.16.0.0/12'), ip_network('192.168.0.0/16')]
 
 def clean_signature(sig: str) -> str:

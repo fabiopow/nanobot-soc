@@ -8,7 +8,6 @@ import os
 import json
 import logging
 from datetime import datetime
-from collections import defaultdict
 
 logger = logging.getLogger("nanobot")
 
@@ -65,7 +64,6 @@ def calculate_persona_status(events, ip_filter=None):
     dns_count = 0
     payload_count = 0
     unique_wan_dest = set()
-    reasons = []
 
     for e in events:
         if not isinstance(e, dict):

@@ -1,6 +1,7 @@
+from collections import Counter
+import os
 import sqlite3
 import json
-from collections import Counter
 
 DB_PATH = '/opt/nanobot/data/phishing_history.db'
 
@@ -16,7 +17,6 @@ from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
 from typing import Optional, List
 import logging
-import os
 
 from modules.anti_phishing import get_analyzer
 from modules.phishing_screenshot import get_screenshot_engine
@@ -519,7 +519,6 @@ async def phishing_trends_dashboard(request: Request):
                 b_list = json.loads(row[0])
                 if isinstance(b_list, list): all_brands.extend([b['brand'] for b in b_list if 'brand' in b])
             except: pass
-    from collections import Counter
     brand_counts = Counter(all_brands)
     top_brands = [{'brand': b, 'count': c} for b, c in brand_counts.most_common(10)]
     
@@ -731,7 +730,6 @@ async def get_ml_comparison():
     from modules.phishing_ml import get_ml_classifier
     import sqlite3
     import json
-    from collections import Counter
 
     
     try:
@@ -925,7 +923,6 @@ async def activate_ml_version(request: Request):
 @router.post("/api/phishing/ml/versions/delete")
 async def delete_ml_version(request: Request):
     """Elimina una versione (richiede auth)"""
-    import os
     
     # Security check: richiede X-Admin-Token header
     admin_token = request.headers.get('X-Admin-Token')

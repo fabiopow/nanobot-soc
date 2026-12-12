@@ -4,10 +4,10 @@ Session analysis + Peer group anomaly scoring
 """
 import json
 import sqlite3
+from collections import Counter
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Dict, List
-from collections import Counter, defaultdict
 import math
 import logging
 

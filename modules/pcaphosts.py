@@ -3,14 +3,11 @@
 # Versione completa con MITRE, TLS, file estratti, ruoli e rischio
 
 import os
-import json
 from scapy.all import rdpcap, IP
 
-from modules.mitre_mapper import map_mitre
 from modules.intelligence import load_events
 from modules.wazuh_client import get_alerts_for_ip
 from modules.tls_ja3 import analyze_tls
-from modules.pcap_extract import extract_files_from_pcap
 
 
 def classify_role(src_count, dst_count):
@@ -70,8 +67,6 @@ def handle_pcaphosts(pcap_id):
             wazuh_events.extend(get_alerts_for_ip(ip))
 
     # MITRE
-    proto_count = {"TCP": 1}
-    mitre = map_mitre(path)
     # mitre è una stringa, non iterabile
     mitre_list = []
 

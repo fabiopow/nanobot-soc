@@ -4,7 +4,6 @@
 
 import json
 import ipaddress
-import hashlib
 from datetime import datetime, timedelta
 from pathlib import Path
 

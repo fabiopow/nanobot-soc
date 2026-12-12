@@ -8,7 +8,7 @@ import yaml
 import json
 import logging
 from datetime import datetime
-from typing import Dict, List, Optional, Any
+from typing import Dict, List
 from pathlib import Path
 
 PLAYBOOKS_DIR = "/opt/nanobot/playbooks"

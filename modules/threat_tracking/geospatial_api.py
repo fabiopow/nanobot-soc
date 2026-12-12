@@ -4,7 +4,6 @@ API Geospatial per Campaign Intelligence
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 import sqlite3
-from typing import List, Dict, Any
 import logging
 
 logger = logging.getLogger(__name__)

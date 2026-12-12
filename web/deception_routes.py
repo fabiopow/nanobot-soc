@@ -2002,7 +2002,6 @@ async def get_mitre_timeline(technique: str):
     Include: eventi, stats giornaliere, IP unici, porte toccate.
     """
     import sqlite3
-    from datetime import datetime, timedelta
     
     conn = sqlite3.connect('/opt/nanobot/data/canary_tokens.db')
     cursor = conn.cursor()
@@ -2098,8 +2097,6 @@ async def get_honeyport_rules():
     Ritorna tutte le regole honeyport configurate con dettagli completi.
     """
     import json
-    import sqlite3
-    from pathlib import Path
     
     config_path = '/opt/nanobot/config.json'
     state_file = '/opt/nanobot/data/listener_state.json'
@@ -2169,7 +2166,6 @@ async def validate_port(request: Request):
     Valida se una porta è disponibile e valida.
     """
     import socket
-    import json
     
     try:
         data = await request.json()
@@ -2209,7 +2205,6 @@ async def add_honeyport_rule(request: Request):
     """
     import json
     import socket
-    from pathlib import Path
     
     try:
         data = await request.json()
@@ -2278,7 +2273,6 @@ async def delete_honeyport_rule(port: int):
     Triggera restart listener.
     """
     import json
-    from pathlib import Path
     
     try:
         # Leggi config
@@ -2320,7 +2314,6 @@ async def update_honeyport_rule(port: int, request: Request):
     Aggiorna una regola honeyport esistente (protocollo/banner/mitre).
     """
     import json
-    from pathlib import Path
     
     try:
         data = await request.json()
@@ -2473,7 +2466,6 @@ async def get_correlation_graph():
     """
     import sqlite3
     import json
-    from pathlib import Path
     
     nodes = []
     edges = []
@@ -2788,7 +2780,6 @@ async def get_correlation_clusters():
     import json
     import math
     import numpy as np
-    from pathlib import Path
     from sklearn.cluster import DBSCAN
     from sklearn.preprocessing import StandardScaler
     

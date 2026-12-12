@@ -2,12 +2,11 @@
 Pipeline specifica per investigazione user
 Esegue comandi e filtra per username specifico
 """
+from typing import Dict
 import asyncio
 import json
 import os
 import logging
-from datetime import datetime
-from typing import Dict, Optional
 
 logger = logging.getLogger(__name__)
 

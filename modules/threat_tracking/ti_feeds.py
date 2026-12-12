@@ -13,13 +13,11 @@ Feed supportati:
 - OpenCTI (richiede API key + URL)
 """
 import os
-import json
 import logging
 import requests
 import yaml
-from datetime import datetime, timedelta
-from typing import Dict, List, Optional
-from urllib.parse import urlparse
+from datetime import datetime
+from typing import Dict, Optional
 
 logger = logging.getLogger(__name__)
 

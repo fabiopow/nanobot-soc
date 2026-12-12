@@ -1,7 +1,6 @@
 import json
 import os
 import time
-from datetime import datetime, timedelta
 
 COOLDOWN_FILE = "/opt/nanobot/data/soar_cooldown.json"
 

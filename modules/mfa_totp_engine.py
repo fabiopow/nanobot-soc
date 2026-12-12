@@ -18,7 +18,7 @@ import sqlite3
 import json
 import logging
 from datetime import datetime, timezone, timedelta
-from typing import Dict, Optional, List, Tuple
+from typing import Dict, List
 from pathlib import Path
 
 logger = logging.getLogger("mfa_engine")
@@ -323,7 +323,7 @@ class MFATOTP:
                 f"✅ **MFA abilitato per {username}**\n\n"
                 f"💾 **Backup codes** (salvali!):\n"
                 + '\n'.join(f"  `{code}`" for code in backup_codes) +
-                f"\n\n⚠️ Ogni codice è usabile una sola volta"
+                "\n\n⚠️ Ogni codice è usabile una sola volta"
             )
         }
     

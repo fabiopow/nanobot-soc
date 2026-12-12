@@ -1,5 +1,5 @@
-from fastapi import APIRouter
-import sqlite3, os, json, uuid, zipfile
+from fastapi import APIRouter, HTTPException
+import sqlite3, os, json, zipfile
 from datetime import datetime
 
 router = APIRouter()

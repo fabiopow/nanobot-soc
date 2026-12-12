@@ -22,7 +22,6 @@ import os
 import time
 import subprocess
 import threading
-from pathlib import Path
 
 # Riuso protezioni da falco_engine (DRY - no duplicazione)
 try:
@@ -224,7 +223,6 @@ def watch_kernel(send_callback=None):
                 alert = json.loads(line)
 
                 priority = alert.get("priority", "NOTICE")
-                output = alert.get("output", "Nessun dettaglio fornito.")
                 rule = alert.get("rule", "Regola Sconosciata")
                 fields = alert.get("output_fields", {})
                 proc_name = fields.get("proc.name", "")

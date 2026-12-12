@@ -23,8 +23,7 @@ import sqlite3
 import uuid
 from datetime import datetime
 from pathlib import Path
-from typing import Dict, List, Optional, Any
-from dataclasses import dataclass, asdict, field
+from typing import Dict, List, Any
 
 logger = logging.getLogger("nanobot.rules_engine")
 

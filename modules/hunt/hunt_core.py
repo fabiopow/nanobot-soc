@@ -1,12 +1,10 @@
-import ipaddress
 import logging
 from datetime import datetime
 from statistics import median
 from modules.osint import osint_lookup
-from modules.profile import calculate_dns_anomaly
 from modules.risk_score import calculate_risk
 from modules.intelligence import load_events
-from modules.net_utils import is_internal_ip, is_private_ip
+from modules.net_utils import is_internal_ip
 
 def parse_ts(ts_str):
     if not ts_str or not isinstance(ts_str, str):

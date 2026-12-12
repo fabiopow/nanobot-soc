@@ -4,7 +4,6 @@ Esegue 5 comandi in sequenza e aggrega i risultati
 """
 import asyncio
 import logging
-from datetime import datetime
 from typing import Dict, Optional
 
 logger = logging.getLogger(__name__)

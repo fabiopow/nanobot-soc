@@ -7,7 +7,6 @@ from scapy.all import rdpcap, IP, TCP, UDP
 
 from modules.pcapgraph import build_conversation_summary
 from modules.pcap_timeline import build_timeline
-from modules.pcap_timeline import build_timeline
 from modules.mitre_mapper import map_mitre
 from modules.intelligence import load_events
 from modules.wazuh_client import get_alerts_for_ip
@@ -85,10 +84,8 @@ def handle_pcapfull(path):
             ja3_report = ""
         else:
             ja3, ja3s = result, {}
-            ja3_report = ""
     except Exception:
         ja3, ja3s = {}, {}
-        ja3_report = ""
 
     # extract_files_from_pcap non esiste, inizializza extracted come lista vuota
     extracted = []

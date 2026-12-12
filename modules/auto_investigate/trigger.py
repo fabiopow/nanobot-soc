@@ -1,6 +1,7 @@
 """
 Investigation Trigger: punto di ingresso per investigazioni automatiche e manuali
 """
+from .cooldown import is_in_cooldown
 import asyncio
 import logging
 
@@ -11,9 +12,7 @@ except ImportError:
     hook_pre_investigate = None
 
 import threading
-from datetime import datetime
 from .store import is_enabled
-from .cooldown import is_in_cooldown, clear_cooldown
 from .pipeline import run_pipeline
 from .report import build_report, save_report
 from .config import MAX_INVESTIGATIONS_PER_HOUR

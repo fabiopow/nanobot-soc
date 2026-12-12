@@ -15,7 +15,7 @@ Matrice basata su:
 import json
 import logging
 from pathlib import Path
-from typing import List, Dict, Optional, Tuple
+from typing import List, Dict, Optional
 from functools import lru_cache
 
 logger = logging.getLogger(__name__)

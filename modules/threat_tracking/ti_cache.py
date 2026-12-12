@@ -6,7 +6,7 @@ import sqlite3
 import json
 import logging
 from datetime import datetime, timedelta
-from typing import Dict, Optional, Any
+from typing import Optional, Dict
 
 logger = logging.getLogger(__name__)
 

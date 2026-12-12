@@ -4,7 +4,6 @@
 import logging
 from modules.sensors.socket_shifter import build_socket_table
 from modules.sensors.mem_hunter import scan_memory_processes
-from modules.fusion.fusion_engine import correlate_flows_with_processes
 
 logger = logging.getLogger("nanobot.shared_logic")
 

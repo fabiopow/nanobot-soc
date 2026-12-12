@@ -18,11 +18,10 @@ Uso:
 import json
 import re
 import ipaddress
-import os
 from datetime import datetime, timedelta
 from collections import Counter
-from typing import List, Dict, Set, Optional, Tuple
 from pathlib import Path
+from typing import Dict, List, Optional, Tuple
 
 # Logger
 try:

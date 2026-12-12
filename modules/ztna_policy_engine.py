@@ -14,7 +14,7 @@ import json
 import logging
 import sqlite3
 from datetime import datetime, timezone
-from typing import Dict, List, Any, Optional, Tuple
+from typing import Dict, List, Any, Tuple
 
 logger = logging.getLogger("ztna_policy_engine")
 
@@ -356,7 +356,6 @@ class ZTNAPolicyEngine:
         # Condition: or_conditions (almeno un fattore di rischio specifico)
         if 'or_conditions' in conditions:
             or_conditions = conditions['or_conditions']
-            factor_names = [f.get('factor') for f in risk_factors]
             
             has_match = False
             for cond in or_conditions:
@@ -626,7 +625,7 @@ class ZTNAPolicyEngine:
         try:
             from nanobot import send_message_to_admin
             
-            dashboard_url = f"http://localhost:8000/zero-trust-dashboard"
+            dashboard_url = "http://localhost:8000/zero-trust-dashboard"
             
             notify_text = f"""🚨 *MFA REQUIRED* 🚨
 

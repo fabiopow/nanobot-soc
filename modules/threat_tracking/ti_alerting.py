@@ -11,7 +11,8 @@ Tipi di alert:
 """
 import logging
 from datetime import datetime
-from typing import Dict, List, Optional
+from typing import Dict
+from .ti_lookup import lookup_ja3, lookup_asn
 
 logger = logging.getLogger(__name__)
 
@@ -335,7 +336,6 @@ def check_and_send_ti_alerts_for_actor(actor_id: str) -> Dict:
     
     try:
         from .reputation_scorer import calculate_reputation_score
-        from .ti_lookup import lookup_ip, lookup_ja3, lookup_asn
         import sqlite3
         
         # Recupera dati attore

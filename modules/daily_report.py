@@ -210,7 +210,6 @@ def generate_html_report():
     es_summary = get_es_alerts_summary_24h(5)
     timeline_summary = get_timeline_summary_7d()
     geo_summary = get_geo_summary_24h(5)
-    soar_summary = get_soar_summary_24h()
 
     css = """
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -425,7 +424,7 @@ def extract_report_metadata(filepath):
         
         return meta
         
-    except Exception as e:
+    except Exception:
         return {}
 
 
@@ -440,7 +439,6 @@ def generate_pdf_report(output_path=None):
     """
     import pdfkit
     from datetime import datetime
-    import os
     
     try:
         # Genera HTML moderno
@@ -636,8 +634,6 @@ def get_soar_summary_24h():
 
 def generate_daily_report():
     """Genera il report giornaliero completo"""
-    now = datetime.now()
-    date_str = now.strftime("%d/%m/%Y %H:%M")
     
     recent_bans, total_bans = get_banned_ips_24h()
     playbook_stats = get_playbook_stats_24h()
@@ -651,8 +647,8 @@ def generate_daily_report():
     geo_summary = get_geo_summary_24h(5)
     soar_summary = get_soar_summary_24h()
     
-    msg = f"🛡️ *NANOBOT SOAR — Daily Report*\n"
-    msg += f"📅 `{date_str}`\n"
+    msg = "🛡️ *NANOBOT SOAR — Daily Report*\n"
+    msg += "📅 `{date_str}`\n"
     msg += "━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
     
     if top_attackers:
@@ -739,7 +735,7 @@ def send_daily_report():
         report = generate_daily_report()
         send_alert(report, silent=False)
         save_html_report(generate_html_report(), raw_html=True)
-        print(f"[DAILY_REPORT] ✅ Report giornaliero inviato con successo")
+        print("[DAILY_REPORT] ✅ Report giornaliero inviato con successo")
         return True
     except Exception as e:
         print(f"[DAILY_REPORT] ❌ Errore invio report: {e}")

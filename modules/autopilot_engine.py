@@ -23,7 +23,7 @@ import json
 import sqlite3
 import logging
 from datetime import datetime
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional
 from dataclasses import dataclass, field, asdict
 from enum import Enum
 

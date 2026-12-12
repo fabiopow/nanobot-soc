@@ -15,7 +15,6 @@ import sqlite3
 import json
 import logging
 from typing import Dict, List
-import os
 import sys
 
 # Aggiungi path per import TI
@@ -37,10 +36,8 @@ def _apply_ti_classification(ti_signals: Dict, actor_data: Dict) -> Dict:
     - Usa TI quando disponibile
     - Fallback a comportamento quando TI è insufficiente
     - Whitelist IP trusted (cloud providers, DNS, etc.)
-    """
-    classification = "UNKNOWN"
-    confidence = 0.0
     reasoning = []
+    """
     
     # ═══════════════════════════════════════════
     # PRIORITÀ 0: WHITELIST (IP trusted)

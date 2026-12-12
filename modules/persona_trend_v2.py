@@ -1,8 +1,6 @@
 # modules/persona_trend_v2.py
 
-import math
 from statistics import mean
-from modules.persona_stability_v2 import calculate_persona_stability_v2
 from modules.persona_evolution import load_persona_history
 
 # ============================================

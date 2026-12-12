@@ -11,7 +11,7 @@ Autore: Nanobot SOC Team
 import json
 import logging
 from datetime import datetime, timedelta
-from typing import Dict, Optional
+from typing import Dict
 from pathlib import Path
 
 logger = logging.getLogger("nanobot.purple_team_reports")
@@ -32,7 +32,6 @@ def generate_weekly_report() -> Dict:
         mitre_engine = get_mitre_coverage_engine()
         
         # Statistiche generali
-        stats = pt_engine.get_stats()
         
         # Storico ultimi 7 giorni
         history = pt_engine.get_execution_history(limit=100)
@@ -109,28 +108,28 @@ def format_report_telegram(report: Dict) -> str:
     else:
         rate_emoji = "🔴"
     
-    msg = f"🎯 *Purple Team Weekly Report*\n"
+    msg = "🎯 *Purple Team Weekly Report*\n"
     msg += f"_Settimana: {datetime.fromisoformat(report['period']['start']).strftime('%d/%m')} - {datetime.fromisoformat(report['period']['end']).strftime('%d/%m')}_\n\n"
     
-    msg += f"*📊 Esecuzioni (7 giorni):*\n"
+    msg += "*📊 Esecuzioni (7 giorni):*\n"
     msg += f"• Totale: {summary['total_executions']}\n"
     msg += f"• ✅ Detectate: {summary['detected']}\n"
     msg += f"• ⚠️ Parziali: {summary['partial']}\n"
     msg += f"• ❌ Non detectate: {summary['not_detected']}\n"
     msg += f"• {rate_emoji} Detection Rate: *{summary['detection_rate_pct']}%*\n\n"
     
-    msg += f"*📈 MITRE Coverage:*\n"
+    msg += "*📈 MITRE Coverage:*\n"
     msg += f"• Overall: {coverage['overall_pct']}% ({coverage['covered_techniques']}/{coverage['total_techniques']})\n"
     msg += f"• Critical gaps: {coverage['critical_gaps']}\n"
     msg += f"• Partial coverage: {coverage['partial_coverage']}\n"
     
     if summary['total_executions'] > 0:
-        msg += f"\n*📜 Ultime esecuzioni:*\n"
+        msg += "\n*📜 Ultime esecuzioni:*\n"
         for exec_data in report['executions'][:5]:
             emoji = "✅" if exec_data['detection_result'] == 'detected' else "❌"
             msg += f"• {emoji} `{exec_data['scenario_id']}` — {exec_data['detection_result']}\n"
     
-    msg += f"\n🔗 [Dashboard](http://localhost:8000/purple-team)"
+    msg += "\n🔗 [Dashboard](http://localhost:8000/purple-team)"
     
     return msg
 
@@ -181,7 +180,7 @@ if __name__ == "__main__":
     if "error" in report:
         print(f"❌ Errore: {report['error']}")
     else:
-        print(f"\n📊 Report generato:")
+        print("\n📊 Report generato:")
         print(f"   Periodo: {report['period']['start']} - {report['period']['end']}")
         print(f"   Esecuzioni: {report['summary']['total_executions']}")
         print(f"   Detection rate: {report['summary']['detection_rate_pct']}%")

@@ -2,9 +2,7 @@
 import subprocess
 import json
 import os
-import requests
-from datetime import datetime
-from modules.ja3_utils import load_ja3_intel, load_cache, save_cache, lookup_ja3_api, check_ja3
+from modules.ja3_utils import load_ja3_intel, load_cache, check_ja3
 
 EVE_PATH = "/var/log/suricata/eve.json"
 INTEL_PATH = "/opt/nanobot/data/ja3_threat_intel.json"

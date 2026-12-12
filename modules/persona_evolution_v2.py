@@ -1,6 +1,5 @@
 # modules/persona_evolution_v2.py
 
-from statistics import mean
 from modules.persona_evolution import load_persona_history
 from modules.persona_trend_v2 import persona_trend_v2
 

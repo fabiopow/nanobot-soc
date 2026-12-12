@@ -16,7 +16,6 @@ Trigger condizioni:
 
 import logging
 import socket
-from datetime import datetime
 from typing import Dict, Optional, Tuple
 
 logger = logging.getLogger("phishing_auto_response")

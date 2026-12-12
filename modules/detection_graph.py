@@ -12,12 +12,11 @@ Versione: 1.0.0
 
 import json
 import sqlite3
-import time
 import logging
-from datetime import datetime, timedelta
-from typing import Dict, List, Optional, Tuple, Set
+from datetime import datetime
+from typing import Dict, List, Optional
 from collections import defaultdict
-from dataclasses import dataclass, asdict
+from dataclasses import dataclass
 from enum import Enum
 
 logger = logging.getLogger("nanobot.detection_graph")
@@ -215,7 +214,6 @@ class DetectionGraphEngine:
         Integra con moduli esistenti (correlation_engine, intelligence, ecc.)
         """
         events = []
-        time_threshold = datetime.now() - timedelta(hours=hours)
 
         # 1. Eventi Suricata (network)
         try:

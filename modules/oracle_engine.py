@@ -7,7 +7,7 @@ from modules.naming_engine import get_asset_info, get_behavioral_profile
 from modules.history_engine import update_host_history, get_host_baseline
 from modules.profile import calculate_dns_anomaly
 from modules.process_mapper import ProcessMapper
-from modules.net_utils import is_internal_ip, is_private_ip
+from modules.net_utils import is_internal_ip
 p_mapper = ProcessMapper(cache_ttl=30)
 from modules.intelligence_v2 import IntelligenceV2
 import modules.net_utils as net_utils
@@ -195,15 +195,12 @@ def get_oracle_vision(target_ip=None):
                 except Exception:
                     continue
         deltas = get_host_baseline(ip) or {}
-        human_behavior = 'Attività di rete coerente con il profilo rilevato.'
-        is_reputable_traffic = True
         unique_internal_count = len(unique_internal_ips)
         internal_pct = round(internal_events / max(internal_events + external_events, 1) * 100, 1)
         is_private_host = is_internal_ip(ip)
         if not is_private_host and internal_pct == 100 and (external_events == 0):
             tags_list.append('SCANNER')
             tags_list.append('EXTERNAL-ONLY')
-            human_behavior = "L'host appare come sorgente esterna che interagisce esclusivamente con la tua LAN: pattern compatibile con attività di scanning o probing mirato."
             lines.append('\n🟡 **Pattern Rilevato:** IP pubblico che comunica solo con la tua LAN (possibile scanner esterno).')
         if unique_internal_count > 1:
             lines.append(f'\n⚠️ **Sospetto Movimento Laterale:** Rilevati {unique_internal_count} peer interni unici.')

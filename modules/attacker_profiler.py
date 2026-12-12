@@ -18,8 +18,8 @@ Calcola:
 
 import sqlite3
 import logging
-from datetime import datetime, timedelta
-from typing import Dict, List, Optional, Any
+from datetime import datetime
+from typing import Any, Dict, List
 
 logger = logging.getLogger("attacker_profiler")
 
@@ -163,7 +163,6 @@ class AttackerProfiler:
             return "unknown"
 
         # Conta tipi di eventi
-        canary_count = sum(1 for e in events if e["type"] == "canary")
         honeyport_count = sum(1 for e in events if e["type"] == "honeyport")
 
         # Analizza tecniche MITRE

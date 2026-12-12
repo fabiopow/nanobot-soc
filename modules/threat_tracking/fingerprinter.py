@@ -1,12 +1,12 @@
 """
 Behavioral Fingerprinter - Identifica threat actors tramite comportamento
 """
+from typing import Dict, Optional
 import hashlib
 import json
 import sqlite3
 from datetime import datetime
 from collections import Counter
-from typing import Dict, List, Optional
 
 
 class BehavioralFingerprinter:

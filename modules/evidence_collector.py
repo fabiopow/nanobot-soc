@@ -5,8 +5,6 @@ Raccoglie automaticamente tutti gli artifacts di compliance in un pacchetto ZIP
 import json
 import sqlite3
 import zipfile
-import io
-import os
 from pathlib import Path
 from datetime import datetime, timedelta
 from typing import Dict, List, Optional

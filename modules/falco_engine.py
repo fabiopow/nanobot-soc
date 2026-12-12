@@ -2,7 +2,10 @@
 
 import subprocess
 import json
+import logging
 import re
+
+logger = logging.getLogger(__name__)
 from modules.sysmon_parser import get_sysmon_events, risk_score, mitre_tags
 from modules.osquery_handler import run_osquery
 

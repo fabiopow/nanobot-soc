@@ -19,9 +19,9 @@ import sqlite3
 import logging
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Dict, List, Optional, Any
-from dataclasses import dataclass, asdict
-from collections import Counter, defaultdict
+from typing import Dict, List, Optional
+from dataclasses import dataclass
+from collections import Counter
 
 logger = logging.getLogger(__name__)
 

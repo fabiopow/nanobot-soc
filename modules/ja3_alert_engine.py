@@ -5,7 +5,6 @@ sys.path.insert(0, "/opt/nanobot")
 import json
 import os
 import time
-from datetime import datetime
 from modules.telegram_alert import send_alert as send_telegram
 from modules import threat_logger
 

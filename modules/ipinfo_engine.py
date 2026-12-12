@@ -2,8 +2,6 @@
 # FULL ENGINE v4.0 - JSON-STREAMING SOC-GRADE CORRELATION
 
 import logging
-import subprocess
-import shlex
 from modules.intel_extended import build_extended_intel
 
 # Configurazione Percorsi

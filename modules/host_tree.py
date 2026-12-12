@@ -4,7 +4,7 @@ Modulo host_tree.py - Visualizzazione lineage processi con analisi rischio
 """
 import subprocess
 import re
-from typing import List, Dict, Tuple
+from typing import List, Tuple
 
 # Pattern per processi sospetti
 SUSPICIOUS_PATTERNS = {

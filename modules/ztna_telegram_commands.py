@@ -16,7 +16,6 @@ Pattern: come hunt_dispatcher, campaign_dispatcher
 nanobot.py importa solo handle_ztna_commands()
 """
 
-import json
 import logging
 from typing import List, Optional, Callable
 
@@ -125,19 +124,19 @@ def cmd_ztna_terminate(args: List[str]) -> str:
         session = matched[0]
         result = engine.terminate_session(
             session['id'],
-            reason=f"Manual termination via Telegram"
+            reason="Manual termination via Telegram"
         )
         
         if result:
-            msg = f"✅ **Sessione Terminata**\n\n"
+            msg = "✅ **Sessione Terminata**\n\n"
             msg += f"👤 User: **{session['username']}**\n"
             msg += f"🌐 IP: `{session['ip_address']}`\n"
             msg += f"⚠️ Risk Score: {session['risk_score']:.0f}\n"
-            msg += f"📝 Reason: Manual termination via Telegram\n\n"
-            msg += f"🔐 La sessione è stata terminata con successo."
+            msg += "📝 Reason: Manual termination via Telegram\n\n"
+            msg += "🔐 La sessione è stata terminata con successo."
             return msg
         else:
-            return f"❌ Errore durante la terminazione della sessione"
+            return "❌ Errore durante la terminazione della sessione"
     
     except Exception as e:
         logger.error(f"[ZTNA_TG] Errore cmd_ztna_terminate: {e}")
@@ -174,7 +173,7 @@ def cmd_ztna_risk(args: List[str]) -> str:
         if 'error' in result:
             return f"❌ Errore: {result['error']}"
         
-        msg = f"⚖️ **Risk Analysis**\n"
+        msg = "⚖️ **Risk Analysis**\n"
         msg += "━━━━━━━━━━━━━━━━━━━━━━\n\n"
         msg += f"👤 User: **{session['username']}**\n"
         msg += f"🌐 IP: `{session['ip_address']}`\n"
@@ -204,7 +203,7 @@ def cmd_ztna_risk(args: List[str]) -> str:
         
         # Actions executed
         if result.get('actions_executed'):
-            msg += f"\n⚡ **Actions Executed**:\n"
+            msg += "\n⚡ **Actions Executed**:\n"
             for action in result['actions_executed']:
                 msg += f"   • {action['policy']} → {action['action']}\n"
         
@@ -314,11 +313,11 @@ def cmd_ztna_user(args: List[str]) -> str:
         
         # Status
         if identity.get('blocked'):
-            msg += f"🚫 **Status**: BLOCKED\n"
+            msg += "🚫 **Status**: BLOCKED\n"
             msg += f"   Reason: {identity.get('blocked_reason', 'N/A')}\n"
             msg += f"   Since: {identity.get('blocked_at', 'N/A')}\n\n"
         else:
-            msg += f"✅ **Status**: ACTIVE\n\n"
+            msg += "✅ **Status**: ACTIVE\n\n"
         
         # Roles e groups
         roles = identity.get('roles', [])
@@ -380,15 +379,15 @@ def cmd_ztna_block(args: List[str]) -> str:
         result = engine.block_identity(username, reason)
         
         if result:
-            msg = f"🚫 **User Blocked**\n\n"
+            msg = "🚫 **User Blocked**\n\n"
             msg += f"👤 User: **{username}**\n"
             msg += f"📝 Reason: {reason}\n\n"
-            msg += f"✅ L'utente è stato bloccato.\n"
-            msg += f"🔒 Tutte le sessioni attive sono state terminate.\n\n"
+            msg += "✅ L'utente è stato bloccato.\n"
+            msg += "🔒 Tutte le sessioni attive sono state terminate.\n\n"
             msg += f"Usa `/ztna_unblock {username}` per sbloccare"
             return msg
         else:
-            return f"❌ Errore durante il blocco dell'utente"
+            return "❌ Errore durante il blocco dell'utente"
     
     except Exception as e:
         logger.error(f"[ZTNA_TG] Errore cmd_ztna_block: {e}")
@@ -421,13 +420,13 @@ def cmd_ztna_unblock(args: List[str]) -> str:
         result = engine.unblock_identity(username)
         
         if result:
-            msg = f"✅ **User Unblocked**\n\n"
+            msg = "✅ **User Unblocked**\n\n"
             msg += f"👤 User: **{username}**\n\n"
-            msg += f"🔓 L'utente è stato sbloccato.\n"
-            msg += f"💡 Le nuove sessioni potranno essere create normalmente."
+            msg += "🔓 L'utente è stato sbloccato.\n"
+            msg += "💡 Le nuove sessioni potranno essere create normalmente."
             return msg
         else:
-            return f"❌ Errore durante lo sblocco dell'utente"
+            return "❌ Errore durante lo sblocco dell'utente"
     
     except Exception as e:
         logger.error(f"[ZTNA_TG] Errore cmd_ztna_unblock: {e}")
@@ -522,9 +521,9 @@ def cmd_ztna_devices(args: List[str]) -> str:
         devices = engine.list_devices(identity_id=identity_id, limit=50)
         
         if not devices:
-            return f"✅ Nessun dispositivo registrato" + (f" per {username}" if username else "")
+            return "✅ Nessun dispositivo registrato" + (f" per {username}" if username else "")
         
-        result = f"📱 **Dispositivi registrati**\n"
+        result = "📱 **Dispositivi registrati**\n"
         if username:
             result += f"👤 Utente: {username}\n"
         result += f"Totale: {len(devices)}\n\n"
@@ -571,7 +570,7 @@ def cmd_ztna_device(args: List[str]) -> str:
         # Valuta posture
         posture = engine.evaluate_device_posture(device['fingerprint'])
         
-        result = f"📱 **Device Details**\n\n"
+        result = "📱 **Device Details**\n\n"
         result += f"🆔 Fingerprint: `{device['fingerprint']}`\n"
         result += f"📱 Type: {device['device_type']}\n"
         result += f"💻 OS: {device['os'] or 'N/A'} {device['os_version']}\n"
@@ -580,7 +579,7 @@ def cmd_ztna_device(args: List[str]) -> str:
         result += f"⏰ Created: {(device.get('created_at') or '')[:16]}\n"
         result += f"🕐 Last seen: {(device.get('last_seen') or '')[:16]}\n\n"
         
-        result += f"**🎯 Posture Analysis**\n"
+        result += "**🎯 Posture Analysis**\n"
         result += f"📊 Score: {posture['posture_score']}/100\n"
         rec_icon = {'allow': '✅', 'caution': '⚠️', 'deny': '❌'}.get(posture['recommendation'], '❓')
         result += f"{rec_icon} Recommendation: {posture['recommendation'].upper()}\n\n"
@@ -634,7 +633,7 @@ def cmd_ztna_device_trust(args: List[str]) -> str:
                 f"⚠️ Questo dispositivo avrà priorità nelle sessioni future"
             )
         else:
-            return f"❌ Errore nell'aggiornare il dispositivo"
+            return "❌ Errore nell'aggiornare il dispositivo"
     
     except Exception as e:
         return f"❌ Errore: {str(e)}"
@@ -669,7 +668,7 @@ def cmd_ztna_device_untrust(args: List[str]) -> str:
                 f"📊 Nuovo Posture Score: {posture['posture_score']}/100"
             )
         else:
-            return f"❌ Errore"
+            return "❌ Errore"
     
     except Exception as e:
         return f"❌ Errore: {str(e)}"
@@ -700,7 +699,7 @@ def cmd_ztna_policy_device(args: List[str]) -> str:
         if not policies:
             return "✅ Nessuna policy device_posture configurata"
         
-        result = f"🔐 **Device Posture Policies**\n"
+        result = "🔐 **Device Posture Policies**\n"
         result += f"Totale: {len(policies)}\n\n"
         
         for i, p in enumerate(policies, 1):
@@ -974,7 +973,7 @@ if __name__ == "__main__":
             print("   ❌ None returned")
     
     # Test help
-    print(f"\n🔹 Test: get_ztna_help()")
+    print("\n🔹 Test: get_ztna_help()")
     help_msg = get_ztna_help()
     print(help_msg)
     

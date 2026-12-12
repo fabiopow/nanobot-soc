@@ -1,9 +1,9 @@
 from collections import defaultdict, Counter
-from ipaddress import ip_address, ip_network
+from ipaddress import ip_network
+from modules.net_utils import is_internal_ip
 from modules.intelligence import load_events
 from modules.mitre import map_mitre
 from modules.campaigngraph_enrichment import osint_enrich_ip, osint_badge, osint_color, internal_behavior_profile, internal_osint_color, internal_osint_badge, correlate_osint_mitre
-from modules.net_utils import is_internal_ip, is_private_ip
 INTERNAL_NETWORKS = [ip_network('10.0.0.0/8'), ip_network('172.16.0.0/12'), ip_network('192.168.0.0/16')]
 
 def classify_node(ip: str, events_for_ip):

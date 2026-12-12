@@ -4,7 +4,6 @@ Endpoint: /auto-investigate/api/campaigns/{campaign_id}/details
 """
 from fastapi import APIRouter, HTTPException
 import sqlite3
-from typing import Dict, Any
 import logging
 
 logger = logging.getLogger(__name__)

@@ -4,7 +4,6 @@ Arricchisce sessioni e infrastrutture con coordinate geografiche
 """
 import sqlite3
 import geoip2.database
-from pathlib import Path
 import logging
 
 logger = logging.getLogger(__name__)

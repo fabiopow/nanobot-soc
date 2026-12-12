@@ -1,7 +1,7 @@
 import os
 import json
 from collections import Counter
-from ipaddress import ip_address, ip_network
+from ipaddress import ip_network
 from scapy.all import rdpcap, IP
 from modules.geoip import geoip_lookup
 from modules.asn import asn_lookup
@@ -9,7 +9,7 @@ from modules.intelligence import load_events
 from modules.mitre import map_mitre
 from modules.timelinew import build_timeline_wide
 from modules.campaigngraph_enrichment import osint_enrich_ip, osint_badge, osint_color, internal_behavior_profile, internal_osint_badge, correlate_osint_mitre
-from modules.net_utils import is_internal_ip, is_private_ip
+from modules.net_utils import is_internal_ip
 INTERNAL_NETWORKS = [ip_network('10.0.0.0/8'), ip_network('172.16.0.0/12'), ip_network('192.168.0.0/16')]
 
 def build_campaign_story(ip: str) -> str:

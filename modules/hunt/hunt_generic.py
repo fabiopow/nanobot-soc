@@ -1,5 +1,4 @@
 # modules/hunt/hunt_generic.py
-import re
 from collections import Counter
 from modules import threat_hunting as hunting
 from datetime import datetime

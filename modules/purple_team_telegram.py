@@ -12,7 +12,6 @@ Versione: 1.0.0
 
 import logging
 from datetime import datetime
-from typing import Optional, Dict
 
 logger = logging.getLogger("nanobot.purple_team_telegram")
 
@@ -71,7 +70,6 @@ def handle_pt_command(cmd: str, args: str) -> str:
         Risposta formattata per Telegram
     """
     try:
-        from modules.purple_team_engine import get_purple_team_engine
         
         parts = args.strip().split()
         subcmd = parts[0].lower() if parts else ""
@@ -152,7 +150,7 @@ def _cmd_run(args: list) -> str:
     
     emoji = detection_emoji.get(result.detection_result.value, "❓")
     
-    msg = f"🎯 *Esecuzione completata*\n\n"
+    msg = "🎯 *Esecuzione completata*\n\n"
     msg += f"*Scenario:* {scenario['name']}\n"
     msg += f"*MITRE:* {scenario['mitre_technique']} — {scenario['mitre_tactic']}\n"
     msg += f"*Severity:* {scenario['severity'].upper()}\n\n"
@@ -162,9 +160,9 @@ def _cmd_run(args: list) -> str:
     msg += f"*Execution ID:* `{result.execution_id}`\n"
     
     if result.detection_result.value == "detected":
-        msg += f"\n🎉 *Detection rule VALIDATA!*"
+        msg += "\n🎉 *Detection rule VALIDATA!*"
     elif result.detection_result.value == "not_detected":
-        msg += f"\n⚠️ *GAP di detection!*"
+        msg += "\n⚠️ *GAP di detection!*"
     
     return msg
 
@@ -176,7 +174,7 @@ def _cmd_status() -> str:
     engine = get_purple_team_engine()
     stats = engine.get_stats()
     
-    msg = f"🎯 *Purple Team Status*\n\n"
+    msg = "🎯 *Purple Team Status*\n\n"
     msg += f"*Scenari disponibili:* {stats['total_scenarios']}\n"
     msg += f"*Esecuzioni totali:* {stats['total_executions']}\n"
     msg += f"*Completate:* {stats['completed']}\n"
@@ -184,7 +182,7 @@ def _cmd_status() -> str:
     msg += f"*Detection rate:* {stats['detection_rate']}%\n\n"
     
     if stats['last_execution']['scenario']:
-        msg += f"*Ultima esecuzione:*\n"
+        msg += "*Ultima esecuzione:*\n"
         msg += f"• Scenario: `{stats['last_execution']['scenario']}`\n"
         msg += f"• Time: {stats['last_execution']['time']}\n"
     
@@ -203,7 +201,7 @@ def _cmd_last() -> str:
     
     exec_data = history[0]
     
-    msg = f"🕐 *Ultima esecuzione*\n\n"
+    msg = "🕐 *Ultima esecuzione*\n\n"
     msg += f"*Scenario:* `{exec_data['scenario_id']}`\n"
     msg += f"*Status:* {exec_data['status']}\n"
     msg += f"*Detection:* {exec_data['detection_result']}\n"
@@ -219,7 +217,6 @@ def _cmd_gaps() -> str:
     from modules.purple_team_engine import get_purple_team_engine
     
     engine = get_purple_team_engine()
-    stats = engine.get_stats()
     
     # Tecniche MITRE principali (semplificato)
     all_techniques = [
@@ -242,7 +239,7 @@ def _cmd_gaps() -> str:
     
     gaps = [t for t in all_techniques if t[0] not in covered_ids]
     
-    msg = f"⚠️ *Gap Analysis*\n\n"
+    msg = "⚠️ *Gap Analysis*\n\n"
     msg += f"*Coverage:* {len(covered_ids)}/{len(all_techniques)} tecniche\n\n"
     
     if gaps:
@@ -269,7 +266,7 @@ def _cmd_coverage() -> str:
         tactic = s.get('mitre_tactic', 'Unknown')
         tactics.setdefault(tactic, []).append(s)
     
-    msg = f"📈 *MITRE ATT&CK Coverage*\n\n"
+    msg = "📈 *MITRE ATT&CK Coverage*\n\n"
     msg += f"*Totale scenari:* {len(scenarios)}\n\n"
     
     for tactic, tactic_scenarios in sorted(tactics.items()):
@@ -325,21 +322,21 @@ def _cmd_report() -> str:
     stats = engine.get_stats()
     history = engine.get_execution_history(limit=5)
     
-    msg = f"📄 *Purple Team Report*\n"
+    msg = "📄 *Purple Team Report*\n"
     msg += f"_{datetime.now().strftime('%Y-%m-%d %H:%M')}_\n\n"
     
-    msg += f"*📊 Overview*\n"
+    msg += "*📊 Overview*\n"
     msg += f"• Scenari: {stats['total_scenarios']}\n"
     msg += f"• Esecuzioni: {stats['total_executions']}\n"
     msg += f"• Detection rate: {stats['detection_rate']}%\n\n"
     
-    msg += f"*🎯 Detection Breakdown*\n"
+    msg += "*🎯 Detection Breakdown*\n"
     for result, count in stats['detection_counts'].items():
         emoji = "✅" if result == "detected" else "⚠️" if result == "partial" else "❌"
         msg += f"• {emoji} {result}: {count}\n"
     
     if history:
-        msg += f"\n*📜 Ultime esecuzioni*\n"
+        msg += "\n*📜 Ultime esecuzioni*\n"
         for h in history[:5]:
             msg += f"• `{h['scenario_id']}` — {h['detection_result']}\n"
     

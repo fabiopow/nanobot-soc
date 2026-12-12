@@ -7,10 +7,9 @@ Formati supportati:
 - Inglese (EN)
 """
 import sqlite3
-import json
 import logging
 from datetime import datetime
-from typing import Dict, List, Optional
+from typing import Dict, List
 
 logger = logging.getLogger(__name__)
 
@@ -150,7 +149,7 @@ def _generate_story_it(actor: Dict, timeline: Dict, reputation: Dict,
     
     # Infrastrutture
     if infrastructures:
-        story_parts.append(f"\n\n### Infrastrutture Utilizzate\n\n")
+        story_parts.append("\n\n### Infrastrutture Utilizzate\n\n")
         
         # Conta per paese
         countries = {}
@@ -178,7 +177,7 @@ def _generate_story_it(actor: Dict, timeline: Dict, reputation: Dict,
     
     # Campagne correlate
     if campaigns:
-        story_parts.append(f"\n\n### Campagne Correlate\n\n")
+        story_parts.append("\n\n### Campagne Correlate\n\n")
         story_parts.append(f"L'attore è stato correlato a **{len(campaigns)} campagne**:\n\n")
         
         for campaign in campaigns[:10]:
@@ -193,7 +192,7 @@ def _generate_story_it(actor: Dict, timeline: Dict, reputation: Dict,
     
     # Reputation breakdown
     if "breakdown" in reputation:
-        story_parts.append(f"\n\n### Analisi Reputation\n\n")
+        story_parts.append("\n\n### Analisi Reputation\n\n")
         story_parts.append(f"Il reputation score di **{reputation.get('score', 0):.1f}/100** è basato su:\n\n")
         
         breakdown = reputation["breakdown"]

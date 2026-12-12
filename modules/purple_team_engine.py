@@ -10,16 +10,14 @@ Autore: Nanobot SOC Team
 Versione: 1.0.0
 """
 
-import json
 import subprocess
 import time
 import logging
 import uuid
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import Dict, List, Optional
 from dataclasses import dataclass, asdict
 from enum import Enum
-from pathlib import Path
 
 logger = logging.getLogger("nanobot.purple_team")
 
@@ -235,7 +233,7 @@ ADDITIONAL_SCENARIOS = [
         severity="medium",
         commands=[
             {"type": "shell", "cmd": "echo 'Active scanning simulation (DNS only, safe)'", "timeout": 5},
-            {"type": "shell", "cmd": "for host in google.com cloudflare.com; do dig +short \$host 2>/dev/null || echo 'dig simulated'; done", "timeout": 10},
+            {"type": "shell", "cmd": r"for host in google.com cloudflare.com; do dig +short $host 2>/dev/null || echo 'dig simulated'; done", "timeout": 10},
         ],
         expected_detection="Reconnaissance DNS queries",
         cleanup_commands=[],

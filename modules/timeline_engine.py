@@ -8,10 +8,9 @@ Genera timeline investigative avanzate con:
 - Drill-down su singolo evento
 """
 
-import json
 import logging
-from datetime import datetime, timedelta
-from typing import Dict, List, Any, Optional
+from datetime import datetime
+from typing import Dict, List, Any
 from collections import defaultdict
 
 logger = logging.getLogger("timeline_engine")
@@ -226,7 +225,7 @@ if __name__ == "__main__":
     # Test generazione timeline
     timeline = engine.generate_timeline(query="severity:HIGH AND last:24h", hours=24, max_events=100)
 
-    print(f"\n📈 Timeline generata:")
+    print("\n📈 Timeline generata:")
     print(f"   Eventi totali: {timeline['stats']['total_events']}")
     print(f"   IP unici: {timeline['stats']['unique_ips']}")
     print(f"   Time span: {timeline['stats']['time_span_hours']}h")
@@ -234,13 +233,13 @@ if __name__ == "__main__":
     print(f"   Correlazioni: {len(timeline['correlations'])}")
 
     if timeline['swim_lanes']:
-        print(f"\n🏊 Swim lanes:")
+        print("\n🏊 Swim lanes:")
         for ip, events in list(timeline['swim_lanes'].items())[:5]:
             print(f"   • {ip}: {len(events)} eventi")
             for e in events[:2]:
                 print(f"     - {e['severity']} | {e['destination']} | {e['details'][:50]}...")
 
     if timeline['correlations']:
-        print(f"\n🔗 Correlazioni:")
+        print("\n🔗 Correlazioni:")
         for corr in timeline['correlations'][:3]:
             print(f"   • {corr['ip']} @ {corr['time_window']}: {corr['event_count']} eventi")

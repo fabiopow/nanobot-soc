@@ -4,7 +4,7 @@ Genera layer JSON compatibili con MITRE ATT&CK Navigator
 https://mitre-attack.github.io/attack-navigator/
 """
 import json
-from typing import Dict, List, Optional
+from typing import Dict, List
 from datetime import datetime
 from pathlib import Path
 
@@ -198,8 +198,7 @@ def load_techniques_from_db(days: int = 30) -> List[Dict]:
     techniques = {}
     
     try:
-        from modules.mitre_mapper import MITREMapping
-        mapper = MITREMapping()
+        pass
         
         # Qui dovresti integrare con il tuo DB delle detections
         # Esempio: query su alerts con MITRE techniques
@@ -224,5 +223,5 @@ if __name__ == '__main__':
     layer = generate_navigator_layer(test_techniques)
     export_to_file(layer, '/tmp/test_navigator_layer.json')
     
-    print(f"✅ Test layer generato: /tmp/test_navigator_layer.json")
+    print("✅ Test layer generato: /tmp/test_navigator_layer.json")
     print(f"   Tecniche: {len(layer['techniques'])}")

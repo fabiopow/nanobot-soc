@@ -11,7 +11,8 @@ import os
 import logging
 import yaml
 from datetime import datetime, timedelta
-from typing import Dict, Optional, List
+from modules.threat_tracking.geo_enricher import GEOIP_CITY_DB
+from typing import Dict, List
 
 logger = logging.getLogger(__name__)
 
@@ -155,7 +156,6 @@ def alert_recurring_actor(actor_id: str, session_count: int, days_since_first: i
             city_reader = geoip2.database.Reader(GEOIP_CITY_DB)
             resp = city_reader.city(source_ip)
             asn_num = resp.autonomous_system_number
-            asn_org = resp.autonomous_system_organization or ""
             
             # Costruiamo lo stringa ASN tipo "AS24940" per matchare con la lista
             asn_str = f"AS{asn_num}"

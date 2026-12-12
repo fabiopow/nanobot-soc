@@ -2,11 +2,9 @@ import socket
 import requests
 import whois
 import geoip2.database
-import ipaddress
-from functools import lru_cache
 from logger import log_debug, log_error, log_info
 from modules.narrative_engine import generate_narrative
-from modules.net_utils import is_internal_ip, is_private_ip
+from modules.net_utils import is_private_ip
 MAXMIND_DB = '/opt/nanobot/data/GeoLite2-City.mmdb'
 ASN_DB = '/opt/nanobot/data/GeoLite2-ASN.mmdb'
 _READERS = {'city': None, 'asn': None}

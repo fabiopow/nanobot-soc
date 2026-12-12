@@ -2,7 +2,6 @@
 # Estrazione HTTP dedicata
 
 import os
-import json
 from scapy.all import rdpcap, TCP, Raw
 
 

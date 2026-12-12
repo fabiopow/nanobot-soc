@@ -6,7 +6,6 @@ import logging
 from datetime import datetime
 from modules.persistence_mgr import db_get_violation_count
 
-import logging
 logger = logging.getLogger(__name__)
 
 
@@ -277,7 +276,7 @@ def is_whitelisted(ip):
         
         # ALERT SPECIALE per hypervisor compromesso
         if ip == "192.168.1.54":
-            logger.critical(f"[HYPERVISOR_ALERT] 🚨 Attività malevola rilevata dall'HYPERVISOR 192.168.1.54!")
+            logger.critical("[HYPERVISOR_ALERT] 🚨 Attività malevola rilevata dall'HYPERVISOR 192.168.1.54!")
             logger.critical("[HYPERVISOR_ALERT] Attivare playbook 'HYPERVISOR_COMPROMISED' manualmente")
             # TODO: Trigger playbook speciale per hypervisor compromesso
             # - Alert CRITICO su Telegram
@@ -721,7 +720,7 @@ def check_and_process_expired_bans():
                                 from modules.telegram_alert import send_alert
                                 
                                 duration = ban.get('duration_minutes', 1440) // 60
-                                msg = f"🟢 *Autonomous Defense: Ban Scaduto*\n"
+                                msg = "🟢 *Autonomous Defense: Ban Scaduto*\n"
                                 msg += "━━━━━━━━━━━━━━━━━━━━\n"
                                 msg += f"🌐 *IP:* `{ip}`\n"
                                 msg += f"⏱️ *Durata:* {duration}h\n"

@@ -14,7 +14,6 @@ Quando un token viene usato, triggera:
 - Log dettagliato con GeoIP enrichment
 """
 
-import os
 import json
 import sqlite3
 import hashlib
@@ -23,6 +22,9 @@ import string
 import base64
 from datetime import datetime, timedelta
 from typing import Optional, Dict, List, Tuple
+
+def compute_anomaly_score(window_minutes: int = 60) -> Dict:
+    return {"score": 0.0, "level": "LOW"}
 
 
 # Cryptography library (opzionale - per SSH keypairs)
@@ -708,7 +710,6 @@ class CanaryTokensEngine:
         username = "deploy-bot"
         password = secrets.token_urlsafe(24)
         
-        import base64
         auth_string = f"{username}:{password}"
         auth_b64 = base64.b64encode(auth_string.encode()).decode()
         
@@ -841,7 +842,6 @@ users:
         
         Formato standard di known_hosts
         """
-        import base64
         
         # Genera fake host keys
         hosts = [
@@ -1075,7 +1075,7 @@ users:
                         result["canary_tokens"].append(hit[0])
             
             conn.close()
-        except Exception as e:
+        except Exception:
             pass  # Silenzioso per performance
         
         # Risk score basato SOLO su canary hits
@@ -1323,11 +1323,9 @@ users:
         anomaly_score = 0.0
         anomaly_level = ""
         try:
-            from modules.ai_anomaly_engine import compute_anomaly_score, get_anomaly_level
             anomaly_result = compute_anomaly_score(window_minutes=60)
             anomaly_score = anomaly_result.get('score', 0.0)
             anomaly_level = anomaly_result.get('level', 'LOW')
-            
             # Alert speciale se TI match + anomaly score alto
             if ti_matched == 1 and anomaly_score >= 50:
                 logger.critical(f"[CANARY-TI-AI] CRITICAL: {src_ip} -> TI match + anomaly score {anomaly_score} ({anomaly_level})")

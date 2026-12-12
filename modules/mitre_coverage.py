@@ -12,8 +12,7 @@ Versione: 1.0.0
 import json
 import logging
 from datetime import datetime
-from typing import Dict, List, Optional
-from dataclasses import dataclass
+from typing import Dict
 
 logger = logging.getLogger("nanobot.mitre_coverage")
 
@@ -341,13 +340,13 @@ if __name__ == "__main__":
     print("=" * 60)
     
     coverage = engine.generate_coverage_matrix()
-    print(f"\n📊 Coverage Matrix:")
+    print("\n📊 Coverage Matrix:")
     print(f"   • Tattiche: {coverage['total_tactics']}")
     print(f"   • Tecniche totali: {coverage['total_techniques']}")
     print(f"   • Tecniche coperte: {coverage['total_covered']}")
     print(f"   • Coverage: {coverage['overall_coverage_pct']}%")
     
-    print(f"\n📋 Coverage per tactic:")
+    print("\n📋 Coverage per tactic:")
     for tactic_id, data in coverage['matrix'].items():
         emoji = "✅" if data['coverage_pct'] >= 50 else "⚠️" if data['coverage_pct'] > 0 else "❌"
         print(f"   {emoji} {data['tactic_name']}: {data['coverage_pct']}%")

@@ -339,7 +339,6 @@ def calculate_threat_level(ctx):
     # ============================================================
     behavioral_penalty = 0
 
-    from modules.profile import calculate_dns_anomaly
 
     for ip, host_data in ctx.hosts.items():
         clean_ip = str(ip).strip()
@@ -1045,7 +1044,7 @@ def get_live_top_talkers(limit=10, scope="all", lookback=10, *args, **kwargs):
 
             try:
 
-                from modules.mitre_predictor import predict_next_tactics, get_tactic_name
+                from modules.mitre_predictor import predict_next_tactics
 
                 from modules.mitre import map_signature_to_mitre
 
@@ -1304,6 +1303,4 @@ def handle_hunt_radar(parts, send_message):
 
 # Alias per compatibilità con il vecchio modulo handler
 format_radar_report = get_live_top_talkers
-format_proto_report = get_live_top_talkers
-format_alerts_report = get_live_top_talkers
 

@@ -6,14 +6,14 @@ import sys
 import os
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
-from datetime import datetime, timedelta
-from collections import defaultdict, Counter
+from datetime import datetime
+from collections import defaultdict
 
 # Importiamo le funzioni esistenti collaudate
 try:
     from modules.profile import _analyze_lateral_movement_v68
-    from modules.correlation_engine import correlate_by_ip, detect_multi_vector
-    from modules.hunt.hunt_core import is_internal_ip, parse_ts
+    from modules.correlation_engine import detect_multi_vector
+    from modules.hunt.hunt_core import is_internal_ip
     from modules.ioc_engine import is_ip_blacklisted
     from modules.intelligence import load_events
 except ImportError as e:
@@ -48,10 +48,8 @@ def hunt_c2_beaconing():
             connections[(src, dst)].append(ts)
             
     for (src, dst), timestamps in connections.items():
-        # Filtra solo le coppie con sufficiente attività per l'analisi
         if len(timestamps) >= 6:
             # Costruiamo una lista di dizionari compatibili con detect_beaconing
-            evs_for_check = [{"timestamp": ts} for ts in timestamps if ts]
             
             # Usiamo la funzione esistente di profile.py
             is_beacon = True  # Fallback: detect_beaconing è nested function
@@ -120,10 +118,9 @@ def hunt_lateral_movement():
                     "source_ip": src_ip,
                     "destination": f"{len(targets)} host interni",
                     "details": f"Connessioni a {len(targets)} host. " + (f"Named pipes sospetti: {', '.join(pipes)}" if pipes else "Attività di rete interna anomala."),
-                    "hypothesis": "Movimento Laterale / Post-Exploitation",
                     "timestamp": datetime.now().isoformat()
                 })
-        except Exception as e:
+        except Exception:
             continue # Salta se l'analisi per questo IP fallisce
             
     return findings[:10]

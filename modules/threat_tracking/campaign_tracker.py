@@ -5,9 +5,7 @@ Collega campagne a threat actors, infrastrutture, e sessioni
 import sqlite3
 import json
 import hashlib
-from datetime import datetime, timedelta
-from typing import Dict, List, Optional, Tuple
-from collections import defaultdict
+from typing import Dict, List, Optional
 
 
 class CampaignTracker:

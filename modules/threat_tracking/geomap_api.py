@@ -4,7 +4,6 @@ Endpoint: /auto-investigate/api/threat-tracking/geomap
 """
 from fastapi import APIRouter, HTTPException
 import sqlite3
-from typing import List, Dict, Any
 import logging
 
 logger = logging.getLogger(__name__)

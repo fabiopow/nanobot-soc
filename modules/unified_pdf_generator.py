@@ -2,15 +2,13 @@
 Unified PDF Generator - FASE 39 STEP 6
 Con sanitizzazione Unicode per compatibilita fpdf2 Latin-1.
 """
-import io
 import logging
 import tempfile
 import shutil
 import re
 from pathlib import Path
-from datetime import datetime, timedelta
-from typing import Dict, Optional, List
-from collections import Counter
+from datetime import datetime
+from typing import Dict
 
 from fpdf import FPDF, XPos, YPos
 

@@ -9,16 +9,14 @@ except ImportError:
 Correlation Engine - Multi-Motore
 Correla eventi da diverse fonti (UBA, JA3, Risk Engine, Geo) per identificare pattern complessi.
 """
-import json
 import geoip2.database
-import os
 import os
 from datetime import datetime, timedelta
 from collections import defaultdict
 from modules import threat_logger
-from modules.ban_manager import ban_ip, get_ban_by_ip
 from modules.playbook_engine import process_event_with_playbooks
 from modules.soar_cooldown import check_and_set_cooldown
+from modules.ban_manager import get_ban_by_ip
 from modules.telegram_alert import send_alert
 
 # Threat Tracking integration
@@ -80,7 +78,7 @@ def enrich_ip_with_geoip(ip):
             if hasattr(response, 'subdivisions') and response.subdivisions:
                 result['isp'] = response.subdivisions[0].names.get('en', 'N/A')
     
-    except Exception as e:
+    except Exception:
         # IP privato o errore - ritorna valori di default
         pass
     
