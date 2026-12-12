@@ -1853,6 +1853,19 @@ def get_disk_system_sync():
     except:
         return None
 
+def get_disk_usage_pct(path: str = "/opt/nanobot/data") -> int:
+    """Calcola la percentuale di utilizzo disco per il percorso indicato."""
+    try:
+        import shutil
+        target = path if os.path.exists(path) else "/"
+        usage = shutil.disk_usage(target)
+        if usage.total > 0:
+            return int(round((usage.used / usage.total) * 100))
+    except Exception:
+        pass
+    return 0
+
+
 async def get_disk_system():
     """Versione async per endpoint FastAPI"""
     try:
@@ -2337,19 +2350,19 @@ async def api_health():
             if 'T' in ts: ts = ts.split('T')[1].split('.')[0]
             
             disk_val = int(row['disk_percent'])
-            
-            # LOGICA DI SICUREZZA: Se arriva uno 0 anomalo, usa l'ultimo valore valido noto
+            if disk_val <= 0:
+                disk_val = get_disk_usage_pct("/opt/nanobot/data")
             if disk_val == 0 and last_valid_disk is not None:
                 disk_val = last_valid_disk
             elif disk_val > 0:
                 last_valid_disk = disk_val
-                
+            sys_disk_val = get_disk_usage_pct("/")
             metrics.append({
                 "timestamp": ts,
                 "ram": f"{int(row['ram_mb'])}MB",
                 "cpu": str(round(row['cpu_percent'], 2)),
                 "disk": disk_val,
-                "disk_system": disk_val,
+                "disk_system": sys_disk_val if sys_disk_val > 0 else disk_val,
                 "status": row['gateway_status'] or "REACHABLE",
                 "latency": row['latency_ms']
             })
