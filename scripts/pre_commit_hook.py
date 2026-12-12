@@ -37,9 +37,9 @@ SECRET_PATTERNS = {
 
 # Whitelist patterns per evitare falsi positivi
 FALSE_POSITIVE_PATTERNS = [
-    r"r['\"].*\\b(eval|exec)\\s\*\\(",  # Regex patterns
-    r"username,\s*password\s*=\s*credentials\.split",  # Basic Auth parsing
-    r"secrets\.compare_digest\(credentials\.password",  # Password comparison
+    r"""r['"].*(eval|exec)\s*\(""",
+    r"username,\s*password\s*=\s*credentials\.split",
+    r"secrets\.compare_digest\(credentials\.password",
 ]
 
 
