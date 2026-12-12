@@ -17,6 +17,9 @@ HISTORY_FILE = "/opt/nanobot/data/art_history.json"
 _techniques_cache = None
 _cache_lock = threading.Lock()
 _last_load_time = None
+DISK_CACHE_FILE = "/tmp/nanobot_art_cache.json"
+CACHE_TTL_SECONDS = 3600
+
 
 def _safe_load_yaml(filepath):
     try:
@@ -26,41 +29,92 @@ def _safe_load_yaml(filepath):
         print(f"[WARN] YAML Load Error {filepath}: {e}")
         return None
 
+
+def _collect_art_yaml_files():
+    atomics_dir = os.path.join(ART_DATA_DIR, "atomics")
+    target_dir = atomics_dir if os.path.isdir(atomics_dir) else ART_DATA_DIR
+    files = []
+    if not os.path.isdir(target_dir):
+        return files
+
+    for entry in sorted(os.scandir(target_dir), key=lambda e: e.name):
+        if entry.is_dir(follow_symlinks=False):
+            preferred = os.path.join(entry.path, f"{entry.name}.yaml")
+            if os.path.isfile(preferred):
+                files.append(preferred)
+            else:
+                for sub in os.scandir(entry.path):
+                    if sub.is_file() and sub.name.endswith((".yaml", ".yml")):
+                        files.append(sub.path)
+        elif entry.is_file() and entry.name.endswith((".yaml", ".yml")):
+            files.append(entry.path)
+    return files[:1000]
+
+
+def _load_disk_cache():
+    if not os.path.isfile(DISK_CACHE_FILE):
+        return None
+    try:
+        with open(DISK_CACHE_FILE, "r", encoding="utf-8") as f:
+            payload = json.load(f)
+        ts_str = payload.get("last_update")
+        techs = payload.get("techniques")
+        if not ts_str or not isinstance(techs, list):
+            return None
+        loaded_at = datetime.fromisoformat(ts_str)
+        if (datetime.utcnow() - loaded_at).total_seconds() < CACHE_TTL_SECONDS:
+            return techs, loaded_at
+    except Exception:
+        pass
+    return None
+
+
+def _save_disk_cache(techs, loaded_at):
+    try:
+        with open(DISK_CACHE_FILE, "w", encoding="utf-8") as f:
+            json.dump({
+                "last_update": loaded_at.isoformat(),
+                "techniques": techs,
+            }, f)
+    except Exception:
+        pass
+
+
 def load_art_techniques():
-    """Carica le tecniche dalla directory e le memorizza in cache RAM."""
+    """Carica le tecniche dalla directory e le memorizza in cache RAM + disco."""
     global _techniques_cache, _last_load_time
-    
-    # Check Cache Validity (5 minutes) - USANDO TOTAL_SECONDS PER CORRETTEZZA ASSOLUTA
+
     if _techniques_cache is not None and _last_load_time:
-        age_seconds = (datetime.utcnow() - _last_load_time).total_seconds()
-        if age_seconds < 300: # 5 minuti
+        if (datetime.utcnow() - _last_load_time).total_seconds() < CACHE_TTL_SECONDS:
             return _techniques_cache
 
     with _cache_lock:
-        # Double-check inside lock
         if _techniques_cache is not None and _last_load_time:
-            age_seconds = (datetime.utcnow() - _last_load_time).total_seconds()
-            if age_seconds < 300:
+            if (datetime.utcnow() - _last_load_time).total_seconds() < CACHE_TTL_SECONDS:
                 return _techniques_cache
-            
+
+        disk_cached = _load_disk_cache()
+        if disk_cached is not None:
+            _techniques_cache, _last_load_time = disk_cached
+            print(f"[ART INFO] Loaded {len(_techniques_cache)} techniques from disk cache.")
+            return _techniques_cache
+
         techniques = []
         if os.path.exists(ART_DATA_DIR):
-            files = glob.glob(os.path.join(ART_DATA_DIR, "**/*.yaml"), recursive=True) + \
-                    glob.glob(os.path.join(ART_DATA_DIR, "**/*.yml"), recursive=True)
-            
+            files = _collect_art_yaml_files()
             seen_ids = set()
-            for filepath in files[:1000]: 
+            for filepath in files:
                 data = _safe_load_yaml(filepath)
                 if isinstance(data, dict):
                     tech_id = data.get('attack_technique') or data.get('id') or (data.get('technique', {}).get('id'))
                     if tech_id and tech_id not in seen_ids:
                         seen_ids.add(tech_id)
-                        
+
                         name = data.get('display_name') or data.get('name') or (data.get('technique', {}).get('name')) or f"Tech {tech_id}"
                         tactic = data.get('tactic') or (data.get('technique', {}).get('tactics', ['Unknown'])[0] if isinstance(data.get('technique', {}).get('tactics'), list) else 'Unknown')
                         tests_count = len(data.get('atomic_tests', []) or data.get('technique', {}).get('atomic_tests', []))
                         platforms = data.get('supported_platforms') or (data.get('technique', {}).get('supported_platforms', []))
-                        
+
                         techniques.append({
                             "technique_id": tech_id,
                             "name": str(name)[:100],
@@ -70,12 +124,14 @@ def load_art_techniques():
                             "platforms": platforms if platforms else ["Windows"],
                             "source_url": "#"
                         })
-        
+
         techniques.sort(key=lambda x: x['technique_id'])
+        now_utc = datetime.utcnow()
         _techniques_cache = techniques
-        _last_load_time = datetime.utcnow()
+        _last_load_time = now_utc
+        _save_disk_cache(techniques, now_utc)
         print(f"[ART INFO] Loaded {len(techniques)} techniques into RAM cache.")
-        
+
     return techniques
 
 
@@ -84,24 +140,24 @@ def load_art_techniques():
 async def warm_up_art_cache():
     """Precarica la cache in BACKGROUND senza bloccare l'avvio del server."""
     import asyncio
-    
+
     async def _do_warmup():
         try:
             print("[ART INFO] Starting background cache warm-up...")
-            techs = load_art_techniques()
+            techs = await asyncio.to_thread(load_art_techniques)
             print(f"[ART INFO] Cache warmed up successfully with {len(techs)} techniques.")
         except Exception as e:
             print(f"[ART ERROR] Failed to warm up cache: {e}")
-    
-    # Lancia il warm-up come task separato, NON bloccante
+
     asyncio.create_task(_do_warmup())
 
 
 @router.get("/status")
 async def art_status():
-    """Status ART: Usa cache RAM. Istantaneo se caldo."""
-    techs = load_art_techniques()
-    
+    """Status ART: Usa cache RAM/disco senza bloccare l'event loop."""
+    import asyncio
+    techs = await asyncio.to_thread(load_art_techniques)
+
     yaml_count = len(techs)
     test_count = sum(t.get('test_count', 0) for t in techs)
     size_mb = round(yaml_count * 0.004, 2) if yaml_count > 0 else 0.0
@@ -119,9 +175,11 @@ async def art_status():
         "last_update": _last_load_time.isoformat() if _last_load_time else None
     })
 
+
 @router.get("/techniques")
 async def get_techniques():
-    raw_techs = load_art_techniques()
+    import asyncio
+    raw_techs = await asyncio.to_thread(load_art_techniques)
     formatted_techs = []
     for t in raw_techs:
         formatted_techs.append({
@@ -137,7 +195,8 @@ async def get_techniques():
 
 @router.get("/coverage")
 async def overall_coverage():
-    techs = load_art_techniques()
+    import asyncio
+    techs = await asyncio.to_thread(load_art_techniques)
     total = len(techs)
     covered = sum(1 for t in techs if t['test_count'] > 0)
     pct = round((covered / total * 100), 1) if total > 0 else 0
@@ -145,7 +204,8 @@ async def overall_coverage():
 
 @router.get("/coverage-by-tactic")
 async def coverage_by_tactic():
-    techs = load_art_techniques()
+    import asyncio
+    techs = await asyncio.to_thread(load_art_techniques)
     tactics_data = {}
     for t in techs:
         tac = t['tactic']
