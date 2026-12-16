@@ -31,8 +31,12 @@ class ProcessIdentity:
     def _resolve_fd_links(self, pid):
         fd_dir = f"/proc/{pid}/fd"
         if not os.path.isdir(fd_dir): return []
+        try:
+            entries = os.listdir(fd_dir)
+        except (PermissionError, FileNotFoundError, ProcessLookupError, OSError):
+            return []
         inodes = []
-        for fd in os.listdir(fd_dir):
+        for fd in entries:
             try:
                 link = os.readlink(os.path.join(fd_dir, fd))
                 if link.startswith("socket:["):
