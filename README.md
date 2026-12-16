@@ -1017,18 +1017,6 @@ Auto-discovery non trova IP
     Controlla soglia: MIN_EVENT_COUNT = 5 in auto_discovery.py
     Test manuale: python3 -c "from modules.auto_investigate.auto_discovery import get_active_ips; print(get_active_ips())"
 
-👤 Autore
-Fabio Power
-
-Telegram: @fabiopow
-
-📄 Licenza
-MIT License
-
-🚀 Nanobot SOC v14.10.147 - Enterprise XDR con Zero Trust, DevSecOps e SOAR Marketplace
-
-
-
 ## 🔮 FASE 41: Advanced Analytics/ML (v14.10.150)
 
 **Data:** 2026-09-12  
@@ -1091,3 +1079,12 @@ MIT License
 ✅ ML Pipeline production-ready  
 ✅ 100% zero duplicazioni
 
+👤 Autore
+Fabio Power
+
+Telegram: @fabiopow
+
+📄 Licenza
+MIT License
+
+🚀 Nanobot SOC v14.10.150 - Enterprise XDR con Zero Trust, DevSecOps e SOAR Marketplace
