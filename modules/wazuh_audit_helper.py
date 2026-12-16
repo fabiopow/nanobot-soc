@@ -17,6 +17,12 @@ def _elastic_search_url():
     return f"{raw_url}/_search"
 
 
+def _wazuh_search_url():
+    raw_url = (get_elastic_url() or "https://127.0.0.1:9200").rstrip("/")
+    base = raw_url[:-8] if raw_url.endswith("/_search") else raw_url
+    return f"{base}/wazuh-*/_search"
+
+
 def query_vulnerability_hits(ip=None, agent_id=None, size=100):
     must = [{"match": {"rule.groups": "vulnerability-detector"}}]
     if ip:
@@ -30,7 +36,7 @@ def query_vulnerability_hits(ip=None, agent_id=None, size=100):
         "sort": [{"@timestamp": {"order": "desc"}}],
     }
 
-    url = _elastic_search_url()
+    url = _wazuh_search_url()
     auth = (get_elastic_user(), get_elastic_pass())
 
     resp = requests.post(
