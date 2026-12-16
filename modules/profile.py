@@ -2776,31 +2776,31 @@ def build_pivoting_narrative(ip, results):
 
 def get_vulnerabilities(agent_id):
     """
-    [VULN-CHECK] Interroga le API di Wazuh tramite wazuh_get.
+    [VULN-CHECK] Recupera le vulnerabilità da Elasticsearch/Indexer (rule.groups: vulnerability-detector).
     """
     if not agent_id:
         return {"Critical": 0, "High": 0, "CVEs": []}
 
-    path = f"/vulnerability/{agent_id}"
-    params = {"status": "active", "sort": "-severity"}
-    
     try:
-        from modules.wazuh_client import wazuh_get
-        res = wazuh_get(path, params=params)
-        
+        from modules.wazuh_audit_helper import query_vulnerability_hits
+        _, hits = query_vulnerability_hits(agent_id=str(agent_id), size=200)
+
         summary = {"Critical": 0, "High": 0, "CVEs": []}
-        
-        # Navighiamo la struttura dati specifica del tuo client (data -> affected_items)
-        if res and "data" in res:
-            items = res["data"].get("affected_items", [])
-            for v in items:
-                sev = v.get("severity", "Medium")
-                if sev in ["Critical", "High"]:
-                    summary[sev] += 1
-                    summary["CVEs"].append(f"{v.get('cve')} ({sev})")
+        seen = set()
+        for h in hits:
+            v = h.get("_source", {}).get("data", {}).get("vulnerability", {})
+            sev = v.get("severity", "Medium")
+            cve = v.get("cve")
+            if sev in ["Critical", "High"]:
+                summary[sev] += 1
+                if cve:
+                    entry = f"{cve} ({sev})"
+                    if entry not in seen:
+                        seen.add(entry)
+                        summary["CVEs"].append(entry)
         return summary
-    except Exception:
-        print(f"DEBUG [Vuln-Query]: Errore recupero CVE per {agent_id} (dettagli errore omessi)")
+    except Exception as exc:
+        print(f"DEBUG [Vuln-Query]: Errore recupero CVE per {agent_id}: {exc}")
         return {"Critical": 0, "High": 0, "CVEs": []}
 
 def _get_all_metrics(events, target_ip):
