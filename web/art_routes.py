@@ -379,10 +379,11 @@ async def send_telegram_report():
     return JSONResponse({"success": True})
 
 @router.get("/report")
-def get_art_report():
-    """Restituisce il report completo ART aggiornato con 5-tuple"""
-    from modules.purple_team_art_importer import generate_art_report
-    return generate_art_report()
+async def get_art_report(force: bool = False):
+    """Restituisce il report completo ART aggiornato con 5-tuple (cached)"""
+    import asyncio
+    from modules.purple_team_art_importer import get_cached_art_report
+    return await asyncio.to_thread(get_cached_art_report, force)
 
 @router.get("/cron/status")
 async def cron_status():

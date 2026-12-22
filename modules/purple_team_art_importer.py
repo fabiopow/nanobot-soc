@@ -816,6 +816,50 @@ def get_suricata_5tuples_for_art(executions_history, hours_lookback=24):
     except Exception as e:
         return {"error": str(e)}
 
+# --- ART REPORT CACHE (PATCH) ---
+import threading as _art_threading
+_ART_REPORT_CACHE_PATH = "/opt/nanobot/data/art_report_cache.json"
+_ART_REPORT_CACHE_TTL = 900
+_ART_REPORT_LOCK = _art_threading.Lock()
+_ART_REPORT_MEM = {"ts": 0.0, "data": None}
+
+def _art_write_json_atomic(path: str, payload: dict) -> None:
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = f"{path}.tmp.{os.getpid()}"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(payload, f)
+    os.replace(tmp, path)
+
+def get_cached_art_report(force: bool = False) -> dict:
+    now = time.time()
+    if not force and _ART_REPORT_MEM["data"] is not None and (now - _ART_REPORT_MEM["ts"]) < _ART_REPORT_CACHE_TTL:
+        return _ART_REPORT_MEM["data"]
+
+    with _ART_REPORT_LOCK:
+        now = time.time()
+        if not force and _ART_REPORT_MEM["data"] is not None and (now - _ART_REPORT_MEM["ts"]) < _ART_REPORT_CACHE_TTL:
+            return _ART_REPORT_MEM["data"]
+
+        if not force and os.path.exists(_ART_REPORT_CACHE_PATH):
+            try:
+                with open(_ART_REPORT_CACHE_PATH, "r", encoding="utf-8") as f:
+                    disk = json.load(f)
+                if (now - float(disk.get("timestamp", 0.0))) < _ART_REPORT_CACHE_TTL and isinstance(disk.get("data"), dict):
+                    _ART_REPORT_MEM["ts"] = float(disk["timestamp"])
+                    _ART_REPORT_MEM["data"] = disk["data"]
+                    return disk["data"]
+            except Exception:
+                pass
+
+        report = generate_art_report()
+        _ART_REPORT_MEM["ts"] = now
+        _ART_REPORT_MEM["data"] = report
+        try:
+            _art_write_json_atomic(_ART_REPORT_CACHE_PATH, {"timestamp": now, "data": report})
+        except Exception as e:
+            logger.warning(f"[ART Report Cache] Save error: {e}")
+        return report
+
 def generate_art_report() -> dict:
     """Report completo ART con gestione errori robusta"""
     from datetime import datetime, timedelta
