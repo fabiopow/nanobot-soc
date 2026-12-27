@@ -74,6 +74,8 @@ def build_baseline(*args, **kwargs):
             return fn(*args, **kwargs)
     return {"status": "skipped", "reason": "no baseline method on AnomalyDetector"}
 
+from datetime import datetime, timezone
+
 def compute_anomaly_score(*args, **kwargs):
     det = get_anomaly_detector()
     for fn_name in ("compute_anomaly_score", "score", "detect", "analyze"):
