@@ -93,7 +93,10 @@ def geoip_lookup(ip: str):
         return None
 
     try:
-        if ipaddress.ip_address(ip).is_private:
+        if not ip or str(ip).strip().upper() == 'IP':
+            return None
+        _addr = ipaddress.ip_address(str(ip).strip())
+        if not _addr.is_global:
             return {
                 "country": "Internal",
                 "city": "N/A",

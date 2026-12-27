@@ -80,7 +80,13 @@ def compute_anomaly_score(*args, **kwargs):
         fn = getattr(det, fn_name, None)
         if callable(fn):
             return fn(*args, **kwargs)
-    return {"score": 0.0, "level": "normal"}
+    return {
+        "score": 0.0,
+        "level": "normal",
+        "components": {},
+        "current_features": {},
+        "computed_at": datetime.now(timezone.utc).isoformat(),
+    }
 
 def get_anomaly_level(score=0.0, *args, **kwargs):
     det = get_anomaly_detector()

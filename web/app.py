@@ -134,7 +134,16 @@ def get_real_geoip(ip_str):
         return 41.9028, 12.4964
     
     ip_str = ip_str.strip()
-    if not ip_str or ip_str in ['N/A', 'Unknown', '0.0.0.0', '127.0.0.1', '']:
+    if not ip_str or ip_str.upper() == 'IP' or ip_str in ['N/A', 'Unknown', '0.0.0.0', '127.0.0.1', '']:
+        return 41.9028, 12.4964
+    try:
+        import ipaddress as _ipaddr
+        _addr = _ipaddr.ip_address(ip_str)
+        if not _addr.is_global:
+            return 41.9028, 12.4964
+    except ValueError:
+        return 41.9028, 12.4964
+    if False:
         return 41.9028, 12.4964
     
     try:
