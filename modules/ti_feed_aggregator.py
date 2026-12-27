@@ -29,7 +29,7 @@ DB_PATH = "/opt/nanobot/data/ti_feeds.db"
 
 # Feed URLs (versioni "recent" per restare leggeri)
 FEED_URLS = {
-    "urlhaus_csv": "https://urlhaus.abuse.ch/downloads/csv_recent/",
+    # "urlhaus_csv": "https://urlhaus.abuse.ch/downloads/csv_recent/",  # 410 Gone
     "threatfox_json": "https://threatfox.abuse.ch/export/json/recent/",
     "malwarebazaar_sha256": "https://mb-api.abuse.ch/api/v1/",
 }
@@ -130,7 +130,10 @@ def update_urlhaus() -> Dict:
     count = 0
     try:
         with httpx.Client(timeout=TIMEOUT, follow_redirects=True) as client:
-            r = client.get(FEED_URLS["urlhaus_csv"])
+            urlhaus_url = FEED_URLS.get("urlhaus_csv")
+            if not urlhaus_url:
+                return 0
+            r = client.get(urlhaus_url)
             r.raise_for_status()
             lines = r.text.splitlines()
 

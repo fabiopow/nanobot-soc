@@ -63,3 +63,40 @@ def get_anomaly_detector():
 
 # Init globale
 get_anomaly_detector()
+
+
+# --- compat wrappers ---
+def build_baseline(*args, **kwargs):
+    det = get_anomaly_detector()
+    for fn_name in ("build_baseline", "fit_baseline", "train_baseline"):
+        fn = getattr(det, fn_name, None)
+        if callable(fn):
+            return fn(*args, **kwargs)
+    return {"status": "skipped", "reason": "no baseline method on AnomalyDetector"}
+
+def compute_anomaly_score(*args, **kwargs):
+    det = get_anomaly_detector()
+    for fn_name in ("compute_anomaly_score", "score", "detect", "analyze"):
+        fn = getattr(det, fn_name, None)
+        if callable(fn):
+            return fn(*args, **kwargs)
+    return {"score": 0.0, "level": "normal"}
+
+def get_anomaly_level(score=0.0, *args, **kwargs):
+    det = get_anomaly_detector()
+    fn = getattr(det, "get_anomaly_level", None)
+    if callable(fn):
+        return fn(score, *args, **kwargs)
+    if isinstance(score, dict):
+        score = score.get("score", 0.0)
+    try:
+        val = float(score)
+    except (TypeError, ValueError):
+        return "normal"
+    if val >= 0.8:
+        return "critical"
+    if val >= 0.5:
+        return "high"
+    if val >= 0.25:
+        return "medium"
+    return "normal"
