@@ -59,10 +59,10 @@ PATH=/usr/local/bin:/usr/local/sbin:/usr/sbin:/usr/bin:/sbin:/bin
 
 */2 * * * * python3 /opt/nanobot/modules/uba_engine.py >> /opt/nanobot/logs/uba_engine.log 2>&1
 */5 * * * * python3 /opt/nanobot/scripts/check_threat_tracking_alerts.py >> /var/log/nanobot/tt_alerts_cron.log 2>&1
-*/30 * * * * cd /opt/nanobot && python3 -c 'from modules.ti_feed_aggregator import update_all_feeds; update_all_feeds()' >> /opt/nanobot/logs/ti_feeds.log 2>&1
+# */30 * * * * cd /opt/nanobot && /usr/local/bin/python3 -c 'from modules.ti_feed_aggregator import update_all_feeds; update_all_feeds()' >> /opt/nanobot/logs/ti_feeds.log 2>&1
 # FASE 22 - AI Anomaly Detection
-0 * * * * cd /opt/nanobot && python3 scripts/ai_anomaly_baseline_builder.py >> /opt/nanobot/logs/ai_anomaly.log 2>&1
-*/15 * * * * cd /opt/nanobot && python3 scripts/ai_anomaly_runner.py >> /opt/nanobot/logs/ai_anomaly.log 2>&1
+# 0 * * * * cd /opt/nanobot && python3 scripts/ai_anomaly_baseline_builder.py >> /opt/nanobot/logs/ai_anomaly.log 2>&1
+# */15 * * * * cd /opt/nanobot && python3 scripts/ai_anomaly_runner.py >> /opt/nanobot/logs/ai_anomaly.log 2>&1
 0 * * * * cd /opt/nanobot && python3 scripts/canary_rotate_tokens.py >> /opt/nanobot/logs/canary_rotation.log 2>&1
 00 02 * * * /opt/nanobot/scripts/whitelist_auto_backup.sh >> /opt/nanobot/logs/whitelist_backup.log 2>&1
 0 2 * * 0 /opt/nanobot/scripts/cleanup_beaconing_logs.sh >> /opt/nanobot/logs/cleanup.log 2>&1
