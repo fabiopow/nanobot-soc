@@ -48,10 +48,8 @@ PATH=/usr/local/bin:/usr/local/sbin:/usr/sbin:/usr/bin:/sbin:/bin
 # BACKUP GIORNALIERO DATABASE SOC (ore 02:00) + Pulizia vecchi backup (>7 giorni)
 0 2 * * * mkdir -p /opt/nanobot/backups && /usr/bin/sqlite3 /opt/nanobot/data/nanobot_soc.db ".backup '/opt/nanobot/backups/nanobot_soc_$(date +\%Y\%m\%d).db'" && find /opt/nanobot/backups/ -name "nanobot_soc_*.db" -type f -mtime +7 -delete
 
-# REPORT GIORNALIERO SOC VIA TELEGRAM (ore 08:00)
-
 */2 * * * * python3 /opt/nanobot/scripts/autonomous_defense_runner.py >> /opt/nanobot/logs/cron_autonomous.log 2>&1
-# NANOBOT SOC - REPORT GIORNALIERO (00:00 e 08:00)
+# NANOBOT SOC - REPORT GIORNALIERO (00:15 e 08:00)
 15 0 * * * python3 /opt/nanobot/scripts/cron_daily_report.py >> /opt/nanobot/logs/cron_report.log 2>&1
 0 8 * * * python3 /opt/nanobot/scripts/cron_daily_report.py >> /opt/nanobot/logs/cron_report.log 2>&1
 # NANOBOT SOC - ANOMALY DETECTION (Ogni 15 min)
