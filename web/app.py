@@ -1888,6 +1888,9 @@ async def get_disk_system():
     except:
         return None
 
+last_alert_time = 0.0
+
+
 def send_telegram_alert(message: str):
     TELEGRAM_TOKEN = get_secret("TELEGRAM_BOT_TOKEN") or os.getenv("TELEGRAM_TOKEN", "")
     TELEGRAM_TOKEN = get_secret("TELEGRAM_BOT_TOKEN") or os.getenv("TELEGRAM_TOKEN", "")
