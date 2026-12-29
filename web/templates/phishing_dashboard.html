@@ -142,6 +142,14 @@
             <tbody id="history-tbody"></tbody>
         </table>
     </div>
+    <div id="history-pagination" style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-top: 16px; color: #8b949e; font-size: 13px;">
+        <span id="history-summary">Pagina 1</span>
+        <div style="display: flex; align-items: center; gap: 8px;">
+            <button id="history-prev-btn" type="button" onclick="changeHistoryPage(historyCurrentPage - 1)" style="padding: 6px 12px; background: #21262d; color: #c9d1d9; border: 1px solid #30363d; border-radius: 6px; cursor: pointer;">← Precedente</button>
+            <span id="history-page-info" style="color: #c9d1d9; font-weight: 600;">1 / 1</span>
+            <button id="history-next-btn" type="button" onclick="changeHistoryPage(historyCurrentPage + 1)" style="padding: 6px 12px; background: #21262d; color: #c9d1d9; border: 1px solid #30363d; border-radius: 6px; cursor: pointer;">Successiva →</button>
+        </div>
+    </div>
 </div>
 
 <style>
@@ -359,35 +367,84 @@ function displayResult(result) {
 // ═══════════════════════════════════════════════════════════════
 // MOSTRA STORICO
 // ═══════════════════════════════════════════════════════════════
-async function showHistory() {
+let historyCurrentPage = 1;
+const HISTORY_PER_PAGE = 20;
+
+function renderHistoryPagination(pg, itemCount) {
+    const page = pg?.page || historyCurrentPage;
+    const perPage = pg?.per_page || HISTORY_PER_PAGE;
+    const total = pg?.total ?? itemCount;
+    const totalPages = pg?.total_pages || 1;
+    const hasPrev = pg?.has_prev ?? (page > 1);
+    const hasNext = pg?.has_next ?? (page < totalPages);
+
+    const start = itemCount === 0 ? 0 : (page - 1) * perPage + 1;
+    const end = itemCount === 0 ? 0 : (page - 1) * perPage + itemCount;
+
+    const summary = document.getElementById('history-summary');
+    const info = document.getElementById('history-page-info');
+    const prevBtn = document.getElementById('history-prev-btn');
+    const nextBtn = document.getElementById('history-next-btn');
+
+    if (summary) summary.textContent = `Mostrati ${start}–${end} di ${total}`;
+    if (info) info.textContent = `Pagina ${page} / ${totalPages}`;
+    if (prevBtn) {
+        prevBtn.disabled = !hasPrev;
+        prevBtn.style.opacity = hasPrev ? '1' : '0.45';
+    }
+    if (nextBtn) {
+        nextBtn.disabled = !hasNext;
+        nextBtn.style.opacity = hasNext ? '1' : '0.45';
+    }
+}
+
+async function showHistory(page = 1, shouldScroll = true) {
     try {
-        const response = await fetch('/api/phishing/history?limit=50');
+        historyCurrentPage = Math.max(1, page);
+        const response = await fetch(`/api/phishing/history?page=${historyCurrentPage}&per_page=${HISTORY_PER_PAGE}`);
         const data = await response.json();
-        
+
         if (data.status === 'ok') {
             const tbody = document.getElementById('history-tbody');
-            tbody.innerHTML = data.history.map(h => {
+            const rows = data.history || [];
+            tbody.innerHTML = rows.length ? rows.map(h => {
                 const target = h.url || h.email || 'N/A';
                 const verdictColor = h.verdict === 'PHISHING' ? '#f85149' : h.verdict === 'SUSPICIOUS' ? '#d29922' : '#3fb950';
-                const brands = h.matched_brands.length > 0 ? h.matched_brands.map(b => b.brand).join(', ') : '-';
-                
+                const verdictLabel = h.verdict_it || h.verdict || 'N/A';
+                const brands = (h.matched_brands && h.matched_brands.length > 0) ? h.matched_brands.map(b => b.brand).join(', ') : '-';
+                const parsedDate = new Date(String(h.timestamp).replace(' ', 'T'));
+                const dateLabel = Number.isNaN(parsedDate.getTime()) ? (h.timestamp || '-') : parsedDate.toLocaleString('it-IT');
+
                 return `
                     <tr style="border-bottom: 1px solid #30363d;">
-                        <td style="padding: 12px; color: #c9d1d9; font-size: 13px;">${new Date(h.timestamp).toLocaleString('it-IT')}</td>
+                        <td style="padding: 12px; color: #c9d1d9; font-size: 13px;">${dateLabel}</td>
                         <td style="padding: 12px; color: #c9d1d9; font-size: 13px;">${target}</td>
                         <td style="padding: 12px; color: ${verdictColor}; font-weight: bold; font-size: 13px;">${h.score}</td>
-                        <td style="padding: 12px; color: ${verdictColor}; font-size: 13px;">${h.verdict_it}</td>
+                        <td style="padding: 12px; color: ${verdictColor}; font-size: 13px;">${verdictLabel}</td>
                         <td style="padding: 12px; color: #c9d1d9; font-size: 13px;">${brands}</td>
                     </tr>
                 `;
-            }).join('');
-            
-            document.getElementById('history-section').style.display = 'block';
-            document.getElementById('history-section').scrollIntoView({behavior: 'smooth'});
+            }).join('') : '<tr><td colspan="5" style="padding: 16px; text-align: center; color: #8b949e;">Nessuna analisi nello storico</td></tr>';
+
+            renderHistoryPagination(data.pagination, rows.length);
+
+            const section = document.getElementById('history-section');
+            section.style.display = 'block';
+            if (shouldScroll) {
+                section.scrollIntoView({behavior: 'smooth'});
+            }
         }
     } catch (e) {
         console.error('Error loading history:', e);
+        const tbody = document.getElementById('history-tbody');
+        if (tbody) tbody.innerHTML = '<tr><td colspan="5" style="padding: 16px; text-align: center; color: #f85149;">Errore caricamento storico</td></tr>';
+        document.getElementById('history-section').style.display = 'block';
     }
+}
+
+function changeHistoryPage(nextPage) {
+    if (nextPage < 1) return;
+    showHistory(nextPage, false);
 }
 
 function showAnalyze() {

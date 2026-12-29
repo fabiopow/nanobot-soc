@@ -1,3 +1,4 @@
+import inspect
 from collections import Counter
 import os
 import sqlite3
@@ -92,12 +93,46 @@ async def analyze_phishing(req: PhishingRequest):
 # API: STORICO
 # ═══════════════════════════════════════════════════════════════
 @router.get("/api/phishing/history")
-async def get_history(limit: int = 50):
-    """Ritorna storico analisi"""
+async def get_history(page: int = 1, per_page: int = 20, limit: int | None = None):
+    """Ritorna storico analisi paginato (20 elementi/pagina di default)"""
     try:
+        page = max(1, page)
+        effective_size = limit if limit is not None else per_page
+        effective_size = max(1, min(200, effective_size))
+        offset = (page - 1) * effective_size
+
         analyzer = get_analyzer()
-        history = analyzer.get_history(limit=limit)
-        return JSONResponse(content={"status": "ok", "history": history})
+        sig = inspect.signature(analyzer.get_history)
+        params = sig.parameters
+
+        total = None
+        if "offset" in params and "limit" in params:
+            items = analyzer.get_history(limit=effective_size, offset=offset)
+            if hasattr(analyzer, "get_history_count"):
+                total = analyzer.get_history_count()
+        else:
+            fetch_limit = max(offset + effective_size + 1, 200)
+            raw = analyzer.get_history(limit=fetch_limit)
+            total = len(raw)
+            items = raw[offset:offset + effective_size]
+
+        if total is None:
+            total = offset + len(items) + (1 if len(items) == effective_size else 0)
+
+        total_pages = max(1, (total + effective_size - 1) // effective_size) if total > 0 else 1
+
+        return JSONResponse(content={
+            "status": "ok",
+            "history": items,
+            "pagination": {
+                "page": page,
+                "per_page": effective_size,
+                "total": total,
+                "total_pages": total_pages,
+                "has_prev": page > 1,
+                "has_next": page < total_pages,
+            }
+        })
     except Exception as e:
         logger.error(f"[PHISHING] History error: {e}", exc_info=True)
         return JSONResponse(
