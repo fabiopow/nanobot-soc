@@ -238,9 +238,26 @@ def bulk_enrich_osint(ips):
 
     logging.info(f"🚀 [OSINT-WARP] Avvio lookup parallelo per {len(unique_ips)} nuovi endpoint...")
     
-    with ThreadPoolExecutor(max_workers=15) as executor:
-        # Questo popolerà la OSINT_CACHE in parallelo sfruttando get_osint_data
-        executor.map(get_osint_data, unique_ips)
+    def _safe_enrich(ip):
+        try:
+            return get_osint_data(ip)
+        except Exception as exc:
+            logging.debug(f"[OSINT-WARP] Lookup fallito per {ip}: {exc}")
+            return None
+
+    try:
+        with ThreadPoolExecutor(max_workers=min(15, len(unique_ips)), thread_name_prefix="osint-warp") as executor:
+            futures = [executor.submit(_safe_enrich, ip) for ip in unique_ips]
+            for fut in futures:
+                try:
+                    fut.result(timeout=20)
+                except Exception as exc:
+                    logging.debug(f"[OSINT-WARP] Future interrotto: {exc}")
+    except RuntimeError as exc:
+        if "interpreter shutdown" in str(exc) or "cannot schedule new futures" in str(exc):
+            logging.warning(f"[OSINT-WARP] Executor in shutdown, skip lookup parallelo: {exc}")
+        else:
+            raise
     
     # Una volta finito il batch, salviamo tutto su disco una volta sola
     save_osint_cache(OSINT_CACHE)
