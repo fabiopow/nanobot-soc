@@ -303,8 +303,8 @@ class AIDispatcher:
             res = requests.post("https://openrouter.ai/api/v1/chat/completions", headers=headers,
                                 json={"model": self.model_id, "messages": [{"role": "user", "content": prompt}], "temperature": 0.3}, timeout=15)
             
-            # Se il modello principale dà 404 (es. deprecato temporaneamente), usa il fallback
-            if res.status_code == 404 and hasattr(self, 'fallback_model'):
+            # Fallback su 404 (modello rimosso) o errori transitori (429/502/503)
+            if res.status_code in (404, 429, 502, 503) and hasattr(self, 'fallback_model'):
                 res = requests.post("https://openrouter.ai/api/v1/chat/completions", headers=headers,
                                     json={"model": self.fallback_model, "messages": [{"role": "user", "content": prompt}], "temperature": 0.3}, timeout=15)
             
