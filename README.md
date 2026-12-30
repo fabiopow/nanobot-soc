@@ -825,7 +825,9 @@ Gestione Container
     Aggiornamento: docker compose pull && docker compose up -d
     Stop completo: docker compose down
 
-🚀 Quick Start
+
+🚀 Quick Start (avvio da systemd)
+
 # 1. Clone repository
 cd /opt
 sudo git clone http://192.168.1.195:3000/fabiopow/nanobot.git nanobot
