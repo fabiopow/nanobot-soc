@@ -12,3 +12,8 @@ Usa config.json, wazuh_config.json (${WAZUH_PASSWORD}) e nanobot_config.yaml.exa
 
 ## Smoke test
 test -r /var/log/suricata/eve.json && bash scripts/update_detection_status.sh
+## Filebeat filestream (Suricata eve.json)
+Su questo host l'inoltro di `eve.json` è gestito da Filebeat (`/etc/filebeat/filebeat.yml`) con input `filestream`:
+- `id: suricata-eve` su `/var/log/suricata/eve.json`
+- parser `ndjson` (`target: ""`, `add_error_key: true`)
+- `fields.event.module: suricata`
