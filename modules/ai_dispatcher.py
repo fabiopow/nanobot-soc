@@ -7,8 +7,8 @@ class AIDispatcher:
         self.threshold = use_ai_threshold
         self.api_key = self._load_api_key()
         # Modello confermato dallo stress test omni
-        self.model_id = "google/gemini-2.5-flash"  # ID corretto e attivo su OpenRouter
-        self.fallback_model = "google/gemini-2.5-flash"  # Fallback sicuro se il principale fallisce
+        self.model_id = "nvidia/nemotron-3-ultra-550b-a55b:free"  # ID corretto e attivo su OpenRouter
+        self.fallback_model = "google/gemini-2.5-flash-lite"  # Fallback sicuro se il principale fallisce
 
     def _load_api_key(self):
         import os

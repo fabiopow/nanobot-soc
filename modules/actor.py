@@ -51,7 +51,7 @@ class ActorProfiler:
         """
 
         payload = {
-            "model": "google/gemini-2.5-flash",
+            "model": "nvidia/nemotron-3-ultra-550b-a55b:free",
             "messages": [
                 {"role": "system", "content": "Sei un esperto SOC Analyst di livello Tier 3."},
                 {"role": "user", "content": prompt}

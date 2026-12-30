@@ -5,7 +5,7 @@ import requests
 class BaseCopilot:
     def __init__(self):
         self.api_key = self._load_api_key()
-        self.model_id = "google/gemini-2.5-flash"
+        self.model_id = "nvidia/nemotron-3-ultra-550b-a55b:free"
 
     def _load_api_key(self):
         try:

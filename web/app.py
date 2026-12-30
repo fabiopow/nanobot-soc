@@ -787,7 +787,7 @@ USA GLI STRUMENTI DISPONIBILI invece di rispondere solo teoricamente.
         async with httpx.AsyncClient() as client:
             # === PRIMA CHIAMATA: Gemini decide se usare tools ===
             payload = {
-                "model": "google/gemini-2.5-flash",
+                "model": "nvidia/nemotron-3-ultra-550b-a55b:free",
                 "messages": messages,
                 "tools": COPILOT_TOOLS,
                 "tool_choice": "auto"
