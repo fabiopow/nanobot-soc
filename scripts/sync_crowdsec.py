@@ -21,7 +21,11 @@ def sync_logic():
     print(f"[{datetime.now()}] Avvio scansione CrowdSec con recupero timestamp reali...")
     try:
         # 1. Recupera i dati RAW da CrowdSec
-        raw = subprocess.check_output(["sudo", "cscli", "decisions", "list", "-o", "json"], text=True)
+        import shutil
+        cmd = ["cscli", "decisions", "list", "-o", "json"]
+        if os.geteuid() != 0 and shutil.which("sudo"):
+            cmd = ["sudo"] + cmd
+        raw = subprocess.check_output(cmd, text=True)
         data = json.loads(raw)
 
         # 2. Carica il database locale del bot

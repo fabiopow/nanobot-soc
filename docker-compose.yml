@@ -63,6 +63,7 @@ services:
     - /var/log/falco:/var/log/falco:ro
     - /opt/nanobot/data:/opt/nanobot/data
     - /opt/nanobot/logs:/opt/nanobot/logs
+    - /var/log/auth.log:/var/log/auth.log:ro
   nanobot-detection:
     build: .
     command: "bash -c '\n  while true; do\n    /opt/nanobot/scripts/update_detection_status.sh;\n\

@@ -18,7 +18,7 @@ from modules.uba_risk import calculate_risk_level
 from modules.uba_correlation import enrich_alert_context
 from modules import threat_logger
 
-LOG_FILE = "/var/log/auth.log"
+LOG_FILE = os.environ.get("NANOBOT_AUTH_LOG", "/var/log/auth.log")
 OUTPUT_FILE = "/opt/nanobot/data/uba_alerts.json"
 MAX_ALERTS = 100
 
