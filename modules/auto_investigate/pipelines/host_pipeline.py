@@ -68,6 +68,13 @@ async def execute_host_command(cmd: str, target: str, timeout: int) -> Optional[
         logger.warning(f"[HostPipeline] Timeout per {cmd} su {target}")
         return f"⏱️ Timeout dopo {timeout}s"
     
+    except RuntimeError as e:
+        msg = str(e)
+        if "interpreter shutdown" in msg or "cannot schedule new futures" in msg or "Event loop is closed" in msg:
+            logger.warning(f"[HostPipeline] Executor/loop in shutdown per {cmd} su {target}: {msg}")
+            return "⚠️ Analisi AI/host saltata (executor in shutdown)"
+        logger.error(f"[HostPipeline] RuntimeError {cmd} su {target}: {e}", exc_info=True)
+        return f"❌ Errore: {msg[:100]}"
     except Exception as e:
         logger.error(f"[HostPipeline] Errore {cmd} su {target}: {e}", exc_info=True)
         return f"❌ Errore: {str(e)[:100]}"
