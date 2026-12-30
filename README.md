@@ -4,14 +4,16 @@ Sistema di difesa attivo enterprise-grade con integrazione OSINT multipla
 
 ## 🎯 Panoramica
 
-Nanobot SOC è un sistema XDR (Extended Detection and Response) completo che integra:
+Nanobot SOC è un sistema XDR (Extended Detection and Response) che centralizza correlazione, analisi, investigazione e risposta, con integrazione nativa verso **CrowdSec** per la remediation automatica e supporto opzionale a **Elasticsearch** per indicizzazione/ricerca (es. flussi correlati a Suricata):
 
-- **Suricata IDS** per rilevamento minacce di rete
-- **Wazuh** per sicurezza host e compliance
-- **Elasticsearch** per storage e ricerca eventi
-- **CrowdSec** per remediation automatica
-- **AI/LLM** per analisi intelligente e narrativa
-- **Comandi Telegram**: **375 comandi** (riferimento completo in `docs/COMMANDS.md`)
+- **Prerequisiti esterni (non inclusi nello stack Docker del bot):**
+  - **Suricata IDS** per rilevamento minacce di rete
+  - **Wazuh** per sicurezza host e compliance
+- **Integrazioni e componenti:**
+  - **CrowdSec** per remediation automatica (connettore già presente nel codice del bot)
+  - **Elasticsearch** (opzionale) per storage e ricerca eventi / indici di supporto
+  - **AI/LLM** per analisi intelligente e narrativa
+  - **Comandi Telegram**: **375 comandi** (riferimento completo in `docs/COMMANDS.md`)
 
 ### Novità v14.10.155
 #### 🔍 Auto-Discovery Sicura v1.0 ⭐ *NEW*
