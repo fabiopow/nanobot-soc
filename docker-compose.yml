@@ -29,6 +29,8 @@ services:
     - PYTHONDONTWRITEBYTECODE=1
     - TZ=Europe/Rome
     network_mode: host
+    healthcheck:
+      disable: true
     restart: unless-stopped
     volumes:
     - .:/opt/nanobot
@@ -50,6 +52,8 @@ services:
     environment:
     - TZ=Europe/Rome
     network_mode: host
+    healthcheck:
+      disable: true
     restart: unless-stopped
     user: root
     volumes:
@@ -99,6 +103,8 @@ services:
     environment:
     - TZ=Europe/Rome
     network_mode: host
+    healthcheck:
+      disable: true
     restart: unless-stopped
     volumes:
     - .:/opt/nanobot
@@ -115,6 +121,8 @@ services:
     environment:
     - TZ=Europe/Rome
     network_mode: host
+    healthcheck:
+      disable: true
     restart: unless-stopped
     user: root
     volumes:
@@ -146,6 +154,8 @@ services:
     environment:
     - TZ=Europe/Rome
     network_mode: host
+    healthcheck:
+      disable: true
     restart: unless-stopped
     volumes:
     - .:/opt/nanobot
@@ -159,6 +169,8 @@ services:
     environment:
     - TZ=Europe/Rome
     network_mode: host
+    healthcheck:
+      disable: true
     restart: unless-stopped
     volumes:
     - .:/opt/nanobot
