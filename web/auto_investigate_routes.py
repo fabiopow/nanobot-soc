@@ -339,6 +339,40 @@ async def export_ciso_pdf(days: int = 7, period: str = "custom"):
         return {"success": False, "error": str(e), "traceback": traceback.format_exc()}
 
 
+@router.get("/auto-investigate/api/schedule/{schedule_id}")
+async def get_schedule_detail(schedule_id: str):
+    """Ritorna i dettagli di una singola schedulazione"""
+    try:
+        if not os.path.exists(SCHEDULES_FILE):
+            return {"success": False, "error": "File schedulazioni non trovato"}
+
+        with open(SCHEDULES_FILE, "r", encoding="utf-8") as f:
+            data = json.load(f)
+
+        for s in data.get("schedules", []):
+            if s.get("id") == schedule_id:
+                item = {
+                    "id": s.get("id"),
+                    "target": s.get("target"),
+                    "frequency": s.get("frequency"),
+                    "time": s.get("time"),
+                    "pipeline": s.get("pipeline"),
+                    "auto_discovery": s.get("auto_discovery", False),
+                    "enabled": s.get("enabled", True),
+                    "status": "active" if s.get("enabled", True) else "disabled",
+                    "next_run": s.get("next_run"),
+                    "last_run": s.get("last_run"),
+                    "created": s.get("created"),
+                    "created_at": s.get("created"),
+                    "last_error": s.get("last_error"),
+                }
+                return {"success": True, "data": item, "schedule": item}
+
+        return {"success": False, "error": f"Schedulazione {schedule_id} non trovata"}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
 @router.get("/auto-investigate/api/schedules")
 async def get_schedules():
     """Ritorna tutte le schedulazioni attive"""

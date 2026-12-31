@@ -618,140 +618,51 @@ function closeModal() {
 
 async function viewSchedule(id) {
     try {
-        const response = await fetch(`/auto-investigate/schedule/detail/${id}`);
+        const response = await fetch(`/auto-investigate/api/schedule/${encodeURIComponent(id)}`);
         const data = await response.json();
-        
-        if (data.success && data.schedule) {
-            const sched = data.schedule;
-            const modal = document.getElementById('report-modal');
-            const modalContent = document.getElementById('modal-content');
-            
+
+        if (!response.ok || !data.success) {
+            const msg = data.error || data.detail || `HTTP ${response.status}`;
+            alert('Errore: ' + msg);
+            return;
+        }
+
+        const sched = data.schedule || data.data || {};
+        const modal = document.getElementById('report-modal');
+        const modalContent = document.getElementById('modal-content');
+
+        if (modal && modalContent) {
+            const statusText = sched.status || (sched.enabled !== false ? 'active' : 'disabled');
+            const createdVal = sched.created_at || sched.created;
             let html = `
-                <div class="bg-gray-800 rounded-lg p-6 max-w-2xl mx-auto">
-                    <div class="mb-6">
-                        <h2 class="text-2xl font-bold text-blue-400">📅 Dettagli Schedulazione</h2>
+                <div style="background: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 20px; color: #c9d1d9;">
+                    <h2 style="margin-top: 0; color: #58a6ff;">📅 Dettagli Schedulazione</h2>
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; font-size: 0.95em; margin-bottom: 16px;">
+                        <div><strong>ID:</strong> <code>${sched.id || id}</code></div>
+                        <div><strong>Target:</strong> <code>${sched.target || '—'}</code></div>
+                        <div><strong>Frequenza:</strong> ${sched.frequency || '—'} ${sched.time || ''}</div>
+                        <div><strong>Pipeline:</strong> ${sched.pipeline || '—'}</div>
+                        <div><strong>Stato:</strong> ${statusText}</div>
+                        <div><strong>Abilitato:</strong> ${sched.enabled !== false ? '✅ Sì' : '❌ No'}</div>
                     </div>
-                    
-                    <div class="space-y-4">
-                        <div class="bg-gray-900 rounded p-4">
-                            <h3 class="text-lg font-semibold text-white mb-3">📋 Informazioni Base</h3>
-                            <div class="grid grid-cols-2 gap-3 text-sm">
-                                <div><span class="text-gray-400">ID:</span> <span class="text-white font-mono">${sched.id}</span></div>
-                                <div><span class="text-gray-400">Target:</span> <span class="text-white">${sched.target}</span></div>
-                                <div><span class="text-gray-400">Frequenza:</span> <span class="text-white">${sched.frequency}</span></div>
-                                <div><span class="text-gray-400">Pipeline:</span> <span class="text-white">${sched.pipeline}</span></div>
-                                <div><span class="text-gray-400">Stato:</span> <span class="text-green-400">${sched.status}</span></div>
-                                <div><span class="text-gray-400">Abilitato:</span> <span class="text-white">${sched.enabled ? '✅ Sì' : '❌ No'}</span></div>
-                            </div>
-                        </div>
-                        
-                        <div class="bg-gray-900 rounded p-4">
-                            <h3 class="text-lg font-semibold text-white mb-3">⏰ Tempistiche</h3>
-                            <div class="space-y-2 text-sm">
-                                <div><span class="text-gray-400">Prossima esecuzione:</span> <span class="text-white">${sched.next_run ? formatDate(sched.next_run) : 'Non pianificata'}</span></div>
-                                <div><span class="text-gray-400">Ultima esecuzione:</span> <span class="text-white">${sched.last_run ? formatDate(sched.last_run) : 'Mai eseguita'}</span></div>
-                                <div><span class="text-gray-400">Creata il:</span> <span class="text-white">${sched.created_at ? formatDate(sched.created_at) : 'N/A'}</span></div>
-                            </div>
-                        </div>
-            `;
-            
-            // Aggiungi parametri se presenti
-            if (sched.parameters && Object.keys(sched.parameters).length > 0) {
-                html += `
-                        <div class="bg-gray-900 rounded p-4">
-                            <h3 class="text-lg font-semibold text-white mb-3">⚙️ Parametri</h3>
-                            <div class="space-y-1 text-sm">
-                `;
-                for (const [key, value] of Object.entries(sched.parameters)) {
-                    html += `<div><span class="text-gray-400">${key}:</span> <span class="text-white">${value}</span></div>`;
-                }
-                html += `
-                            </div>
-                        </div>
-                `;
-            }
-            
-            // Aggiungi storico esecuzioni se presente
-            if (sched.history && sched.history.length > 0) {
-                html += `
-                        <div class="bg-gray-900 rounded p-4">
-                            <h3 class="text-lg font-semibold text-white mb-3">📊 Storico Esecuzioni (ultime 5)</h3>
-                            <div class="space-y-2 text-sm">
-                `;
-                const recentHistory = sched.history.slice(-5).reverse();
-                for (const exec of recentHistory) {
-                    const statusIcon = exec.status === 'success' ? '✅' : '❌';
-                    html += `
-                                <div class="flex justify-between items-center py-1 border-b border-gray-700">
-                                    <span>${statusIcon} ${formatDate(exec.timestamp)}</span>
-                                    <span class="text-gray-400">${exec.duration || 'N/A'}</span>
-                                </div>
-                    `;
-                }
-                html += `
-                            </div>
-                        </div>
-                `;
-            }
-            
-            html += `
-                        <div style="display: flex; gap: 12px; margin-top: 24px; padding-top: 16px; border-top: 1px solid #30363d; flex-wrap: wrap;">
-                            <button onclick="runScheduleNow('${sched.id}')" style="
-                                flex: 1;
-                                min-width: 150px;
-                                background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
-                                color: #ffffff;
-                                border: none;
-                                padding: 12px 24px;
-                                border-radius: 8px;
-                                font-size: 15px;
-                                font-weight: 600;
-                                cursor: pointer;
-                                box-shadow: 0 4px 6px rgba(37, 99, 235, 0.3);
-                                transition: all 0.2s ease;
-                                display: flex;
-                                align-items: center;
-                                justify-content: center;
-                                gap: 8px;
-                            " onmouseover="this.style.background='linear-gradient(135deg, #1d4ed8 0%, #1e40af 100%)'; this.style.transform='translateY(-1px)'; this.style.boxShadow='0 6px 12px rgba(37, 99, 235, 0.4)'" onmouseout="this.style.background='linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%)'; this.style.transform='translateY(0)'; this.style.boxShadow='0 4px 6px rgba(37, 99, 235, 0.3)'">
-                                <span style="font-size: 16px;">▶️</span>
-                                <span>Esegui Ora</span>
-                            </button>
-                            <button onclick="closeModal()" style="
-                                flex: 1;
-                                min-width: 150px;
-                                background: linear-gradient(135deg, #374151 0%, #1f2937 100%);
-                                color: #e5e7eb;
-                                border: 1px solid #4b5563;
-                                padding: 12px 24px;
-                                border-radius: 8px;
-                                font-size: 15px;
-                                font-weight: 600;
-                                cursor: pointer;
-                                box-shadow: 0 4px 6px rgba(0, 0, 0, 0.2);
-                                transition: all 0.2s ease;
-                                display: flex;
-                                align-items: center;
-                                justify-content: center;
-                                gap: 8px;
-                            " onmouseover="this.style.background='linear-gradient(135deg, #1f2937 0%, #111827 100%)'; this.style.transform='translateY(-1px)'; this.style.boxShadow='0 6px 12px rgba(0, 0, 0, 0.3)'" onmouseout="this.style.background='linear-gradient(135deg, #374151 0%, #1f2937 100%)'; this.style.transform='translateY(0)'; this.style.boxShadow='0 4px 6px rgba(0, 0, 0, 0.2)'">
-                                <span style="font-size: 16px;">✖️</span>
-                                <span>Chiudi</span>
-                            </button>
-                        </div>
+                    <div style="font-size: 0.9em; color: #8b949e; border-top: 1px solid #21262d; padding-top: 12px;">
+                        <div><strong>Prossima esecuzione:</strong> ${sched.next_run ? formatDate(sched.next_run) : 'Non pianificata'}</div>
+                        <div><strong>Ultima esecuzione:</strong> ${sched.last_run ? formatDate(sched.last_run) : 'Mai eseguita'}</div>
+                        <div><strong>Creata il:</strong> ${createdVal ? formatDate(createdVal) : 'N/A'}</div>
+                        <div><strong>Ultimo errore:</strong> ${sched.last_error || 'Nessuno'}</div>
                     </div>
                 </div>
             `;
-            
             modalContent.innerHTML = html;
             modal.style.display = 'block';
         } else {
-            alert('Errore: ' + (data.error || 'Schedulazione non trovata'));
+            alert(JSON.stringify(sched, null, 2));
         }
     } catch (error) {
-        alert('Errore caricamento dettagli: ' + error.message);
+        alert('Errore: ' + (error && error.message ? error.message : String(error)));
     }
 }
+window.viewSchedule = viewSchedule;
 
 async function runScheduleNow(id) {
     if (!confirm('Vuoi eseguire immediatamente questa schedulazione?')) return;
@@ -892,20 +803,6 @@ window.showFeedback = function(message, type) {
     } else {
         alertDiv.style.borderColor = '#00d4ff';
         alertDiv.style.color = '#00d4ff';
-    }
-}
-
-window.viewSchedule = async function(scheduleId) {
-    try {
-        const response = await fetch(`/auto-investigate/api/schedule/${scheduleId}`);
-        const data = await response.json();
-        if (data.success) {
-            alert(JSON.stringify(data.data, null, 2));
-        } else {
-            alert('Errore: ' + data.error);
-        }
-    } catch (error) {
-        alert('Errore: ' + error.message);
     }
 }
 
